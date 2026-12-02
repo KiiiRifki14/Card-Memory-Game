@@ -1,0 +1,9 @@
+.git
+.gitignore
+.agents
+.gemini
+node_modules
+tests
+referensi
+*.md
+*.log

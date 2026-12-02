@@ -1,0 +1,150 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createAppServer } from '../server.js';
+import { RoomManager } from '../server/games/meja-memori/roomManager.js';
+
+describe('Security Hardening', () => {
+  it('sets strict security headers on HTML, API, and HTTPS proxy requests', async () => {
+    const manager = new RoomManager({ mismatchDelayMs: 20, peekScale: 0.02 });
+    const server = createAppServer(manager);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const { port } = server.address();
+      const base = `http://127.0.0.1:${port}`;
+
+      const htmlRes = await fetch(`${base}/`);
+      assert.equal(htmlRes.status, 200);
+      assert.equal(htmlRes.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(htmlRes.headers.get('x-frame-options'), 'DENY');
+      assert.equal(htmlRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+      const csp = htmlRes.headers.get('content-security-policy') || '';
+      assert.ok(csp.includes("script-src 'self'"));
+      assert.ok(!csp.includes("'unsafe-eval'"));
+      assert.equal(htmlRes.headers.get('strict-transport-security'), null);
+
+      const httpsRes = await fetch(`${base}/api/health`, {
+        headers: { 'X-Forwarded-Proto': 'https' }
+      });
+      assert.equal(httpsRes.status, 200);
+      assert.ok((httpsRes.headers.get('strict-transport-security') || '').includes('max-age=31536000'));
+    } finally {
+      manager.dispose();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('blocks path traversal, null bytes, and directory root access', async () => {
+    const manager = new RoomManager();
+    const server = createAppServer(manager);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const { port } = server.address();
+      for (const badPath of ['/../server.js', '/%2e%2e/server.js', '/assets/%00test.png']) {
+        const status = await new Promise((resolve, reject) => {
+          const req = http.request(
+            { host: '127.0.0.1', port, path: badPath, method: 'GET' },
+            (res) => resolve(res.statusCode)
+          );
+          req.on('error', reject);
+          req.end();
+        });
+        assert.ok(status === 400 || status === 403 || status === 404, `Unexpected ${status} for ${badPath}`);
+        assert.notEqual(status, 200);
+      }
+    } finally {
+      manager.dispose();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('rejects cross-origin POST, non-object JSON, oversized JSON, and sanitizes form inputs', async () => {
+    const manager = new RoomManager();
+    const server = createAppServer(manager);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const { port } = server.address();
+      const base = `http://127.0.0.1:${port}`;
+
+      // Cross-origin browser POST blocked
+      const crossOriginRes = await fetch(`${base}/api/rooms`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://evil.example'
+        },
+        body: JSON.stringify({ hostName: 'Attacker' })
+      });
+      assert.equal(crossOriginRes.status, 403);
+
+      // Non-object JSON rejected
+      const arrRes = await fetch(`${base}/api/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '["not","an","object"]'
+      });
+      assert.equal(arrRes.status, 400);
+
+      // Oversized payload > 16KB rejected with 413
+      const bigRes = await fetch(`${base}/api/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hostName: 'A'.repeat(20000) })
+      });
+      assert.equal(bigRes.status, 413);
+
+      // Control/BiDi characters stripped & prototype pollution keys ignored safely
+      const okRes = await fetch(`${base}/api/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hostName: '\u202EBudi\x00   \x1FSantoso\u200B',
+          __proto__: { polluted: true }
+        })
+      });
+      assert.equal(okRes.status, 201);
+      const created = await okRes.json();
+      assert.equal(created.room.players[0].name, 'Budi Santoso');
+      assert.equal(({}).polluted, undefined);
+    } finally {
+      manager.dispose();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('enforces room capacity limit and rate limits burst room creation', async () => {
+    const manager = new RoomManager({ maxRooms: 2 });
+    manager.createRoom({ hostName: 'A' });
+    manager.createRoom({ hostName: 'B' });
+    assert.throws(() => manager.createRoom({ hostName: 'C' }), { statusCode: 503 });
+    manager.dispose();
+
+    const rateManager = new RoomManager();
+    const server = createAppServer(rateManager);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const { port } = server.address();
+      const base = `http://127.0.0.1:${port}`;
+      let hit429 = false;
+      for (let i = 0; i < 18; i += 1) {
+        const res = await fetch(`${base}/api/rooms`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hostName: `P${i}` })
+        });
+        if (res.status === 429) {
+          hit429 = true;
+          break;
+        }
+      }
+      assert.equal(hit429, true);
+    } finally {
+      rateManager.dispose();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});

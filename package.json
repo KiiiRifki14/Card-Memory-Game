@@ -1,0 +1,14 @@
+{
+  "name": "meja-main",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Meja Main - Platform permainan meja berbasis HTML5 Canvas untuk Solo, Lokal 2-4 pemain, dan Online real-time tanpa refresh.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

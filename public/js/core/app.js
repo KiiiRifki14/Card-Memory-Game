@@ -1,0 +1,2652 @@
+import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js';
+import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js';
+import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js';
+import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js';
+import {
+  DEFAULT_CARD_COUNT,
+  DEFAULT_MULTI_PLAYERS,
+  DEFAULT_PEEK_SECONDS,
+  DEFAULT_TURN_SECONDS,
+  PLAYER_PALETTES,
+  normalizeCardCount,
+  normalizeMaxPlayers,
+  normalizePeekSeconds,
+  normalizeTurnSeconds
+} from '../shared/rules.js';
+import { getSkillDef } from '../../games/meja-memori/skills.js';
+import { sound } from './sound.js';
+
+const BAR_COLORS = {
+  peek: '#D99B26',
+  low: '#9A332B'
+};
+
+const SEQ_PREVIEW_SWATCHES = [
+  { fill: '#F5B83D', ink: '#1E140A' },
+  { fill: '#1F6844', ink: '#FFFDF8' },
+  { fill: '#275D85', ink: '#FFFDF8' },
+  { fill: '#C6422C', ink: '#FFFDF8' },
+  { fill: '#6B427B', ink: '#FFFDF8' },
+  { fill: '#B66324', ink: '#FFFDF8' },
+  { fill: '#2A7269', ink: '#FFFDF8' },
+  { fill: '#8C3848', ink: '#FFFDF8' },
+  { fill: '#475E2A', ink: '#FFFDF8' }
+];
+
+const el = {
+  appShell: document.getElementById('app-shell'),
+  mainTopbar: document.getElementById('main-topbar'),
+  brandHomeBtn: document.getElementById('brand-home-btn'),
+  siteNav: document.getElementById('site-nav'),
+  headerJoinRoomBtn: document.getElementById('header-join-room-btn'),
+  navQuickMemoryBtn: document.getElementById('nav-quick-memory-btn'),
+
+  // Loading Overlay
+  loadingOverlay: document.getElementById('loading-overlay'),
+  loadingTitle: document.getElementById('loading-title'),
+
+  // Views
+  viewLanding: document.getElementById('view-landing'),
+  viewHub: document.getElementById('view-hub'),
+  viewSetup: document.getElementById('view-setup'),
+  viewLobby: document.getElementById('view-lobby'),
+  viewPlay: document.getElementById('view-play'),
+  viewSeqSetup: document.getElementById('view-seq-setup'),
+  viewSeqPlay: document.getElementById('view-seq-play'),
+
+  // Landing elements
+  heroOpenMemoryBtn: document.getElementById('hero-open-memory-btn'),
+  catalogPlayMemoryBtn: document.getElementById('catalog-play-memory-btn'),
+  catalogJoinRoomBtn: document.getElementById('catalog-join-room-btn'),
+  catalogPlaySequenceBtn: document.getElementById('catalog-play-sequence-btn'),
+  footerOpenMemoryBtn: document.getElementById('footer-open-memory-btn'),
+  footerOpenSequenceBtn: document.getElementById('footer-open-sequence-btn'),
+
+  // Arena Pilih Game (Hub) elements
+  hubBackHomeBtn: document.getElementById('hub-back-home-btn'),
+  hubFilterBar: document.getElementById('hub-filter-bar'),
+  hubGamesGrid: document.getElementById('hub-games-grid'),
+  hubPlayMemoryBtn: document.getElementById('hub-play-memory-btn'),
+  hubCreateMemoryBtn: document.getElementById('hub-create-memory-btn'),
+  hubJoinMemoryBtn: document.getElementById('hub-join-memory-btn'),
+  hubPlaySequenceBtn: document.getElementById('hub-play-sequence-btn'),
+
+  // Global controls & modals
+  soundToggleBtn: document.getElementById('sound-toggle-btn'),
+  playSoundBtn: document.getElementById('play-sound-btn'),
+  rulesToggleBtn: document.getElementById('rules-toggle-btn'),
+  playRulesBtn: document.getElementById('play-rules-btn'),
+  rulesModal: document.getElementById('rules-modal'),
+  rulesCloseBtn: document.getElementById('rules-close-btn'),
+
+  globalAlert: document.getElementById('global-alert'),
+  globalAlertText: document.getElementById('global-alert-text'),
+  globalAlertClose: document.getElementById('global-alert-close'),
+
+  // Meja Memori Setup
+  setupBackLandingBtn: document.getElementById('setup-back-landing-btn'),
+  modeTabs: Array.from(document.querySelectorAll('#view-setup .mode-tab')),
+  memorySetupGrid: document.getElementById('memory-setup-grid'),
+  memoryLeftPane: document.getElementById('memory-left-pane'),
+  memoryConfigPane: document.getElementById('memory-config-pane'),
+  localModeTitle: document.getElementById('local-mode-title'),
+  localModeDesc: document.getElementById('local-mode-desc'),
+
+  setupCardGrid: document.getElementById('setup-card-grid'),
+  setupCardSlider: document.getElementById('setup-card-slider'),
+  setupCardNumber: document.getElementById('setup-card-number'),
+  setupGridSummary: document.getElementById('setup-grid-summary'),
+  setupSummaryCards: document.getElementById('setup-summary-cards'),
+
+  setupPeekGrid: document.getElementById('setup-peek-grid'),
+  setupPeekSlider: document.getElementById('setup-peek-slider'),
+  setupPeekNumber: document.getElementById('setup-peek-number'),
+  setupPeekSummary: document.getElementById('setup-peek-summary'),
+
+  setupTurnGrid: document.getElementById('setup-turn-grid'),
+  setupTurnSlider: document.getElementById('setup-turn-slider'),
+  setupTurnNumber: document.getElementById('setup-turn-number'),
+  setupTurnSummary: document.getElementById('setup-turn-summary'),
+
+  setupSkillsToggle: document.getElementById('setup-skills-toggle'),
+  setupSummaryTimers: document.getElementById('setup-summary-timers'),
+  setupSummarySkills: document.getElementById('setup-summary-skills'),
+
+  localSetupForm: document.getElementById('local-setup-form'),
+  localPlayerCountWrap: document.getElementById('local-player-count-wrap'),
+  localPlayerCountGrid: document.getElementById('local-player-count-grid'),
+  localNamesGrid: document.getElementById('local-names-grid'),
+  labelP1Name: document.getElementById('label-p1-name'),
+  inputP1Name: document.getElementById('input-p1-name'),
+  fieldP2Wrap: document.getElementById('field-p2-wrap'),
+  inputP2Name: document.getElementById('input-p2-name'),
+  fieldP3Wrap: document.getElementById('field-p3-wrap'),
+  inputP3Name: document.getElementById('input-p3-name'),
+  fieldP4Wrap: document.getElementById('field-p4-wrap'),
+  inputP4Name: document.getElementById('input-p4-name'),
+
+  onlineSetupWrap: document.getElementById('online-setup-wrap'),
+  onlineMaxPlayersGrid: document.getElementById('online-max-players-grid'),
+  createRoomForm: document.getElementById('create-room-form'),
+  inputHostName: document.getElementById('input-host-name'),
+  createRoomSummary: document.getElementById('create-room-summary'),
+  createRoomBtn: document.getElementById('create-room-btn'),
+  switchToJoinRoomBtn: document.getElementById('switch-to-join-room-btn'),
+
+  joinRoomStage: document.getElementById('join-room-stage'),
+  joinRoomForm: document.getElementById('join-room-form'),
+  inputGuestName: document.getElementById('input-guest-name'),
+  inputRoomCode: document.getElementById('input-room-code'),
+  joinRoomBtn: document.getElementById('join-room-btn'),
+  switchToCreateRoomBtn: document.getElementById('switch-to-create-room-btn'),
+
+  // Online Lobby
+  lobbyRoomCode: document.getElementById('lobby-room-code'),
+  copyCodeBtn: document.getElementById('copy-code-btn'),
+  copyLinkBtn: document.getElementById('copy-link-btn'),
+  lobbyMaxPlayersGrid: document.getElementById('lobby-max-players-grid'),
+  lobbyPlayersGrid: document.getElementById('lobby-players-grid'),
+  lobbyCardGrid: document.getElementById('lobby-card-grid'),
+  lobbyCardSlider: document.getElementById('lobby-card-slider'),
+  lobbyCardNumber: document.getElementById('lobby-card-number'),
+  lobbyConfigHint: document.getElementById('lobby-config-hint'),
+  lobbyPeekGrid: document.getElementById('lobby-peek-grid'),
+  lobbyPeekSlider: document.getElementById('lobby-peek-slider'),
+  lobbyPeekNumber: document.getElementById('lobby-peek-number'),
+  lobbyPeekHint: document.getElementById('lobby-peek-hint'),
+  lobbyTurnGrid: document.getElementById('lobby-turn-grid'),
+  lobbyTurnSlider: document.getElementById('lobby-turn-slider'),
+  lobbyTurnNumber: document.getElementById('lobby-turn-number'),
+  lobbyTurnHint: document.getElementById('lobby-turn-hint'),
+  lobbySkillsToggle: document.getElementById('lobby-skills-toggle'),
+  lobbySkillsHint: document.getElementById('lobby-skills-hint'),
+  lobbyLeaveBtn: document.getElementById('lobby-leave-btn'),
+  lobbyWaitNote: document.getElementById('lobby-wait-note'),
+  lobbyStartBtn: document.getElementById('lobby-start-btn'),
+
+  // Meja Memori Play HUD
+  hudSolo: document.getElementById('hud-solo'),
+  soloScore: document.getElementById('solo-score'),
+  soloPairs: document.getElementById('solo-pairs'),
+  soloMoves: document.getElementById('solo-moves'),
+  soloTime: document.getElementById('solo-time'),
+  soloStreak: document.getElementById('solo-streak'),
+
+  hudDuel: document.getElementById('hud-duel'),
+  hudMultiPlayers: document.getElementById('hud-multi-players'),
+  turnSpotlight: document.getElementById('turn-spotlight'),
+  duelStatusText: document.getElementById('duel-status-text'),
+  duelStreakText: document.getElementById('duel-streak-text'),
+  activeBuffs: document.getElementById('active-buffs'),
+
+  skillDockWrap: document.getElementById('skill-dock-wrap'),
+  skillOwnerLabel: document.getElementById('skill-owner-label'),
+  skillDock: document.getElementById('skill-dock'),
+
+  peekPill: document.getElementById('peek-pill'),
+  peekPillText: document.getElementById('peek-pill-text'),
+  peekSkipBtn: document.getElementById('peek-skip-btn'),
+
+  turnTimerPill: document.getElementById('turn-timer-pill'),
+  turnTimerText: document.getElementById('turn-timer-text'),
+
+  canvas: document.getElementById('memory-canvas'),
+  tableCallout: document.getElementById('table-callout'),
+  tableCalloutText: document.getElementById('table-callout-text'),
+  playModeInfo: document.getElementById('play-mode-info'),
+  onlineConnInfo: document.getElementById('online-conn-info'),
+  playSurrenderBtn: document.getElementById('play-surrender-btn'),
+  playRestartBtn: document.getElementById('play-restart-btn'),
+  playMenuBtn: document.getElementById('play-menu-btn'),
+
+  // Surrender Modal
+  surrenderModal: document.getElementById('surrender-modal'),
+  surrenderTitle: document.getElementById('surrender-title'),
+  surrenderDesc: document.getElementById('surrender-desc'),
+  surrenderCancelBtn: document.getElementById('surrender-cancel-btn'),
+  surrenderConfirmBtn: document.getElementById('surrender-confirm-btn'),
+
+  // Meja Memori Result Modal
+  resultModal: document.getElementById('result-modal'),
+  resultTitle: document.getElementById('result-title'),
+  resultSubtitle: document.getElementById('result-subtitle'),
+  resultSummary: document.getElementById('result-summary'),
+  resultCardConfig: document.getElementById('result-card-config'),
+  resultCardGrid: document.getElementById('result-card-grid'),
+  resultCardSlider: document.getElementById('result-card-slider'),
+  resultCardNumber: document.getElementById('result-card-number'),
+  resultGridHint: document.getElementById('result-grid-hint'),
+  resultPeekGrid: document.getElementById('result-peek-grid'),
+  resultPeekSlider: document.getElementById('result-peek-slider'),
+  resultPeekNumber: document.getElementById('result-peek-number'),
+  resultPeekHint: document.getElementById('result-peek-hint'),
+  resultTurnGrid: document.getElementById('result-turn-grid'),
+  resultTurnSlider: document.getElementById('result-turn-slider'),
+  resultTurnNumber: document.getElementById('result-turn-number'),
+  resultTurnHint: document.getElementById('result-turn-hint'),
+  resultOnlineNote: document.getElementById('result-online-note'),
+  resultMenuBtn: document.getElementById('result-menu-btn'),
+  resultRematchBtn: document.getElementById('result-rematch-btn'),
+
+  // Urut Kilat Setup & Play
+  seqBackLandingBtn: document.getElementById('seq-back-landing-btn'),
+  seqModeTabs: Array.from(document.querySelectorAll('#view-seq-setup .mode-tab')),
+  seqSetupForm: document.getElementById('seq-setup-form'),
+  seqPlayerCountWrap: document.getElementById('seq-player-count-wrap'),
+  seqPlayerCountGrid: document.getElementById('seq-player-count-grid'),
+  seqNamesGrid: document.getElementById('seq-names-grid'),
+  seqLabelP1: document.getElementById('seq-label-p1'),
+  seqP1Name: document.getElementById('seq-p1-name'),
+  seqP2Wrap: document.getElementById('seq-p2-wrap'),
+  seqP2Name: document.getElementById('seq-p2-name'),
+  seqP3Wrap: document.getElementById('seq-p3-wrap'),
+  seqP3Name: document.getElementById('seq-p3-name'),
+  seqP4Wrap: document.getElementById('seq-p4-wrap'),
+  seqP4Name: document.getElementById('seq-p4-name'),
+  seqTileGrid: document.getElementById('seq-tile-grid'),
+  seqSpeedGrid: document.getElementById('seq-speed-grid'),
+  seqMiniBoardPreview: document.getElementById('seq-mini-board-preview'),
+  seqSummaryTiles: document.getElementById('seq-summary-tiles'),
+  seqSummarySpeed: document.getElementById('seq-summary-speed'),
+  seqSummaryLives: document.getElementById('seq-summary-lives'),
+
+  seqCanvas: document.getElementById('sequence-canvas'),
+  seqPlayMeta: document.getElementById('seq-play-meta'),
+  seqHudSolo: document.getElementById('seq-hud-solo'),
+  seqSoloScore: document.getElementById('seq-solo-score'),
+  seqSoloLen: document.getElementById('seq-solo-len'),
+  seqSoloRound: document.getElementById('seq-solo-round'),
+  seqHudMulti: document.getElementById('seq-hud-multi'),
+  seqTurnSpotlight: document.getElementById('seq-turn-spotlight'),
+  seqStatusTitle: document.getElementById('seq-status-title'),
+  seqStatusSub: document.getElementById('seq-status-sub'),
+  seqSurrenderBtn: document.getElementById('seq-surrender-btn'),
+  seqRestartBtn: document.getElementById('seq-restart-btn'),
+  seqMenuBtn: document.getElementById('seq-menu-btn'),
+  seqCatalogBtn: document.getElementById('seq-catalog-btn'),
+
+  seqResultModal: document.getElementById('seq-result-modal'),
+  seqResultTitle: document.getElementById('seq-result-title'),
+  seqResultSubtitle: document.getElementById('seq-result-subtitle'),
+  seqResultSummary: document.getElementById('seq-result-summary'),
+  seqResultCatalogBtn: document.getElementById('seq-result-catalog-btn'),
+  seqResultRematchBtn: document.getElementById('seq-result-rematch-btn')
+};
+
+const appState = {
+  view: 'landing', // 'landing' | 'hub' | 'setup' | 'lobby' | 'play' | 'seq_setup' | 'seq_play'
+  setupMode: 'solo', // 'solo' | 'local_multi' | 'online_create' | 'online_join'
+  hubFilter: 'all',
+  localPlayerCount: DEFAULT_MULTI_PLAYERS,
+  onlineMaxPlayers: DEFAULT_MULTI_PLAYERS,
+  selectedCardCount: DEFAULT_CARD_COUNT,
+  selectedPeekSeconds: DEFAULT_PEEK_SECONDS,
+  selectedTurnSeconds: DEFAULT_TURN_SECONDS,
+  skillsEnabled: true,
+  rematchCardCount: DEFAULT_CARD_COUNT,
+  rematchPeekSeconds: DEFAULT_PEEK_SECONDS,
+  rematchTurnSeconds: DEFAULT_TURN_SECONDS,
+  activeMode: 'solo',
+  room: null,
+  playerIndex: null,
+  lastOnlineEventId: null,
+  lastLocalEventId: null,
+  pendingFlip: false,
+  pendingSkill: false,
+  onlineCountdownTimer: null,
+  onlineCountdownDeadline: 0,
+  onlineCountdownTotalMs: 0,
+  alertAutoHideTimer: null,
+  loadingSwapTimer: null,
+  loadingHideTimer: null,
+  surrenderTarget: 'memory', // 'memory' | 'sequence'
+
+  // Urut Kilat state
+  seqMode: 'solo',
+  seqPlayerCount: 2,
+  seqTileCount: 6,
+  seqSpeedMode: 'normal'
+};
+
+let lastMultiHudKey = '';
+let lastBuffsKey = '';
+let lastSkillDockKey = '';
+let lastObservedTurn = -1;
+let lastObservedSoloScore = 0;
+let calloutHideTimer = null;
+
+function hideTableCallout() {
+  if (calloutHideTimer) {
+    clearTimeout(calloutHideTimer);
+    calloutHideTimer = null;
+  }
+  el.tableCallout.hidden = true;
+}
+
+function showTableCallout(text, { tone = 'brass', durationMs = 1350 } = {}) {
+  if (!text) return;
+  if (calloutHideTimer) {
+    clearTimeout(calloutHideTimer);
+    calloutHideTimer = null;
+  }
+  el.tableCallout.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-p4', 'is-warn');
+  if (tone && tone !== 'brass') {
+    el.tableCallout.classList.add(`is-${tone}`);
+  }
+  el.tableCalloutText.textContent = text;
+  el.tableCallout.hidden = false;
+  el.tableCallout.style.animation = 'none';
+  void el.tableCallout.offsetWidth;
+  el.tableCallout.style.animation = '';
+
+  calloutHideTimer = setTimeout(() => {
+    el.tableCallout.hidden = true;
+    calloutHideTimer = null;
+  }, durationMs);
+}
+
+function triggerScoreBump(node) {
+  if (!node) return;
+  node.classList.remove('is-bumped');
+  void node.offsetWidth;
+  node.classList.add('is-bumped');
+}
+
+function formatTime(totalSec) {
+  const sec = Math.max(0, Number(totalSec) || 0);
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function formatPeekLabel(seconds) {
+  const sec = normalizePeekSeconds(seconds);
+  if (sec === 0) return 'Tanpa intip';
+  const formatted = Number.isInteger(sec) ? String(sec) : String(sec).replace('.', ',');
+  return `${formatted} detik`;
+}
+
+function formatTurnLabel(seconds) {
+  const sec = normalizeTurnSeconds(seconds);
+  if (sec === 0) return 'Tanpa batas';
+  return `${sec} detik`;
+}
+
+function formatCountdown(ms) {
+  const sec = Math.max(0, ms / 1000);
+  return `${sec.toFixed(1).replace('.', ',')} dtk`;
+}
+
+function escapeHtml(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeInputText(text, maxLen = 24) {
+  return String(text || '')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, maxLen);
+}
+
+function sanitizeRoomCode(code) {
+  return String(code || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 12);
+}
+
+function getPlayerAccent(playerIndex) {
+  const p = PLAYER_PALETTES[playerIndex % PLAYER_PALETTES.length] || PLAYER_PALETTES[0];
+  return p.accent;
+}
+
+function showAlert(message, type = 'error', autoHideMs = 0) {
+  if (appState.alertAutoHideTimer) {
+    clearTimeout(appState.alertAutoHideTimer);
+    appState.alertAutoHideTimer = null;
+  }
+  el.globalAlertText.textContent = message;
+  el.globalAlert.classList.toggle('is-info', type === 'info');
+  el.globalAlert.hidden = false;
+  if (autoHideMs > 0) {
+    appState.alertAutoHideTimer = setTimeout(() => {
+      el.globalAlert.hidden = true;
+      appState.alertAutoHideTimer = null;
+    }, autoHideMs);
+  }
+}
+
+function hideAlert() {
+  if (appState.alertAutoHideTimer) {
+    clearTimeout(appState.alertAutoHideTimer);
+    appState.alertAutoHideTimer = null;
+  }
+  el.globalAlert.hidden = true;
+}
+
+function clearLoadingTimers() {
+  if (appState.loadingSwapTimer) {
+    clearTimeout(appState.loadingSwapTimer);
+    appState.loadingSwapTimer = null;
+  }
+  if (appState.loadingHideTimer) {
+    clearTimeout(appState.loadingHideTimer);
+    appState.loadingHideTimer = null;
+  }
+}
+
+function navigateWithTransition(titleText, actionFn, durationMs = 360) {
+  clearLoadingTimers();
+  hideAlert();
+
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion || !el.loadingOverlay) {
+    actionFn();
+    return;
+  }
+
+  el.loadingTitle.textContent = titleText;
+  el.loadingOverlay.hidden = false;
+
+  const swapDelay = Math.max(120, Math.floor(durationMs * 0.5));
+  appState.loadingSwapTimer = setTimeout(() => {
+    appState.loadingSwapTimer = null;
+    actionFn();
+  }, swapDelay);
+
+  appState.loadingHideTimer = setTimeout(() => {
+    appState.loadingHideTimer = null;
+    el.loadingOverlay.hidden = true;
+  }, durationMs);
+}
+
+function setView(viewName) {
+  const changed = appState.view !== viewName;
+  appState.view = viewName;
+
+  const isLanding = viewName === 'landing';
+  const isDesk =
+    viewName === 'hub' || viewName === 'setup' || viewName === 'lobby' || viewName === 'seq_setup';
+  const isPlaying = viewName === 'play' || viewName === 'seq_play';
+
+  el.appShell.classList.toggle('is-landing', isLanding);
+  el.appShell.classList.toggle('is-desk', isDesk);
+  el.appShell.classList.toggle('is-playing', isPlaying);
+  document.body.classList.toggle('is-viewport-locked', isPlaying);
+
+  el.mainTopbar.hidden = isPlaying;
+
+  el.viewLanding.hidden = !isLanding;
+  el.viewHub.hidden = viewName !== 'hub';
+  el.viewSetup.hidden = viewName !== 'setup';
+  el.viewLobby.hidden = viewName !== 'lobby';
+  el.viewPlay.hidden = viewName !== 'play';
+  el.viewSeqSetup.hidden = viewName !== 'seq_setup';
+  el.viewSeqPlay.hidden = viewName !== 'seq_play';
+
+  if (viewName !== 'play') {
+    el.resultModal.hidden = true;
+    hideTableCallout();
+    lastObservedTurn = -1;
+    lastObservedSoloScore = 0;
+    stopOnlineCountdown();
+    lastMultiHudKey = '';
+    lastBuffsKey = '';
+    lastSkillDockKey = '';
+  }
+
+  if (viewName !== 'seq_play') {
+    el.seqResultModal.hidden = true;
+    sequenceGame.stop();
+  }
+
+  if (!isPlaying) {
+    el.surrenderModal.hidden = true;
+  }
+
+  sound.setBgmDucked(viewName === 'seq_play');
+
+  if ((isLanding || isDesk) && changed) {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  } else if (viewName === 'play' && changed) {
+    requestAnimationFrame(() => board.forceResize());
+  } else if (viewName === 'seq_play' && changed) {
+    requestAnimationFrame(() => sequenceGame.forceResize());
+  }
+}
+
+function syncCardControls(gridEl, sliderEl, numberEl, count, disabled = false) {
+  const normalized = normalizeCardCount(count);
+  gridEl.querySelectorAll('.count-pill').forEach((btn) => {
+    const val = Number(btn.dataset.count);
+    btn.classList.toggle('is-selected', val === normalized);
+    btn.disabled = disabled;
+  });
+  sliderEl.value = String(normalized);
+  sliderEl.disabled = disabled;
+  numberEl.value = String(normalized);
+  numberEl.disabled = disabled;
+}
+
+function syncPeekControls(gridEl, sliderEl, numberEl, seconds, disabled = false) {
+  const normalized = normalizePeekSeconds(seconds);
+  gridEl.querySelectorAll('.count-pill').forEach((btn) => {
+    const val = Number(btn.dataset.peek);
+    btn.classList.toggle('is-selected', val === normalized);
+    btn.disabled = disabled;
+  });
+  sliderEl.value = String(normalized);
+  sliderEl.disabled = disabled;
+  numberEl.value = String(normalized);
+  numberEl.disabled = disabled;
+}
+
+function syncTurnControls(gridEl, sliderEl, numberEl, seconds, disabled = false) {
+  const normalized = normalizeTurnSeconds(seconds);
+  gridEl.querySelectorAll('.count-pill').forEach((btn) => {
+    const val = Number(btn.dataset.turn);
+    btn.classList.toggle('is-selected', val === normalized);
+    btn.disabled = disabled;
+  });
+  sliderEl.value = String(normalized);
+  sliderEl.disabled = disabled;
+  numberEl.value = String(normalized);
+  numberEl.disabled = disabled;
+}
+
+function syncPlayerCountPills(gridEl, count, disabled = false, minAllowed = 2) {
+  const normalized = normalizeMaxPlayers(count);
+  gridEl.querySelectorAll('.count-pill').forEach((btn) => {
+    const val = Number(btn.dataset.players);
+    btn.classList.toggle('is-selected', val === normalized);
+    btn.disabled = disabled || val < minAllowed;
+  });
+}
+
+function refreshLocalPlayerFields() {
+  const isMulti = appState.setupMode === 'local_multi';
+  const count = isMulti ? appState.localPlayerCount : 1;
+
+  el.localModeTitle.textContent = isMulti
+    ? 'Pengaturan Pemain 1 Layar (2-4 Orang)'
+    : 'Pengaturan Pemain Solo';
+  el.localModeDesc.textContent = isMulti
+    ? 'Pilih jumlah pemain dan isi nama di bawah, lalu atur jumlah kartu dan timer di sebelah kanan.'
+    : 'Atur nama Anda di kiri dan pilih jumlah kartu atau timer di sebelah kanan.';
+
+  el.localPlayerCountWrap.hidden = !isMulti;
+  el.localNamesGrid.classList.toggle('is-single', !isMulti);
+  syncPlayerCountPills(el.localPlayerCountGrid, appState.localPlayerCount, false);
+
+  el.labelP1Name.textContent = isMulti ? 'Pemain 1 (P1)' : 'Nama Pemain';
+  el.inputP1Name.placeholder = isMulti ? 'Pemain 1' : 'Nama Anda';
+
+  el.fieldP2Wrap.hidden = count < 2;
+  el.fieldP3Wrap.hidden = count < 3;
+  el.fieldP4Wrap.hidden = count < 4;
+}
+
+function refreshSetupDisplays() {
+  const count = appState.selectedCardCount;
+  const peek = appState.selectedPeekSeconds;
+  const turn = appState.selectedTurnSeconds;
+
+  syncCardControls(el.setupCardGrid, el.setupCardSlider, el.setupCardNumber, count, false);
+  syncPeekControls(el.setupPeekGrid, el.setupPeekSlider, el.setupPeekNumber, peek, false);
+  syncTurnControls(el.setupTurnGrid, el.setupTurnSlider, el.setupTurnNumber, turn, false);
+  syncPlayerCountPills(el.onlineMaxPlayersGrid, appState.onlineMaxPlayers, false);
+  refreshLocalPlayerFields();
+
+  el.setupGridSummary.textContent = `${count} kartu (${count / 2} pasang)`;
+  el.setupSummaryCards.textContent = `${count} Kartu (${count / 2} Pasang)`;
+
+  const peekLabel = formatPeekLabel(peek);
+  el.setupPeekSummary.textContent =
+    peek === 0 ? 'Langsung mulai tanpa intip' : `${peekLabel} sebelum kartu ditutup`;
+
+  const turnLabel = formatTurnLabel(turn);
+  el.setupTurnSummary.textContent =
+    turn === 0 ? 'Tanpa batas waktu per giliran' : `${turnLabel} (reset lagi tiap jawab benar)`;
+
+  const shortPeek = peek === 0 ? 'Mati' : `${String(peek).replace('.', ',')}d`;
+  const shortTurn = turn === 0 ? 'Bebas' : `${turn}d`;
+  el.setupSummaryTimers.textContent = `Intip ${shortPeek}, Jawab ${shortTurn}`;
+
+  el.setupSkillsToggle.classList.toggle('is-on', appState.skillsEnabled);
+  el.setupSkillsToggle.setAttribute('aria-pressed', String(appState.skillsEnabled));
+  el.setupSkillsToggle.textContent = appState.skillsEnabled ? 'Skill: Aktif' : 'Skill: Mati';
+  el.setupSummarySkills.textContent = appState.skillsEnabled ? 'Aktif (3 dari 12)' : 'Nonaktif';
+
+  el.createRoomSummary.textContent = `${count} Kartu · Intip ${shortPeek} · Jawab ${shortTurn} · Skill ${
+    appState.skillsEnabled ? 'Aktif' : 'Mati'
+  }`;
+}
+
+function renderSeqMiniBoardPreview(tileCount) {
+  if (!el.seqMiniBoardPreview) return;
+  const isFour = tileCount === 4;
+  el.seqMiniBoardPreview.classList.toggle('cols-2', isFour);
+  el.seqMiniBoardPreview.classList.toggle('cols-3', !isFour);
+
+  const items = [];
+  for (let i = 0; i < tileCount; i += 1) {
+    const sw = SEQ_PREVIEW_SWATCHES[i % SEQ_PREVIEW_SWATCHES.length];
+    items.push(
+      `<span class="seq-preview-tile" style="background:${sw.fill};color:${sw.ink}">${i + 1}</span>`
+    );
+  }
+  el.seqMiniBoardPreview.innerHTML = items.join('');
+}
+
+function refreshSeqSetupDisplays() {
+  const isMulti = appState.seqMode === 'multi';
+  el.seqModeTabs.forEach((tab) => {
+    const active = tab.dataset.seqMode === appState.seqMode;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+
+  el.seqPlayerCountWrap.hidden = !isMulti;
+  el.seqNamesGrid.classList.toggle('is-single', !isMulti);
+  syncPlayerCountPills(el.seqPlayerCountGrid, appState.seqPlayerCount, false);
+
+  const count = isMulti ? appState.seqPlayerCount : 1;
+  el.seqLabelP1.textContent = isMulti ? 'Pemain 1 (P1)' : 'Nama Pemain';
+  el.seqP1Name.placeholder = isMulti ? 'Pemain 1' : 'Nama Anda';
+  el.seqP2Wrap.hidden = count < 2;
+  el.seqP3Wrap.hidden = count < 3;
+  el.seqP4Wrap.hidden = count < 4;
+
+  el.seqTileGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.tiles) === appState.seqTileCount);
+  });
+  el.seqSpeedGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.speed === appState.seqSpeedMode);
+  });
+
+  renderSeqMiniBoardPreview(appState.seqTileCount);
+
+  const gridLabel =
+    appState.seqTileCount === 4 ? '4 Ubin (2x2)' : appState.seqTileCount === 6 ? '6 Ubin (3x2)' : '9 Ubin (3x3)';
+  const speedLabel =
+    appState.seqSpeedMode === 'santai' ? 'Santai' : appState.seqSpeedMode === 'kilat' ? 'Kilat' : 'Normal';
+
+  el.seqSummaryTiles.textContent = gridLabel;
+  el.seqSummarySpeed.textContent = speedLabel;
+  el.seqSummaryLives.textContent = isMulti
+    ? `2 Nyawa per Pemain (${count} Orang)`
+    : '1 Nyawa (Mode Solo)';
+}
+
+function updateSoundLabels() {
+  const onIcon = el.soundToggleBtn.querySelector('.ico-sound-on');
+  const offIcon = el.soundToggleBtn.querySelector('.ico-sound-off');
+  if (onIcon && offIcon) {
+    onIcon.hidden = sound.muted;
+    offIcon.hidden = !sound.muted;
+  } else {
+    el.soundToggleBtn.textContent = sound.muted ? 'Suara: Mati' : 'Suara: Nyala';
+  }
+  el.soundToggleBtn.classList.toggle('is-muted', sound.muted);
+  el.soundToggleBtn.setAttribute('aria-pressed', String(sound.muted));
+  el.soundToggleBtn.setAttribute(
+    'aria-label',
+    sound.muted ? 'Suara mati, klik untuk menyalakan' : 'Suara aktif, klik untuk membisukan'
+  );
+  el.soundToggleBtn.title = sound.muted ? 'Suara: Mati' : 'Suara: Nyala';
+
+  el.playSoundBtn.textContent = sound.muted ? 'Suara: Mati' : 'Suara';
+  el.playSoundBtn.setAttribute('aria-pressed', String(sound.muted));
+}
+
+function switchSetupMode(rawMode) {
+  const mode = rawMode === 'online' ? 'online_create' : rawMode;
+  appState.setupMode = mode;
+
+  el.modeTabs.forEach((tab) => {
+    const active = tab.dataset.mode === mode;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+
+  if (mode === 'online_join') {
+    el.memorySetupGrid.hidden = true;
+    el.joinRoomStage.hidden = false;
+    return;
+  }
+
+  el.memorySetupGrid.hidden = false;
+  el.joinRoomStage.hidden = true;
+
+  if (mode === 'online_create') {
+    el.localSetupForm.hidden = true;
+    el.onlineSetupWrap.hidden = false;
+  } else {
+    el.localSetupForm.hidden = false;
+    el.onlineSetupWrap.hidden = true;
+    refreshLocalPlayerFields();
+  }
+}
+
+function applyHubFilter(filterValue) {
+  const filter = filterValue || 'all';
+  appState.hubFilter = filter;
+
+  el.hubFilterBar.querySelectorAll('.filter-pill').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.filter === filter);
+  });
+
+  el.hubGamesGrid.querySelectorAll('.hub-game-card').forEach((card) => {
+    const status = card.dataset.status || '';
+    const modes = card.dataset.modes || '';
+    let visible = true;
+    if (filter === 'live') visible = status === 'live';
+    else if (filter === 'online') visible = modes.includes('online');
+    card.hidden = !visible;
+  });
+}
+
+function applyTurnTimerPill(remainingMs, currentTurn, mode) {
+  const isLow = remainingMs <= 2500;
+  const idx = mode === 'solo' ? 0 : currentTurn % 4;
+
+  el.turnTimerPill.hidden = false;
+  el.turnTimerText.textContent = `Jawab: ${formatCountdown(remainingMs)}`;
+  el.turnTimerPill.classList.toggle('is-low', isLow);
+  el.turnTimerPill.classList.toggle('is-p1', !isLow && idx === 0);
+  el.turnTimerPill.classList.toggle('is-p2', !isLow && idx === 1);
+  el.turnTimerPill.classList.toggle('is-p3', !isLow && idx === 2);
+  el.turnTimerPill.classList.toggle('is-p4', !isLow && idx === 3);
+
+  return isLow ? BAR_COLORS.low : getPlayerAccent(idx);
+}
+
+function stopOnlineCountdown() {
+  if (appState.onlineCountdownTimer) {
+    clearInterval(appState.onlineCountdownTimer);
+    appState.onlineCountdownTimer = null;
+  }
+  appState.onlineCountdownDeadline = 0;
+  appState.onlineCountdownTotalMs = 0;
+}
+
+function startOnlineCountdown({ kind, remainingMs, totalMs, currentTurn }) {
+  stopOnlineCountdown();
+  appState.onlineCountdownTotalMs = Math.max(remainingMs, totalMs || 1);
+  appState.onlineCountdownDeadline = performance.now() + remainingMs;
+
+  const tick = () => {
+    const rem = Math.max(0, appState.onlineCountdownDeadline - performance.now());
+    const ratio = rem / appState.onlineCountdownTotalMs;
+
+    if (kind === 'peek') {
+      el.peekPill.hidden = false;
+      el.peekSkipBtn.hidden = true;
+      el.turnTimerPill.hidden = true;
+      el.peekPillText.textContent = `Intip: ${formatCountdown(rem)}`;
+      board.setTopBar(ratio, BAR_COLORS.peek);
+    } else {
+      el.peekPill.hidden = true;
+      const barColor = applyTurnTimerPill(rem, currentTurn, 'online');
+      board.setTopBar(ratio, barColor);
+    }
+
+    if (rem <= 0) {
+      stopOnlineCountdown();
+    }
+  };
+
+  tick();
+  appState.onlineCountdownTimer = setInterval(tick, 50);
+}
+
+function renderMultiHudPlayers(players, currentTurn, selfIndex = -1, showTurnTag = true) {
+  const key = `${currentTurn}|${selfIndex}|${showTurnTag}|${players
+    .map((p) => `${p.name}:${p.score}:${p.pairs}:${Boolean(p.surrendered)}`)
+    .join(',')}`;
+  if (key === lastMultiHudKey) return;
+  lastMultiHudKey = key;
+
+  el.hudMultiPlayers.innerHTML = players
+    .map((p, idx) => {
+      const pClass = `is-p${idx + 1}`;
+      const isActive = !p.surrendered && idx === currentTurn;
+      const activeClass = isActive ? ' is-active' : '';
+      const surrenderedClass = p.surrendered ? ' is-surrendered' : '';
+      const displayName = idx === selfIndex ? `${p.name} (Anda)` : p.name;
+      const statusBadge = p.surrendered
+        ? '<span class="surrender-tag">Menyerah</span>'
+        : isActive && showTurnTag
+          ? '<span class="turn-live-tag">Jalan</span>'
+          : '';
+      return `
+        <div class="score-pill ${pClass}${activeClass}${surrenderedClass}">
+          <span class="player-badge">P${idx + 1}</span>
+          <span class="player-name" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
+          <strong class="score-num">${p.score}</strong>
+          <span class="pairs-num">(${p.pairs})</span>
+          ${statusBadge}
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function applyTurnSpotlight(spotlightEl, titleEl, subEl, { playerIndex, isWaiting = false, title, subtitle }) {
+  spotlightEl.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-p4', 'is-waiting');
+  if (isWaiting) {
+    spotlightEl.classList.add('is-waiting');
+  } else {
+    spotlightEl.classList.add(`is-p${(playerIndex % 4) + 1}`);
+  }
+  titleEl.textContent = title;
+  subEl.textContent = subtitle;
+}
+
+function renderActiveBuffs({ player, streak = 0, nextTurnPenaltySec = 0 }) {
+  const chips = [];
+  if (player?.buffs?.doublePoints) chips.push('Poin 2x Aktif');
+  if (player?.buffs?.shield) chips.push('Tameng Aktif');
+  if (streak >= 2) chips.push(`Seri ${streak}x`);
+  if (nextTurnPenaltySec > 0) chips.push(`Lawan -${nextTurnPenaltySec}d`);
+
+  const key = chips.join('|');
+  if (key === lastBuffsKey) return;
+  lastBuffsKey = key;
+
+  if (chips.length === 0) {
+    el.activeBuffs.hidden = true;
+    el.activeBuffs.innerHTML = '';
+    return;
+  }
+  el.activeBuffs.hidden = false;
+  el.activeBuffs.innerHTML = chips.map((c) => `<span class="buff-chip">${escapeHtml(c)}</span>`).join('');
+}
+
+function renderSkillDock({ skillsEnabled, ownerLabel, skills = [], canUse = false }) {
+  const key = !skillsEnabled || !Array.isArray(skills) || skills.length === 0
+    ? 'EMPTY'
+    : `${ownerLabel}|${canUse}|${skills.map((s) => `${s.id}:${Boolean(s.used)}`).join(',')}`;
+  if (key === lastSkillDockKey) return;
+  lastSkillDockKey = key;
+
+  if (key === 'EMPTY') {
+    el.skillDockWrap.hidden = true;
+    el.skillDock.innerHTML = '';
+    return;
+  }
+
+  el.skillDockWrap.hidden = false;
+  el.skillOwnerLabel.textContent = ownerLabel;
+
+  el.skillDock.innerHTML = skills
+    .map((entry, idx) => {
+      const def = getSkillDef(entry.id);
+      if (!def) return '';
+      const disabled = entry.used || !canUse;
+      const usedClass = entry.used ? ' is-used' : '';
+      const subText = entry.used ? 'Terpakai' : def.shortDesc;
+      return `
+        <button
+          type="button"
+          class="skill-btn${usedClass}"
+          data-skill="${escapeHtml(def.id)}"
+          title="${escapeHtml(`[${idx + 1}] ${def.name}: ${def.desc}`)}"
+          ${disabled ? 'disabled' : ''}
+        >
+          <kbd class="skill-hotkey">${idx + 1}</kbd>
+          <span class="skill-tag">${escapeHtml(def.tag)}</span>
+          <span class="skill-btn-text">
+            <strong>${escapeHtml(def.name)}</strong>
+            <span>${escapeHtml(subText)}</span>
+          </span>
+        </button>
+      `;
+    })
+    .join('');
+}
+
+// =====================================================
+// GAME INSTANCES
+// =====================================================
+const board = new CanvasBoard(el.canvas, {
+  onCardClick: async (cardIndex) => {
+    if (appState.activeMode === 'online') {
+      if (appState.pendingFlip) return;
+      appState.pendingFlip = true;
+      try {
+        sound.playFlip();
+        await onlineClient.flipCard(cardIndex);
+      } catch (err) {
+        showAlert(err.message);
+      } finally {
+        appState.pendingFlip = false;
+      }
+    } else {
+      localEngine.flipCard(cardIndex);
+    }
+  }
+});
+
+const localEngine = new LocalGameEngine({
+  onAudio: (event, arg) => {
+    if (event === 'flip') sound.playFlip();
+    else if (event === 'match') sound.playMatch(arg);
+    else if (event === 'mismatch') sound.playMismatch();
+    else if (event === 'timeout') sound.playTimeout();
+    else if (event === 'surrender') sound.playSurrender();
+    else if (event === 'skill') sound.playSkill();
+    else if (event === 'win') sound.playWin();
+  },
+  onChange: (state) => {
+    if (appState.activeMode === 'online') return;
+    renderLocalPlay(state);
+  }
+});
+
+const onlineClient = new OnlineClient({
+  onConnectionChange: (status) => {
+    if (appState.activeMode !== 'online') return;
+    el.onlineConnInfo.hidden = false;
+    if (status === 'connected') el.onlineConnInfo.textContent = 'Langsung';
+    else if (status === 'reconnecting') el.onlineConnInfo.textContent = 'Menyambung...';
+    else if (status === 'disconnected') el.onlineConnInfo.textContent = 'Terputus';
+  },
+  onError: (msg) => {
+    showAlert(msg);
+  },
+  onRoomState: (room, playerIndex) => {
+    appState.room = room;
+    appState.playerIndex = playerIndex;
+
+    if (appState.activeMode !== 'online') return;
+
+    if (
+      room.lastEvent &&
+      room.lastEvent.id !== appState.lastOnlineEventId &&
+      (room.lastEvent.type === 'host_changed' || room.lastEvent.type === 'player_left') &&
+      room.lastEvent.message
+    ) {
+      showAlert(room.lastEvent.message, 'info', 3000);
+    }
+
+    if (room.status === 'waiting') {
+      setView('lobby');
+      renderLobby(room, playerIndex);
+    } else {
+      setView('play');
+      renderOnlinePlay(room, playerIndex);
+    }
+  }
+});
+
+const sequenceGame = new SequenceCanvasGame(el.seqCanvas, {
+  onStateChange: (state) => {
+    if (appState.view !== 'seq_play') return;
+    renderSequencePlay(state);
+  }
+});
+
+// =====================================================
+// MEJA MEMORI RENDERING
+// =====================================================
+function renderLocalPlay(state) {
+  el.playModeInfo.textContent =
+    state.mode === 'solo'
+      ? `Solo | ${state.cardCount} Kartu`
+      : `${state.players.length}P Lokal | ${state.cardCount} Kartu`;
+  el.onlineConnInfo.hidden = true;
+  el.playSurrenderBtn.hidden = state.status === 'finished';
+  el.playRestartBtn.hidden = false;
+  el.playRestartBtn.textContent = 'Acak Ulang';
+
+  if (state.lastEvent && state.lastEvent.id !== appState.lastLocalEventId) {
+    appState.lastLocalEventId = state.lastEvent.id;
+    if (state.lastEvent.type === 'peek_started') {
+      showTableCallout('Intip & Hafalkan Posisi Kartu!', { tone: 'brass', durationMs: 1400 });
+    } else if (state.lastEvent.type === 'peek_ended') {
+      showTableCallout('Waktu Intip Selesai, Mulai!', { tone: 'brass', durationMs: 1200 });
+    } else if (state.lastEvent.type === 'turn_timeout') {
+      if (state.mode !== 'solo') {
+        const prevName = state.players[state.lastEvent.timedOutPlayer]?.name || 'Pemain';
+        const nextName = state.players[state.currentTurn]?.name || 'Lawan';
+        showTableCallout(`Waktu Habis! Giliran ${nextName}`, {
+          tone: `p${(state.currentTurn % 4) + 1}`,
+          durationMs: 1500
+        });
+        showAlert(`Waktu ${prevName} habis! Giliran berpindah ke ${nextName}.`, 'info', 2200);
+      } else {
+        showTableCallout('Waktu Jawab Habis! Seri Direset', { tone: 'warn', durationMs: 1300 });
+        showAlert('Waktu jawab habis! Seri direset dan timer mulai ulang.', 'info', 2000);
+      }
+    } else if (state.lastEvent.type === 'player_surrendered') {
+      const quitName = state.players[state.lastEvent.surrenderedPlayer]?.name || 'Pemain';
+      showTableCallout(`${quitName} Menyerah`, { tone: 'warn', durationMs: 1450 });
+      showAlert(`${quitName} menyerah! Permainan lanjut untuk pemain tersisa.`, 'info', 2600);
+    } else if (state.lastEvent.type === 'skill_used' && state.lastEvent.message) {
+      showTableCallout(state.lastEvent.message, { tone: 'brass', durationMs: 1500 });
+      showAlert(state.lastEvent.message, 'info', 2400);
+    } else if (state.lastEvent.type === 'match' && state.lastEvent.viaSkill && state.lastEvent.message) {
+      showTableCallout(state.lastEvent.message, { tone: 'brass', durationMs: 1450 });
+      showAlert(state.lastEvent.message, 'info', 2400);
+    } else if (state.lastEvent.type === 'shield_saved') {
+      const savedName = state.players[state.lastEvent.playerIndex]?.name || 'Pemain';
+      showTableCallout('Tameng Melindungi Giliran!', { tone: 'brass', durationMs: 1400 });
+      showAlert(`Tameng Giliran aktif! ${savedName} tetap lanjut bermain.`, 'info', 2400);
+    }
+  }
+
+  const activePlayer = state.players[state.currentTurn];
+  const isPlaying = state.status === 'playing' && !state.resolving;
+
+  if (state.mode !== 'solo' && state.status === 'playing') {
+    if (lastObservedTurn !== -1 && lastObservedTurn !== state.currentTurn) {
+      showTableCallout(`Giliran ${activePlayer.name} (P${state.currentTurn + 1})`, {
+        tone: `p${(state.currentTurn % 4) + 1}`,
+        durationMs: 1200
+      });
+    }
+    lastObservedTurn = state.currentTurn;
+  } else {
+    lastObservedTurn = -1;
+  }
+
+  if (state.mode === 'solo') {
+    el.hudSolo.hidden = false;
+    el.hudDuel.hidden = true;
+
+    const p = state.players[0];
+    if (p.score > lastObservedSoloScore) {
+      triggerScoreBump(el.soloScore);
+    }
+    lastObservedSoloScore = p.score;
+    el.soloScore.textContent = String(p.score);
+    el.soloPairs.textContent = `${p.pairs}/${state.cardCount / 2}`;
+    el.soloMoves.textContent = String(state.moves);
+    el.soloTime.textContent = formatTime(state.elapsedSec);
+    el.soloStreak.textContent = `${state.streak}x`;
+
+    applyTurnSpotlight(el.turnSpotlight, el.duelStatusText, el.duelStreakText, {
+      playerIndex: 0,
+      isWaiting: state.status !== 'playing',
+      title: state.status === 'peeking' ? 'Hafalkan Kartu!' : 'Mode Solo: Giliran Jalan',
+      subtitle:
+        state.status === 'peeking'
+          ? 'Tutup otomatis saat waktu intip habis'
+          : 'Pilih 2 kartu atau aktifkan skill'
+    });
+  } else {
+    el.hudSolo.hidden = true;
+    el.hudDuel.hidden = false;
+
+    renderMultiHudPlayers(state.players, state.currentTurn, -1, state.status === 'playing');
+
+    applyTurnSpotlight(el.turnSpotlight, el.duelStatusText, el.duelStreakText, {
+      playerIndex: state.currentTurn,
+      isWaiting: state.status !== 'playing',
+      title:
+        state.status === 'peeking'
+          ? 'Hafalkan Kartu!'
+          : `Giliran Jalan: ${activePlayer.name} (P${state.currentTurn + 1})`,
+      subtitle:
+        state.status === 'peeking'
+          ? `Mulai pertama oleh ${activePlayer.name}`
+          : state.streak > 0
+            ? `Seri ${state.streak}x aktif, terus jawab!`
+            : 'Benar = lanjut terus & reset waktu'
+    });
+  }
+
+  renderActiveBuffs({
+    player: activePlayer,
+    streak: state.streak,
+    nextTurnPenaltySec: state.nextTurnPenaltySec
+  });
+
+  renderSkillDock({
+    skillsEnabled: state.skillsEnabled,
+    ownerLabel: state.mode === 'solo' ? 'Skill Anda' : `Skill P${state.currentTurn + 1}`,
+    skills: activePlayer?.skills || [],
+    canUse: isPlaying && !activePlayer?.surrendered
+  });
+
+  let topBarRatio = 0;
+  let topBarColor = BAR_COLORS.peek;
+
+  if (state.status === 'peeking' && state.peekDurationMs > 0) {
+    topBarRatio = state.peekRemainingMs / state.peekDurationMs;
+    topBarColor = BAR_COLORS.peek;
+    el.peekPill.hidden = false;
+    el.peekSkipBtn.hidden = false;
+    el.peekPillText.textContent = `Intip: ${formatCountdown(state.peekRemainingMs)}`;
+    el.turnTimerPill.hidden = true;
+  } else if (
+    state.status === 'playing' &&
+    !state.resolving &&
+    state.turnSeconds > 0 &&
+    state.turnDurationMs > 0
+  ) {
+    el.peekPill.hidden = true;
+    topBarRatio = state.turnRemainingMs / state.turnDurationMs;
+    topBarColor = applyTurnTimerPill(state.turnRemainingMs, state.currentTurn, state.mode);
+  } else {
+    el.peekPill.hidden = true;
+    el.turnTimerPill.hidden = true;
+  }
+
+  const localTurnPlayer = state.players[state.currentTurn];
+  board.setState({
+    deck: state.deck,
+    cardCount: state.cardCount,
+    canInteract: isPlaying,
+    mode: state.mode,
+    lastEvent: state.lastEvent,
+    topBarRatio,
+    topBarColor,
+    frameColor: state.status === 'playing' ? getPlayerAccent(state.currentTurn) : undefined,
+    turnLabel:
+      state.status === 'playing' && state.mode !== 'solo' && localTurnPlayer
+        ? `P${state.currentTurn + 1}: ${localTurnPlayer.name}`
+        : ''
+  });
+
+  if (state.status === 'finished') {
+    openLocalResultModal(state);
+  } else {
+    el.resultModal.hidden = true;
+  }
+}
+
+function renderLobby(room, playerIndex) {
+  const isHost = playerIndex === 0;
+  el.lobbyRoomCode.textContent = room.code;
+
+  const joinedPlayers = (room.players || []).filter(Boolean);
+  const maxPlayers = normalizeMaxPlayers(room.maxPlayers ?? Math.max(2, joinedPlayers.length));
+
+  syncPlayerCountPills(
+    el.lobbyMaxPlayersGrid,
+    maxPlayers,
+    !isHost,
+    Math.max(2, joinedPlayers.length)
+  );
+
+  const slotsHtml = [];
+  for (let i = 0; i < maxPlayers; i += 1) {
+    const p = joinedPlayers[i];
+    const roleLabel = i === 0 ? 'Host' : 'Tamu';
+    if (p) {
+      const youTag = i === playerIndex ? ' (Anda)' : '';
+      const statusText = p.connected ? 'Terhubung' : 'Bergabung';
+      slotsHtml.push(`
+        <div class="player-slot is-p${i + 1}">
+          <div class="slot-head">
+            <span class="player-badge">P${i + 1}</span>
+            <span class="slot-role">${roleLabel}</span>
+          </div>
+          <strong class="slot-name">${escapeHtml(p.name)}${youTag}</strong>
+          <span class="slot-status">${statusText}</span>
+        </div>
+      `);
+    } else {
+      slotsHtml.push(`
+        <div class="player-slot is-p${i + 1} is-empty">
+          <div class="slot-head">
+            <span class="player-badge">P${i + 1}</span>
+            <span class="slot-role">${roleLabel}</span>
+          </div>
+          <strong class="slot-name">Menunggu pemain...</strong>
+          <span class="slot-status">Slot kosong</span>
+        </div>
+      `);
+    }
+  }
+  el.lobbyPlayersGrid.innerHTML = slotsHtml.join('');
+
+  syncCardControls(el.lobbyCardGrid, el.lobbyCardSlider, el.lobbyCardNumber, room.cardCount, !isHost);
+  syncPeekControls(el.lobbyPeekGrid, el.lobbyPeekSlider, el.lobbyPeekNumber, room.peekSeconds, !isHost);
+  syncTurnControls(el.lobbyTurnGrid, el.lobbyTurnSlider, el.lobbyTurnNumber, room.turnSeconds, !isHost);
+
+  el.lobbyConfigHint.textContent = isHost
+    ? `${room.cardCount} kartu (${room.cardCount / 2} pasang)`
+    : `Host memilih ${room.cardCount} kartu (${room.cardCount / 2} pasang)`;
+  el.lobbyPeekHint.textContent = formatPeekLabel(room.peekSeconds);
+  el.lobbyTurnHint.textContent =
+    room.turnSeconds === 0 ? 'Tanpa batas waktu' : `${room.turnSeconds} detik per giliran`;
+
+  const skillsOn = room.skillsEnabled !== false;
+  el.lobbySkillsToggle.classList.toggle('is-on', skillsOn);
+  el.lobbySkillsToggle.disabled = !isHost;
+  el.lobbySkillsToggle.setAttribute('aria-pressed', String(skillsOn));
+  el.lobbySkillsToggle.textContent = skillsOn ? 'Skill: Aktif' : 'Skill: Mati';
+  el.lobbySkillsHint.textContent = skillsOn
+    ? '3 skill acak (dari 12) dibagikan saat mulai'
+    : 'Mode klasik tanpa skill';
+
+  const joinedCount = joinedPlayers.length;
+  el.lobbyStartBtn.hidden = !isHost;
+  el.lobbyStartBtn.disabled = !isHost || joinedCount < 2;
+  el.lobbyStartBtn.textContent =
+    joinedCount >= 2 ? `Mulai (${joinedCount} Pemain)` : 'Mulai Duel';
+
+  if (joinedCount < 2) {
+    el.lobbyWaitNote.textContent = `Bagikan kode/link ke teman (${joinedCount}/${maxPlayers} pemain).`;
+  } else if (isHost) {
+    el.lobbyWaitNote.textContent = `${joinedCount}/${maxPlayers} pemain masuk. Bisa langsung mulai atau tunggu teman lain.`;
+  } else {
+    el.lobbyWaitNote.textContent = `${joinedCount}/${maxPlayers} pemain masuk. Menunggu Host memulai...`;
+  }
+}
+
+function renderOnlinePlay(room, playerIndex) {
+  const isHost = playerIndex === 0;
+  const me = room.players[playerIndex];
+  const iSurrendered = Boolean(me?.surrendered);
+
+  el.playModeInfo.textContent = `Room ${room.code} | ${room.players.length}P | ${room.cardCount} Kartu`;
+  el.onlineConnInfo.hidden = false;
+  el.playSurrenderBtn.hidden = room.status === 'finished' || iSurrendered;
+  el.playRestartBtn.hidden = room.status !== 'finished';
+  el.playRestartBtn.textContent = 'Hasil & Main Lagi';
+
+  el.hudSolo.hidden = true;
+  el.hudDuel.hidden = false;
+
+  renderMultiHudPlayers(room.players, room.currentTurn, playerIndex, room.status === 'playing');
+
+  const isMyTurn = !iSurrendered && room.currentTurn === playerIndex && room.status === 'playing';
+  const activePlayer = room.players[room.currentTurn];
+
+  let initialBarRatio = 0;
+  let initialBarColor = BAR_COLORS.peek;
+
+  if (room.status === 'peeking') {
+    applyTurnSpotlight(el.turnSpotlight, el.duelStatusText, el.duelStreakText, {
+      playerIndex: room.currentTurn,
+      isWaiting: false,
+      title: 'Hafalkan Kartu!',
+      subtitle: `Giliran pertama: ${activePlayer?.name || 'Pemain 1'}`
+    });
+    initialBarRatio = room.peekDurationMs > 0 ? room.peekRemainingMs / room.peekDurationMs : 0;
+    initialBarColor = BAR_COLORS.peek;
+    startOnlineCountdown({
+      kind: 'peek',
+      remainingMs: room.peekRemainingMs,
+      totalMs: room.peekDurationMs,
+      currentTurn: room.currentTurn
+    });
+  } else if (
+    room.status === 'playing' &&
+    !room.resolving &&
+    room.turnSeconds > 0 &&
+    room.turnDurationMs > 0
+  ) {
+    applyTurnSpotlight(el.turnSpotlight, el.duelStatusText, el.duelStreakText, {
+      playerIndex: room.currentTurn,
+      isWaiting: !isMyTurn,
+      title: isMyTurn
+        ? `Giliran Anda Jalan! (P${playerIndex + 1})`
+        : `Giliran Jalan: ${activePlayer?.name || 'Lawan'} (P${room.currentTurn + 1})`,
+      subtitle: iSurrendered
+        ? 'Anda sudah menyerah pada ronde ini'
+        : isMyTurn
+          ? room.streak > 0
+            ? `Seri ${room.streak}x aktif, lanjut terus!`
+            : 'Pilih 2 kartu atau pakai skill'
+          : 'Menunggu langkah pemain aktif'
+    });
+    initialBarRatio = room.turnRemainingMs / room.turnDurationMs;
+    initialBarColor = getPlayerAccent(room.currentTurn);
+    startOnlineCountdown({
+      kind: 'turn',
+      remainingMs: room.turnRemainingMs,
+      totalMs: room.turnDurationMs,
+      currentTurn: room.currentTurn
+    });
+  } else {
+    stopOnlineCountdown();
+    el.peekPill.hidden = true;
+    el.turnTimerPill.hidden = true;
+    applyTurnSpotlight(el.turnSpotlight, el.duelStatusText, el.duelStreakText, {
+      playerIndex: room.currentTurn,
+      isWaiting: !isMyTurn,
+      title: isMyTurn
+        ? `Giliran Anda Jalan! (P${playerIndex + 1})`
+        : `Giliran Jalan: ${activePlayer?.name || 'Lawan'} (P${room.currentTurn + 1})`,
+      subtitle: iSurrendered
+        ? 'Anda sudah menyerah pada ronde ini'
+        : isMyTurn
+          ? 'Pilih 2 kartu atau pakai skill'
+          : 'Menunggu langkah pemain aktif'
+    });
+  }
+
+  renderActiveBuffs({
+    player: activePlayer,
+    streak: room.streak,
+    nextTurnPenaltySec: room.nextTurnPenaltySec
+  });
+
+  renderSkillDock({
+    skillsEnabled: room.skillsEnabled !== false,
+    ownerLabel: 'Skill Anda',
+    skills: me?.skills || [],
+    canUse: isMyTurn && !room.resolving
+  });
+
+  if (room.status === 'playing') {
+    if (lastObservedTurn !== -1 && lastObservedTurn !== room.currentTurn) {
+      showTableCallout(
+        isMyTurn
+          ? 'Giliran Anda Jalan!'
+          : `Giliran ${activePlayer?.name || 'Lawan'} (P${room.currentTurn + 1})`,
+        { tone: `p${(room.currentTurn % 4) + 1}`, durationMs: 1200 }
+      );
+    }
+    lastObservedTurn = room.currentTurn;
+  } else {
+    lastObservedTurn = -1;
+  }
+
+  if (room.lastEvent && room.lastEvent.id !== appState.lastOnlineEventId) {
+    appState.lastOnlineEventId = room.lastEvent.id;
+    if (room.lastEvent.type === 'peek_started') {
+      showTableCallout('Intip & Hafalkan Posisi Kartu!', { tone: 'brass', durationMs: 1400 });
+    } else if (room.lastEvent.type === 'card_flipped' && room.lastEvent.playerIndex !== playerIndex) {
+      sound.playFlip();
+    } else if (room.lastEvent.type === 'peek_ended') {
+      sound.playFlip();
+      showTableCallout('Waktu Intip Selesai, Mulai!', { tone: 'brass', durationMs: 1200 });
+    } else if (room.lastEvent.type === 'match') {
+      if (room.status === 'finished') sound.playWin();
+      else sound.playMatch(room.lastEvent.streak);
+      if (room.lastEvent.viaSkill && room.lastEvent.message) {
+        showTableCallout(room.lastEvent.message, { tone: 'brass', durationMs: 1450 });
+        showAlert(room.lastEvent.message, 'info', 2400);
+      }
+    } else if (room.lastEvent.type === 'mismatch') {
+      sound.playMismatch();
+    } else if (room.lastEvent.type === 'turn_timeout') {
+      sound.playTimeout();
+      const timedOutName = room.players[room.lastEvent.timedOutPlayer]?.name || 'Pemain';
+      const nextName = room.players[room.currentTurn]?.name || 'Lawan';
+      showTableCallout(`Waktu Habis! Giliran ${nextName}`, {
+        tone: `p${(room.currentTurn % 4) + 1}`,
+        durationMs: 1450
+      });
+      showAlert(`Waktu ${timedOutName} habis! Giliran berpindah ke ${nextName}.`, 'info', 2200);
+    } else if (room.lastEvent.type === 'player_surrendered') {
+      sound.playSurrender();
+      const quitName = room.players[room.lastEvent.surrenderedPlayer]?.name || 'Pemain';
+      showTableCallout(`${quitName} Menyerah`, { tone: 'warn', durationMs: 1450 });
+      showAlert(`${quitName} menyerah! Permainan lanjut untuk pemain tersisa.`, 'info', 2600);
+    } else if (room.lastEvent.type === 'surrender_end') {
+      sound.playSurrender();
+    } else if (room.lastEvent.type === 'skill_used') {
+      sound.playSkill();
+      if (room.lastEvent.message) {
+        showTableCallout(room.lastEvent.message, { tone: 'brass', durationMs: 1500 });
+        showAlert(room.lastEvent.message, 'info', 2400);
+      }
+    } else if (room.lastEvent.type === 'shield_saved') {
+      sound.playSkill();
+      const savedName = room.players[room.lastEvent.playerIndex]?.name || 'Pemain';
+      showTableCallout('Tameng Melindungi Giliran!', { tone: 'brass', durationMs: 1400 });
+      showAlert(`Tameng Giliran aktif! ${savedName} tetap lanjut bermain.`, 'info', 2400);
+    }
+  }
+
+  board.setState({
+    deck: room.deck,
+    cardCount: room.cardCount,
+    canInteract: isMyTurn && !room.resolving,
+    mode: 'online',
+    lastEvent: room.lastEvent,
+    topBarRatio: initialBarRatio,
+    topBarColor: initialBarColor,
+    frameColor: room.status === 'playing' ? getPlayerAccent(room.currentTurn) : undefined,
+    turnLabel:
+      room.status === 'playing' && room.players[room.currentTurn]
+        ? `P${room.currentTurn + 1}: ${room.players[room.currentTurn].name}`
+        : ''
+  });
+
+  if (room.status === 'finished') {
+    openOnlineResultModal(room, isHost);
+  } else {
+    el.resultModal.hidden = true;
+  }
+}
+
+// =====================================================
+// URUT KILAT RENDERING
+// =====================================================
+function renderSequencePlay(state) {
+  el.seqPlayMeta.textContent =
+    state.mode === 'solo'
+      ? `Solo | ${state.tileCount} Ubin`
+      : `${state.players.length}P Lokal | ${state.tileCount} Ubin`;
+  el.seqSurrenderBtn.hidden = state.phase === 'finished';
+
+  if (state.mode === 'solo') {
+    el.seqHudSolo.hidden = false;
+    el.seqHudMulti.hidden = true;
+    el.seqSoloScore.textContent = String(state.players[0].score);
+    el.seqSoloLen.textContent = String(state.sequenceLength);
+    el.seqSoloRound.textContent = String(state.roundLevel);
+
+    applyTurnSpotlight(el.seqTurnSpotlight, el.seqStatusTitle, el.seqStatusSub, {
+      playerIndex: 0,
+      isWaiting: state.phase !== 'input',
+      title:
+        state.phase === 'showing'
+          ? 'Perhatikan Pola'
+          : state.phase === 'input'
+            ? 'Giliran Anda Ulangi Pola!'
+            : 'Ronde Selesai',
+      subtitle: state.statusNote
+    });
+  } else {
+    el.seqHudSolo.hidden = true;
+    el.seqHudMulti.hidden = false;
+    el.seqHudMulti.innerHTML = state.players
+      .map((p, idx) => {
+        const isActive = !p.surrendered && idx === state.currentTurn;
+        const activeClass = isActive ? ' is-active' : '';
+        const surClass = p.surrendered ? ' is-surrendered' : '';
+        const badge = p.surrendered
+          ? '<span class="surrender-tag">Gugur</span>'
+          : isActive && state.phase === 'input'
+            ? '<span class="turn-live-tag">Jalan</span>'
+            : `<span class="pairs-num">${p.lives} nyawa</span>`;
+        return `
+          <div class="score-pill is-p${idx + 1}${activeClass}${surClass}">
+            <span class="player-badge">P${idx + 1}</span>
+            <span class="player-name">${escapeHtml(p.name)}</span>
+            <strong class="score-num">${p.score}</strong>
+            ${badge}
+          </div>
+        `;
+      })
+      .join('');
+
+    const activePlayer = state.players[state.currentTurn];
+    applyTurnSpotlight(el.seqTurnSpotlight, el.seqStatusTitle, el.seqStatusSub, {
+      playerIndex: state.currentTurn,
+      isWaiting: state.phase !== 'input',
+      title:
+        state.phase === 'showing'
+          ? `Siap-siap ${activePlayer.name} (P${state.currentTurn + 1})`
+          : `Giliran Jalan: ${activePlayer.name} (P${state.currentTurn + 1})`,
+      subtitle: state.statusNote
+    });
+  }
+
+  if (state.phase === 'finished') {
+    openSequenceResultModal(state);
+  } else {
+    el.seqResultModal.hidden = true;
+  }
+}
+
+function openSequenceResultModal(state) {
+  el.surrenderModal.hidden = true;
+  if (state.mode === 'solo') {
+    const p = state.players[0];
+    el.seqResultTitle.textContent = state.endedBySurrender
+      ? 'Anda Menyerah'
+      : `Skor Akhir: ${p.score}`;
+    el.seqResultSubtitle.textContent = state.endedBySurrender
+      ? `Berhenti pada pola ${state.sequenceLength} langkah.`
+      : `Berhasil menuntaskan ${p.cleared} ronde pola (${state.tileCount} ubin).`;
+
+    const bestText = state.bestRecord
+      ? `${state.bestRecord.score} poin (pola ${state.bestRecord.level})`
+      : '-';
+
+    el.seqResultSummary.innerHTML = `
+      <div class="solo-score-hero${state.endedBySurrender ? ' is-surrendered' : ''}${state.isNewBest ? ' is-new-best' : ''}">
+        <span class="solo-score-label">${state.isNewBest ? 'Rekor Pribadi Baru!' : 'Skor Anda'}</span>
+        <strong class="solo-score-val">${p.score}</strong>
+        <span class="solo-score-unit">poin</span>
+      </div>
+      <div class="solo-stat-grid">
+        <div class="solo-stat"><span>Ronde Selesai</span><strong>${p.cleared}</strong></div>
+        <div class="solo-stat"><span>Tempo</span><strong>${state.speedMode}</strong></div>
+        <div class="solo-stat is-wide"><span>Rekor ${state.tileCount} Ubin</span><strong>${bestText}</strong></div>
+      </div>
+    `;
+    setResultModeBadge('seq-result', 'Mode Solo', state.endedBySurrender);
+  } else {
+    const heading = describeWinnersHeading(state.players, state.winners, -1);
+    el.seqResultTitle.textContent = heading.title;
+    el.seqResultSubtitle.textContent = state.endedBySurrender
+      ? 'Ronde berakhir karena lawan menyerah.'
+      : `Mencapai pola sepanjang ${state.sequenceLength} langkah.`;
+
+    const winnerSet = new Set(state.winners || []);
+    const ranked = state.players
+      .map((p, idx) => ({ ...p, originalIndex: idx }))
+      .sort((a, b) => {
+        if (Boolean(a.surrendered) !== Boolean(b.surrendered)) return a.surrendered ? 1 : -1;
+        return b.score - a.score;
+      });
+
+    el.seqResultSummary.innerHTML = `<div class="podium-list">${buildPodiumHtml(ranked, winnerSet, (p) =>
+      p.surrendered ? 'Gugur / Menyerah' : `${p.cleared} pola selesai`
+    )}</div>`;
+    setResultModeBadge('seq-result', 'Main Bareng 1 Layar', false);
+  }
+  el.seqResultModal.hidden = false;
+}
+
+// =====================================================
+// RESULT MODALS (MEJA MEMORI)
+// =====================================================
+function refreshResultControls(disabled = false) {
+  syncCardControls(
+    el.resultCardGrid,
+    el.resultCardSlider,
+    el.resultCardNumber,
+    appState.rematchCardCount,
+    disabled
+  );
+  syncPeekControls(
+    el.resultPeekGrid,
+    el.resultPeekSlider,
+    el.resultPeekNumber,
+    appState.rematchPeekSeconds,
+    disabled
+  );
+  syncTurnControls(
+    el.resultTurnGrid,
+    el.resultTurnSlider,
+    el.resultTurnNumber,
+    appState.rematchTurnSeconds,
+    disabled
+  );
+  el.resultGridHint.textContent = `${appState.rematchCardCount} kartu (${appState.rematchCardCount / 2} pasang)`;
+  el.resultPeekHint.textContent = formatPeekLabel(appState.rematchPeekSeconds);
+  el.resultTurnHint.textContent = formatTurnLabel(appState.rematchTurnSeconds);
+  const pill = document.getElementById('result-drawer-pill');
+  if (pill) {
+    const peek = appState.rematchPeekSeconds;
+    const turn = appState.rematchTurnSeconds;
+    pill.textContent = `${appState.rematchCardCount} Kartu · Intip ${peek ? String(peek).replace('.', ',') + 'd' : 'Mati'} · Jawab ${turn ? turn + 'd' : 'Bebas'}`;
+  }
+}
+
+function setResultModeBadge(prefix, label, surrendered = false) {
+  const badge = document.getElementById(`${prefix}-mode-badge`);
+  const banner = document.getElementById(`${prefix}-hero-banner`);
+  if (badge) badge.textContent = label;
+  if (banner) banner.classList.toggle('is-surrendered', Boolean(surrendered));
+}
+
+function buildPodiumHtml(ranked, winnerSet, subFn) {
+  return ranked
+    .map((p, rankIdx) => {
+      const isWin = winnerSet.has(p.originalIndex);
+      const pClass = ` is-p${p.originalIndex + 1}`;
+      const stateClass = p.surrendered ? ' is-surrendered' : isWin ? ' is-champion' : '';
+      return `
+        <div class="podium-row${pClass}${stateClass}">
+          <span class="podium-rank">${isWin && !p.surrendered ? '&#9733;' : rankIdx + 1}</span>
+          <span class="podium-avatar">P${p.originalIndex + 1}</span>
+          <span class="podium-name">
+            <strong>${escapeHtml(p.name)}</strong>
+            <small>${subFn(p)}</small>
+          </span>
+          <span class="podium-score">${p.score}<small>poin</small></span>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function buildMultiSummaryHtml(players, winnersList) {
+  const winnerSet = new Set(winnersList || []);
+  const ranked = players
+    .map((p, idx) => ({ ...p, originalIndex: idx }))
+    .sort((a, b) => {
+      if (Boolean(a.surrendered) !== Boolean(b.surrendered)) {
+        return a.surrendered ? 1 : -1;
+      }
+      return b.score - a.score || b.pairs - a.pairs;
+    });
+
+  return `<div class="podium-list">${buildPodiumHtml(ranked, winnerSet, (p) =>
+    p.surrendered ? `Menyerah · ${p.pairs} pasang` : `${p.pairs} pasang · Seri maks ${p.maxStreak}x`
+  )}</div>`;
+}
+
+function describeWinnersHeading(players, winners, selfIndex = -1) {
+  if (!winners || winners.length === 0) {
+    return { title: 'Ronde Selesai' };
+  }
+  if (winners.length === 1) {
+    const idx = winners[0];
+    const name = players[idx]?.name || `Pemain ${idx + 1}`;
+    return { title: idx === selfIndex ? 'Anda Menang!' : `${name} Menang!` };
+  }
+  const names = winners.map((i) => players[i]?.name || `P${i + 1}`);
+  return { title: `Seri: ${names.join(' & ')}` };
+}
+
+function openLocalResultModal(state) {
+  appState.rematchCardCount = state.cardCount;
+  appState.rematchPeekSeconds = state.peekSeconds;
+  appState.rematchTurnSeconds = state.turnSeconds;
+  refreshResultControls(false);
+
+  el.resultCardConfig.hidden = false;
+  el.resultCardConfig.open = false;
+  el.resultOnlineNote.hidden = true;
+  el.resultRematchBtn.disabled = false;
+  el.resultRematchBtn.textContent = 'Main Lagi';
+  setResultModeBadge('result', state.mode === 'solo' ? 'Mode Solo' : 'Main Bareng 1 Layar', state.endedBySurrender);
+
+  if (state.mode === 'solo') {
+    const p = state.players[0];
+    if (state.endedBySurrender) {
+      el.resultTitle.textContent = 'Anda Menyerah';
+      el.resultSubtitle.textContent = `Menemukan ${p.pairs} dari ${state.cardCount / 2} pasangan. Seluruh kartu telah dibuka di meja.`;
+    } else {
+      el.resultTitle.textContent = state.isNewBest
+        ? `Rekor Baru: ${p.score} Poin!`
+        : `Skor Akhir: ${p.score}`;
+      el.resultSubtitle.textContent = `Semua ${state.cardCount / 2} pasangan ditemukan dalam ${state.moves} langkah.`;
+    }
+
+    const bestText = state.bestRecord
+      ? `${state.bestRecord.score} poin (${formatTime(state.bestRecord.elapsedSec)})`
+      : '-';
+
+    el.resultSummary.innerHTML = `
+      <div class="solo-score-hero${state.endedBySurrender ? ' is-surrendered' : ''}${state.isNewBest ? ' is-new-best' : ''}">
+        <span class="solo-score-label">${state.isNewBest ? 'Rekor Pribadi Baru!' : 'Skor Anda'}</span>
+        <strong class="solo-score-val">${p.score}</strong>
+        <span class="solo-score-unit">poin</span>
+      </div>
+      <div class="solo-stat-grid">
+        <div class="solo-stat"><span>Waktu</span><strong>${formatTime(state.elapsedSec)}</strong></div>
+        <div class="solo-stat"><span>Langkah</span><strong>${state.moves}</strong></div>
+        <div class="solo-stat"><span>Seri Terbaik</span><strong>${p.maxStreak}x</strong></div>
+        <div class="solo-stat"><span>Rekor ${state.cardCount} Kartu</span><strong>${bestText}</strong></div>
+      </div>
+    `;
+  } else {
+    const heading = describeWinnersHeading(state.players, state.winners, -1);
+    el.resultTitle.textContent = heading.title;
+    el.resultSubtitle.textContent = state.endedBySurrender
+      ? `Ronde ${state.round} berakhir karena lawan menyerah. Seluruh sisa kartu telah dibuka.`
+      : `Ronde ${state.round} selesai dalam ${state.moves} langkah.`;
+    el.resultSummary.innerHTML = buildMultiSummaryHtml(state.players, state.winners);
+  }
+
+  el.surrenderModal.hidden = true;
+  el.resultModal.hidden = false;
+}
+
+function openOnlineResultModal(room, isHost) {
+  appState.rematchCardCount = room.cardCount;
+  appState.rematchPeekSeconds = room.peekSeconds;
+  appState.rematchTurnSeconds = room.turnSeconds;
+  refreshResultControls(!isHost);
+
+  const winners =
+    Array.isArray(room.winners) && room.winners.length > 0
+      ? room.winners
+      : typeof room.winner === 'number'
+        ? [room.winner]
+        : [];
+  const heading = describeWinnersHeading(room.players, winners, appState.playerIndex);
+  el.resultTitle.textContent = heading.title;
+  el.resultSubtitle.textContent = room.endedBySurrender
+    ? `Ronde ${room.round} berakhir karena lawan menyerah. Seluruh sisa kartu telah dibuka.`
+    : `Ronde ${room.round} selesai dalam ${room.moves} langkah.`;
+
+  el.resultSummary.innerHTML = buildMultiSummaryHtml(room.players, winners);
+  setResultModeBadge('result', 'Duel Online Room', room.endedBySurrender);
+  el.resultCardConfig.open = false;
+
+  const guests = room.players.slice(1);
+  const readyGuests = guests.filter((g) => g.rematchReady).length;
+
+  el.resultOnlineNote.hidden = false;
+  if (isHost) {
+    el.resultOnlineNote.textContent =
+      readyGuests > 0
+        ? `${readyGuests} dari ${guests.length} teman sudah siap bermain lagi.`
+        : 'Atur jumlah kartu, intip, atau waktu jawab di atas, lalu mulai ronde baru tanpa refresh.';
+    el.resultRematchBtn.textContent = 'Mulai Ronde Berikutnya';
+    el.resultRematchBtn.disabled = false;
+  } else {
+    const me = room.players[appState.playerIndex];
+    const ready = Boolean(me?.rematchReady);
+    el.resultOnlineNote.textContent = ready
+      ? 'Anda sudah menandai siap. Menunggu Host memulai ronde berikutnya.'
+      : `Host memilih ${room.cardCount} kartu, intip ${formatPeekLabel(room.peekSeconds)}, jawab ${formatTurnLabel(room.turnSeconds)}.`;
+    el.resultRematchBtn.textContent = ready ? 'Sudah Siap' : 'Siap Main Lagi';
+    el.resultRematchBtn.disabled = ready;
+  }
+
+  el.surrenderModal.hidden = true;
+  el.resultModal.hidden = false;
+}
+
+async function copyText(text, btn, originalLabel) {
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = 'Tersalin';
+    setTimeout(() => {
+      btn.textContent = originalLabel;
+    }, 1800);
+  } catch {
+    showAlert(`Salin manual: ${text}`, 'info');
+  }
+}
+
+async function cleanupActiveSessions() {
+  hideAlert();
+  el.resultModal.hidden = true;
+  el.seqResultModal.hidden = true;
+  el.surrenderModal.hidden = true;
+  stopOnlineCountdown();
+  if (appState.activeMode === 'online' && onlineClient.code) {
+    await onlineClient.leaveRoom();
+    appState.room = null;
+    appState.playerIndex = null;
+    appState.lastOnlineEventId = null;
+  }
+  localEngine.destroy();
+  sequenceGame.stop();
+  appState.lastLocalEventId = null;
+  appState.activeMode = 'solo';
+
+  if (window.location.search.includes('room=') || window.location.search.includes('game=')) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+}
+
+async function returnToMemorySetup() {
+  await cleanupActiveSessions();
+  setView('setup');
+}
+
+async function returnToHub() {
+  await cleanupActiveSessions();
+  setView('hub');
+}
+
+async function returnToLanding(scrollHash = '') {
+  await cleanupActiveSessions();
+  setView('landing');
+  if (scrollHash) {
+    const target = document.querySelector(scrollHash);
+    if (target) {
+      requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth' }));
+    }
+  }
+}
+
+function bindSliderGroup(gridEl, sliderEl, numberEl, dataAttr, normalizer, onCommit, onInputPreview) {
+  gridEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    onCommit(normalizer(btn.dataset[dataAttr]));
+  });
+
+  sliderEl.addEventListener('input', () => {
+    if (sliderEl.disabled) return;
+    const val = normalizer(sliderEl.value);
+    if (onInputPreview) onInputPreview(val);
+    else onCommit(val);
+  });
+
+  sliderEl.addEventListener('change', () => {
+    if (sliderEl.disabled) return;
+    if (onInputPreview) onCommit(normalizer(sliderEl.value));
+  });
+
+  numberEl.addEventListener('change', () => {
+    if (numberEl.disabled) return;
+    onCommit(normalizer(numberEl.value));
+  });
+}
+
+function setupLandingChoreography() {
+  const onScroll = () => {
+    el.mainTopbar.classList.toggle('is-scrolled', window.scrollY > 12);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  const revealNodes = Array.from(document.querySelectorAll('[data-reveal]'));
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion || typeof IntersectionObserver !== 'function') {
+    revealNodes.forEach((node) => node.classList.add('is-visible'));
+    return;
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      let batchIdx = 0;
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.style.setProperty('--reveal-delay', `${Math.min(batchIdx * 65, 220)}ms`);
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+        batchIdx += 1;
+      }
+    },
+    { threshold: 0.12, rootMargin: '0px 0px -28px 0px' }
+  );
+
+  revealNodes.forEach((node) => observer.observe(node));
+}
+
+function openRulesModal() {
+  el.rulesModal.hidden = false;
+  el.rulesToggleBtn.setAttribute('aria-expanded', 'true');
+}
+
+function closeRulesModal() {
+  el.rulesModal.hidden = true;
+  el.rulesToggleBtn.setAttribute('aria-expanded', 'false');
+}
+
+function openSurrenderModal(target = 'memory') {
+  appState.surrenderTarget = target;
+
+  if (target === 'sequence') {
+    const state = sequenceGame.getState();
+    if (state.phase === 'idle' || state.phase === 'finished') return;
+    if (state.mode === 'solo') {
+      el.surrenderTitle.textContent = 'Menyerah dari Urut Kilat?';
+      el.surrenderDesc.textContent = 'Permainan akan langsung dihentikan tanpa menyimpan rekor baru.';
+    } else {
+      const actor = state.players[state.currentTurn];
+      el.surrenderTitle.textContent = `${actor.name} (P${state.currentTurn + 1}) menyerah?`;
+      el.surrenderDesc.textContent = `${actor.name} akan gugur dari ronde Urut Kilat ini.`;
+    }
+    el.surrenderModal.hidden = false;
+    return;
+  }
+
+  if (appState.activeMode === 'online') {
+    const room = appState.room;
+    if (!room || (room.status !== 'playing' && room.status !== 'peeking')) return;
+    const me = room.players[appState.playerIndex];
+    if (!me || me.surrendered) return;
+    const activeCount = room.players.filter((p) => !p.surrendered).length;
+    el.surrenderTitle.textContent = 'Yakin ingin menyerah?';
+    el.surrenderDesc.textContent =
+      activeCount <= 2
+        ? 'Jika Anda menyerah, lawan yang tersisa akan langsung dinyatakan menang dan seluruh sisa kartu dibuka.'
+        : 'Anda akan keluar dari giliran ronde ini dan tidak bisa menang di ronde ini. Pemain lain tetap melanjutkan permainan.';
+    el.surrenderModal.hidden = false;
+    return;
+  }
+
+  const state = localEngine.getState();
+  if (!state || (state.status !== 'playing' && state.status !== 'peeking')) return;
+
+  if (state.mode === 'solo') {
+    el.surrenderTitle.textContent = 'Menyerah dari permainan Solo?';
+    el.surrenderDesc.textContent =
+      'Seluruh sisa kartu akan dibuka agar Anda bisa melihat semua pasangan, dan ronde ini tidak dihitung sebagai rekor.';
+  } else {
+    const actor = state.players[state.currentTurn];
+    const activeCount = state.players.filter((p) => !p.surrendered).length;
+    el.surrenderTitle.textContent = `${actor.name} (P${state.currentTurn + 1}) menyerah?`;
+    el.surrenderDesc.textContent =
+      activeCount <= 2
+        ? `${actor.name} akan dinyatakan kalah dan pemain tersisa langsung menang.`
+        : `${actor.name} keluar dari giliran ronde ini, lalu permainan berlanjut untuk ${activeCount - 1} pemain tersisa.`;
+  }
+  el.surrenderModal.hidden = false;
+}
+
+function closeSurrenderModal() {
+  el.surrenderModal.hidden = true;
+}
+
+function startSequenceFromSetup() {
+  hideAlert();
+  setView('seq_play');
+  sequenceGame.start({
+    mode: appState.seqMode,
+    tileCount: appState.seqTileCount,
+    speedMode: appState.seqSpeedMode,
+    playerCount: appState.seqPlayerCount,
+    playerNames: [
+      el.seqP1Name.value,
+      el.seqP2Name.value,
+      el.seqP3Name.value,
+      el.seqP4Name.value
+    ]
+  });
+}
+
+function init() {
+  sound.initAutoBgm();
+  updateSoundLabels();
+  refreshSetupDisplays();
+  refreshSeqSetupDisplays();
+  switchSetupMode('solo');
+  applyHubFilter('all');
+
+  // Landing, Hub & Global Navigation
+  el.brandHomeBtn.addEventListener('click', () => returnToLanding());
+  el.hubBackHomeBtn.addEventListener('click', () => returnToLanding());
+
+  el.siteNav.addEventListener('click', (e) => {
+    const link = e.target.closest('a[href^="#"]');
+    if (!link) return;
+    el.siteNav.querySelectorAll('.nav-link').forEach((n) => n.classList.toggle('is-active', n === link));
+    if (appState.view !== 'landing') {
+      e.preventDefault();
+      returnToLanding(link.getAttribute('href'));
+    }
+  });
+
+  const openGameHub = async () => {
+    await cleanupActiveSessions();
+    navigateWithTransition('Membuka Arena Pilih Game...', () => {
+      applyHubFilter('all');
+      setView('hub');
+    });
+  };
+  el.navQuickMemoryBtn.addEventListener('click', openGameHub);
+  el.heroOpenMemoryBtn.addEventListener('click', openGameHub);
+
+  el.hubFilterBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('.filter-pill');
+    if (!btn) return;
+    applyHubFilter(btn.dataset.filter);
+  });
+
+  const openMemoryLobbySolo = async () => {
+    await cleanupActiveSessions();
+    navigateWithTransition('Menyiapkan Lobi Meja Memori...', () => {
+      switchSetupMode('solo');
+      setView('setup');
+    });
+  };
+  el.catalogPlayMemoryBtn.addEventListener('click', openMemoryLobbySolo);
+  el.footerOpenMemoryBtn.addEventListener('click', openMemoryLobbySolo);
+  el.hubPlayMemoryBtn.addEventListener('click', openMemoryLobbySolo);
+
+  const openMemoryCreateRoom = async () => {
+    await cleanupActiveSessions();
+    navigateWithTransition('Menyiapkan Pembuatan Room...', () => {
+      switchSetupMode('online_create');
+      setView('setup');
+      requestAnimationFrame(() => el.inputHostName.focus());
+    });
+  };
+  el.hubCreateMemoryBtn.addEventListener('click', openMemoryCreateRoom);
+
+  const openMemoryJoinRoom = async () => {
+    await cleanupActiveSessions();
+    navigateWithTransition('Membuka Halaman Masuk Room...', () => {
+      switchSetupMode('online_join');
+      setView('setup');
+      requestAnimationFrame(() => el.inputRoomCode.focus());
+    });
+  };
+  el.headerJoinRoomBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const menu = document.getElementById('join-room-menu');
+    const willOpen = menu.hidden;
+    menu.hidden = !willOpen;
+    el.headerJoinRoomBtn.setAttribute('aria-expanded', String(willOpen));
+    if (willOpen) {
+      requestAnimationFrame(() => document.getElementById('join-menu-memory-btn')?.focus());
+    }
+  });
+  const closeJoinMenu = () => {
+    const menu = document.getElementById('join-room-menu');
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    el.headerJoinRoomBtn.setAttribute('aria-expanded', 'false');
+  };
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#join-room-dropdown')) closeJoinMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeJoinMenu();
+  });
+  document.getElementById('join-menu-memory-btn').addEventListener('click', () => {
+    closeJoinMenu();
+    openMemoryJoinRoom();
+  });
+  el.catalogJoinRoomBtn.addEventListener('click', openMemoryJoinRoom);
+  el.hubJoinMemoryBtn.addEventListener('click', openMemoryJoinRoom);
+
+  el.switchToJoinRoomBtn.addEventListener('click', () => {
+    hideAlert();
+    switchSetupMode('online_join');
+    requestAnimationFrame(() => el.inputRoomCode.focus());
+  });
+
+  el.switchToCreateRoomBtn.addEventListener('click', () => {
+    hideAlert();
+    switchSetupMode('online_create');
+    requestAnimationFrame(() => el.inputHostName.focus());
+  });
+
+  const openSequenceDesk = async () => {
+    await cleanupActiveSessions();
+    navigateWithTransition('Menyiapkan Lobi Urut Kilat...', () => {
+      setView('seq_setup');
+    });
+  };
+  el.catalogPlaySequenceBtn.addEventListener('click', openSequenceDesk);
+  el.footerOpenSequenceBtn.addEventListener('click', openSequenceDesk);
+  el.hubPlaySequenceBtn.addEventListener('click', openSequenceDesk);
+
+  el.setupBackLandingBtn.addEventListener('click', () => returnToHub());
+  el.seqBackLandingBtn.addEventListener('click', () => returnToHub());
+
+  // Sound & Rules
+  const toggleSound = () => {
+    sound.toggleMute();
+    updateSoundLabels();
+  };
+  el.soundToggleBtn.addEventListener('click', toggleSound);
+  el.playSoundBtn.addEventListener('click', toggleSound);
+
+  el.rulesToggleBtn.addEventListener('click', openRulesModal);
+  el.playRulesBtn.addEventListener('click', openRulesModal);
+  el.rulesCloseBtn.addEventListener('click', closeRulesModal);
+  el.rulesModal.addEventListener('click', (e) => {
+    if (e.target === el.rulesModal) closeRulesModal();
+  });
+
+  el.globalAlertClose.addEventListener('click', hideAlert);
+
+  // Meja Memori Setup Tabs & Controls
+  el.modeTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      hideAlert();
+      switchSetupMode(tab.dataset.mode);
+    });
+  });
+
+  el.localPlayerCountGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    appState.localPlayerCount = normalizeMaxPlayers(btn.dataset.players);
+    refreshLocalPlayerFields();
+  });
+
+  el.onlineMaxPlayersGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    appState.onlineMaxPlayers = normalizeMaxPlayers(btn.dataset.players);
+    syncPlayerCountPills(el.onlineMaxPlayersGrid, appState.onlineMaxPlayers, false);
+  });
+
+  el.lobbyMaxPlayersGrid.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled || appState.playerIndex !== 0) return;
+    try {
+      await onlineClient.updateConfig({ maxPlayers: normalizeMaxPlayers(btn.dataset.players) });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  bindSliderGroup(
+    el.setupCardGrid,
+    el.setupCardSlider,
+    el.setupCardNumber,
+    'count',
+    normalizeCardCount,
+    (count) => {
+      appState.selectedCardCount = count;
+      refreshSetupDisplays();
+    }
+  );
+
+  bindSliderGroup(
+    el.setupPeekGrid,
+    el.setupPeekSlider,
+    el.setupPeekNumber,
+    'peek',
+    normalizePeekSeconds,
+    (sec) => {
+      appState.selectedPeekSeconds = sec;
+      refreshSetupDisplays();
+    }
+  );
+
+  bindSliderGroup(
+    el.setupTurnGrid,
+    el.setupTurnSlider,
+    el.setupTurnNumber,
+    'turn',
+    normalizeTurnSeconds,
+    (sec) => {
+      appState.selectedTurnSeconds = sec;
+      refreshSetupDisplays();
+    }
+  );
+
+  bindSliderGroup(
+    el.lobbyCardGrid,
+    el.lobbyCardSlider,
+    el.lobbyCardNumber,
+    'count',
+    normalizeCardCount,
+    async (count) => {
+      if (appState.playerIndex !== 0) return;
+      try {
+        await onlineClient.updateConfig({ cardCount: count });
+      } catch (err) {
+        showAlert(err.message);
+      }
+    },
+    (previewCount) => {
+      syncCardControls(el.lobbyCardGrid, el.lobbyCardSlider, el.lobbyCardNumber, previewCount, false);
+      el.lobbyConfigHint.textContent = `${previewCount} kartu (${previewCount / 2} pasang)`;
+    }
+  );
+
+  bindSliderGroup(
+    el.lobbyPeekGrid,
+    el.lobbyPeekSlider,
+    el.lobbyPeekNumber,
+    'peek',
+    normalizePeekSeconds,
+    async (sec) => {
+      if (appState.playerIndex !== 0) return;
+      try {
+        await onlineClient.updateConfig({ peekSeconds: sec });
+      } catch (err) {
+        showAlert(err.message);
+      }
+    },
+    (previewSec) => {
+      syncPeekControls(el.lobbyPeekGrid, el.lobbyPeekSlider, el.lobbyPeekNumber, previewSec, false);
+      el.lobbyPeekHint.textContent = formatPeekLabel(previewSec);
+    }
+  );
+
+  bindSliderGroup(
+    el.lobbyTurnGrid,
+    el.lobbyTurnSlider,
+    el.lobbyTurnNumber,
+    'turn',
+    normalizeTurnSeconds,
+    async (sec) => {
+      if (appState.playerIndex !== 0) return;
+      try {
+        await onlineClient.updateConfig({ turnSeconds: sec });
+      } catch (err) {
+        showAlert(err.message);
+      }
+    },
+    (previewSec) => {
+      syncTurnControls(el.lobbyTurnGrid, el.lobbyTurnSlider, el.lobbyTurnNumber, previewSec, false);
+      el.lobbyTurnHint.textContent =
+        previewSec === 0 ? 'Tanpa batas waktu' : `${previewSec} detik per giliran`;
+    }
+  );
+
+  bindSliderGroup(
+    el.resultCardGrid,
+    el.resultCardSlider,
+    el.resultCardNumber,
+    'count',
+    normalizeCardCount,
+    async (count) => {
+      appState.rematchCardCount = count;
+      refreshResultControls(false);
+      if (appState.activeMode === 'online' && appState.playerIndex === 0) {
+        try {
+          await onlineClient.updateConfig({ cardCount: count });
+        } catch (err) {
+          showAlert(err.message);
+        }
+      }
+    },
+    (previewCount) => {
+      appState.rematchCardCount = previewCount;
+      refreshResultControls(false);
+    }
+  );
+
+  bindSliderGroup(
+    el.resultPeekGrid,
+    el.resultPeekSlider,
+    el.resultPeekNumber,
+    'peek',
+    normalizePeekSeconds,
+    async (sec) => {
+      appState.rematchPeekSeconds = sec;
+      refreshResultControls(false);
+      if (appState.activeMode === 'online' && appState.playerIndex === 0) {
+        try {
+          await onlineClient.updateConfig({ peekSeconds: sec });
+        } catch (err) {
+          showAlert(err.message);
+        }
+      }
+    },
+    (previewSec) => {
+      appState.rematchPeekSeconds = previewSec;
+      refreshResultControls(false);
+    }
+  );
+
+  bindSliderGroup(
+    el.resultTurnGrid,
+    el.resultTurnSlider,
+    el.resultTurnNumber,
+    'turn',
+    normalizeTurnSeconds,
+    async (sec) => {
+      appState.rematchTurnSeconds = sec;
+      refreshResultControls(false);
+      if (appState.activeMode === 'online' && appState.playerIndex === 0) {
+        try {
+          await onlineClient.updateConfig({ turnSeconds: sec });
+        } catch (err) {
+          showAlert(err.message);
+        }
+      }
+    },
+    (previewSec) => {
+      appState.rematchTurnSeconds = previewSec;
+      refreshResultControls(false);
+    }
+  );
+
+  el.setupSkillsToggle.addEventListener('click', () => {
+    appState.skillsEnabled = !appState.skillsEnabled;
+    refreshSetupDisplays();
+  });
+
+  el.lobbySkillsToggle.addEventListener('click', async () => {
+    if (appState.playerIndex !== 0 || !appState.room) return;
+    try {
+      await onlineClient.updateConfig({ skillsEnabled: appState.room.skillsEnabled === false });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.skillDock.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.skill-btn');
+    if (!btn || btn.disabled) return;
+    const skillId = btn.dataset.skill;
+    if (!skillId) return;
+
+    if (appState.activeMode === 'online') {
+      if (appState.pendingSkill) return;
+      appState.pendingSkill = true;
+      try {
+        await onlineClient.useSkill(skillId);
+      } catch (err) {
+        showAlert(err.message);
+      } finally {
+        appState.pendingSkill = false;
+      }
+    } else {
+      try {
+        localEngine.useSkill(skillId);
+      } catch (err) {
+        showAlert(err.message);
+      }
+    }
+  });
+
+  el.localSetupForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    hideAlert();
+    const mode = appState.setupMode === 'local_multi' ? 'local_multi' : 'solo';
+    appState.activeMode = mode;
+    appState.lastLocalEventId = null;
+    setView('play');
+    localEngine.start({
+      mode,
+      playerCount: mode === 'solo' ? 1 : appState.localPlayerCount,
+      cardCount: appState.selectedCardCount,
+      peekSeconds: appState.selectedPeekSeconds,
+      turnSeconds: appState.selectedTurnSeconds,
+      skillsEnabled: appState.skillsEnabled,
+      playerNames: [
+        sanitizeInputText(el.inputP1Name.value),
+        sanitizeInputText(el.inputP2Name.value),
+        sanitizeInputText(el.inputP3Name.value),
+        sanitizeInputText(el.inputP4Name.value)
+      ]
+    });
+  });
+
+  el.createRoomForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlert();
+    el.createRoomBtn.disabled = true;
+    el.createRoomBtn.textContent = 'Membuat Room...';
+    try {
+      appState.activeMode = 'online';
+      appState.lastOnlineEventId = null;
+      const createdRoom = await onlineClient.createRoom({
+        hostName: sanitizeInputText(el.inputHostName.value),
+        cardCount: appState.selectedCardCount,
+        peekSeconds: appState.selectedPeekSeconds,
+        turnSeconds: appState.selectedTurnSeconds,
+        maxPlayers: appState.onlineMaxPlayers,
+        skillsEnabled: appState.skillsEnabled
+      });
+      if (createdRoom && createdRoom.maxPlayers === undefined) {
+        showAlert(
+          'Server yang berjalan masih versi lama (maks 2 orang). Tutup terminal server (Ctrl+C) lalu jalankan ulang "npm start".'
+        );
+      }
+    } catch (err) {
+      appState.activeMode = 'solo';
+      showAlert(err.message);
+    } finally {
+      el.createRoomBtn.disabled = false;
+      el.createRoomBtn.textContent = 'Buat Room & Dapatkan Kode';
+    }
+  });
+
+  el.joinRoomForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideAlert();
+    const cleanCode = sanitizeRoomCode(el.inputRoomCode.value);
+    el.inputRoomCode.value = cleanCode;
+    if (cleanCode.length < 4) {
+      showAlert('Masukkan kode room minimal 4 karakter huruf/angka.');
+      el.inputRoomCode.focus();
+      return;
+    }
+    el.joinRoomBtn.disabled = true;
+    el.joinRoomBtn.textContent = 'Memeriksa Kode Room...';
+    try {
+      appState.activeMode = 'online';
+      appState.lastOnlineEventId = null;
+      await onlineClient.joinRoom({
+        code: cleanCode,
+        guestName: sanitizeInputText(el.inputGuestName.value),
+        expectedGameId: MEJA_MEMORI_GAME_ID
+      });
+    } catch (err) {
+      appState.activeMode = 'solo';
+      showAlert(err.message);
+    } finally {
+      el.joinRoomBtn.disabled = false;
+      el.joinRoomBtn.textContent = 'Masuk ke Room Meja Memori';
+    }
+  });
+
+  el.copyCodeBtn.addEventListener('click', () => {
+    if (!appState.room) return;
+    copyText(appState.room.code, el.copyCodeBtn, 'Salin Kode');
+  });
+
+  el.copyLinkBtn.addEventListener('click', () => {
+    if (!appState.room) return;
+    const inviteUrl = `${window.location.origin}/?game=${encodeURIComponent(
+      MEJA_MEMORI_GAME_ID
+    )}&room=${encodeURIComponent(appState.room.code)}`;
+    copyText(inviteUrl, el.copyLinkBtn, 'Salin Link');
+  });
+
+  el.lobbyStartBtn.addEventListener('click', async () => {
+    hideAlert();
+    el.lobbyStartBtn.disabled = true;
+    try {
+      await onlineClient.startGame({
+        cardCount: appState.room?.cardCount,
+        peekSeconds: appState.room?.peekSeconds,
+        turnSeconds: appState.room?.turnSeconds,
+        skillsEnabled: appState.room?.skillsEnabled
+      });
+    } catch (err) {
+      showAlert(err.message);
+      el.lobbyStartBtn.disabled = false;
+    }
+  });
+
+  el.lobbyLeaveBtn.addEventListener('click', returnToMemorySetup);
+  el.playMenuBtn.addEventListener('click', returnToMemorySetup);
+  el.resultMenuBtn.addEventListener('click', returnToMemorySetup);
+
+  el.peekSkipBtn.addEventListener('click', () => {
+    if (appState.activeMode !== 'online') {
+      localEngine.skipPeek();
+    }
+  });
+
+  el.playSurrenderBtn.addEventListener('click', () => openSurrenderModal('memory'));
+  el.seqSurrenderBtn.addEventListener('click', () => openSurrenderModal('sequence'));
+  el.surrenderCancelBtn.addEventListener('click', closeSurrenderModal);
+  el.surrenderModal.addEventListener('click', (e) => {
+    if (e.target === el.surrenderModal) closeSurrenderModal();
+  });
+
+  el.surrenderConfirmBtn.addEventListener('click', async () => {
+    closeSurrenderModal();
+    hideAlert();
+    if (appState.surrenderTarget === 'sequence') {
+      sequenceGame.surrender();
+      return;
+    }
+    if (appState.activeMode === 'online') {
+      try {
+        await onlineClient.surrender();
+      } catch (err) {
+        showAlert(err.message);
+      }
+    } else {
+      localEngine.surrender();
+    }
+  });
+
+  el.playRestartBtn.addEventListener('click', () => {
+    if (appState.activeMode === 'online') {
+      if (appState.room?.status === 'finished') {
+        openOnlineResultModal(appState.room, appState.playerIndex === 0);
+      }
+      return;
+    }
+    localEngine.reset(
+      localEngine.cardCount,
+      localEngine.peekSeconds,
+      localEngine.turnSeconds,
+      localEngine.skillsEnabled
+    );
+  });
+
+  el.resultRematchBtn.addEventListener('click', async () => {
+    hideAlert();
+    if (appState.activeMode === 'online') {
+      try {
+        if (appState.playerIndex === 0) {
+          await onlineClient.startGame({
+            cardCount: appState.rematchCardCount,
+            peekSeconds: appState.rematchPeekSeconds,
+            turnSeconds: appState.rematchTurnSeconds,
+            skillsEnabled: appState.room?.skillsEnabled
+          });
+        } else {
+          await onlineClient.setRematchReady(true);
+        }
+      } catch (err) {
+        showAlert(err.message);
+      }
+    } else {
+      el.resultModal.hidden = true;
+      localEngine.reset(
+        appState.rematchCardCount,
+        appState.rematchPeekSeconds,
+        appState.rematchTurnSeconds,
+        localEngine.skillsEnabled
+      );
+    }
+  });
+
+  // Urut Kilat Setup & Play Events
+  el.seqModeTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      appState.seqMode = tab.dataset.seqMode === 'multi' ? 'multi' : 'solo';
+      refreshSeqSetupDisplays();
+    });
+  });
+
+  el.seqPlayerCountGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.seqPlayerCount = normalizeMaxPlayers(btn.dataset.players);
+    refreshSeqSetupDisplays();
+  });
+
+  el.seqTileGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.seqTileCount = Number(btn.dataset.tiles) || 6;
+    refreshSeqSetupDisplays();
+  });
+
+  el.seqSpeedGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.seqSpeedMode = btn.dataset.speed || 'normal';
+    refreshSeqSetupDisplays();
+  });
+
+  el.seqSetupForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    startSequenceFromSetup();
+  });
+
+  el.seqRestartBtn.addEventListener('click', startSequenceFromSetup);
+  el.seqMenuBtn.addEventListener('click', () => {
+    sequenceGame.stop();
+    setView('seq_setup');
+  });
+  el.seqCatalogBtn.addEventListener('click', () => returnToHub());
+  el.seqResultCatalogBtn.addEventListener('click', () => returnToHub());
+  el.seqResultRematchBtn.addEventListener('click', () => {
+    el.seqResultModal.hidden = true;
+    startSequenceFromSetup();
+  });
+
+  // Keyboard Escape closes open modals; hotkeys 1-3 trigger tactical skills in Meja Memori
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!el.rulesModal.hidden) closeRulesModal();
+      if (!el.surrenderModal.hidden) closeSurrenderModal();
+      if (!el.resultModal.hidden) el.resultModal.hidden = true;
+      if (!el.seqResultModal.hidden) el.seqResultModal.hidden = true;
+      return;
+    }
+
+    if (
+      appState.view === 'play' &&
+      el.rulesModal.hidden &&
+      el.surrenderModal.hidden &&
+      el.resultModal.hidden &&
+      !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) &&
+      (e.key === '1' || e.key === '2' || e.key === '3')
+    ) {
+      const btn = el.skillDock.querySelectorAll('.skill-btn')[Number(e.key) - 1];
+      if (btn && !btn.disabled) {
+        e.preventDefault();
+        btn.click();
+      }
+    }
+  });
+
+  setupLandingChoreography();
+
+  // Initial route resolution (validates gameId so room codes never cross into the wrong game)
+  const params = new URLSearchParams(window.location.search);
+  const invitedCode = params.get('room');
+  const invitedGame = sanitizeInputText(params.get('game') || '', 32)
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '');
+
+  if (invitedCode) {
+    const cleanCode = sanitizeRoomCode(invitedCode);
+    if (!cleanCode) {
+      setView('hub');
+      showAlert('Kode room di tautan tidak valid.');
+      return;
+    }
+    if (invitedGame && invitedGame !== MEJA_MEMORI_GAME_ID) {
+      setView('hub');
+      showAlert(
+        `Link room ${cleanCode} terdaftar untuk permainan "${invitedGame}", bukan Meja Memori. Pilih permainan yang sesuai di Arena Pilih Game.`
+      );
+      return;
+    }
+
+    switchSetupMode('online_join');
+    el.inputRoomCode.value = cleanCode;
+    setView('setup');
+    el.inputGuestName.focus();
+
+    onlineClient
+      .fetchRoomInfo(cleanCode)
+      .then((info) => {
+        if (info && info.gameId && info.gameId !== MEJA_MEMORI_GAME_ID) {
+          el.inputRoomCode.value = '';
+          setView('hub');
+          showAlert(
+            `Kode room ${cleanCode} adalah room untuk ${info.gameName || info.gameId}, bukan Meja Memori.`
+          );
+          return;
+        }
+        if (info) {
+          showAlert(
+            `Room ${info.code} (${info.gameName}) ditemukan (${info.playerCount}/${info.maxPlayers} pemain). Isi nama Anda untuk bergabung.`,
+            'info',
+            6000
+          );
+        }
+      })
+      .catch((err) => {
+        showAlert(err.message);
+      });
+  } else {
+    const saved = onlineClient.loadSession();
+    if (
+      saved &&
+      saved.code &&
+      saved.playerId &&
+      (!saved.gameId || saved.gameId === MEJA_MEMORI_GAME_ID)
+    ) {
+      appState.activeMode = 'online';
+      onlineClient
+        .joinRoom({
+          code: saved.code,
+          playerId: saved.playerId,
+          expectedGameId: MEJA_MEMORI_GAME_ID
+        })
+        .catch(() => {
+          onlineClient.clearSession();
+          appState.activeMode = 'solo';
+          setView('landing');
+        });
+    } else {
+      setView('landing');
+    }
+  }
+}
+
+init();

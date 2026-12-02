@@ -1,0 +1,206 @@
+import { RoomError } from './roomManager.js';
+
+export async function handleMejaMemoriRoutes({
+  req,
+  res,
+  url,
+  pathname,
+  method,
+  roomManager,
+  sseConnections,
+  maxSseConnections = 500,
+  securityHeaders = {},
+  sendJson,
+  readJsonBody
+}) {
+  if (method === 'POST' && pathname === '/api/rooms') {
+    const body = await readJsonBody(req);
+    const result = roomManager.createRoom({
+      hostName: body.hostName,
+      cardCount: body.cardCount,
+      peekSeconds: body.peekSeconds,
+      turnSeconds: body.turnSeconds,
+      maxPlayers: body.maxPlayers,
+      skillsEnabled: body.skillsEnabled
+    });
+    sendJson(res, 201, result);
+    return true;
+  }
+
+  const roomMatch = pathname.match(/^\/api\/rooms\/([A-Za-z0-9]+)(?:\/([a-z-]+))?$/);
+  if (!roomMatch) {
+    return false;
+  }
+
+  const code = roomMatch[1];
+  const action = roomMatch[2] || '';
+
+  if (method === 'GET' && action === 'events') {
+    if (sseConnections.size >= maxSseConnections) {
+      sendJson(res, 503, { error: 'Koneksi live server sedang penuh. Coba lagi sebentar.' });
+      return true;
+    }
+
+    const playerId = url.searchParams.get('playerId') || '';
+    let subscription;
+
+    req.setTimeout?.(0);
+    res.setTimeout?.(0);
+
+    res.writeHead(200, {
+      ...securityHeaders,
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+
+    const writeSse = (eventName, payload) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${eventName}\n`);
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    const listener = (eventName, payload) => {
+      writeSse(eventName, payload);
+    };
+
+    try {
+      subscription = roomManager.subscribe(code, playerId, listener);
+    } catch (err) {
+      const status = err instanceof RoomError ? err.statusCode : 400;
+      writeSse('error', { message: err.message, status });
+      res.end();
+      return true;
+    }
+
+    writeSse('state', subscription.snapshot);
+
+    const heartbeat = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': ping\n\n');
+      }
+    }, 20000);
+
+    const connRecord = { res, heartbeat, closeHandler: null };
+    const closeHandler = () => {
+      clearInterval(heartbeat);
+      sseConnections.delete(connRecord);
+      roomManager.unsubscribe(code, playerId, listener);
+    };
+    connRecord.closeHandler = closeHandler;
+    sseConnections.add(connRecord);
+
+    req.on('close', closeHandler);
+    return true;
+  }
+
+  if (method === 'GET' && action === 'info') {
+    const info = roomManager.getRoomPublicInfo(code);
+    sendJson(res, 200, { info });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'join') {
+    const body = await readJsonBody(req);
+    const result = roomManager.joinRoom({
+      code,
+      guestName: body.guestName,
+      playerId: body.playerId,
+      expectedGameId: body.expectedGameId
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'POST' && action === 'config') {
+    const body = await readJsonBody(req);
+    const room = roomManager.updateConfig({
+      code,
+      playerId: body.playerId,
+      cardCount: body.cardCount,
+      peekSeconds: body.peekSeconds,
+      turnSeconds: body.turnSeconds,
+      maxPlayers: body.maxPlayers,
+      skillsEnabled: body.skillsEnabled
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'ready') {
+    const body = await readJsonBody(req);
+    const room = roomManager.setRematchReady({
+      code,
+      playerId: body.playerId,
+      ready: body.ready !== undefined ? body.ready : true
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'start') {
+    const body = await readJsonBody(req);
+    const room = roomManager.startGame({
+      code,
+      playerId: body.playerId,
+      cardCount: body.cardCount,
+      peekSeconds: body.peekSeconds,
+      turnSeconds: body.turnSeconds,
+      skillsEnabled: body.skillsEnabled
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'flip') {
+    const body = await readJsonBody(req);
+    const room = roomManager.flipCard({
+      code,
+      playerId: body.playerId,
+      cardIndex: body.cardIndex
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'skill') {
+    const body = await readJsonBody(req);
+    const room = roomManager.useSkill({
+      code,
+      playerId: body.playerId,
+      skillId: body.skillId
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'surrender') {
+    const body = await readJsonBody(req);
+    const room = roomManager.surrender({
+      code,
+      playerId: body.playerId
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'leave') {
+    const body = await readJsonBody(req);
+    const result = roomManager.leaveRoom({
+      code,
+      playerId: body.playerId
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'GET' && action === '') {
+    const playerId = url.searchParams.get('playerId') || '';
+    const room = roomManager.getRoomState({ code, playerId });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  return false;
+}

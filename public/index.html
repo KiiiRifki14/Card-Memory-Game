@@ -1,0 +1,1677 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meja Main | Koleksi Permainan Meja &amp; Adu Otak</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo-meja-main.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css?v=25" />
+</head>
+<body>
+  <div class="app-shell is-landing" id="app-shell">
+    <!-- Site Header & Navigation (hidden only during full-screen Canvas Play Views) -->
+    <header class="site-header" id="main-topbar">
+      <div class="site-header-inner">
+        <button type="button" class="brand-home-btn" id="brand-home-btn" aria-label="Kembali ke beranda Meja Main">
+          <img src="assets/logo-meja-main.svg" alt="" class="brand-logo-img" width="40" height="40" />
+          <span class="brand-text">
+            <strong class="brand-name">Meja Main</strong>
+            <span class="brand-sub">Koleksi Permainan Meja</span>
+          </span>
+        </button>
+
+        <nav class="site-nav" id="site-nav" aria-label="Navigasi utama">
+          <a href="#beranda-hero" class="nav-link is-active" data-nav="home">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M3 10.5L12 3L21 10.5V20C21 20.6 20.6 21 20 21H14.5V14.5H9.5V21H4C3.4 21 3 20.6 3 20V10.5Z" fill="currentColor" />
+            </svg>
+            Beranda
+          </a>
+          <a href="#katalog-game" class="nav-link" data-nav="catalog">Pilihan Game</a>
+          <a href="#sorotan-meja" class="nav-link" data-nav="highlights">Keunggulan</a>
+          <a href="#alur-main" class="nav-link" data-nav="how">Cara Main</a>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            id="sound-toggle-btn"
+            class="btn btn-wood-icon"
+            aria-pressed="false"
+            aria-label="Suara aktif, klik untuk membisukan"
+            title="Suara: Nyala"
+          >
+            <svg class="ico-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 9.5V14.5H8L13.5 19V5L8 9.5H4Z" fill="currentColor" />
+              <path d="M16.5 8.5C17.8 9.7 18.5 10.8 18.5 12C18.5 13.2 17.8 14.3 16.5 15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              <path d="M19 6C21 7.8 22 9.8 22 12C22 14.2 21 16.2 19 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <svg class="ico-sound-off" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" hidden>
+              <path d="M4 9.5V14.5H8L13.5 19V5L8 9.5H4Z" fill="currentColor" />
+              <path d="M16.5 9L21.5 15M21.5 9L16.5 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            id="rules-toggle-btn"
+            class="btn btn-wood-quiet btn-compact"
+            aria-expanded="false"
+            aria-controls="rules-modal"
+          >
+            Aturan
+          </button>
+          <div class="nav-dropdown" id="join-room-dropdown">
+            <button
+              type="button"
+              id="header-join-room-btn"
+              class="btn btn-wood-outline btn-compact nav-dropdown-toggle"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="join-room-menu"
+            >
+              Masuk Room
+              <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <div class="nav-dropdown-menu" id="join-room-menu" role="menu" aria-label="Pilih game untuk masuk room" hidden>
+              <p class="nav-dropdown-title">Masuk room game apa?</p>
+              <button type="button" class="nav-dropdown-item" role="menuitem" id="join-menu-memory-btn">
+                <span class="ndi-icon is-memori" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <rect x="5" y="3.5" width="14" height="17" rx="3" fill="#FFF9EC" stroke="#3D2412" stroke-width="1.8" />
+                    <path d="M12 7.5L15 12L12 16.5L9 12Z" fill="#1F7A4C" />
+                  </svg>
+                </span>
+                <span class="ndi-text">
+                  <strong>Meja Memori</strong>
+                  <small>Masukkan kode room dari teman</small>
+                </span>
+              </button>
+              <button type="button" class="nav-dropdown-item" role="menuitem" disabled>
+                <span class="ndi-icon is-urut" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <rect x="4" y="4" width="7" height="7" rx="2" fill="#F5B83D" />
+                    <rect x="13" y="4" width="7" height="7" rx="2" fill="#2B7D55" />
+                    <rect x="4" y="13" width="7" height="7" rx="2" fill="#2E6B9E" />
+                    <rect x="13" y="13" width="7" height="7" rx="2" fill="#D14A34" />
+                  </svg>
+                </span>
+                <span class="ndi-text">
+                  <strong>Urut Kilat</strong>
+                  <small>Hanya mode lokal, belum ada room</small>
+                </span>
+              </button>
+              <button type="button" class="nav-dropdown-item" role="menuitem" disabled>
+                <span class="ndi-icon is-soon" aria-hidden="true">?</span>
+                <span class="ndi-text">
+                  <strong>Ular Tangga &amp; Ludo</strong>
+                  <small>Segera hadir</small>
+                </span>
+              </button>
+            </div>
+          </div>
+          <button type="button" id="nav-quick-memory-btn" class="btn btn-brass btn-compact">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
+            </svg>
+            Pilih Game
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Themed Transition Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite" hidden>
+      <div class="loading-box">
+        <div class="loading-cards" aria-hidden="true">
+          <span class="load-card lc-1"></span>
+          <span class="load-card lc-2"></span>
+          <span class="load-card lc-3"></span>
+        </div>
+        <strong id="loading-title" class="loading-title">Menyiapkan Arena Meja Main...</strong>
+        <div class="loading-track" aria-hidden="true">
+          <span class="loading-bar"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Toast Alert -->
+    <div id="global-alert" class="alert-toast" role="status" aria-live="polite" hidden>
+      <span id="global-alert-text"></span>
+      <button type="button" id="global-alert-close" class="btn-link">Tutup</button>
+    </div>
+
+    <main class="main-stage">
+      <!-- ============================================================
+           VIEW 0: LANDING PAGE (Petualangan Kartu Kayu)
+           ============================================================ -->
+      <div id="view-landing" class="landing-page">
+        <!-- Band 1: Full-Bleed Cozy Tavern Hero (No Box Around Character!) -->
+        <section id="beranda-hero" class="hero-band" aria-labelledby="hero-heading">
+          <div class="hero-backdrop-art" aria-hidden="true">
+            <img
+              src="assets/Bocah%20Chibi/hero-banner.webp?v=2"
+              alt=""
+              class="hero-mascot-bg"
+              width="1994"
+              height="789"
+              fetchpriority="high"
+            />
+          </div>
+
+          <div class="band-inner hero-grid">
+            <div class="hero-copy">
+              <h1 id="hero-heading">
+                <span class="hero-word" style="--w:0">Satu</span>
+                <span class="hero-word" style="--w:1">meja</span>
+                <span class="hero-word" style="--w:2">kayu</span>
+                <span class="hero-word" style="--w:3">untuk</span>
+                <em>
+                  <span class="hero-word" style="--w:4">adu</span>
+                  <span class="hero-word" style="--w:5">ingatan</span>
+                  <span class="hero-word" style="--w:6">dan</span>
+                  <span class="hero-word" style="--w:7">fokus</span>
+                </em>
+                <span class="hero-word" style="--w:8">bersama</span>
+                <span class="hero-word" style="--w:9">teman.</span>
+              </h1>
+              <p class="hero-lead">
+                Meja Main menghadirkan permainan kartu dan pola berbasis kanvas yang seru, mudah dimainkan, dan cocok untuk semua kalangan. Yuk, kumpul, main, dan buktikan siapa yang paling fokus!
+              </p>
+              <div class="hero-cta-row">
+                <button type="button" id="hero-open-memory-btn" class="btn btn-brass btn-lg">
+                  Main Sekarang
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
+                  </svg>
+                </button>
+                <a href="#katalog-game" class="btn btn-wood-outline btn-lg">Lihat Game</a>
+              </div>
+              <ul class="hero-chips">
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle cx="9" cy="8" r="3.5" fill="currentColor" />
+                    <path d="M2.5 19C2.5 15.5 5.4 13.5 9 13.5C12.6 13.5 15.5 15.5 15.5 19" fill="currentColor" />
+                    <circle cx="16.8" cy="9.2" r="2.6" fill="currentColor" opacity="0.82" />
+                    <path d="M15.8 14C18.6 14.3 21 16 21 19H16.5" fill="currentColor" opacity="0.82" />
+                  </svg>
+                  2-4 Pemain
+                </li>
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="4" y="3" width="12" height="16" rx="2.5" stroke="currentColor" stroke-width="2" />
+                    <rect x="8" y="6" width="12" height="15" rx="2.5" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="2" />
+                  </svg>
+                  Solo &amp; Multiplayer
+                </li>
+                <li>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M13 2L4.5 13H11.5L10.5 22L19.5 11H12.5L13 2Z" fill="currentColor" />
+                  </svg>
+                  Online &amp; Offline
+                </li>
+              </ul>
+            </div>
+
+            <div class="hero-scene-spacer" aria-hidden="true">
+              <div class="hero-sticky-note">
+                Main kapan saja,<br />di mana saja!
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-ledge" aria-hidden="true"></div>
+        </section>
+
+        <!-- Band 2: Warm Woven Linen Game Catalog -->
+        <section id="katalog-game" class="catalog-band" aria-labelledby="catalog-heading">
+          <div class="band-inner">
+            <div class="section-head is-with-icon" data-reveal>
+              <span class="heading-icon-badge is-cards" aria-hidden="true">
+                <svg width="58" height="58" viewBox="0 0 56 56" fill="none">
+                  <rect x="7" y="11" width="26" height="36" rx="5" transform="rotate(-11 7 11)" fill="#1F4D36" stroke="#F5B83D" stroke-width="2.4" />
+                  <path d="M20 23L25 29L20 35L15 29L20 23Z" fill="#F5B83D" transform="rotate(-11 20 29)" />
+                  <rect x="23" y="10" width="26" height="36" rx="5" transform="rotate(8 23 10)" fill="#27384D" stroke="#F5B83D" stroke-width="2.4" />
+                  <path d="M36 22L41 28L36 34L31 28L36 22Z" fill="#F5B83D" transform="rotate(8 36 28)" />
+                </svg>
+              </span>
+              <div>
+                <h2 id="catalog-heading">Pilih Meja Permainan</h2>
+                <p>Semua permainan berjalan langsung di papan kanvas penuh tanpa unduh aplikasi tambahan.</p>
+              </div>
+            </div>
+
+            <!-- Flagship Game 1: Meja Memori -->
+            <article class="game-feature-flagship" data-reveal>
+              <div class="flagship-plate" aria-hidden="true">
+                <span class="sparkle-star s1"></span>
+                <span class="sparkle-star s2"></span>
+                <span class="sparkle-star s3"></span>
+                <div class="plate-card-stack">
+                  <div class="plate-mini-card is-back">
+                    <span class="mini-diamond"></span>
+                  </div>
+                  <div class="plate-mini-card is-mid">
+                    <span class="mini-top-bar is-pinus"></span>
+                    <span class="mini-num is-pinus">07</span>
+                    <svg width="42" height="42" viewBox="0 0 46 46" fill="none">
+                      <path d="M23 7L35 23L23 39L11 23L23 7Z" fill="#1F5945" fill-opacity="0.16" stroke="#1F5945" stroke-width="2.4" />
+                      <circle cx="23" cy="23" r="4" fill="#1F5945" />
+                    </svg>
+                  </div>
+                  <div class="plate-mini-card is-front">
+                    <span class="mini-top-bar"></span>
+                    <span class="mini-num">18</span>
+                    <svg width="48" height="48" viewBox="0 0 46 46" fill="none">
+                      <circle cx="23" cy="23" r="9" fill="#D6452F" />
+                      <path d="M23 5V11M23 35V41M5 23H11M35 23H41M10.3 10.3L14.5 14.5M31.5 31.5L35.7 35.7M35.7 10.3L31.5 14.5M14.5 31.5L10.3 35.7" stroke="#D6452F" stroke-width="2.6" stroke-linecap="round" />
+                    </svg>
+                  </div>
+                </div>
+                <div class="plate-caption">
+                  <span class="plate-cap-item">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3.5" fill="currentColor"/><path d="M2.5 19C2.5 15.5 5.4 13.5 9 13.5C12.6 13.5 15.5 15.5 15.5 19" fill="currentColor"/><circle cx="17" cy="9" r="2.5" fill="currentColor" opacity="0.8"/><path d="M16 14C18.8 14.3 21 16 21 19H16.5" fill="currentColor" opacity="0.8"/></svg>
+                    4 hingga 200 Kartu
+                  </span>
+                  <span class="plate-cap-item">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="5" y="3" width="14" height="18" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M12 8L15 12L12 16L9 12L12 8Z" fill="currentColor"/></svg>
+                    12 Skill Taktis Acak
+                  </span>
+                </div>
+              </div>
+
+              <div class="flagship-body">
+                <div class="game-meta-line">
+                  <span class="status-tag is-live">Bisa Dimainkan</span>
+                  <span class="meta-text">Solo, Lokal 2-4 Orang, Online Room</span>
+                </div>
+                <h3>Meja Memori</h3>
+                <p>
+                  Cocokkan pasangan simbol klasik di atas kain felt hijau. Jawab benar terus mendapat giliran dan mereset batas waktu berpikir, lengkap dengan fase intip awal, 3 skill acak per pemain, serta tombol menyerah.
+                </p>
+                <dl class="flagship-specs">
+                  <div>
+                    <dt>Dek Kartu</dt>
+                    <dd>4-200 Kartu</dd>
+                  </div>
+                  <div>
+                    <dt>Intip Awal</dt>
+                    <dd>0,5-30 Detik</dd>
+                  </div>
+                  <div>
+                    <dt>Taktik</dt>
+                    <dd>12 Skill Acak</dd>
+                  </div>
+                </dl>
+                <div class="card-action-row">
+                  <button type="button" id="catalog-play-memory-btn" class="btn btn-brass">
+                    Buka Meja Memori
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
+                    </svg>
+                  </button>
+                  <button type="button" id="catalog-join-room-btn" class="btn btn-linen-outline">
+                    Gabung Kode Room
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Secondary Duo Row: Urut Kilat + Honest Upcoming Ular Tangga & Ludo -->
+            <div class="catalog-secondary-grid">
+              <article class="game-card-secondary" data-reveal>
+                <div class="secondary-top">
+                  <div class="game-meta-line">
+                    <span class="status-tag is-live">Baru &amp; Bisa Dimainkan</span>
+                    <span class="meta-text">Solo &amp; 2-4 Orang Lokal</span>
+                  </div>
+                  <div class="tile-preview-strip" aria-hidden="true">
+                    <span class="tile-swatch is-ochre">1</span>
+                    <span class="tile-swatch is-forest">2</span>
+                    <span class="tile-swatch is-slate">3</span>
+                    <span class="tile-swatch is-terracotta">4</span>
+                  </div>
+                </div>
+                <h3>Urut Kilat</h3>
+                <p>
+                  Hafalkan urutan ubin kayu dan nada yang menyala di papan kanvas, lalu ulangi secara persis. Di mode 2 hingga 4 orang, setiap pemain punya 2 nyawa untuk bertahan di pola yang makin panjang dan cepat.
+                </p>
+                <dl class="secondary-specs">
+                  <div>
+                    <dt>Papan</dt>
+                    <dd>4, 6, 9 Ubin</dd>
+                  </div>
+                  <div>
+                    <dt>Tempo</dt>
+                    <dd>Santai, Normal, Kilat</dd>
+                  </div>
+                  <div>
+                    <dt>Kontrol</dt>
+                    <dd>Klik &amp; Angka 1-9</dd>
+                  </div>
+                </dl>
+                <div class="card-action-row">
+                  <button type="button" id="catalog-play-sequence-btn" class="btn btn-forest">
+                    Mainkan Urut Kilat
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
+                    </svg>
+                  </button>
+                </div>
+              </article>
+
+              <!-- TODO: Implementasi game papan berikutnya (Ular Tangga / Ludo) di folder public/games/ dan server/games/ (R-26 / R-38) -->
+              <article class="game-card-upcoming" data-reveal>
+                <div class="game-meta-line">
+                  <span class="status-tag is-soon">Segera Hadir</span>
+                  <span class="meta-text">Slot Game Papan</span>
+                </div>
+                <h3>Ular Tangga &amp; Ludo</h3>
+                <p>
+                  Slot khusus di katalog Meja Main untuk permainan dadu dan bidak klasik bergiliran. Disiapkan pada struktur folder terpisah agar mudah ditambahkan bersama dukungan room online.
+                </p>
+                <div class="card-action-row">
+                  <button type="button" class="btn btn-linen-outline" disabled>
+                    Segera Hadir
+                  </button>
+                </div>
+                <img
+                  src="assets/Bocah%20Chibi/boardgame-corner.png"
+                  alt=""
+                  aria-hidden="true"
+                  class="upcoming-board-art"
+                  width="144"
+                  height="129"
+                />
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- Band 3: Deep Forest Felt Highlights + Cozy Mascot & Trophy -->
+        <section id="sorotan-meja" class="highlights-band" aria-labelledby="highlights-heading">
+          <div class="band-inner highlights-grid">
+            <div class="highlights-intro" data-reveal>
+              <div class="highlights-copy">
+                <h2 id="highlights-heading">Dibangun untuk main berulang bersama teman tanpa ribet.</h2>
+                <p>
+                  Setiap bagian dari Meja Main dirancang seperti meja permainan sungguhan: kontras terbaca jelas, ritme ronde cepat, dan seluruh tombol merespons tanpa memuat ulang halaman.
+                </p>
+              </div>
+              <div class="perks-mascot-wrap">
+                <img
+                  src="assets/Bocah%20Chibi/perks-mascot-transparent.png"
+                  alt="Ilustrasi maskot Meja Main bersantai di meja kayu"
+                  class="perks-mascot-art"
+                  width="546"
+                  height="474"
+                />
+              </div>
+            </div>
+
+            <ol class="highlights-list">
+              <li data-reveal>
+                <h3>Papan kanvas memenuhi satu layar penuh</h3>
+                <p>Ukuran kartu dan ubin dihitung otomatis mengikuti rasio layar monitor maupun ponsel, dari 4 hingga 200 kartu tanpa scrollbar yang mengganggu.</p>
+              </li>
+              <li data-reveal>
+                <h3>Main bareng lewat kode room atau satu perangkat</h3>
+                <p>Buat room online untuk 2 sampai 4 orang dengan link undangan instan, atau langsung adu fokus di satu layar bergiliran.</p>
+              </li>
+              <li data-reveal>
+                <h3>Aturan fleksibel dengan 12 skill acak</h3>
+                <p>Sesuaikan durasi intip awal, batas waktu jawab yang ter-reset setiap tebakan benar, dan 3 skill acak berbeda di tiap ronde Meja Memori.</p>
+              </li>
+              <li data-reveal>
+                <h3>Palet kayu &amp; felt yang tenang di mata</h3>
+                <p>Kombinasi kayu walnut, kain felt hijau hutan, linen hangat, dan aksen kuningan oker menjaga keterbacaan tinggi tanpa warna neon menyilaukan.</p>
+              </li>
+            </ol>
+          </div>
+          <div class="perks-table-ledge" aria-hidden="true"></div>
+        </section>
+
+        <!-- Band 4: Two-Track Play Flow with Circular Sage Medallions -->
+        <section id="alur-main" class="flow-band" aria-labelledby="flow-heading">
+          <div class="band-inner">
+            <div class="section-head is-with-icon" data-reveal>
+              <span class="heading-icon-badge is-flag" aria-hidden="true">
+                <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                  <path d="M8 6V31" stroke="#3A2415" stroke-width="3.2" stroke-linecap="round" />
+                  <path d="M9.5 7.5H27.5L23.5 14L27.5 20.5H9.5V7.5Z" fill="#5A3A21" stroke="#3A2415" stroke-width="2" stroke-linejoin="round" />
+                </svg>
+              </span>
+              <div>
+                <h2 id="flow-heading">Dua cara mulai bermain</h2>
+                <p>Pilih alur yang paling sesuai dengan situasi Anda saat ini.</p>
+              </div>
+            </div>
+
+            <div class="flow-two-col">
+              <div class="flow-track" data-reveal>
+                <span class="flow-medallion" aria-hidden="true">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                    <rect x="2.5" y="4" width="19" height="12.5" rx="2.2" stroke="currentColor" stroke-width="2.1" />
+                    <path d="M8 20H16M12 16.5V20" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+                  </svg>
+                </span>
+                <div class="flow-track-body">
+                  <h3>Main Sendiri atau 1 Layar (2-4 Orang)</h3>
+                  <p>
+                    Buka Meja Memori atau Urut Kilat dari katalog, isi nama pemain, atur tingkat kesulitan meja, lalu langsung bermain bergiliran di satu perangkat tanpa memuat ulang tab.
+                  </p>
+                </div>
+              </div>
+              <div class="flow-track" data-reveal>
+                <span class="flow-medallion" aria-hidden="true">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="8" r="3.4" fill="currentColor" />
+                    <path d="M6.2 19.5C6.2 16.2 8.7 14 12 14C15.3 14 17.8 16.2 17.8 19.5" fill="currentColor" />
+                    <circle cx="5.4" cy="10" r="2.3" fill="currentColor" opacity="0.78" />
+                    <path d="M2 19.5C2 17.2 3.4 15.6 5.6 15.4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.78" />
+                    <circle cx="18.6" cy="10" r="2.3" fill="currentColor" opacity="0.78" />
+                    <path d="M22 19.5C22 17.2 20.6 15.6 18.4 15.4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.78" />
+                  </svg>
+                </span>
+                <div class="flow-track-body">
+                  <h3>Duel Online Pakai Kode Room (2-4 Orang)</h3>
+                  <p>
+                    Di Meja Memori, pilih tab Online lalu buat room berkapasitas 2, 3, atau 4 orang. Salin link undangan ke teman Anda untuk langsung duel secara real-time.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Cozy Wood Plank Footer -->
+        <footer class="site-footer">
+          <div class="band-inner footer-inner">
+            <div class="footer-brand">
+              <img src="assets/logo-meja-main.svg" alt="" class="brand-logo-img is-sm" width="34" height="34" />
+              <div>
+                <strong>Meja Main</strong>
+                <span>Koleksi Permainan Meja</span>
+              </div>
+            </div>
+            <nav class="footer-nav" aria-label="Navigasi bawah">
+              <a href="#beranda-hero">Beranda</a>
+              <a href="#katalog-game">Pilihan Game</a>
+              <a href="#sorotan-meja">Keunggulan</a>
+              <a href="#alur-main">Cara Main</a>
+            </nav>
+            <div class="footer-links">
+              <button type="button" class="footer-btn" id="footer-open-memory-btn">Meja Memori</button>
+              <button type="button" class="footer-btn" id="footer-open-sequence-btn">Urut Kilat</button>
+            </div>
+          </div>
+          <div class="band-inner footer-bottom">
+            <p class="footer-copy">&copy; 2026 Meja Main. Dibuat oleh <strong>KiiiRifki14</strong>.</p>
+            <div class="footer-socials" aria-label="Kontak pembuat">
+              <a
+                href="https://instagram.com/kiiirifki_14"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="footer-social-link"
+              >
+                IG: @kiiirifki_14
+              </a>
+              <span aria-hidden="true">&middot;</span>
+              <a
+                href="https://github.com/KiiiRifki14"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="footer-social-link"
+              >
+                GitHub: KiiiRifki14
+              </a>
+            </div>
+          </div>
+        </footer>
+      </div>
+
+      <!-- ============================================================
+           VIEW 0.5: ARENA PILIH GAME (Cozy Tavern Tabletop Menu)
+           ============================================================ -->
+      <section id="view-hub" class="hub-shell" aria-labelledby="hub-heading" hidden>
+        <div class="hub-topbar">
+          <button type="button" id="hub-back-home-btn" class="btn btn-wood-outline btn-compact">
+            &lsaquo; Kembali ke Beranda
+          </button>
+          <div id="hub-filter-bar" class="hub-filter-bar" role="group" aria-label="Filter kategori permainan">
+            <button type="button" class="filter-pill is-active" data-filter="all">Semua (4)</button>
+            <button type="button" class="filter-pill" data-filter="live">Siap Main (2)</button>
+            <button type="button" class="filter-pill" data-filter="online">Online Room</button>
+          </div>
+        </div>
+
+        <div class="hub-tavern-stage">
+          <!-- Tabletop Row: Chibi Mascot Left + Right Column (Plaque Centered Directly Over 4 Cards) -->
+          <div class="hub-stage-row">
+            <div class="hub-mascot-col" aria-hidden="true">
+              <svg class="hub-mascot-sparks" width="44" height="44" viewBox="0 0 44 44" fill="none">
+                <path d="M34 12L20 4" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+                <path d="M28 24L10 22" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+                <path d="M32 34L18 39" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+              </svg>
+              <img
+                src="assets/Bocah%20Chibi/hub-mascot-transparent.png"
+                alt=""
+                class="hub-mascot-img"
+                width="451"
+                height="387"
+              />
+            </div>
+
+            <div class="hub-cards-col">
+              <!-- Top Ornate Green-Felt Wooden Signboard Plaque (Perfectly Centered Above the 4 Cards) -->
+              <div class="hub-plaque-wrap">
+                <svg class="hub-plaque-sparks is-left" width="38" height="36" viewBox="0 0 38 36" fill="none" aria-hidden="true">
+                  <path d="M32 10L18 3" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+                  <path d="M28 20L10 19" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+                  <path d="M31 29L19 33" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+                </svg>
+
+                <div class="hub-plaque">
+                  <div class="hub-plaque-cards" aria-hidden="true">
+                    <svg width="78" height="52" viewBox="0 0 78 52" fill="none">
+                      <g transform="rotate(-14 26 28)">
+                        <rect x="10" y="6" width="30" height="40" rx="5" fill="#FFF9EC" stroke="#4D2912" stroke-width="2.5" />
+                        <path d="M25 16L32 26L25 36L18 26Z" fill="#216E45" />
+                        <path d="M25 21L28.5 26L25 31L21.5 26Z" fill="#FFF9EC" />
+                      </g>
+                      <g transform="rotate(11 50 28)">
+                        <rect x="35" y="5" width="32" height="42" rx="5" fill="#FFF9EC" stroke="#4D2912" stroke-width="2.5" />
+                        <circle cx="51" cy="26" r="7" fill="#C94129" />
+                        <path d="M51 14V17M51 35V38M39 26H42M60 26H63M43 18L45 20M57 32L59 34M59 18L57 20M45 32L43 34" stroke="#C94129" stroke-width="2.2" stroke-linecap="round" />
+                      </g>
+                    </svg>
+                  </div>
+                  <h2 id="hub-heading">Pilih Permainan</h2>
+                </div>
+
+                <svg class="hub-plaque-sparks is-right" width="38" height="36" viewBox="0 0 38 36" fill="none" aria-hidden="true">
+                  <path d="M6 10L20 3" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+                  <path d="M10 20L28 19" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+                  <path d="M7 29L19 33" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+                </svg>
+              </div>
+
+              <div id="hub-games-grid" class="hub-games-grid">
+              <!-- Game 1: Meja Memori -->
+              <article class="hub-game-card" data-status="live" data-modes="solo local online">
+                <div class="hub-card-inner">
+                  <span class="hub-card-badge is-live">Siap Main</span>
+                  <div class="hub-card-art" aria-hidden="true">
+                    <svg width="132" height="122" viewBox="0 0 132 122" fill="none">
+                      <circle cx="66" cy="64" r="46" fill="#EFE1C2" />
+                      <!-- Sparkles -->
+                      <path d="M24 28L27 21L30 28L37 31L30 34L27 41L24 34L17 31Z" fill="#F5B83D" />
+                      <path d="M105 24L107 19L109 24L114 26L109 28L107 33L105 28L100 26Z" fill="#F5B83D" />
+                      <!-- Left Card (Navy Back) -->
+                      <g transform="rotate(-18 42 66)">
+                        <rect x="20" y="30" width="42" height="60" rx="8" fill="#2A4052" stroke="#3D2412" stroke-width="3.2" />
+                        <rect x="26" y="36" width="30" height="48" rx="4" stroke="#F5B83D" stroke-width="2" />
+                        <path d="M41 51L48 60L41 69L34 60Z" fill="#F5B83D" />
+                      </g>
+                      <!-- Right Card (Terracotta Sun) -->
+                      <g transform="rotate(16 90 66)">
+                        <rect x="68" y="30" width="42" height="60" rx="8" fill="#FFF9EC" stroke="#3D2412" stroke-width="3.2" />
+                        <circle cx="89" cy="60" r="10" fill="#C94129" />
+                        <path d="M89 43V47M89 73V77M72 60H76M102 60H106M77 48L80 51M98 69L101 72M101 48L98 51M80 69L77 72" stroke="#C94129" stroke-width="2.6" stroke-linecap="round" />
+                      </g>
+                      <!-- Center Card (Forest Diamond) -->
+                      <g>
+                        <rect x="44" y="24" width="44" height="64" rx="8" fill="#FFFCF4" stroke="#3D2412" stroke-width="3.4" />
+                        <path d="M66 40L78 56L66 72L54 56Z" fill="#1F6844" stroke="#174A30" stroke-width="2" stroke-linejoin="round" />
+                        <path d="M66 48L72 56L66 64L60 56Z" fill="#FFFCF4" />
+                      </g>
+                    </svg>
+                  </div>
+                  <div class="hub-card-info">
+                    <h3>Meja Memori</h3>
+                    <p>Solo &middot; 1 Layar &middot; Online Room</p>
+                  </div>
+                  <div class="hub-card-actions">
+                    <button type="button" id="hub-play-memory-btn" class="hub-play-pill" aria-label="Buka Lobi Meja Memori">
+                      <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                        <path d="M3 2L12 7L3 12V2Z" fill="currentColor" />
+                      </svg>
+                    </button>
+                    <div class="hub-room-links">
+                      <button type="button" id="hub-create-memory-btn" class="hub-mini-link">Buat Room</button>
+                      <span aria-hidden="true">&middot;</span>
+                      <button type="button" id="hub-join-memory-btn" class="hub-mini-link">Masuk Kode</button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Game 2: Urut Kilat -->
+              <article class="hub-game-card" data-status="live" data-modes="solo local">
+                <div class="hub-card-inner">
+                  <span class="hub-card-badge is-live">Siap Main</span>
+                  <div class="hub-card-art" aria-hidden="true">
+                    <svg width="132" height="122" viewBox="0 0 132 122" fill="none">
+                      <circle cx="66" cy="64" r="46" fill="#EFE1C2" />
+                      <!-- 2x2 Wooden Glowing Tiles -->
+                      <rect x="28" y="34" width="34" height="34" rx="9" fill="#F5B83D" stroke="#3D2412" stroke-width="3.2" />
+                      <rect x="70" y="34" width="34" height="34" rx="9" fill="#2B7D55" stroke="#3D2412" stroke-width="3.2" />
+                      <rect x="28" y="74" width="34" height="34" rx="9" fill="#2E6B9E" stroke="#3D2412" stroke-width="3.2" />
+                      <rect x="70" y="74" width="34" height="34" rx="9" fill="#D14A34" stroke="#3D2412" stroke-width="3.2" />
+                      <!-- Numbers on Tiles -->
+                      <text x="45" y="57" text-anchor="middle" fill="#3D2412" font-family="Baloo 2, sans-serif" font-weight="800" font-size="18">1</text>
+                      <text x="87" y="57" text-anchor="middle" fill="#FFF9EC" font-family="Baloo 2, sans-serif" font-weight="800" font-size="18">2</text>
+                      <text x="45" y="97" text-anchor="middle" fill="#FFF9EC" font-family="Baloo 2, sans-serif" font-weight="800" font-size="18">3</text>
+                      <text x="87" y="97" text-anchor="middle" fill="#FFF9EC" font-family="Baloo 2, sans-serif" font-weight="800" font-size="18">4</text>
+                      <!-- Golden Lightning Spark -->
+                      <path d="M68 12L58 31H67L62 45L78 25H69L74 12H68Z" fill="#FFD452" stroke="#3D2412" stroke-width="2.6" stroke-linejoin="round" />
+                    </svg>
+                  </div>
+                  <div class="hub-card-info">
+                    <h3>Urut Kilat</h3>
+                    <p>Solo &middot; 1 Layar (2-4 Orang)</p>
+                  </div>
+                  <div class="hub-card-actions">
+                    <button type="button" id="hub-play-sequence-btn" class="hub-play-pill" aria-label="Buka Lobi Urut Kilat">
+                      <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                        <path d="M3 2L12 7L3 12V2Z" fill="currentColor" />
+                      </svg>
+                    </button>
+                    <span class="hub-card-foot-note">Pola &amp; Nada Cepat</span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- TODO: Implement Ular Tangga Klasik in public/games/ular-tangga/ -->
+              <article class="hub-game-card is-upcoming" data-status="soon" data-modes="online local">
+                <div class="hub-card-inner">
+                  <span class="hub-card-badge is-soon">Segera Hadir</span>
+                  <div class="hub-card-art" aria-hidden="true">
+                    <img src="assets/Bocah%20Chibi/boardgame-corner.png" alt="" class="hub-art-img" width="144" height="129" />
+                  </div>
+                  <div class="hub-card-info">
+                    <h3>Ular Tangga</h3>
+                    <p>Papan 100 Petak &middot; 2-4 Orang</p>
+                  </div>
+                  <div class="hub-card-actions">
+                    <button type="button" class="hub-play-pill is-disabled" disabled aria-label="Ular Tangga Segera Hadir">
+                      Segera Hadir
+                    </button>
+                    <span class="hub-card-foot-note">Dalam Pengembangan</span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- TODO: Implement Ludo Kayu in public/games/ludo-kayu/ -->
+              <article class="hub-game-card is-upcoming" data-status="soon" data-modes="online local">
+                <div class="hub-card-inner">
+                  <span class="hub-card-badge is-soon">Segera Hadir</span>
+                  <div class="hub-card-art" aria-hidden="true">
+                    <img src="assets/Bocah%20Chibi/hub-icon-trophy.png" alt="" class="hub-art-img is-trophy" width="195" height="198" />
+                  </div>
+                  <div class="hub-card-info">
+                    <h3>Ludo Kayu</h3>
+                    <p>Strategi 4 Markas &middot; 2-4 Orang</p>
+                  </div>
+                  <div class="hub-card-actions">
+                    <button type="button" class="hub-play-pill is-disabled" disabled aria-label="Ludo Kayu Segera Hadir">
+                      Segera Hadir
+                    </button>
+                    <span class="hub-card-foot-note">Dalam Pengembangan</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           VIEW 1: MEJA MEMORI LOBBY (Separated Modes: Solo / Lokal / Buat Room / Masuk Room)
+           ============================================================ -->
+      <section id="view-setup" class="desk-shell" aria-labelledby="setup-heading" hidden>
+        <div class="desk-subbar">
+          <button type="button" id="setup-back-landing-btn" class="btn btn-linen-outline btn-compact">
+            &lsaquo; Pilih Game Lain
+          </button>
+          <span class="desk-crumb">Arena Pilih Game / <strong>Meja Memori</strong></span>
+        </div>
+
+        <!-- Clear Game Header + 4 Distinct Mode Selector Tabs (Buat Room & Masuk Room Separated!) -->
+        <div class="game-lobby-header">
+          <div class="game-lobby-title">
+            <span class="game-badge-pill">Lobi Permainan</span>
+            <h2 id="setup-heading">Meja Memori</h2>
+            <p>Pilih cara bermain di bawah ini. Halaman <strong>Buat Room</strong> dan <strong>Masuk Room</strong> dipisahkan agar jelas.</p>
+          </div>
+
+          <div class="mode-tabs is-four" role="tablist" aria-label="Pilih mode permainan Meja Memori">
+            <button
+              type="button"
+              class="mode-tab is-active"
+              role="tab"
+              id="tab-solo"
+              aria-selected="true"
+              data-mode="solo"
+            >
+              <strong>Main Solo</strong>
+              <span>1 Pemain &amp; Skill</span>
+            </button>
+            <button
+              type="button"
+              class="mode-tab"
+              role="tab"
+              id="tab-local-multi"
+              aria-selected="false"
+              data-mode="local_multi"
+            >
+              <strong>1 Layar (2-4)</strong>
+              <span>Main Lokal Bergiliran</span>
+            </button>
+            <button
+              type="button"
+              class="mode-tab"
+              role="tab"
+              id="tab-online-create"
+              aria-selected="false"
+              data-mode="online_create"
+            >
+              <strong>Buat Room Baru</strong>
+              <span>Host Online (2-4)</span>
+            </button>
+            <button
+              type="button"
+              class="mode-tab"
+              role="tab"
+              id="tab-online-join"
+              aria-selected="false"
+              data-mode="online_join"
+            >
+              <strong>Masuk Room</strong>
+              <span>Pakai Kode Teman</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Stage A: Table Setup Grid (shown for Solo, Lokal 1 Layar, and Buat Room Baru) -->
+        <div id="memory-setup-grid" class="workspace-grid">
+          <!-- Left Column: Player / Host Card -->
+          <div id="memory-left-pane" class="pane pane-wood">
+            <!-- Solo & Local Multi Form -->
+            <form id="local-setup-form" class="setup-form">
+              <div class="pane-card-head">
+                <h3 id="local-mode-title">Pengaturan Pemain Solo</h3>
+                <p id="local-mode-desc">Atur nama Anda di kiri dan pilih jumlah kartu atau timer di sebelah kanan.</p>
+              </div>
+
+              <div id="local-player-count-wrap" class="player-count-row" hidden>
+                <span class="field-inline-label">Jumlah Pemain</span>
+                <div id="local-player-count-grid" class="mini-pill-group" role="group" aria-label="Pilih jumlah pemain lokal">
+                  <button type="button" class="count-pill is-selected" data-players="2">2 Orang</button>
+                  <button type="button" class="count-pill" data-players="3">3 Orang</button>
+                  <button type="button" class="count-pill" data-players="4">4 Orang</button>
+                </div>
+              </div>
+
+              <div id="local-names-grid" class="fields-grid-players is-single">
+                <div class="field player-field is-p1" id="field-p1-wrap">
+                  <label for="input-p1-name" id="label-p1-name">Nama Pemain</label>
+                  <input
+                    type="text"
+                    id="input-p1-name"
+                    maxlength="24"
+                    placeholder="Nama Anda"
+                    autocomplete="off"
+                  />
+                </div>
+                <div class="field player-field is-p2" id="field-p2-wrap" hidden>
+                  <label for="input-p2-name">Pemain 2 (P2)</label>
+                  <input type="text" id="input-p2-name" maxlength="24" placeholder="Pemain 2" autocomplete="off" />
+                </div>
+                <div class="field player-field is-p3" id="field-p3-wrap" hidden>
+                  <label for="input-p3-name">Pemain 3 (P3)</label>
+                  <input type="text" id="input-p3-name" maxlength="24" placeholder="Pemain 3" autocomplete="off" />
+                </div>
+                <div class="field player-field is-p4" id="field-p4-wrap" hidden>
+                  <label for="input-p4-name">Pemain 4 (P4)</label>
+                  <input type="text" id="input-p4-name" maxlength="24" placeholder="Pemain 4" autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="match-ticket">
+                <div class="ticket-row">
+                  <span>Dek Dipilih</span>
+                  <strong id="setup-summary-cards">16 Kartu (8 Pasang)</strong>
+                </div>
+                <div class="ticket-row">
+                  <span>Intip &amp; Jawab</span>
+                  <strong id="setup-summary-timers">Intip 3d, Jawab 7d</strong>
+                </div>
+                <div class="ticket-row">
+                  <span>Skill Acak</span>
+                  <strong id="setup-summary-skills">Aktif (3 dari 12)</strong>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" id="start-local-btn" class="btn btn-brass btn-wide btn-lg">
+                  Mulai Meja Memori
+                </button>
+              </div>
+            </form>
+
+            <!-- Dedicated CREATE ROOM Form (Only shown when Buat Room Baru tab is selected!) -->
+            <div id="online-setup-wrap" class="online-setup" hidden>
+              <form id="create-room-form" class="setup-form">
+                <div class="pane-card-head">
+                  <span class="room-lock-chip">Room Khusus: Meja Memori</span>
+                  <h3>Buat Room Online Baru</h3>
+                  <p>Anda akan menjadi Host. Atur kapasitas pemain di bawah dan konfigurasi meja di sebelah kanan, lalu bagikan kode room ke teman.</p>
+                </div>
+
+                <div class="player-count-row">
+                  <span class="field-inline-label">Kapasitas Room</span>
+                  <div id="online-max-players-grid" class="mini-pill-group" role="group" aria-label="Maksimal pemain room">
+                    <button type="button" class="count-pill is-selected" data-players="2">2 Orang</button>
+                    <button type="button" class="count-pill" data-players="3">3 Orang</button>
+                    <button type="button" class="count-pill" data-players="4">4 Orang</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="input-host-name">Nama Anda (Host P1)</label>
+                  <input type="text" id="input-host-name" maxlength="24" placeholder="Nama Host" autocomplete="off" />
+                </div>
+
+                <div class="match-ticket">
+                  <div class="ticket-row">
+                    <span>Permainan</span>
+                    <strong>Meja Memori (Online)</strong>
+                  </div>
+                  <div class="ticket-row">
+                    <span>Aturan Meja</span>
+                    <strong id="create-room-summary">16 Kartu &middot; Intip 3d &middot; Jawab 7d</strong>
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" id="create-room-btn" class="btn btn-brass btn-wide btn-lg">
+                    Buat Room &amp; Dapatkan Kode
+                  </button>
+                </div>
+
+                <p class="switch-mode-note">
+                  Sudah dapat kode dari teman?
+                  <button type="button" id="switch-to-join-room-btn" class="btn-link">Pindah ke Masuk Room</button>
+                </p>
+              </form>
+            </div>
+          </div>
+
+          <!-- Right Column: Warm Linen Workbench (Clean & Calm Layout) -->
+          <div id="memory-config-pane" class="pane pane-config">
+            <div class="config-subcard is-featured">
+              <div class="block-head">
+                <label class="block-label" for="setup-card-number">Jumlah Kartu di Meja</label>
+                <span id="setup-grid-summary" class="block-hint is-pill">16 kartu (8 pasang)</span>
+              </div>
+
+              <div id="setup-card-grid" class="preset-grid cols-5" role="group" aria-label="Preset jumlah kartu">
+                <button type="button" class="count-pill is-selected" data-count="16">
+                  <strong>16</strong>
+                  <span>Santai</span>
+                </button>
+                <button type="button" class="count-pill" data-count="24">
+                  <strong>24</strong>
+                  <span>Standar</span>
+                </button>
+                <button type="button" class="count-pill" data-count="48">
+                  <strong>48</strong>
+                  <span>Ramai</span>
+                </button>
+                <button type="button" class="count-pill" data-count="100">
+                  <strong>100</strong>
+                  <span>Tantangan</span>
+                </button>
+                <button type="button" class="count-pill" data-count="200">
+                  <strong>200</strong>
+                  <span>Ekstrem</span>
+                </button>
+              </div>
+
+              <div class="custom-slider-row">
+                <span class="slider-caption">Kustom (4 - 200)</span>
+                <input type="range" id="setup-card-slider" min="4" max="200" step="2" value="16" aria-label="Slider jumlah kartu" />
+                <div class="number-unit">
+                  <input type="number" id="setup-card-number" min="4" max="200" step="2" value="16" />
+                  <span>kartu</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-timer-grid">
+              <div class="config-subcard">
+                <div class="block-head">
+                  <label class="block-label" for="setup-peek-number">Intip Kartu Awal</label>
+                  <span id="setup-peek-summary" class="block-hint">3 detik sebelum kartu ditutup</span>
+                </div>
+
+                <div id="setup-peek-grid" class="preset-grid cols-4" role="group" aria-label="Preset durasi intip">
+                  <button type="button" class="count-pill" data-peek="0">Mati</button>
+                  <button type="button" class="count-pill" data-peek="0.5">0,5d</button>
+                  <button type="button" class="count-pill is-selected" data-peek="3">3d</button>
+                  <button type="button" class="count-pill" data-peek="5">5d</button>
+                </div>
+
+                <div class="custom-slider-row is-compact">
+                  <input type="range" id="setup-peek-slider" min="0" max="30" step="0.5" value="3" aria-label="Slider durasi intip kartu" />
+                  <div class="number-unit">
+                    <input type="number" id="setup-peek-number" min="0" max="30" step="0.5" value="3" />
+                    <span>dtk</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="config-subcard">
+                <div class="block-head">
+                  <label class="block-label" for="setup-turn-number">Waktu Jawab / Giliran</label>
+                  <span id="setup-turn-summary" class="block-hint">7 detik (reset lagi tiap jawab benar)</span>
+                </div>
+
+                <div id="setup-turn-grid" class="preset-grid cols-4" role="group" aria-label="Preset batas waktu jawab">
+                  <button type="button" class="count-pill" data-turn="0">Bebas</button>
+                  <button type="button" class="count-pill is-selected" data-turn="7">7d</button>
+                  <button type="button" class="count-pill" data-turn="15">15d</button>
+                  <button type="button" class="count-pill" data-turn="30">30d</button>
+                </div>
+
+                <div class="custom-slider-row is-compact">
+                  <input type="range" id="setup-turn-slider" min="0" max="60" step="1" value="7" aria-label="Slider batas waktu jawab" />
+                  <div class="number-unit">
+                    <input type="number" id="setup-turn-number" min="0" max="60" step="1" value="7" />
+                    <span>dtk</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="skill-toggle-row config-subcard is-skill-card">
+              <div>
+                <strong class="block-label">Skill Acak (3 per Pemain)</strong>
+                <span class="block-hint">Diacak dari 12 skill unik setiap ronde dimulai</span>
+              </div>
+              <button
+                type="button"
+                id="setup-skills-toggle"
+                class="btn btn-linen-outline btn-compact skill-switch is-on"
+                aria-pressed="true"
+              >
+                Skill: Aktif
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage B: Dedicated SEPARATE JOIN ROOM View (Only shown when Masuk Room tab is active!) -->
+        <div id="join-room-stage" class="join-room-stage" hidden>
+          <div class="join-room-card">
+            <div class="join-room-banner">
+              <span class="room-lock-chip">Khusus Kode Room: Meja Memori</span>
+              <h3>Masuk ke Room Teman</h3>
+              <p>
+                Masukkan kode 6 karakter yang dibagikan oleh Host <strong>Meja Memori</strong>. Kode room divalidasi khusus per permainan sehingga tidak akan nyasar ke game lain.
+              </p>
+            </div>
+
+            <form id="join-room-form" class="join-room-form-body">
+              <div class="field">
+                <label for="input-guest-name">Nama Tampilan Anda</label>
+                <input type="text" id="input-guest-name" maxlength="24" placeholder="Contoh: Budi" autocomplete="off" />
+              </div>
+
+              <div class="field">
+                <label for="input-room-code">Kode Room Meja Memori (6 Karakter)</label>
+                <input
+                  type="text"
+                  id="input-room-code"
+                  maxlength="8"
+                  placeholder="K7M4PQ"
+                  class="input-code is-hero-code"
+                  autocomplete="off"
+                />
+              </div>
+
+              <button type="submit" id="join-room-btn" class="btn btn-forest btn-wide btn-lg">
+                Masuk ke Room Meja Memori
+              </button>
+            </form>
+
+            <div class="join-room-foot">
+              <span>Belum punya kode room?</span>
+              <button type="button" id="switch-to-create-room-btn" class="btn-link">
+                Buat Room Online Baru
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           VIEW 2: ONLINE LOBBY (Meja Memori)
+           ============================================================ -->
+      <section id="view-lobby" class="desk-shell" aria-labelledby="lobby-heading" hidden>
+        <div class="workspace-grid">
+          <div class="pane pane-wood">
+            <div class="lobby-top">
+              <div>
+                <h2 id="lobby-heading">Ruang Tunggu Online</h2>
+                <span class="online-card-note">Bagikan kode atau link undangan ke teman Anda.</span>
+              </div>
+              <div class="lobby-code-box">
+                <span class="code-label">Kode Room</span>
+                <strong id="lobby-room-code" class="code-value">------</strong>
+                <div class="code-buttons">
+                  <button type="button" id="copy-code-btn" class="btn btn-wood-quiet btn-compact">Salin Kode</button>
+                  <button type="button" id="copy-link-btn" class="btn btn-wood-quiet btn-compact">Salin Link</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="player-count-row">
+              <span class="field-inline-label">Kapasitas Room</span>
+              <div id="lobby-max-players-grid" class="mini-pill-group" role="group" aria-label="Kapasitas pemain di room">
+                <button type="button" class="count-pill" data-players="2">2 Orang</button>
+                <button type="button" class="count-pill" data-players="3">3 Orang</button>
+                <button type="button" class="count-pill" data-players="4">4 Orang</button>
+              </div>
+            </div>
+
+            <div id="lobby-players-grid" class="lobby-players"></div>
+
+            <div class="lobby-actions">
+              <button type="button" id="lobby-leave-btn" class="btn btn-wood-outline">Keluar Room</button>
+              <div class="lobby-start-wrap">
+                <span id="lobby-wait-note" class="wait-note">Bagikan kode atau link ke teman.</span>
+                <button type="button" id="lobby-start-btn" class="btn btn-brass" disabled>
+                  Mulai Duel
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane pane-config">
+            <div class="config-subcard is-featured">
+              <div class="block-head">
+                <label class="block-label" for="lobby-card-number">Jumlah Kartu Duel</label>
+                <span id="lobby-config-hint" class="block-hint is-pill">Host dapat mengatur sebelum duel dimulai</span>
+              </div>
+              <div id="lobby-card-grid" class="preset-grid cols-5" role="group" aria-label="Jumlah kartu duel">
+                <button type="button" class="count-pill" data-count="16">
+                  <strong>16</strong>
+                  <span>Santai</span>
+                </button>
+                <button type="button" class="count-pill" data-count="24">
+                  <strong>24</strong>
+                  <span>Standar</span>
+                </button>
+                <button type="button" class="count-pill" data-count="48">
+                  <strong>48</strong>
+                  <span>Ramai</span>
+                </button>
+                <button type="button" class="count-pill" data-count="100">
+                  <strong>100</strong>
+                  <span>Tantangan</span>
+                </button>
+                <button type="button" class="count-pill" data-count="200">
+                  <strong>200</strong>
+                  <span>Ekstrem</span>
+                </button>
+              </div>
+              <div class="custom-slider-row">
+                <span class="slider-caption">Kustom (4 - 200)</span>
+                <input type="range" id="lobby-card-slider" min="4" max="200" step="2" value="16" aria-label="Slider jumlah kartu duel" />
+                <div class="number-unit">
+                  <input type="number" id="lobby-card-number" min="4" max="200" step="2" value="16" />
+                  <span>kartu</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-timer-grid">
+              <div class="config-subcard">
+                <div class="block-head">
+                  <label class="block-label" for="lobby-peek-number">Durasi Intip Awal</label>
+                  <span id="lobby-peek-hint" class="block-hint">3 detik</span>
+                </div>
+                <div id="lobby-peek-grid" class="preset-grid cols-4" role="group" aria-label="Durasi intip duel">
+                  <button type="button" class="count-pill" data-peek="0">Mati</button>
+                  <button type="button" class="count-pill" data-peek="0.5">0,5d</button>
+                  <button type="button" class="count-pill" data-peek="3">3d</button>
+                  <button type="button" class="count-pill" data-peek="5">5d</button>
+                </div>
+                <div class="custom-slider-row is-compact">
+                  <input type="range" id="lobby-peek-slider" min="0" max="30" step="0.5" value="3" aria-label="Slider durasi intip duel" />
+                  <div class="number-unit">
+                    <input type="number" id="lobby-peek-number" min="0" max="30" step="0.5" value="3" />
+                    <span>dtk</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="config-subcard">
+                <div class="block-head">
+                  <label class="block-label" for="lobby-turn-number">Batas Waktu Jawab</label>
+                  <span id="lobby-turn-hint" class="block-hint">7 detik per giliran</span>
+                </div>
+                <div id="lobby-turn-grid" class="preset-grid cols-4" role="group" aria-label="Batas waktu jawab duel">
+                  <button type="button" class="count-pill" data-turn="0">Bebas</button>
+                  <button type="button" class="count-pill" data-turn="7">7d</button>
+                  <button type="button" class="count-pill" data-turn="15">15d</button>
+                  <button type="button" class="count-pill" data-turn="30">30d</button>
+                </div>
+                <div class="custom-slider-row is-compact">
+                  <input type="range" id="lobby-turn-slider" min="0" max="60" step="1" value="7" aria-label="Slider batas waktu jawab duel" />
+                  <div class="number-unit">
+                    <input type="number" id="lobby-turn-number" min="0" max="60" step="1" value="7" />
+                    <span>dtk</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="skill-toggle-row config-subcard is-skill-card">
+              <div>
+                <strong class="block-label">Skill Acak (3 per Pemain)</strong>
+                <span id="lobby-skills-hint" class="block-hint">3 skill acak dibagikan saat mulai</span>
+              </div>
+              <button
+                type="button"
+                id="lobby-skills-toggle"
+                class="btn btn-linen-outline btn-compact skill-switch is-on"
+                aria-pressed="true"
+              >
+                Skill: Aktif
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           VIEW 3: FULL-SCREEN PLAY TABLE (Meja Memori)
+           ============================================================ -->
+      <section id="view-play" class="play-stage" aria-label="Meja permainan kartu memori" hidden>
+        <div class="play-topbar">
+          <div class="play-brand">
+            <svg class="brand-svg is-sm" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="28" height="28" rx="7" fill="#1F4536" stroke="#D99B26" stroke-width="2" />
+              <path d="M16 7L23 16L16 25L9 16L16 7Z" fill="#D99B26" fill-opacity="0.25" stroke="#E8B84B" stroke-width="2" />
+            </svg>
+            <div class="play-meta">
+              <strong class="play-title">Meja Memori</strong>
+              <span id="play-mode-info" class="play-subtitle">Solo | 16 Kartu</span>
+            </div>
+          </div>
+
+          <div class="play-hud-center">
+            <div id="hud-solo" class="hud-solo-inline" hidden>
+              <div class="inline-stat">
+                <span>Skor</span>
+                <strong id="solo-score">0</strong>
+              </div>
+              <div class="inline-stat">
+                <span>Pasangan</span>
+                <strong id="solo-pairs">0/8</strong>
+              </div>
+              <div class="inline-stat">
+                <span>Langkah</span>
+                <strong id="solo-moves">0</strong>
+              </div>
+              <div class="inline-stat">
+                <span>Waktu</span>
+                <strong id="solo-time">00:00</strong>
+              </div>
+              <div class="inline-stat">
+                <span>Seri</span>
+                <strong id="solo-streak">0x</strong>
+              </div>
+            </div>
+
+            <div id="hud-duel" class="hud-duel-inline" hidden>
+              <div id="hud-multi-players" class="hud-multi-players"></div>
+            </div>
+          </div>
+
+          <div class="play-actions">
+            <span id="online-conn-info" class="conn-dot-label" hidden>Langsung</span>
+            <button type="button" id="play-surrender-btn" class="btn btn-danger-quiet btn-compact">
+              Menyerah
+            </button>
+            <button type="button" id="play-restart-btn" class="btn btn-wood-quiet btn-compact">
+              Acak Ulang
+            </button>
+            <button type="button" id="play-menu-btn" class="btn btn-wood-quiet btn-compact">
+              Menu
+            </button>
+            <button type="button" id="play-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">
+              Suara
+            </button>
+            <button type="button" id="play-rules-btn" class="btn btn-wood-quiet btn-compact">
+              Aturan
+            </button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas
+            id="memory-canvas"
+            tabindex="0"
+            aria-label="Papan kartu memori. Gunakan tombol panah untuk memilih kartu dan Enter atau Spasi untuk membuka."
+          ></canvas>
+          <div id="table-callout" class="table-callout" role="status" aria-live="polite" hidden>
+            <span id="table-callout-text"></span>
+          </div>
+        </div>
+
+        <div class="play-dock" id="play-dock">
+          <div class="dock-turn-group">
+            <div id="turn-spotlight" class="turn-spotlight is-p1">
+              <span class="turn-dot" aria-hidden="true"></span>
+              <div class="turn-spotlight-text">
+                <strong id="duel-status-text">Giliran Pemain 1</strong>
+                <span id="duel-streak-text">Pilih 2 kartu atau aktifkan skill</span>
+              </div>
+            </div>
+
+            <div id="peek-pill" class="peek-pill" hidden>
+              <span id="peek-pill-text">Intip: 3,0 dtk</span>
+              <button type="button" id="peek-skip-btn" class="btn-skip-peek" hidden>Lewati</button>
+            </div>
+
+            <div id="turn-timer-pill" class="turn-timer-pill" hidden>
+              <span id="turn-timer-text">Jawab: 7,0 dtk</span>
+            </div>
+
+            <div id="active-buffs" class="active-buffs" hidden></div>
+          </div>
+
+          <div id="skill-dock-wrap" class="skill-dock-wrap">
+            <span id="skill-owner-label" class="skill-owner-label">Skill Anda</span>
+            <div id="skill-dock" class="skill-dock" role="group" aria-label="Skill acak pemain"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           VIEW 4: URUT KILAT SETUP (Game 2 - Pattern Sequence)
+           ============================================================ -->
+      <section id="view-seq-setup" class="desk-shell" aria-labelledby="seq-setup-heading" hidden>
+        <div class="desk-subbar">
+          <button type="button" id="seq-back-landing-btn" class="btn btn-linen-outline btn-compact">
+            &lsaquo; Pilih Game Lain
+          </button>
+          <span class="desk-crumb">Arena Pilih Game / <strong>Urut Kilat</strong></span>
+        </div>
+
+        <div class="game-lobby-header">
+          <div class="game-lobby-title">
+            <span class="game-badge-pill">Lobi Permainan</span>
+            <h2 id="seq-setup-heading">Urut Kilat</h2>
+            <p>Perhatikan urutan ubin kayu dan nada yang menyala, lalu ulangi secara berurutan lewat klik atau tombol angka 1 sampai 9.</p>
+          </div>
+
+          <div class="mode-tabs is-two" role="tablist" aria-label="Pilih mode Urut Kilat">
+            <button type="button" class="mode-tab is-active" role="tab" id="seq-tab-solo" aria-selected="true" data-seq-mode="solo">
+              <strong>Main Solo</strong>
+              <span>Kejar Rekor Pola</span>
+            </button>
+            <button type="button" class="mode-tab" role="tab" id="seq-tab-multi" aria-selected="false" data-seq-mode="multi">
+              <strong>1 Layar (2-4 Orang)</strong>
+              <span>Sistem 2 Nyawa</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="workspace-grid">
+          <div class="pane pane-wood">
+            <div class="pane-card-head">
+              <h3>Daftar Pemain</h3>
+              <p>Atur nama pemain di bawah dan pilih ukuran papan serta tempo pola di sebelah kanan.</p>
+            </div>
+
+            <form id="seq-setup-form" class="setup-form">
+              <div id="seq-player-count-wrap" class="player-count-row" hidden>
+                <span class="field-inline-label">Jumlah Pemain</span>
+                <div id="seq-player-count-grid" class="mini-pill-group" role="group" aria-label="Jumlah pemain Urut Kilat">
+                  <button type="button" class="count-pill is-selected" data-players="2">2 Orang</button>
+                  <button type="button" class="count-pill" data-players="3">3 Orang</button>
+                  <button type="button" class="count-pill" data-players="4">4 Orang</button>
+                </div>
+              </div>
+
+              <div id="seq-names-grid" class="fields-grid-players is-single">
+                <div class="field player-field is-p1">
+                  <label for="seq-p1-name" id="seq-label-p1">Nama Pemain</label>
+                  <input type="text" id="seq-p1-name" maxlength="24" placeholder="Nama Anda" autocomplete="off" />
+                </div>
+                <div class="field player-field is-p2" id="seq-p2-wrap" hidden>
+                  <label for="seq-p2-name">Pemain 2 (P2)</label>
+                  <input type="text" id="seq-p2-name" maxlength="24" placeholder="Pemain 2" autocomplete="off" />
+                </div>
+                <div class="field player-field is-p3" id="seq-p3-wrap" hidden>
+                  <label for="seq-p3-name">Pemain 3 (P3)</label>
+                  <input type="text" id="seq-p3-name" maxlength="24" placeholder="Pemain 3" autocomplete="off" />
+                </div>
+                <div class="field player-field is-p4" id="seq-p4-wrap" hidden>
+                  <label for="seq-p4-name">Pemain 4 (P4)</label>
+                  <input type="text" id="seq-p4-name" maxlength="24" placeholder="Pemain 4" autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="match-ticket">
+                <div class="ticket-row">
+                  <span>Ukuran Papan</span>
+                  <strong id="seq-summary-tiles">6 Ubin (3x2)</strong>
+                </div>
+                <div class="ticket-row">
+                  <span>Tempo Pola</span>
+                  <strong id="seq-summary-speed">Normal</strong>
+                </div>
+                <div class="ticket-row">
+                  <span>Aturan Nyawa</span>
+                  <strong id="seq-summary-lives">1 Nyawa (Solo)</strong>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-brass btn-wide">
+                  Mulai Urut Kilat
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="pane pane-config">
+            <div class="config-section">
+              <div class="block-head">
+                <label class="block-label">Jumlah Ubin Papan</label>
+                <span class="block-hint">Semakin banyak ubin, semakin menantang hafalannya</span>
+              </div>
+              <div id="seq-tile-grid" class="preset-grid cols-3" role="group" aria-label="Pilihan jumlah ubin">
+                <button type="button" class="count-pill" data-tiles="4">4 Ubin (2x2)</button>
+                <button type="button" class="count-pill is-selected" data-tiles="6">6 Ubin (3x2)</button>
+                <button type="button" class="count-pill" data-tiles="9">9 Ubin (3x3)</button>
+              </div>
+            </div>
+
+            <hr class="pane-divider" />
+
+            <div class="config-section">
+              <div class="block-head">
+                <label class="block-label">Kecepatan Pola</label>
+                <span class="block-hint">Tempo bertambah cepat seiring panjang urutan</span>
+              </div>
+              <div id="seq-speed-grid" class="preset-grid cols-3" role="group" aria-label="Pilihan kecepatan pola">
+                <button type="button" class="count-pill" data-speed="santai">Santai</button>
+                <button type="button" class="count-pill is-selected" data-speed="normal">Normal</button>
+                <button type="button" class="count-pill" data-speed="kilat">Kilat</button>
+              </div>
+            </div>
+
+            <hr class="pane-divider" />
+
+            <div class="config-section">
+              <div class="block-head">
+                <strong class="block-label">Pratinjau Susunan Ubin</strong>
+                <span class="block-hint">Klik atau tekan angka sesuai nomor ubin saat bermain</span>
+              </div>
+              <div id="seq-mini-board-preview" class="seq-mini-preview cols-3" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           VIEW 5: FULL-SCREEN PLAY TABLE (Urut Kilat)
+           ============================================================ -->
+      <section id="view-seq-play" class="play-stage" aria-label="Meja permainan Urut Kilat" hidden>
+        <div class="play-topbar">
+          <div class="play-brand">
+            <svg class="brand-svg is-sm" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="28" height="28" rx="7" fill="#1F4536" stroke="#D99B26" stroke-width="2" />
+              <rect x="7" y="7" width="8" height="8" rx="2" fill="#E8B84B" />
+              <rect x="17" y="17" width="8" height="8" rx="2" fill="#FCF8F0" />
+            </svg>
+            <div class="play-meta">
+              <strong class="play-title">Urut Kilat</strong>
+              <span id="seq-play-meta" class="play-subtitle">Solo | 6 Ubin</span>
+            </div>
+          </div>
+
+          <div class="play-hud-center">
+            <div id="seq-hud-solo" class="hud-solo-inline" hidden>
+              <div class="inline-stat">
+                <span>Skor</span>
+                <strong id="seq-solo-score">0</strong>
+              </div>
+              <div class="inline-stat">
+                <span>Panjang Pola</span>
+                <strong id="seq-solo-len">2</strong>
+              </div>
+              <div class="inline-stat">
+                <span>Ronde</span>
+                <strong id="seq-solo-round">1</strong>
+              </div>
+            </div>
+            <div id="seq-hud-multi" class="hud-multi-players" hidden></div>
+          </div>
+
+          <div class="play-actions">
+            <button type="button" id="seq-surrender-btn" class="btn btn-danger-quiet btn-compact">
+              Menyerah
+            </button>
+            <button type="button" id="seq-restart-btn" class="btn btn-wood-quiet btn-compact">
+              Ulangi
+            </button>
+            <button type="button" id="seq-menu-btn" class="btn btn-wood-quiet btn-compact">
+              Pengaturan
+            </button>
+            <button type="button" id="seq-catalog-btn" class="btn btn-wood-quiet btn-compact">
+              Katalog
+            </button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas
+            id="sequence-canvas"
+            tabindex="0"
+            aria-label="Papan ubin Urut Kilat. Klik ubin atau tekan angka 1 sampai 9 untuk mengulangi urutan."
+          ></canvas>
+        </div>
+
+        <div class="play-dock">
+          <div class="dock-turn-group">
+            <div id="seq-turn-spotlight" class="turn-spotlight is-p1">
+              <span class="turn-dot" aria-hidden="true"></span>
+              <div class="turn-spotlight-text">
+                <strong id="seq-status-title">Perhatikan Pola</strong>
+                <span id="seq-status-sub">Siap menghafal urutan ubin...</span>
+              </div>
+            </div>
+          </div>
+          <div class="seq-kbd-hint">Pintasan keyboard: tekan angka <strong>1-9</strong> atau <strong>Panah + Enter</strong></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- RULES MODAL -->
+    <div id="rules-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-heading" hidden>
+      <div class="modal-card modal-sm">
+        <div class="rules-head">
+          <h2 id="rules-heading">Aturan Permainan</h2>
+          <button type="button" id="rules-close-btn" class="btn btn-linen-outline btn-compact">Tutup</button>
+        </div>
+        <ul class="rules-list">
+          <li><strong>Meja Memori (Intip &amp; Waktu Jawab):</strong> Kartu terbuka selama durasi intip awal, lalu tiap giliran memiliki batas waktu berpikir yang langsung direset penuh saat tebakan benar.</li>
+          <li><strong>3 Skill Acak (dari 12 Skill):</strong> Setiap pemain mendapat 3 skill unik di awal ronde (Radar Pasang, Kilas Meja, Intip Sebaris, Magnet Jodoh, Buka Pasti, Poin Ganda 2x, Tameng Giliran, Tambah Waktu, Seri Instan, Acak Posisi, Curi Poin, dan Tekanan Waktu).</li>
+          <li><strong>Main 2 hingga 4 Orang:</strong> Jawaban benar tetap jalan; salah atau waktu habis memindahkan giliran berurutan (P1, P2, P3, P4).</li>
+          <li><strong>Urut Kilat:</strong> Hafalkan urutan ubin yang menyala dan ulangi persis. Di mode 2 sampai 4 orang, tiap pemain punya 2 nyawa.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- SURRENDER CONFIRMATION MODAL -->
+    <div id="surrender-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="surrender-title" hidden>
+      <div class="modal-card modal-sm">
+        <h2 id="surrender-title">Yakin ingin menyerah?</h2>
+        <p id="surrender-desc" class="modal-subtitle"></p>
+        <div class="modal-actions">
+          <button type="button" id="surrender-cancel-btn" class="btn btn-linen-outline">
+            Lanjut Bermain
+          </button>
+          <button type="button" id="surrender-confirm-btn" class="btn btn-danger">
+            Ya, Menyerah
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MEJA MEMORI RESULT MODAL -->
+    <div id="result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+      <div class="modal-card result-modal-card">
+        <div class="result-hero-banner" id="result-hero-banner">
+          <div class="result-trophy-badge" aria-hidden="true">
+            <img src="assets/Bocah%20Chibi/hub-icon-trophy.png" alt="" class="result-trophy-img" width="64" height="64" />
+          </div>
+          <div class="result-hero-copy">
+            <span id="result-mode-badge" class="result-mode-badge">Mode Solo</span>
+            <h2 id="result-title">Permainan Selesai</h2>
+            <p id="result-subtitle" class="modal-subtitle"></p>
+          </div>
+        </div>
+
+        <div id="result-summary" class="result-summary"></div>
+
+        <details id="result-card-config" class="result-rematch-drawer">
+          <summary class="result-drawer-summary">
+            <span>Ubah Aturan Ronde Berikutnya</span>
+            <strong id="result-drawer-pill" class="result-drawer-pill">16 Kartu &middot; Intip 3d &middot; Jawab 7d</strong>
+          </summary>
+          <div class="result-config">
+            <div class="config-subcard is-compact-modal">
+              <div class="block-head">
+                <label class="block-label" for="result-card-number">Jumlah Kartu</label>
+                <span id="result-grid-hint" class="block-hint">16 kartu</span>
+              </div>
+              <div id="result-card-grid" class="preset-grid cols-4" role="group" aria-label="Pilih jumlah kartu ronde berikutnya">
+                <button type="button" class="count-pill" data-count="16">16</button>
+                <button type="button" class="count-pill" data-count="24">24</button>
+                <button type="button" class="count-pill" data-count="48">48</button>
+                <button type="button" class="count-pill" data-count="100">100</button>
+              </div>
+              <div class="custom-slider-row is-compact">
+                <span class="slider-caption">Bebas (4 - 200):</span>
+                <input type="range" id="result-card-slider" min="4" max="200" step="2" value="16" aria-label="Slider jumlah kartu ronde berikutnya" />
+                <div class="number-unit">
+                  <input type="number" id="result-card-number" min="4" max="200" step="2" value="16" />
+                  <span>kartu</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-timer-grid">
+              <div class="config-subcard is-compact-modal">
+                <div class="block-head">
+                  <label class="block-label" for="result-peek-number">Durasi Intip</label>
+                  <span id="result-peek-hint" class="block-hint">3 detik</span>
+                </div>
+                <div id="result-peek-grid" class="preset-grid cols-4" role="group" aria-label="Pilih durasi intip ronde berikutnya">
+                  <button type="button" class="count-pill" data-peek="0">Mati</button>
+                  <button type="button" class="count-pill" data-peek="0.5">0,5d</button>
+                  <button type="button" class="count-pill" data-peek="3">3d</button>
+                  <button type="button" class="count-pill" data-peek="5">5d</button>
+                </div>
+                <div class="custom-slider-row is-compact">
+                  <input type="range" id="result-peek-slider" min="0" max="30" step="0.5" value="3" aria-label="Slider durasi intip ronde berikutnya" />
+                  <div class="number-unit">
+                    <input type="number" id="result-peek-number" min="0" max="30" step="0.5" value="3" />
+                    <span>dtk</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="config-subcard is-compact-modal">
+                <div class="block-head">
+                  <label class="block-label" for="result-turn-number">Waktu Jawab</label>
+                  <span id="result-turn-hint" class="block-hint">7 detik</span>
+                </div>
+                <div id="result-turn-grid" class="preset-grid cols-4" role="group" aria-label="Pilih batas waktu jawab ronde berikutnya">
+                  <button type="button" class="count-pill" data-turn="0">Bebas</button>
+                  <button type="button" class="count-pill" data-turn="7">7d</button>
+                  <button type="button" class="count-pill" data-turn="15">15d</button>
+                  <button type="button" class="count-pill" data-turn="30">30d</button>
+                </div>
+                <div class="custom-slider-row is-compact">
+                  <input type="range" id="result-turn-slider" min="0" max="60" step="1" value="7" aria-label="Slider batas waktu jawab ronde berikutnya" />
+                  <div class="number-unit">
+                    <input type="number" id="result-turn-number" min="0" max="60" step="1" value="7" />
+                    <span>dtk</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <p id="result-online-note" class="modal-note" hidden></p>
+
+        <div class="modal-actions">
+          <button type="button" id="result-menu-btn" class="btn btn-linen-outline">
+            Kembali ke Menu
+          </button>
+          <button type="button" id="result-rematch-btn" class="btn btn-brass">
+            Main Lagi
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- URUT KILAT RESULT MODAL -->
+    <div id="seq-result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="seq-result-title" hidden>
+      <div class="modal-card modal-sm result-modal-card">
+        <div class="result-hero-banner" id="seq-result-hero-banner">
+          <div class="result-trophy-badge" aria-hidden="true">
+            <img src="assets/Bocah%20Chibi/hub-icon-trophy.png" alt="" class="result-trophy-img" width="64" height="64" />
+          </div>
+          <div class="result-hero-copy">
+            <span id="seq-result-mode-badge" class="result-mode-badge">Mode Solo</span>
+            <h2 id="seq-result-title">Urut Kilat Selesai</h2>
+            <p id="seq-result-subtitle" class="modal-subtitle"></p>
+          </div>
+        </div>
+        <div id="seq-result-summary" class="result-summary"></div>
+        <div class="modal-actions">
+          <button type="button" id="seq-result-catalog-btn" class="btn btn-linen-outline">
+            Ke Katalog
+          </button>
+          <button type="button" id="seq-result-rematch-btn" class="btn btn-brass">
+            Main Lagi
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/core/app.js?v=16"></script>
+</body>
+</html>
