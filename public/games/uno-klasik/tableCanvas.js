@@ -52,12 +52,15 @@ function formatShortCard(card) {
 }
 
 const UNO_EMOTE_CATALOG = {
-  mock: { face: '😜', text: 'Wleee!', bg: '#FFF8EA', border: '#E8A825', ink: '#2B1A0F' },
-  laugh: { face: '😂', text: 'Hahaha!', bg: '#FFF8EA', border: '#F5B83D', ink: '#2B1A0F' },
-  smug: { face: '😏', text: 'Santai~', bg: '#F2F7FC', border: '#225D94', ink: '#1B3B5A' },
-  sweat: { face: '😅', text: 'Gawat!', bg: '#F2F7FC', border: '#2E73B0', ink: '#1B3B5A' },
-  angry: { face: '😤', text: 'Awas Ya!', bg: '#FFF1EE', border: '#C8362B', ink: '#6E1C16' },
-  clap: { face: '👏', text: 'GG!', bg: '#EEF9F2', border: '#1E7A46', ink: '#144F2E' }
+  mock: { face: '😜', img: '/assets/emotes/mock.png', text: 'Wleee!', bg: '#FFF8EA', border: '#E8A825', ink: '#2B1A0F' },
+  laugh: { face: '😂', img: '/assets/emotes/laugh.png', text: 'Hahaha!', bg: '#FFF8EA', border: '#F5B83D', ink: '#2B1A0F' },
+  smug: { face: '😎', img: '/assets/emotes/smug.png', text: 'Santai~', bg: '#F2F7FC', border: '#225D94', ink: '#1B3B5A' },
+  sweat: { face: '😅', img: '/assets/emotes/sweat.png', text: 'Gawat!', bg: '#F2F7FC', border: '#2E73B0', ink: '#1B3B5A' },
+  angry: { face: '😤', img: '/assets/emotes/angry.png', text: 'Awas Ya!', bg: '#FFF1EE', border: '#C8362B', ink: '#6E1C16' },
+  clap: { face: '✨', img: '/assets/emotes/clap.png', text: 'GG!', bg: '#EEF9F2', border: '#1E7A46', ink: '#144F2E' },
+  cry: { face: '😭', img: '/assets/emotes/cry.png', text: 'Hiks!', bg: '#F2F7FC', border: '#3876AE', ink: '#1B3B5A' },
+  gloom: { face: '😞', img: '/assets/emotes/gloom.png', text: 'Pasrah...', bg: '#F4F1EC', border: '#6A5B4B', ink: '#2B1A0F' },
+  star: { face: '🤩', img: '/assets/emotes/star.png', text: 'Mantap!', bg: '#FFF9E8', border: '#D99418', ink: '#3D2412' }
 };
 
 export class UnoTableCanvas {
@@ -98,6 +101,7 @@ export class UnoTableCanvas {
     this.pulseClock = 0;
     this.lastProcessedEventId = 0;
     this.lastHandCardPositions = new Map();
+    this.emoteImageCache = new Map();
     this.seatAnchors = new Map();
     this.flights = [];
     this.ripples = [];
@@ -109,6 +113,9 @@ export class UnoTableCanvas {
     this.dealRevealCounts = null;
     this.dealEndsAt = 0;
     this.lastDealTickAt = 0;
+    this.turnCooldownSeatId = null;
+    this.turnCooldownEndsAt = 0;
+    this.turnCooldownDurationMs = 0;
 
     this._dirty = true;
     this.lastFrameTime = performance.now();
@@ -160,28 +167,32 @@ export class UnoTableCanvas {
   _computeTableMetrics(state) {
     const isMobile = this.width < 700;
     const centerCardH = isMobile
-      ? Math.max(82, Math.min(112, this.height * 0.22))
-      : Math.max(96, Math.min(134, this.height * 0.25));
+      ? Math.max(80, Math.min(108, this.height * 0.21))
+      : Math.max(92, Math.min(126, this.height * 0.225));
     const centerCardW = Math.round(centerCardH * 0.68);
     const centerX = this.width / 2;
-    const centerY = isMobile ? this.height * 0.41 : this.height * 0.42;
+    const centerY = isMobile ? this.height * 0.41 : this.height * 0.43;
     const gap = Math.max(16, centerCardW * 0.32);
     const drawX = centerX - centerCardW - gap / 2;
     const discardX = centerX + gap / 2;
     const pileY = centerY - centerCardH / 2 - 8;
-    const ringR = Math.max(centerCardH * 0.92, Math.min(this.width, this.height) * 0.21);
+    const ringR = Math.max(centerCardH * 0.92, Math.min(this.width, this.height) * 0.2);
 
     const handCardH = isMobile
-      ? Math.max(92, Math.min(126, this.height * 0.25))
-      : Math.max(106, Math.min(144, this.height * 0.27));
+      ? Math.max(88, Math.min(120, this.height * 0.24))
+      : Math.max(102, Math.min(134, this.height * 0.245));
     const handCardW = Math.round(handCardH * 0.68);
+    const handBottomInset = isMobile ? 22 : Math.max(42, Math.round(this.height * 0.072));
+    const topSeatY = Math.max(54, Math.round(this.height * 0.088));
+    const sideSeatX = Math.max(108, Math.round(this.width * 0.095));
+    const sideSeatY = this.height * 0.48;
 
     const anchors = new Map();
     if (state?.players?.length) {
       const viewerId = this.viewerId || state.players[0].id;
       anchors.set(viewerId, {
         x: centerX,
-        y: this.height - handCardH * 0.56 - (isMobile ? 12 : 16),
+        y: this.height - handCardH * 0.56 - handBottomInset,
         isViewer: true
       });
 
@@ -191,21 +202,21 @@ export class UnoTableCanvas {
         opponents.forEach((opp, i) => {
           anchors.set(opp.player.id, {
             x: 6 + segW * (i + 0.5),
-            y: 34,
+            y: 38,
             maxW: segW - 6,
             compact: true,
             slot: 'mobile_top'
           });
         });
       } else if (opponents.length === 1) {
-        anchors.set(opponents[0].player.id, { x: centerX, y: 40, maxW: 260, compact: false, slot: 'top' });
+        anchors.set(opponents[0].player.id, { x: centerX, y: topSeatY, maxW: 260, compact: false, slot: 'top' });
       } else if (opponents.length === 2) {
-        anchors.set(opponents[0].player.id, { x: 42, y: centerY, maxW: 210, compact: false, slot: 'left' });
-        anchors.set(opponents[1].player.id, { x: this.width - 42, y: centerY, maxW: 210, compact: false, slot: 'right' });
+        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'right' });
       } else if (opponents.length >= 3) {
-        anchors.set(opponents[0].player.id, { x: 42, y: centerY, maxW: 210, compact: false, slot: 'left' });
-        anchors.set(opponents[1].player.id, { x: centerX, y: 40, maxW: 260, compact: false, slot: 'top' });
-        anchors.set(opponents[2].player.id, { x: this.width - 42, y: centerY, maxW: 210, compact: false, slot: 'right' });
+        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: centerX, y: topSeatY, maxW: 260, compact: false, slot: 'top' });
+        anchors.set(opponents[2].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'right' });
       }
     }
 
@@ -221,6 +232,9 @@ export class UnoTableCanvas {
       ringR,
       handCardW,
       handCardH,
+      handBottomInset,
+      topSeatY,
+      sideSeatX,
       anchors
     };
   }
@@ -233,6 +247,18 @@ export class UnoTableCanvas {
 
     this.state = state;
     this.viewerId = viewerId || state?.viewerPlayerId || state?.players?.[0]?.id || null;
+
+    if (state && state.turnRemainingMs > 0 && !state.pendingPenaltyActive) {
+      this.turnCooldownSeatId = state.currentPlayerId || null;
+      this.turnCooldownEndsAt = performance.now() + state.turnRemainingMs;
+      this.turnCooldownDurationMs =
+        state.turnDurationMs ||
+        (state.config?.turnSeconds ? state.config.turnSeconds * 1000 : state.turnRemainingMs);
+    } else {
+      this.turnCooldownSeatId = null;
+      this.turnCooldownEndsAt = 0;
+      this.turnCooldownDurationMs = 0;
+    }
 
     const hand = this._getViewerHand(state);
     if (hand.length === 0) {
@@ -387,6 +413,21 @@ export class UnoTableCanvas {
       startTime: now,
       duration
     });
+  }
+
+  _getEmoteImage(src) {
+    if (!src || typeof Image === 'undefined') return null;
+    const cached = this.emoteImageCache.get(src);
+    if (cached) {
+      return cached.complete && cached.naturalWidth > 0 ? cached : null;
+    }
+    const img = new Image();
+    img.onload = () => {
+      this._dirty = true;
+    };
+    img.src = src;
+    this.emoteImageCache.set(src, img);
+    return img.complete && img.naturalWidth > 0 ? img : null;
   }
 
   showEmote(playerId, emoteId) {
@@ -652,13 +693,16 @@ export class UnoTableCanvas {
             duration: 1750
           });
         } else {
-          const dirText = state.direction >= 0 ? 'SEARAH JARUM JAM' : 'BERLAWANAN ARAH';
+          const dir = state.direction >= 0 ? 1 : -1;
+          const dirText = dir > 0 ? 'SEARAH JARUM JAM' : 'BERLAWANAN ARAH';
           this.reverseFlash = 1.15;
-          this.spinBoost = (state.direction >= 0 ? 1 : -1) * 5.2;
+          this.spinBoost = dir * 6.2;
           this._setCenterBanner(now, {
             icon: 'reverse',
+            style: 'reverse_zoom',
+            direction: dir,
             title: 'BALIK ARAH!',
-            subtitle: `Putaran sekarang: ${dirText}`,
+            subtitle: dir > 0 ? 'PUTAR SEARAH' : 'PUTAR BALIK',
             accent: '#FFD067',
             bg: 'rgba(42, 26, 15, 0.95)',
             duration: 1550
@@ -669,6 +713,7 @@ export class UnoTableCanvas {
       }
 
       case 'draw_pass':
+      case 'draw_keep_turn':
       case 'draw_playable': {
         this._spawnDrawFlights(now, ev.actorId, 1, metrics);
         this._setSeatEffect(now, ev.actorId, {
@@ -955,7 +1000,19 @@ export class UnoTableCanvas {
   }
 
   _insideBox(pt, box) {
-    return Boolean(box && pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h);
+    if (!box) return false;
+    if (box.rot) {
+      const cx = box.cx ?? box.x + box.w / 2;
+      const cy = box.cy ?? box.y + box.h / 2;
+      const dx = pt.x - cx;
+      const dy = pt.y - cy;
+      const cos = Math.cos(-box.rot);
+      const sin = Math.sin(-box.rot);
+      const lx = dx * cos - dy * sin + box.w / 2;
+      const ly = dx * sin + dy * cos + box.h / 2;
+      return lx >= 0 && lx <= box.w && ly >= 0 && ly <= box.h;
+    }
+    return Boolean(pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h);
   }
 
   _hitTestHand(pt) {
@@ -1015,7 +1072,8 @@ export class UnoTableCanvas {
       const pt = this._canvasPoint(e);
       const hitCard = this._hitTestHand(pt);
       const nextHoverCard = hitCard ? hitCard.handIndex : -1;
-      const nextHoverDraw = !hitCard && this._insideBox(pt, this.drawHitBox);
+      const drawLocked = Boolean(this.state?.hasDrawnThisTurn && !this.state?.isStackingActive);
+      const nextHoverDraw = !hitCard && !drawLocked && this._insideBox(pt, this.drawHitBox);
 
       if (nextHoverCard !== this.hoverHandIndex || nextHoverDraw !== this.hoverDrawPile) {
         this.hoverHandIndex = nextHoverCard;
@@ -1063,7 +1121,9 @@ export class UnoTableCanvas {
       }
 
       if (this._insideBox(pt, this.drawHitBox)) {
-        this.onDrawClick?.();
+        if (!(this.state?.hasDrawnThisTurn && !this.state?.isStackingActive)) {
+          this.onDrawClick?.();
+        }
       }
     };
 
@@ -1094,7 +1154,9 @@ export class UnoTableCanvas {
         }
       } else if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
-        this.onDrawClick?.();
+        if (!(this.state?.hasDrawnThisTurn && !this.state?.isStackingActive)) {
+          this.onDrawClick?.();
+        }
       } else if (e.key === 'u' || e.key === 'U') {
         e.preventDefault();
         this.onShortcut?.('uno');
@@ -1234,9 +1296,11 @@ export class UnoTableCanvas {
         this.state &&
         ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(this.state.status);
 
-      if (isActive && !this.reducedMotion) {
-        const dir = this.state.direction >= 0 ? 1 : -1;
-        this.spinAngle = (this.spinAngle + dir * dt * 0.55) % (Math.PI * 2);
+      if (isActive && (!this.reducedMotion || this.turnCooldownEndsAt > now)) {
+        if (!this.reducedMotion) {
+          const dir = this.state.direction >= 0 ? 1 : -1;
+          this.spinAngle = (this.spinAngle + dir * dt * 0.55) % (Math.PI * 2);
+        }
         this._dirty = true;
       }
 
@@ -1288,68 +1352,94 @@ export class UnoTableCanvas {
 
     ctx.save();
 
+    const pColors = ['#C6422C', '#2D6FA8', '#22794B', '#9C5B1A'];
+    const pAccent = pColors[(seat.index || 0) % 4];
+    const hasCooldown =
+      isActiveTurn &&
+      !isSurrendered &&
+      !isDealing &&
+      this.turnCooldownSeatId === p.id &&
+      this.turnCooldownEndsAt > now &&
+      this.turnCooldownDurationMs > 0;
+    const remMs = hasCooldown ? Math.max(0, this.turnCooldownEndsAt - now) : 0;
+    const cooldownFrac = hasCooldown ? Math.max(0, Math.min(1, remMs / this.turnCooldownDurationMs)) : 0;
+    const cooldownSec = hasCooldown ? Math.ceil(remMs / 1000) : 0;
+
     let pillX = anchor.x;
     let pillY = anchor.y;
-    let pillW = compact ? Math.min(anchor.maxW || 116, 138) : 178;
-    let pillH = compact ? 38 : 30;
+    let pillW = compact ? Math.min(anchor.maxW || 116, 138) : 200;
+    let pillH = compact ? 40 : 40;
     let badgeFloatX = anchor.x;
-    let badgeFloatY = anchor.y + 38;
+    let badgeFloatY = anchor.y + 42;
 
     if (slot === 'top') {
-      // Horizontal row of real UNO card backs peeking from top edge of tabletop
-      const cw = 50;
-      const ch = 72;
+      // Standing curved 3D fan of real UNO card backs along top tabletop edge
+      const cw = 48;
+      const ch = 68;
       const visCount = Math.min(12, displayCount);
       if (visCount > 0) {
-        const maxSpan = Math.min(this.width * 0.44, 380);
-        const step = visCount <= 1 ? 0 : Math.min(34, Math.max(18, (maxSpan - cw) / (visCount - 1)));
+        const maxSpan = Math.min(this.width * 0.42, 360);
+        const step = visCount <= 1 ? 0 : Math.min(30, Math.max(16, (maxSpan - cw) / (visCount - 1)));
         const totalW = cw + step * Math.max(0, visCount - 1);
         const startX = anchor.x - totalW / 2 + shakeX;
-        const cardCenterY = 20;
+        const cardCenterY = Math.max(38, anchor.y - 10);
         for (let i = 0; i < visCount; i += 1) {
+          const norm = visCount <= 1 ? 0 : (i / (visCount - 1)) * 2 - 1;
+          const fanTilt = norm * Math.min(0.16, visCount * 0.018);
+          const arcDrop = norm * norm * 6;
           ctx.save();
-          ctx.translate(startX + i * step + cw / 2, cardCenterY);
-          ctx.rotate(Math.PI);
-          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true });
+          ctx.translate(startX + i * step + cw / 2, cardCenterY - arcDrop);
+          ctx.rotate(fanTilt);
+          ctx.transform(1, 0, 0, 0.92, 0, 0);
+          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true, depth: 3 });
           ctx.restore();
         }
       }
-      pillW = Math.min(236, Math.max(166, 112 + tagName.length * 7));
-      pillH = 29;
+      pillW = Math.min(256, Math.max(186, 132 + tagName.length * 7));
+      pillH = 38;
       pillX = anchor.x - pillW / 2 + shakeX;
-      pillY = 60;
+      pillY = Math.max(74, anchor.y + 24);
       badgeFloatX = anchor.x + shakeX;
       badgeFloatY = pillY + pillH + 15;
     } else if (slot === 'left' || slot === 'right') {
-      // Vertical column of real UNO card backs rotated 90deg peeking from left/right edge
-      const cw = 48;
-      const ch = 70;
+      // Standing 3D upright oblique card fan sloping toward center (like a player holding cards on the side!)
+      const cw = 44;
+      const ch = 64;
       const visCount = Math.min(10, displayCount);
-      const maxSpan = Math.min(this.height * 0.44, 290);
-      const step = visCount <= 1 ? 0 : Math.min(30, Math.max(18, (maxSpan - cw) / (visCount - 1)));
-      const totalH = cw + step * Math.max(0, visCount - 1);
-      const startY = anchor.y - totalH / 2;
-      const cardCenterX = slot === 'left' ? 18 + shakeX : this.width - 18 + shakeX;
-      const rot = slot === 'left' ? Math.PI / 2 : -Math.PI / 2;
+      const maxSpan = Math.min(this.height * 0.36, 230);
+      const stepY = visCount <= 1 ? 0 : Math.min(22, Math.max(12, (maxSpan - ch * 0.65) / (visCount - 1)));
+      const totalH = ch * 0.65 + stepY * Math.max(0, visCount - 1);
+      const startY = anchor.y - totalH / 2 + 12;
+      const isLeft = slot === 'left';
+      const baseCardX = (isLeft ? anchor.x + 8 : anchor.x - 8) + shakeX;
 
       for (let i = 0; i < visCount; i += 1) {
+        const norm = visCount <= 1 ? 0 : (i / (visCount - 1)) * 2 - 1;
+        const slopeX = (isLeft ? 1 : -1) * (i - (visCount - 1) / 2) * 3.2;
+        const cx = baseCardX + slopeX;
+        const cy = startY + i * stepY + ch * 0.34;
+        const fanTilt = isLeft ? -0.1 + norm * 0.14 : 0.1 - norm * 0.14;
         ctx.save();
-        ctx.translate(cardCenterX, startY + i * step + cw / 2);
-        ctx.rotate(rot);
-        drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true });
+        ctx.translate(cx, cy);
+        // Perspective skew makes the side hand stand up toward the viewer in 3D
+        ctx.transform(0.84, isLeft ? 0.25 : -0.25, isLeft ? -0.05 : 0.05, 0.94, 0, 0);
+        ctx.rotate(fanTilt);
+        drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true, depth: 3 });
         ctx.restore();
       }
 
-      pillW = Math.min(176, Math.max(134, 84 + tagName.length * 6.5));
+      pillW = Math.min(198, Math.max(154, 108 + tagName.length * 6.5));
       pillH = 44;
-      pillX = slot === 'left' ? 12 + shakeX : this.width - 12 - pillW + shakeX;
+      pillX = isLeft
+        ? Math.max(66, anchor.x - 24) + shakeX
+        : Math.min(this.width - 66 - pillW, anchor.x + 24 - pillW) + shakeX;
       const stackTop = visCount > 0 ? startY : anchor.y - 22;
       const stackBottom = visCount > 0 ? startY + totalH : anchor.y + 22;
-      pillY = Math.max(14, stackTop - pillH - 12);
+      pillY = Math.max(54, stackTop - pillH - 18);
       badgeFloatX = pillX + pillW / 2;
-      badgeFloatY = Math.min(this.height - 150, stackBottom + 18);
+      badgeFloatY = Math.min(this.height - 150, stackBottom + 24);
     } else {
-      // Mobile compact top strip: mini fanned UNO card backs peeking behind nameplate pill
+      // Mobile compact top strip: upright mini 3D fan + profile pill
       const cw = 26;
       const ch = 38;
       const visCount = Math.min(7, displayCount);
@@ -1360,33 +1450,33 @@ export class UnoTableCanvas {
         const startX = anchor.x - totalW / 2 + shakeX;
         for (let i = 0; i < visCount; i += 1) {
           const mid = (visCount - 1) / 2;
-          const tilt = (i - mid) * 0.045;
+          const tilt = (i - mid) * 0.065;
           ctx.save();
-          ctx.translate(startX + i * step + cw / 2, 13);
+          ctx.translate(startX + i * step + cw / 2, 15);
           ctx.rotate(tilt);
-          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: false });
+          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: false, depth: 2 });
           ctx.restore();
         }
       }
-      pillW = Math.min(anchor.maxW || 116, 134);
-      pillH = 38;
+      pillW = Math.min(anchor.maxW || 126, 144);
+      pillH = 40;
       pillX = anchor.x - pillW / 2 + shakeX;
       pillY = 27;
       badgeFloatX = anchor.x + shakeX;
       badgeFloatY = pillY + pillH + 13;
     }
 
-    // Active turn pulsing glow halo around nameplate
+    // Active turn pulsing glow halo around profile card
     if (isActiveTurn && !isSurrendered && !isDealing) {
       const pulse = 0.5 + 0.5 * Math.sin(this.pulseClock * 5.2);
-      drawRoundedRect(ctx, pillX - 3.5, pillY - 3.5, pillW + 7, pillH + 7, 13);
-      ctx.strokeStyle = `rgba(245, 184, 61, ${0.24 + pulse * 0.38})`;
-      ctx.lineWidth = 3.5;
+      drawRoundedRect(ctx, pillX - 3.5, pillY - 3.5, pillW + 7, pillH + 7, 15);
+      ctx.strokeStyle = `rgba(245, 184, 61, ${0.26 + pulse * 0.42})`;
+      ctx.lineWidth = 3.2;
       ctx.stroke();
     }
 
-    // Nameplate pill (Player Name + Total Cards / Finish Rank)
-    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 11);
+    // Profile card backdrop
+    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 13);
     ctx.fillStyle = isSurrendered
       ? 'rgba(42, 27, 17, 0.78)'
       : isFinished
@@ -1394,10 +1484,10 @@ export class UnoTableCanvas {
         : isAlert
           ? 'rgba(116, 30, 24, 0.94)'
           : isActiveTurn && !isDealing
-            ? '#3E2716'
-            : 'rgba(24, 15, 9, 0.86)';
+            ? '#3B2414'
+            : 'rgba(24, 15, 9, 0.88)';
     ctx.fill();
-    ctx.lineWidth = (isActiveTurn && !isDealing) || effect || isFinished ? 2.4 : 1.4;
+    ctx.lineWidth = (isActiveTurn && !isDealing) || effect || isFinished ? 2.2 : 1.4;
     ctx.strokeStyle = isAlert
       ? '#FF755D'
       : isFinished
@@ -1409,26 +1499,74 @@ export class UnoTableCanvas {
             : 'rgba(251, 241, 222, 0.28)';
     ctx.stroke();
 
+    // Circular profile avatar + live radial cooldown progress ring
+    const avR = compact ? 11.5 : 13.5;
+    const avCx = pillX + (compact ? 16 : 21);
+    const avCy = pillY + pillH / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(avCx, avCy, avR, 0, Math.PI * 2);
+    ctx.fillStyle = isSurrendered ? '#4D3C2E' : pAccent;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(255, 247, 228, 0.5)';
+    ctx.stroke();
+
+    // Cooldown ring wrapping avatar edge when active turn has countdown
+    if (isActiveTurn && !isSurrendered && !isDealing) {
+      const ringR = avR + 2.5;
+      ctx.beginPath();
+      ctx.arc(avCx, avCy, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+
+      if (hasCooldown && cooldownFrac > 0) {
+        const ringColor = cooldownSec <= 5 ? '#FF6B52' : '#FFD067';
+        ctx.beginPath();
+        ctx.arc(avCx, avCy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cooldownFrac);
+        ctx.strokeStyle = ringColor;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
+
+    ctx.fillStyle = '#FFF9EC';
+    ctx.font = `800 ${compact ? 8.5 : 10}px "Baloo 2", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const avText = hasCooldown && cooldownSec > 0 ? `${cooldownSec}` : `P${(seat.index || 0) + 1}`;
+    ctx.fillText(avText, avCx, avCy + 0.5);
+    ctx.restore();
+
+    const textStartX = avCx + avR + (compact ? 7 : 10);
+    const textAreaW = Math.max(36, pillX + pillW - textStartX - 8);
+
     if (slot === 'top') {
-      // Single-line sleek horizontal nameplate: "Bot 2  |  7 kartu"
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = isSurrendered ? '#BCA78C' : '#FFF7E4';
-      ctx.font = '800 12.5px "Nunito", sans-serif';
-      const combined = `${tagName}  ·  ${countLabel}`;
-      ctx.fillText(combined, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 16);
-    } else {
-      // Two-line nameplate for Left, Right, and Mobile seats
-      const maxTextW = Math.max(40, pillW - 14);
-      ctx.textAlign = 'center';
+      // Top profile pill: crisp Name on top + Card count / timer below
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = isSurrendered ? '#BCA78C' : '#FFF7E4';
-      ctx.font = `800 ${compact ? 11.5 : 13}px "Nunito", sans-serif`;
-      ctx.fillText(tagName, pillX + pillW / 2, pillY + (compact ? 4 : 5), maxTextW);
+      ctx.font = '800 12px "Nunito", sans-serif';
+      ctx.fillText(tagName, textStartX, pillY + 5, textAreaW);
 
-      ctx.font = `800 ${compact ? 10.5 : 12}px "Baloo 2", sans-serif`;
+      ctx.font = '800 11px "Baloo 2", sans-serif';
       ctx.fillStyle = isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
-      ctx.fillText(countLabel, pillX + pillW / 2, pillY + (compact ? 19 : 22), maxTextW);
+      const botMeta = hasCooldown ? `${countLabel} · ${cooldownSec}d` : countLabel;
+      ctx.fillText(botMeta, textStartX, pillY + 20, textAreaW);
+    } else {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = isSurrendered ? '#BCA78C' : '#FFF7E4';
+      ctx.font = `800 ${compact ? 10.5 : 12.5}px "Nunito", sans-serif`;
+      ctx.fillText(tagName, textStartX, pillY + (compact ? 5 : 6), textAreaW);
+
+      ctx.font = `800 ${compact ? 10 : 11.5}px "Baloo 2", sans-serif`;
+      ctx.fillStyle = isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
+      const metaLine = hasCooldown ? `${displayCount} krt · ${cooldownSec}d` : countLabel;
+      ctx.fillText(metaLine, textStartX, pillY + (compact ? 20 : 22), textAreaW);
     }
 
     // UNO! or LUPA UNO! badge
@@ -1503,17 +1641,17 @@ export class UnoTableCanvas {
       rim: 'rgba(255, 247, 228, 0.65)'
     };
 
-    const orbitR = ringR * (metrics.isMobile ? 1.04 : 1.07);
-    const arcSpan = 1.88; // ~108 deg smooth curved ribbon
-    const maxHalfW = metrics.isMobile ? 5.2 : 7.4;
-    const wingHalfW = metrics.isMobile ? 12.5 : 17.5;
-    const tipArc = (metrics.isMobile ? 21 : 29) / Math.max(40, orbitR);
-    const steps = 26;
+    const orbitR = ringR * (metrics.isMobile ? 1.05 : 1.1);
+    const arcSpan = 1.94;
+    const maxHalfW = metrics.isMobile ? 6.2 : 9.2;
+    const wingHalfW = metrics.isMobile ? 14 : 20;
+    const tipArc = (metrics.isMobile ? 24 : 33) / Math.max(40, orbitR);
+    const steps = 28;
 
     ctx.save();
     ctx.translate(centerX, centerY);
     if (flashT > 0) {
-      const pop = 1 + Math.sin(flashT * Math.PI) * 0.1;
+      const pop = 1 + Math.sin(flashT * Math.PI) * 0.12;
       ctx.scale(pop, pop);
     }
     ctx.rotate(this.spinAngle);
@@ -1522,12 +1660,23 @@ export class UnoTableCanvas {
       ctx.save();
       ctx.rotate(a * Math.PI);
 
-      // Build tapered curved swoosh ribbon + bold arrowhead pointing along `dir`
+      // Soft outer energy trail dots trailing the arrow tail
+      for (let d = 1; d <= 3; d += 1) {
+        const dotAng = dir * (-0.11 * d);
+        ctx.beginPath();
+        ctx.arc(Math.cos(dotAng) * orbitR, Math.sin(dotAng) * orbitR, Math.max(1.2, 3.2 - d * 0.7), 0, Math.PI * 2);
+        ctx.fillStyle = ap.hi;
+        ctx.globalAlpha = 0.55 - d * 0.14;
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Grounded drop-shadow underneath 3D arrow ribbon
       ctx.beginPath();
       for (let i = 0; i <= steps; i += 1) {
         const t = i / steps;
         const ang = dir * (t * arcSpan);
-        const halfW = 0.6 + Math.pow(t, 1.35) * maxHalfW;
+        const halfW = 0.9 + Math.pow(t, 1.32) * maxHalfW;
         const rOut = orbitR + halfW;
         const x = Math.cos(ang) * rOut;
         const y = Math.sin(ang) * rOut;
@@ -1537,16 +1686,15 @@ export class UnoTableCanvas {
 
       const endAng = dir * arcSpan;
       const tipAng = dir * (arcSpan + tipArc);
-      // Outer wing barb -> sharp arrow tip -> inner wing barb
-      ctx.lineTo(Math.cos(endAng) * (orbitR + wingHalfW), Math.sin(endAng) * (orbitR + wingHalfW));
+      const backBarAng = dir * (arcSpan - tipArc * 0.14);
+      ctx.lineTo(Math.cos(backBarAng) * (orbitR + wingHalfW), Math.sin(backBarAng) * (orbitR + wingHalfW));
       ctx.lineTo(Math.cos(tipAng) * orbitR, Math.sin(tipAng) * orbitR);
-      ctx.lineTo(Math.cos(endAng) * (orbitR - wingHalfW), Math.sin(endAng) * (orbitR - wingHalfW));
+      ctx.lineTo(Math.cos(backBarAng) * (orbitR - wingHalfW), Math.sin(backBarAng) * (orbitR - wingHalfW));
 
-      // Trace back along inner edge to sharp tail point
       for (let i = steps; i >= 0; i -= 1) {
         const t = i / steps;
         const ang = dir * (t * arcSpan);
-        const halfW = 0.6 + Math.pow(t, 1.35) * maxHalfW;
+        const halfW = 0.9 + Math.pow(t, 1.32) * maxHalfW;
         const rIn = orbitR - halfW;
         ctx.lineTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
       }
@@ -1557,19 +1705,37 @@ export class UnoTableCanvas {
       const headX = Math.cos(tipAng) * orbitR;
       const headY = Math.sin(tipAng) * orbitR;
       const grad = ctx.createLinearGradient(tailX, tailY, headX, headY);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-      grad.addColorStop(0.28, ap.main);
-      grad.addColorStop(0.82, ap.main);
-      grad.addColorStop(1, flashT > 0 ? '#FFF7D4' : ap.hi);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+      grad.addColorStop(0.24, ap.main);
+      grad.addColorStop(0.72, ap.main);
+      grad.addColorStop(1, flashT > 0 ? '#FFF9DF' : ap.hi);
 
-      ctx.shadowColor = flashT > 0 ? 'rgba(255, 232, 138, 0.85)' : ap.glow;
-      ctx.shadowBlur = 16 + flashT * 10;
+      ctx.shadowColor = flashT > 0 ? 'rgba(255, 232, 138, 0.9)' : ap.glow;
+      ctx.shadowBlur = 22 + flashT * 12;
+      ctx.shadowOffsetY = 3;
       ctx.fillStyle = grad;
       ctx.fill();
 
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = flashT > 0 ? '#FFF8DD' : ap.rim;
-      ctx.lineWidth = metrics.isMobile ? 1.2 : 1.6;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = flashT > 0 ? '#FFFDF0' : ap.rim;
+      ctx.lineWidth = metrics.isMobile ? 1.5 : 2;
+      ctx.stroke();
+
+      // Inner specular highlight ridge for dimensional sheen
+      ctx.beginPath();
+      for (let i = 4; i <= steps; i += 1) {
+        const t = i / steps;
+        const ang = dir * (t * arcSpan);
+        const rRidge = orbitR + Math.pow(t, 1.32) * maxHalfW * 0.48;
+        const x = Math.cos(ang) * rRidge;
+        const y = Math.sin(ang) * rRidge;
+        if (i === 4) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.lineWidth = metrics.isMobile ? 1.4 : 2.1;
+      ctx.lineCap = 'round';
       ctx.stroke();
 
       ctx.restore();
@@ -1606,7 +1772,10 @@ export class UnoTableCanvas {
       Array.isArray(state.playableCardIds) &&
       state.playableCardIds.length === 0;
     const canClickDraw =
-      isViewerTurn && !autoStackDraw && (state.status === 'PLAYING' || state.status === 'CHALLENGE_WD4');
+      isViewerTurn &&
+      !autoStackDraw &&
+      (!state.hasDrawnThisTurn || state.isStackingActive) &&
+      (state.status === 'PLAYING' || state.status === 'CHALLENGE_WD4');
 
     if (canClickDraw && (this.hoverDrawPile || state.isStackingActive)) {
       ctx.save();
@@ -1709,9 +1878,9 @@ export class UnoTableCanvas {
       return;
     }
 
-    const { isMobile, handCardW: cardW, handCardH: cardH } = metrics;
+    const { isMobile, handCardW: cardW, handCardH: cardH, handBottomInset } = metrics;
     const playableSet = new Set(isDealing ? [] : state.playableCardIds || []);
-    const marginX = isMobile ? 16 : Math.max(206, Math.round(this.width * 0.14));
+    const marginX = isMobile ? 16 : Math.max(272, Math.round(this.width * 0.22));
     const availW = Math.max(160, this.width - marginX * 2);
     const minStep = isMobile ? 5 : 14;
 
@@ -1729,7 +1898,7 @@ export class UnoTableCanvas {
         : Math.min(cardW + 8, Math.max(minStep, (availW - cardW) / (visibleCards.length - 1)));
     const totalFanW = cardW + stepX * Math.max(0, visibleCards.length - 1);
     const startX = (this.width - totalFanW) / 2;
-    const baseY = this.height - cardH - (isMobile ? 12 : 16);
+    const baseY = this.height - cardH - handBottomInset;
 
     const isCrowded = visibleCards.length > 1 && stepX < cardW * 0.72;
     const isVeryCrowded = visibleCards.length > 1 && stepX < cardW * 0.48;
@@ -1756,8 +1925,14 @@ export class UnoTableCanvas {
         lift = 14;
       }
 
+      const norm = visibleCards.length <= 1 ? 0 : (i / (visibleCards.length - 1)) * 2 - 1;
+      const maxFanTilt = visibleCards.length > 15 ? 0 : Math.min(0.11, visibleCards.length * 0.011);
+      const baseRot = norm * maxFanTilt;
+      const rot = isActiveFocus ? baseRot * 0.25 : baseRot;
+      const arcDrop = visibleCards.length <= 2 || visibleCards.length > 15 ? 0 : norm * norm * (isMobile ? 4 : 8);
+
       const cx = startX + i * stepX;
-      const cy = baseY - lift;
+      const cy = baseY - lift + arcDrop;
 
       // Layer 0: dimmed/base cards, Layer 1: popped-up playable cards when crowded, Layer 2: hovered/focused card on top
       let layer = 0;
@@ -1777,6 +1952,7 @@ export class UnoTableCanvas {
         isNewlyDrawn,
         isDimmed,
         lift,
+        rot,
         cx,
         cy,
         layer
@@ -1791,27 +1967,32 @@ export class UnoTableCanvas {
     ];
 
     for (const it of paintOrder) {
+      const centerCardX = it.cx + cardW / 2;
+      const centerCardY = it.cy + cardH / 2;
       this.lastHandCardPositions.set(it.card.id, { x: it.cx, y: it.cy, w: cardW, h: cardH });
 
-      drawUnoCardFace(ctx, it.card, it.cx, it.cy, cardW, cardH, {
+      ctx.save();
+      ctx.translate(centerCardX, centerCardY);
+      if (it.rot) ctx.rotate(it.rot);
+      drawUnoCardFace(ctx, it.card, -cardW / 2, -cardH / 2, cardW, cardH, {
         playable: it.isPlayable,
         isViewerTurn,
         selected: it.isPlayable && it.isActiveFocus,
         dimmed: it.isDimmed,
-        dpr: this.dpr
+        dpr: this.dpr,
+        depth: 3.4
       });
 
       if (it.isNewlyDrawn) {
         const pulse = 0.5 + 0.5 * Math.sin(this.pulseClock * 9);
-        ctx.save();
-        drawRoundedRect(ctx, it.cx - 2, it.cy - 2, cardW + 4, cardH + 4, Math.max(8, cardW * 0.14));
+        drawRoundedRect(ctx, -cardW / 2 - 2, -cardH / 2 - 2, cardW + 4, cardH + 4, Math.max(8, cardW * 0.14));
         ctx.strokeStyle = `rgba(156, 210, 255, ${0.45 + pulse * 0.5})`;
         ctx.lineWidth = 3;
         ctx.stroke();
-        ctx.restore();
       }
+      ctx.restore();
 
-      // Push full visual rect in exact paint order; _hitTestHand scans in reverse so topmost visible card always wins
+      // Push rotated card hitbox in paint order; _hitTestHand scans in reverse
       this.handHitBoxes.push({
         handIndex: it.handIndex,
         card: it.card,
@@ -1819,7 +2000,10 @@ export class UnoTableCanvas {
         x: it.cx,
         y: it.cy,
         w: cardW,
-        h: cardH + it.lift
+        h: cardH + it.lift,
+        cx: centerCardX,
+        cy: centerCardY,
+        rot: it.rot
       });
     }
 
@@ -1987,8 +2171,8 @@ export class UnoTableCanvas {
       ctx.globalAlpha = alpha;
       ctx.font = '800 13px "Nunito", sans-serif';
       const labelW = ctx.measureText(em.text).width;
-      const bw = Math.max(96, labelW + 50);
-      const bh = 38;
+      const bw = Math.max(108, labelW + 62);
+      const bh = 46;
       const clampedX = Math.max(bw / 2 + 10, Math.min(this.width - bw / 2 - 10, bx));
 
       ctx.translate(clampedX, by - (1 - enter) * 10);
@@ -2022,7 +2206,7 @@ export class UnoTableCanvas {
       ctx.fillStyle = em.border;
       ctx.fill();
 
-      drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 19);
+      drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 23);
       ctx.fillStyle = em.bg;
       ctx.fill();
       ctx.shadowBlur = 0;
@@ -2031,14 +2215,21 @@ export class UnoTableCanvas {
       ctx.lineWidth = 2.4;
       ctx.stroke();
 
-      ctx.font = '20px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(em.face, -bw / 2 + 11, 1);
+      const stickerImg = this._getEmoteImage(em.img);
+      if (stickerImg) {
+        ctx.drawImage(stickerImg, -bw / 2 + 7, -18, 36, 36);
+      } else {
+        ctx.font = '20px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(em.face, -bw / 2 + 12, 1);
+      }
 
       ctx.fillStyle = em.ink;
       ctx.font = '800 13px "Nunito", sans-serif';
-      ctx.fillText(em.text, -bw / 2 + 38, 1);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(em.text, -bw / 2 + 48, 1);
       ctx.restore();
     }
   }
@@ -2181,7 +2372,100 @@ export class UnoTableCanvas {
       return;
     }
 
-    // 2. Dramatic Large SKIP Emblem + Zoom Shake + Directional Pointer Arrow
+    // 2. Dramatic Large REVERSE Loop Logo (matching 2-arrow circular glyph) + Zoom Shake + Directional Spin
+    if (b.style === 'reverse_zoom') {
+      const zs = this._computeZoomShake(prog);
+      const r = isMobile ? 38 : 50;
+      const dir = b.direction >= 0 ? 1 : -1;
+      const spinTurn = this.reducedMotion ? 0 : dir * easeOutCubic(Math.min(1, prog / 0.72)) * Math.PI * 2;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(metrics.centerX + zs.shakeX, metrics.centerY - 8 + zs.shakeY);
+      ctx.scale(zs.scale, zs.scale);
+
+      // Warm radial glow halo behind spinning reverse disc
+      const halo = ctx.createRadialGradient(0, 0, 8, 0, 0, r * 1.65);
+      halo.addColorStop(0, 'rgba(255, 212, 103, 0.56)');
+      halo.addColorStop(1, 'rgba(255, 212, 103, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Spinning disc + two-arrow circular loop emblem matching current spin direction
+      ctx.save();
+      ctx.rotate(spinTurn + zs.rot * 0.5);
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      const discGrad = ctx.createRadialGradient(-r * 0.25, -r * 0.28, 4, 0, 0, r);
+      discGrad.addColorStop(0, '#FFE182');
+      discGrad.addColorStop(0.55, '#E8A825');
+      discGrad.addColorStop(1, '#9E640C');
+      ctx.fillStyle = discGrad;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.lineWidth = isMobile ? 3.5 : 4.5;
+      ctx.strokeStyle = '#FFF8EA';
+      ctx.stroke();
+
+      // Orient icon geometry with spin direction so arrows point the way the table rotates
+      ctx.save();
+      ctx.scale(dir, 1);
+      const ir = r * 0.56;
+      const thick = r * 0.2;
+      const head = r * 0.24;
+      for (let k = 0; k < 2; k += 1) {
+        ctx.save();
+        ctx.rotate(k * Math.PI);
+        ctx.beginPath();
+        // Curved outer arc from right-bottom sweeping up-left to arrow tip
+        ctx.arc(0, 0, ir, 0.14, Math.PI * 0.72, false);
+        const aEnd = Math.PI * 0.72;
+        const aTip = Math.PI * 0.92;
+        ctx.lineTo(Math.cos(aEnd) * (ir + head), Math.sin(aEnd) * (ir + head));
+        ctx.lineTo(Math.cos(aTip) * ir, Math.sin(aTip) * ir);
+        ctx.lineTo(Math.cos(aEnd) * (ir - head), Math.sin(aEnd) * (ir - head));
+        ctx.arc(0, 0, ir - thick, aEnd, 0.14, true);
+        ctx.closePath();
+        ctx.fillStyle = '#2B180B';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(255, 248, 224, 0.45)';
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      ctx.restore();
+
+      if (b.subtitle) {
+        ctx.font = isMobile ? '800 11.5px "Nunito", sans-serif' : '800 13px "Nunito", sans-serif';
+        const sw = ctx.measureText(b.subtitle).width;
+        const pw = Math.max(108, sw + 26);
+        const ph = isMobile ? 23 : 26;
+        const py = r + 10;
+        drawRoundedRect(ctx, -pw / 2, py, pw, ph, 999);
+        ctx.fillStyle = 'rgba(43, 24, 14, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = '#FFD067';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#FFF7E4';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.subtitle, 0, py + ph / 2 + 0.5);
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // 3. Dramatic Large SKIP Emblem + Zoom Shake + Directional Pointer Arrow
     if (b.style === 'skip_zoom') {
       const zs = this._computeZoomShake(prog);
       const r = isMobile ? 34 : 46;
@@ -2361,31 +2645,54 @@ export class UnoTableCanvas {
     ctx.restore();
   }
 
+  _drawFeltWatermarks(ctx) {
+    if (this.width < 680) return;
+
+    // Subtle etched left fanned cards silhouette
+    ctx.save();
+    ctx.translate(this.width * 0.24, this.height * 0.44);
+    ctx.rotate(-0.24);
+    ctx.strokeStyle = 'rgba(210, 245, 220, 0.055)';
+    ctx.fillStyle = 'rgba(7, 25, 15, 0.14)';
+    ctx.lineWidth = 2;
+    for (let i = -1; i <= 1; i += 1) {
+      ctx.save();
+      ctx.rotate(i * 0.18);
+      ctx.translate(i * 14, Math.abs(i) * 4);
+      drawRoundedRect(ctx, -20, -30, 40, 60, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Subtle etched right tilted UNO oval emblem
+    ctx.save();
+    ctx.translate(this.width * 0.76, this.height * 0.44);
+    ctx.rotate(-0.18);
+    ctx.fillStyle = 'rgba(7, 25, 15, 0.14)';
+    ctx.strokeStyle = 'rgba(210, 245, 220, 0.055)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 72, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(210, 245, 220, 0.055)';
+    ctx.font = '800 34px "Baloo 2", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('UNO', 0, 2);
+    ctx.restore();
+  }
+
   _draw(now = performance.now()) {
     const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.width * this.dpr, this.height * this.dpr);
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // Table felt + subtle spotlight + wood rim
-    ctx.fillStyle = this.feltPattern || '#1F4D36';
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    const glow = ctx.createRadialGradient(
-      this.width / 2,
-      this.height * 0.44,
-      20,
-      this.width / 2,
-      this.height * 0.44,
-      Math.max(this.width, this.height) * 0.65
-    );
-    glow.addColorStop(0, 'rgba(255, 240, 200, 0.09)');
-    glow.addColorStop(1, 'rgba(10, 20, 14, 0.28)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    ctx.strokeStyle = '#8A5A30';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(2.5, 2.5, this.width - 5, this.height - 5);
+    this._drawFeltWatermarks(ctx);
 
     if (!this.state || !this.state.players?.length) {
       ctx.restore();

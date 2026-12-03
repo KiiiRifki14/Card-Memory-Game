@@ -23,10 +23,11 @@ async function apiJson(url, options = {}) {
 }
 
 export class OnlineClient {
-  constructor({ onRoomState, onConnectionChange, onError } = {}) {
+  constructor({ onRoomState, onConnectionChange, onError, onChat } = {}) {
     this.onRoomState = onRoomState;
     this.onConnectionChange = onConnectionChange;
     this.onError = onError;
+    this.onChat = onChat;
 
     this.code = null;
     this.playerId = null;
@@ -205,6 +206,14 @@ export class OnlineClient {
     return data.room;
   }
 
+  async sendChat(message) {
+    if (!this.code || !this.playerId) return null;
+    return apiJson(`/api/rooms/${encodeURIComponent(this.code)}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ playerId: this.playerId, message })
+    });
+  }
+
   async leaveRoom() {
     const code = this.code;
     const playerId = this.playerId;
@@ -248,6 +257,15 @@ export class OnlineClient {
         this.onRoomState?.(room, this.playerIndex);
       } catch {
         // Ignore malformed payloads
+      }
+    });
+
+    es.addEventListener('chat', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        this.onChat?.(payload);
+      } catch {
+        // Ignore malformed chat payload
       }
     });
 

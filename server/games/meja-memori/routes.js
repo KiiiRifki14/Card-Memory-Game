@@ -223,6 +223,17 @@ export async function handleMejaMemoriRoutes({
     return true;
   }
 
+  if (method === 'POST' && action === 'chat') {
+    const body = await readJsonBody(req);
+    const result = roomManager.sendChat({
+      code,
+      playerId: body.playerId,
+      message: body.message
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
   if (method === 'GET' && action === '') {
     const playerId = url.searchParams.get('playerId') || '';
     const room = roomManager.getRoomState({ code, playerId });

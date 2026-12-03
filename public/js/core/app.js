@@ -180,6 +180,7 @@ const el = {
   lobbyStartBtn: document.getElementById('lobby-start-btn'),
 
   // Meja Memori Play HUD
+  memPlayChatBtn: document.getElementById('mem-play-chat-btn'),
   hudSolo: document.getElementById('hud-solo'),
   soloScore: document.getElementById('solo-score'),
   soloPairs: document.getElementById('solo-pairs'),
@@ -351,8 +352,6 @@ const el = {
   unoPlayMeta: document.getElementById('uno-play-meta'),
   unoHudPlayers: document.getElementById('uno-hud-players'),
   unoConnInfo: document.getElementById('uno-conn-info'),
-  unoTurnTimerPill: document.getElementById('uno-turn-timer-pill'),
-  unoTurnTimerText: document.getElementById('uno-turn-timer-text'),
   unoSurrenderBtn: document.getElementById('uno-surrender-btn'),
   unoRestartBtn: document.getElementById('uno-restart-btn'),
   unoMenuBtn: document.getElementById('uno-menu-btn'),
@@ -363,10 +362,18 @@ const el = {
   unoCalloutText: document.getElementById('uno-callout-text'),
   unoEmoteToggleBtn: document.getElementById('uno-emote-toggle-btn'),
   unoEmotePicker: document.getElementById('uno-emote-picker'),
+  unoInlineChatWrap: document.getElementById('uno-inline-chat-wrap'),
+  unoInlineChatForm: document.getElementById('uno-inline-chat-form'),
+  unoInlineChatInput: document.getElementById('uno-inline-chat-input'),
+  unoInlineChatSend: document.getElementById('uno-inline-chat-send'),
+  unoInlineChatLogBtn: document.getElementById('uno-inline-chat-log-btn'),
   unoLiveRegion: document.getElementById('uno-live-region'),
-  unoTurnSpotlight: document.getElementById('uno-turn-spotlight'),
-  unoStatusTitle: document.getElementById('uno-status-title'),
-  unoStatusSub: document.getElementById('uno-status-sub'),
+  unoViewerProfile: document.getElementById('uno-viewer-profile'),
+  unoViewerTimerRing: document.getElementById('uno-viewer-timer-ring'),
+  unoViewerAvatarBadge: document.getElementById('uno-viewer-avatar-badge'),
+  unoViewerTimerBadge: document.getElementById('uno-viewer-timer-badge'),
+  unoViewerName: document.getElementById('uno-viewer-name'),
+  unoViewerWinChip: document.getElementById('uno-viewer-win-chip'),
   unoDrawBtn: document.getElementById('uno-draw-btn'),
   unoPlayDrawnBtn: document.getElementById('uno-play-drawn-btn'),
   unoKeepDrawnBtn: document.getElementById('uno-keep-drawn-btn'),
@@ -387,7 +394,23 @@ const el = {
   unoResultSummary: document.getElementById('uno-result-summary'),
   unoResultNote: document.getElementById('uno-result-note'),
   unoResultMenuBtn: document.getElementById('uno-result-menu-btn'),
-  unoResultRematchBtn: document.getElementById('uno-result-rematch-btn')
+  unoResultRematchBtn: document.getElementById('uno-result-rematch-btn'),
+
+  roomChatFab: document.getElementById('room-chat-fab'),
+  roomChatToast: document.getElementById('room-chat-toast'),
+  roomChatToastBadge: document.getElementById('room-chat-toast-badge'),
+  roomChatToastName: document.getElementById('room-chat-toast-name'),
+  roomChatToastText: document.getElementById('room-chat-toast-text'),
+  roomChatDrawer: document.getElementById('room-chat-drawer'),
+  roomChatTitle: document.getElementById('room-chat-title'),
+  roomChatSubtitle: document.getElementById('room-chat-subtitle'),
+  roomChatCloseBtn: document.getElementById('room-chat-close-btn'),
+  roomChatMessages: document.getElementById('room-chat-messages'),
+  roomChatEmpty: document.getElementById('room-chat-empty'),
+  roomChatQuick: document.getElementById('room-chat-quick'),
+  roomChatForm: document.getElementById('room-chat-form'),
+  roomChatInput: document.getElementById('room-chat-input'),
+  roomChatSendBtn: document.getElementById('room-chat-send-btn')
 };
 
 const appState = {
@@ -603,7 +626,8 @@ function navigateWithTransition(titleText, actionFn, durationMs = 360) {
 }
 
 function setView(viewName) {
-  const changed = appState.view !== viewName;
+  const prevView = appState.view;
+  const changed = prevView !== viewName;
   appState.view = viewName;
 
   const isLanding = viewName === 'landing';
@@ -615,6 +639,14 @@ function setView(viewName) {
     viewName === 'uno_setup' ||
     viewName === 'uno_lobby';
   const isPlaying = viewName === 'play' || viewName === 'seq_play' || viewName === 'uno_play';
+
+  if (
+    (prevView === 'lobby' && viewName === 'play') ||
+    (prevView === 'uno_lobby' && viewName === 'uno_play')
+  ) {
+    roomChatState.open = false;
+  }
+  syncRoomChatUI();
 
   el.appShell.classList.toggle('is-landing', isLanding);
   el.appShell.classList.toggle('is-desk', isDesk);
@@ -1112,6 +1144,366 @@ function renderSkillDock({ skillsEnabled, ownerLabel, skills = [], canUse = fals
     .join('');
 }
 
+const roomChatState = {
+  roomKey: '',
+  gameId: '',
+  selfTag: '',
+  open: false,
+  unread: 0,
+  sending: false,
+  messages: [],
+  seenIds: new Set(),
+  toastTimer: null
+};
+
+function formatChatTime(timestamp) {
+  const date = new Date(Number(timestamp) || Date.now());
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function getActiveOnlineChatContext() {
+  if (
+    (appState.view === 'lobby' || appState.view === 'play') &&
+    appState.activeMode === 'online' &&
+    onlineClient.code
+  ) {
+    return {
+      roomKey: `${MEJA_MEMORI_GAME_ID}:${onlineClient.code}`,
+      gameId: MEJA_MEMORI_GAME_ID,
+      gameName: 'Meja Memori',
+      code: onlineClient.code,
+      playerCount: appState.room?.players?.length || 1,
+      isPlayAnchor: appState.view === 'play',
+      sendChat: (text) => onlineClient.sendChat(text)
+    };
+  }
+  if (
+    (appState.view === 'uno_lobby' || appState.view === 'uno_play') &&
+    appState.unoActiveMode === 'online' &&
+    unoOnlineClient.code
+  ) {
+    return {
+      roomKey: `${UNO_GAME_ID}:${unoOnlineClient.code}`,
+      gameId: UNO_GAME_ID,
+      gameName: 'UNO Klasik',
+      code: unoOnlineClient.code,
+      playerCount: appState.unoState?.players?.length || 1,
+      isPlayAnchor: appState.view === 'uno_play',
+      isUnoPlayAnchor: appState.view === 'uno_play',
+      sendChat: (text) => unoOnlineClient.sendChat(text)
+    };
+  }
+  return null;
+}
+
+function hideRoomChatToast() {
+  if (roomChatState.toastTimer) {
+    clearTimeout(roomChatState.toastTimer);
+    roomChatState.toastTimer = null;
+  }
+  if (el.roomChatToast) {
+    el.roomChatToast.hidden = true;
+  }
+}
+
+function showRoomChatToast(msg, { isPlayAnchor = false, isUnoPlayAnchor = false } = {}) {
+  if (!el.roomChatToast || !msg) return;
+  if (roomChatState.toastTimer) {
+    clearTimeout(roomChatState.toastTimer);
+  }
+  const seatIdx =
+    Number.isInteger(msg.senderSeat) && msg.senderSeat >= 0 ? (msg.senderSeat % 4) + 1 : 1;
+  if (el.roomChatToastBadge) {
+    el.roomChatToastBadge.className = `room-chat-toast-badge is-p${seatIdx}`;
+    el.roomChatToastBadge.textContent = `P${seatIdx}`;
+  }
+  if (el.roomChatToastName) {
+    el.roomChatToastName.textContent = msg.senderName || 'Pemain';
+  }
+  if (el.roomChatToastText) {
+    el.roomChatToastText.textContent = msg.text || '';
+  }
+  el.roomChatToast.classList.toggle('is-play-anchor', Boolean(isPlayAnchor && !isUnoPlayAnchor));
+  el.roomChatToast.classList.toggle('is-uno-play-anchor', Boolean(isUnoPlayAnchor));
+  el.roomChatToast.hidden = false;
+  roomChatState.toastTimer = setTimeout(() => {
+    roomChatState.toastTimer = null;
+    if (el.roomChatToast) el.roomChatToast.hidden = true;
+  }, 4500);
+}
+
+function createRoomChatBubbleNode(msg) {
+  const isSelf = Boolean(roomChatState.selfTag && msg.senderTag === roomChatState.selfTag);
+  const seatIdx =
+    Number.isInteger(msg.senderSeat) && msg.senderSeat >= 0 ? (msg.senderSeat % 4) + 1 : 0;
+
+  const row = document.createElement('div');
+  row.className = `room-chat-msg${isSelf ? ' is-self' : ''}${seatIdx > 0 ? ` is-p${seatIdx}` : ''}`;
+
+  const meta = document.createElement('div');
+  meta.className = 'room-chat-msg-meta';
+
+  const dot = document.createElement('span');
+  dot.className = 'room-chat-sender-dot';
+  dot.setAttribute('aria-hidden', 'true');
+
+  const sender = document.createElement('span');
+  sender.className = 'room-chat-sender-name';
+  sender.textContent = isSelf ? 'Anda' : msg.senderName || 'Pemain';
+
+  const time = document.createElement('span');
+  time.textContent = formatChatTime(msg.at);
+
+  meta.append(dot, sender, time);
+
+  const bubble = document.createElement('p');
+  bubble.className = 'room-chat-bubble';
+  bubble.textContent = msg.text || '';
+
+  row.append(meta, bubble);
+  return row;
+}
+
+function renderRoomChatMessages({ scrollToBottom = true } = {}) {
+  if (!el.roomChatMessages || !el.roomChatEmpty) return;
+  el.roomChatMessages.querySelectorAll('.room-chat-msg').forEach((node) => node.remove());
+  el.roomChatEmpty.hidden = roomChatState.messages.length > 0;
+  if (roomChatState.messages.length === 0) return;
+
+  const fragment = document.createDocumentFragment();
+  for (const msg of roomChatState.messages) {
+    fragment.appendChild(createRoomChatBubbleNode(msg));
+  }
+  el.roomChatMessages.appendChild(fragment);
+  if (scrollToBottom) {
+    el.roomChatMessages.scrollTop = el.roomChatMessages.scrollHeight;
+  }
+}
+
+function resetRoomChatState() {
+  hideRoomChatToast();
+  roomChatState.roomKey = '';
+  roomChatState.gameId = '';
+  roomChatState.selfTag = '';
+  roomChatState.open = false;
+  roomChatState.unread = 0;
+  roomChatState.sending = false;
+  roomChatState.messages = [];
+  roomChatState.seenIds.clear();
+  if (el.roomChatInput) el.roomChatInput.value = '';
+  renderRoomChatMessages();
+  syncRoomChatUI();
+}
+
+function syncRoomChatUI() {
+  const ctx = getActiveOnlineChatContext();
+
+  if (el.roomChatFab) {
+    el.roomChatFab.hidden = !Boolean(ctx && !ctx.isPlayAnchor);
+  }
+  if (el.memPlayChatBtn) {
+    el.memPlayChatBtn.hidden = !(appState.activeMode === 'online' && onlineClient.code);
+  }
+  if (el.unoInlineChatWrap) {
+    el.unoInlineChatWrap.hidden = !(appState.unoActiveMode === 'online' && unoOnlineClient.code);
+  }
+
+  if (!ctx) {
+    roomChatState.open = false;
+    hideRoomChatToast();
+  }
+
+  if (el.roomChatDrawer) {
+    const showDrawer = Boolean(ctx && roomChatState.open);
+    el.roomChatDrawer.classList.toggle('is-play-anchor', Boolean(ctx?.isPlayAnchor && !ctx?.isUnoPlayAnchor));
+    el.roomChatDrawer.classList.toggle('is-uno-play-anchor', Boolean(ctx?.isUnoPlayAnchor));
+    el.roomChatDrawer.hidden = !showDrawer;
+    el.roomChatDrawer.setAttribute('aria-hidden', String(!showDrawer));
+    if (ctx) {
+      if (el.roomChatTitle) el.roomChatTitle.textContent = `Chat ${ctx.gameName}`;
+      if (el.roomChatSubtitle) {
+        el.roomChatSubtitle.textContent = `Room ${ctx.code} · ${ctx.playerCount} Pemain`;
+      }
+    }
+  }
+
+  if (el.roomChatToast && ctx) {
+    el.roomChatToast.classList.toggle('is-play-anchor', Boolean(ctx.isPlayAnchor && !ctx.isUnoPlayAnchor));
+    el.roomChatToast.classList.toggle('is-uno-play-anchor', Boolean(ctx.isUnoPlayAnchor));
+  }
+
+  const hasUnread = Boolean(ctx && !roomChatState.open && roomChatState.unread > 0);
+  const unreadLabel = roomChatState.unread > 99 ? '99+' : String(roomChatState.unread);
+  document.querySelectorAll('[data-room-chat-trigger]').forEach((btn) => {
+    const isExpanded = Boolean(ctx && roomChatState.open && !btn.hidden);
+    btn.setAttribute('aria-expanded', String(isExpanded));
+    btn.classList.toggle('is-active', isExpanded);
+    btn.classList.toggle('has-unread', hasUnread);
+    const badge = btn.querySelector('[data-room-chat-badge]');
+    if (badge) {
+      badge.hidden = !hasUnread;
+      badge.textContent = hasUnread ? unreadLabel : '0';
+    }
+  });
+}
+
+function setRoomChatOpen(nextOpen, { focusInput = false } = {}) {
+  const ctx = getActiveOnlineChatContext();
+  if (nextOpen && !ctx) return;
+
+  roomChatState.open = Boolean(nextOpen);
+  if (roomChatState.open) {
+    roomChatState.unread = 0;
+    hideRoomChatToast();
+  }
+  syncRoomChatUI();
+
+  if (roomChatState.open) {
+    if (el.roomChatMessages) {
+      el.roomChatMessages.scrollTop = el.roomChatMessages.scrollHeight;
+    }
+    if (focusInput && el.roomChatInput && window.innerWidth >= 700) {
+      requestAnimationFrame(() => el.roomChatInput.focus());
+    }
+  }
+}
+
+function syncRoomChatFromRoom(room, gameId) {
+  if (!room || !room.code) return;
+  const nextKey = `${gameId}:${room.code}`;
+  if (roomChatState.roomKey !== nextKey) {
+    hideRoomChatToast();
+    roomChatState.roomKey = nextKey;
+    roomChatState.gameId = gameId;
+    roomChatState.open = false;
+    roomChatState.unread = 0;
+    roomChatState.messages = [];
+    roomChatState.seenIds.clear();
+  }
+  if (room.yourChatTag) {
+    roomChatState.selfTag = room.yourChatTag;
+  }
+
+  let added = false;
+  if (Array.isArray(room.chatMessages)) {
+    for (const msg of room.chatMessages) {
+      if (!msg?.id || roomChatState.seenIds.has(msg.id)) continue;
+      roomChatState.seenIds.add(msg.id);
+      roomChatState.messages.push(msg);
+      added = true;
+    }
+    if (roomChatState.messages.length > 80) {
+      roomChatState.messages.splice(0, roomChatState.messages.length - 80);
+    }
+  }
+
+  if (added || el.roomChatMessages?.querySelectorAll('.room-chat-msg').length === 0) {
+    renderRoomChatMessages({ scrollToBottom: roomChatState.open });
+  }
+  syncRoomChatUI();
+}
+
+function handleIncomingRoomChat(msg, gameId) {
+  if (!msg?.id) return;
+  const activeCode =
+    gameId === MEJA_MEMORI_GAME_ID
+      ? appState.activeMode === 'online'
+        ? onlineClient.code
+        : ''
+      : gameId === UNO_GAME_ID
+        ? appState.unoActiveMode === 'online'
+          ? unoOnlineClient.code
+          : ''
+        : '';
+  if (!activeCode) return;
+
+  const expectedKey = `${gameId}:${activeCode}`;
+  if (roomChatState.roomKey && roomChatState.roomKey !== expectedKey) return;
+  if (!roomChatState.roomKey) {
+    roomChatState.roomKey = expectedKey;
+    roomChatState.gameId = gameId;
+  }
+
+  if (roomChatState.seenIds.has(msg.id)) return;
+  roomChatState.seenIds.add(msg.id);
+  roomChatState.messages.push(msg);
+  if (roomChatState.messages.length > 80) {
+    roomChatState.messages.shift();
+  }
+
+  const isSelf = Boolean(roomChatState.selfTag && msg.senderTag === roomChatState.selfTag);
+  sound.playChatPop({ isSelf });
+
+  const container = el.roomChatMessages;
+  const wasNearBottom = container
+    ? container.scrollHeight - container.scrollTop - container.clientHeight < 64
+    : true;
+
+  if (container && el.roomChatEmpty) {
+    el.roomChatEmpty.hidden = true;
+    container.appendChild(createRoomChatBubbleNode(msg));
+    while (container.querySelectorAll('.room-chat-msg').length > 80) {
+      container.querySelector('.room-chat-msg')?.remove();
+    }
+    if (roomChatState.open && (isSelf || wasNearBottom)) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }
+
+  const ctx = getActiveOnlineChatContext();
+  if (!roomChatState.open && !isSelf && ctx && ctx.roomKey === expectedKey) {
+    roomChatState.unread += 1;
+    showRoomChatToast(msg, { isPlayAnchor: ctx.isPlayAnchor, isUnoPlayAnchor: ctx.isUnoPlayAnchor });
+  }
+  syncRoomChatUI();
+}
+
+async function submitRoomChatText(rawText, { clearInput = false, source = 'drawer' } = {}) {
+  const ctx = getActiveOnlineChatContext();
+  if (!ctx || roomChatState.sending) return;
+  const clean = typeof rawText === 'string' ? rawText.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  if (!clean) return;
+
+  roomChatState.sending = true;
+  if (el.roomChatSendBtn) el.roomChatSendBtn.disabled = true;
+  if (el.unoInlineChatSend) el.unoInlineChatSend.disabled = true;
+  el.roomChatQuick?.querySelectorAll('.room-chat-chip').forEach((chip) => {
+    chip.disabled = true;
+  });
+
+  try {
+    const res = await ctx.sendChat(clean);
+    if (clearInput) {
+      if (source === 'inline' && el.unoInlineChatInput) el.unoInlineChatInput.value = '';
+      if (source !== 'inline' && el.roomChatInput) el.roomChatInput.value = '';
+    }
+    if (res?.message) {
+      handleIncomingRoomChat(res.message, ctx.gameId);
+    }
+    if (el.roomChatMessages) {
+      el.roomChatMessages.scrollTop = el.roomChatMessages.scrollHeight;
+    }
+    if (clearInput && window.innerWidth >= 700) {
+      if (source === 'inline' && el.unoInlineChatInput) {
+        el.unoInlineChatInput.focus();
+      } else if (source !== 'inline' && el.roomChatInput && roomChatState.open) {
+        el.roomChatInput.focus();
+      }
+    }
+  } catch (err) {
+    showAlert(err.message);
+  } finally {
+    roomChatState.sending = false;
+    if (el.roomChatSendBtn) el.roomChatSendBtn.disabled = false;
+    if (el.unoInlineChatSend) el.unoInlineChatSend.disabled = false;
+    el.roomChatQuick?.querySelectorAll('.room-chat-chip').forEach((chip) => {
+      chip.disabled = false;
+    });
+  }
+}
+
 // =====================================================
 // GAME INSTANCES
 // =====================================================
@@ -1161,6 +1553,9 @@ const onlineClient = new OnlineClient({
   onError: (msg) => {
     showAlert(msg);
   },
+  onChat: (msg) => {
+    handleIncomingRoomChat(msg, MEJA_MEMORI_GAME_ID);
+  },
   onRoomState: (room, playerIndex) => {
     appState.room = room;
     appState.playerIndex = playerIndex;
@@ -1175,6 +1570,8 @@ const onlineClient = new OnlineClient({
     ) {
       showAlert(room.lastEvent.message, 'info', 3000);
     }
+
+    syncRoomChatFromRoom(room, MEJA_MEMORI_GAME_ID);
 
     if (room.status === 'waiting') {
       setView('lobby');
@@ -1266,29 +1663,47 @@ function triggerUnoColorPick(color) {
   }
 }
 
+const UNO_RING_CIRCUMFERENCE = 2 * Math.PI * 24;
+
 function stopUnoCountdown() {
   if (appState.unoCountdownTimer) {
     clearInterval(appState.unoCountdownTimer);
     appState.unoCountdownTimer = null;
   }
   appState.unoCountdownDeadline = 0;
-  if (el.unoTurnTimerPill) el.unoTurnTimerPill.hidden = true;
+  if (el.unoViewerProfile) {
+    el.unoViewerProfile.classList.remove('is-active-turn', 'is-low');
+  }
+  if (el.unoViewerTimerBadge) {
+    el.unoViewerTimerBadge.hidden = true;
+  }
+  if (el.unoViewerTimerRing) {
+    el.unoViewerTimerRing.style.strokeDashoffset = String(UNO_RING_CIRCUMFERENCE);
+  }
 }
 
-function startUnoCountdown(remainingMs) {
+function startUnoCountdown(remainingMs, totalMs = 20000, isViewerTurn = false) {
   stopUnoCountdown();
-  if (!remainingMs || remainingMs <= 0 || !el.unoTurnTimerPill) return;
+  if (!isViewerTurn || !remainingMs || remainingMs <= 0 || !el.unoViewerProfile) return;
+  const fullDuration = Math.max(remainingMs, totalMs || remainingMs);
   appState.unoCountdownDeadline = performance.now() + remainingMs;
   const tick = () => {
     const rem = Math.max(0, appState.unoCountdownDeadline - performance.now());
     const sec = Math.ceil(rem / 1000);
-    el.unoTurnTimerPill.hidden = false;
-    el.unoTurnTimerPill.classList.toggle('is-low', sec <= 5);
-    el.unoTurnTimerText.textContent = `Giliran: ${sec}d`;
+    const frac = Math.max(0, Math.min(1, rem / fullDuration));
+    el.unoViewerProfile.classList.add('is-active-turn');
+    el.unoViewerProfile.classList.toggle('is-low', sec <= 5);
+    if (el.unoViewerTimerBadge) {
+      el.unoViewerTimerBadge.hidden = false;
+      el.unoViewerTimerBadge.textContent = `${sec}d`;
+    }
+    if (el.unoViewerTimerRing) {
+      el.unoViewerTimerRing.style.strokeDashoffset = (UNO_RING_CIRCUMFERENCE * (1 - frac)).toFixed(2);
+    }
     if (rem <= 0) stopUnoCountdown();
   };
   tick();
-  appState.unoCountdownTimer = setInterval(tick, 200);
+  appState.unoCountdownTimer = setInterval(tick, 120);
 }
 
 function showUnoCallout(text, { warn = false, variant = '', durationMs = 2800 } = {}) {
@@ -1415,10 +1830,14 @@ const unoOnlineClient = new UnoOnlineClient({
     unoCanvas.showEmote(payload.playerId, payload.emoteId);
     sound.playUnoEmote(payload.emoteId);
   },
+  onChat: (msg) => {
+    handleIncomingRoomChat(msg, UNO_GAME_ID);
+  },
   onKicked: (payload) => {
     if (appState.unoActiveMode !== 'online') return;
     clearUnoAutoDraw();
     stopUnoCountdown();
+    resetRoomChatState();
     appState.unoState = null;
     appState.unoActiveMode = 'solo';
     setView('uno_setup');
@@ -1428,6 +1847,7 @@ const unoOnlineClient = new UnoOnlineClient({
   onRoomState: (room) => {
     if (appState.unoActiveMode !== 'online') return;
     appState.unoState = room;
+    syncRoomChatFromRoom(room, UNO_GAME_ID);
     if (room.status === 'LOBBY') {
       setView('uno_lobby');
       renderUnoLobby(room);
@@ -1458,6 +1878,13 @@ function formatUnoTurnLabel(sec) {
 function refreshUnoSetupDisplays() {
   const handSize = normalizeUnoInitialHand(appState.unoInitialHandSize);
   const turnSec = normalizeUnoTurnSec(appState.unoTurnSeconds);
+  const effectiveSeats =
+    appState.unoSetupMode === 'online_create' ? appState.unoOnlineSeats : appState.unoSeatCount;
+  const allowLastLoser = effectiveSeats >= 3;
+  if (!allowLastLoser && appState.unoFinishMode === 'last_loser') {
+    appState.unoFinishMode = 'first_win';
+  }
+
   const finishLabel = appState.unoFinishMode === 'last_loser' ? 'Sampai Sisa 1 Kalah' : '1 Pemenang Cepat';
   const modeShort = appState.unoGameMode === 'points500' ? '500 Poin' : 'Quick Match';
   const wd4Label = appState.unoWildDraw4Rule === 'strict' ? 'Strict (Ketat)' : 'Challenge (Boleh Bluff)';
@@ -1477,7 +1904,14 @@ function refreshUnoSetupDisplays() {
     handSize === 7 ? '7 kartu (Standar)' : handSize >= 18 ? `${handSize} kartu (Maraton)` : `${handSize} kartu / pemain`;
 
   el.unoFinishGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    const isLastLoserBtn = btn.dataset.finish === 'last_loser';
     btn.classList.toggle('is-selected', btn.dataset.finish === appState.unoFinishMode);
+    btn.disabled = isLastLoserBtn && !allowLastLoser;
+    if (isLastLoserBtn) {
+      btn.title = allowLastLoser
+        ? 'Ronde berlanjut hingga tersisa 1 pemain kalah'
+        : 'Minimal 3 pemain untuk mode Sisa 1 Kalah';
+    }
   });
   el.unoModeGrid.querySelectorAll('.count-pill').forEach((btn) => {
     btn.classList.toggle('is-selected', btn.dataset.gamemode === appState.unoGameMode);
@@ -1533,6 +1967,7 @@ function switchUnoSetupMode(rawMode) {
     el.unoLocalForm.hidden = false;
     el.unoCreateWrap.hidden = true;
   }
+  refreshUnoSetupDisplays();
 }
 
 function renderUnoLobby(room) {
@@ -1566,9 +2001,16 @@ function renderUnoLobby(room) {
   el.unoLobbyHandNumber.disabled = !isHost;
   el.unoLobbyHandSummary.textContent = `${lobbyHand} kartu / pemain`;
 
+  const allowLobbyLastLoser = room.maxPlayers >= 3;
   el.unoLobbyFinishGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    const isLastLoserBtn = btn.dataset.finish === 'last_loser';
     btn.classList.toggle('is-selected', btn.dataset.finish === lobbyFinish);
-    btn.disabled = !isHost;
+    btn.disabled = !isHost || (isLastLoserBtn && !allowLobbyLastLoser);
+    if (isLastLoserBtn) {
+      btn.title = allowLobbyLastLoser
+        ? 'Ronde berlanjut hingga tersisa 1 pemain kalah'
+        : 'Minimal 3 kursi pemain untuk mode Sisa 1 Kalah';
+    }
   });
   el.unoLobbyModeGrid.querySelectorAll('.count-pill').forEach((btn) => {
     btn.classList.toggle('is-selected', btn.dataset.gamemode === room.config?.gameMode);
@@ -1605,6 +2047,10 @@ function renderUnoLobby(room) {
       const isSeatReady = isSeatHost || p.isBot || Boolean(p.ready);
       const statusText = isSeatHost ? 'Host · Siap' : p.isBot ? 'Bot AI' : isSeatReady ? 'Siap' : 'Belum Siap';
       const statusChipClass = isSeatHost ? 'is-host' : isSeatReady ? 'is-ready' : 'is-waiting';
+      const winsBadge =
+        room.config?.gameMode !== 'points500' && (p.wins || 0) > 0
+          ? `<span class="uno-wins-chip" title="Total menang di room ini">&#9733; ${p.wins}x</span>`
+          : '';
       const kickBtn =
         isHost && !isSeatHost
           ? `<button type="button" class="seat-kick-btn" data-kick-id="${escapeHtml(p.id)}" title="Keluarkan ${escapeHtml(p.name)} dari room">Kick</button>`
@@ -1615,7 +2061,7 @@ function renderUnoLobby(room) {
           <span class="seat-badge">P${i + 1}</span>
           <div class="seat-meta">
             <strong>${escapeHtml(p.name)}${selfTag}</strong>
-            <span><i class="seat-dot ${dotClass}" aria-hidden="true"></i><span class="seat-ready-chip ${statusChipClass}">${statusText}</span></span>
+            <span><i class="seat-dot ${dotClass}" aria-hidden="true"></i><span class="seat-ready-chip ${statusChipClass}">${statusText}</span>${winsBadge}</span>
           </div>
           ${kickBtn}
         </div>
@@ -1716,6 +2162,7 @@ function playUnoEventSfx(ev) {
       break;
     case 'play':
     case 'draw_pass':
+    case 'draw_keep_turn':
     case 'draw_playable':
     case 'choosing_color':
       sound.playCardSlide();
@@ -1771,6 +2218,10 @@ function renderUnoPlay(state, viewerId) {
         : state.config?.gameMode === 'points500'
           ? `<strong class="score-num">${p.score}</strong><span class="pairs-num">(${p.cardCount} krt)</span>`
           : `<strong class="score-num">${p.cardCount}</strong><span class="pairs-num">kartu</span>`;
+      const quickWinTag =
+        state.config?.gameMode !== 'points500' && (p.wins || 0) > 0
+          ? `<span class="uno-wins-chip is-compact" title="Menang ${p.wins} kali di room ini">&#9733;${p.wins}</span>`
+          : '';
       const extraTag = p.surrendered
         ? '<span class="surrender-tag">Keluar</span>'
         : p.finished
@@ -1787,15 +2238,29 @@ function renderUnoPlay(state, viewerId) {
           <span class="player-badge">P${idx + 1}</span>
           <span class="player-name" title="${escapeHtml(nameText)}">${escapeHtml(nameText)}</span>
           ${rightStat}
+          ${quickWinTag}
           ${extraTag}
         </div>
       `;
     })
     .join('');
 
-  // Per-player turn countdown pill (both Solo vs Bot and Online Room)
-  if (state.turnRemainingMs > 0 && !state.pendingPenaltyActive) {
-    startUnoCountdown(state.turnRemainingMs);
+  // Viewer profile card & active cooldown ring (only fills on your turn)
+  if (el.unoViewerProfile && viewer) {
+    el.unoViewerProfile.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-p4');
+    el.unoViewerProfile.classList.add(`is-p${(viewerIdx % 4) + 1}`);
+    if (el.unoViewerAvatarBadge) el.unoViewerAvatarBadge.textContent = `P${viewerIdx + 1}`;
+    if (el.unoViewerName) el.unoViewerName.textContent = viewer.name || 'Anda';
+    if (el.unoViewerWinChip) {
+      const showWins = state.config?.gameMode !== 'points500' && (viewer.wins || 0) > 0;
+      el.unoViewerWinChip.hidden = !showWins;
+      if (showWins) el.unoViewerWinChip.textContent = `★ ${viewer.wins}x`;
+    }
+  }
+
+  if (state.turnRemainingMs > 0 && !state.pendingPenaltyActive && isViewerTurn) {
+    const totalTurnMs = state.turnDurationMs || (state.config?.turnSeconds ? state.config.turnSeconds * 1000 : state.turnRemainingMs);
+    startUnoCountdown(state.turnRemainingMs, totalTurnMs, true);
   } else {
     stopUnoCountdown();
   }
@@ -1828,7 +2293,7 @@ function renderUnoPlay(state, viewerId) {
       ].includes(ev.type)
     ) {
       variant = 'penalty';
-    } else if (['draw_pass', 'draw_playable'].includes(ev.type)) {
+    } else if (['draw_pass', 'draw_keep_turn', 'draw_playable'].includes(ev.type)) {
       variant = 'draw';
     } else if (['uno_call', 'challenge_success', 'player_finished'].includes(ev.type)) {
       variant = 'uno';
@@ -1836,8 +2301,11 @@ function renderUnoPlay(state, viewerId) {
       variant = 'wild';
     }
     const isWarn = variant === 'penalty' || variant === 'skip' || ['turn_timeout', 'timeout_surrender'].includes(ev.type);
+    const hideRoutineCallout = ['play', 'choosing_color', 'draw_pass', 'draw_keep_turn', 'draw_playable', 'keep_drawn'].includes(ev.type);
     if (ev.message) {
-      showUnoCallout(ev.message, { warn: isWarn, variant, durationMs: isWarn ? 3000 : 2500 });
+      if (!hideRoutineCallout) {
+        showUnoCallout(ev.message, { warn: isWarn, variant, durationMs: isWarn ? 3000 : 2500 });
+      }
       announceUnoLive(ev.message);
     }
 
@@ -1888,68 +2356,26 @@ function renderUnoPlay(state, viewerId) {
     clearUnoAutoDraw();
   }
 
-  // Turn spotlight banner
-  const actorIdx = Math.max(0, players.findIndex((p) => p.id === state.currentPlayerId));
-  const actor = players[actorIdx];
-  const activeColorName = state.activeColor ? UNO_COLOR_LABELS[state.activeColor] : 'Belum Dipilih';
-  const dirSymbol = state.direction >= 0 ? 'Searah' : 'Berlawanan';
-  const lastMsgShort = state.lastEvent?.message || '';
-
-  let title = actor ? `Giliran: ${actor.name}` : 'Meja UNO';
-  let subtitle = lastMsgShort
-    ? `${activeColorName} (${dirSymbol}) · ${lastMsgShort}`
-    : `Warna aktif: ${activeColorName} (${dirSymbol})`;
-  if (isViewerFinished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
-    const remainingPlaying = players.filter((p) => !p.surrendered && !p.finished).length;
-    title = `Anda Juara ${viewer.finishRank || 1}! (Menonton)`;
-    subtitle = `Giliran ${actor?.name || 'pemain lain'} · Menunggu hingga tersisa 1 pemain kalah (${remainingPlaying} aktif)`;
-  } else if (state.pendingPenaltyActive) {
-    title = 'Jendela Tangkap UNO!';
-    subtitle = 'Tunggu 2 detik atau tekan Tangkap UNO sekarang!';
-  } else if (state.status === 'CHOOSING_COLOR') {
-    title = isViewerTurn ? 'Pilih Warna Kartu Wild!' : `${actor?.name || 'Pemain'} Memilih Warna...`;
-    subtitle = isViewerTurn ? 'Pilih Merah, Kuning, Hijau, atau Biru' : 'Menunggu pilihan warna aktif';
-  } else if (state.status === 'WAITING_DRAWN_ACTION') {
-    title = isViewerTurn ? 'Kartu Diambil Cocok!' : `${actor?.name || 'Pemain'} Memutuskan Kartu`;
-    subtitle = isViewerTurn ? 'Klik Mainkan Kartu Diambil atau Simpan (Lewat)' : 'Menunggu keputusan pemain';
-  } else if (state.status === 'CHALLENGE_WD4') {
-    const isVictim = state.pendingChallenge?.victimId === viewerId;
-    title = isVictim ? 'Anda Terkena Wild +4!' : `Tantangan +4 ke ${actor?.name || 'Korban'}`;
-    subtitle = isVictim ? 'Pilih Terima, Tantang Bluff, atau Tumpuk' : 'Menunggu keputusan target +4';
-  } else if (state.isStackingActive && shouldAutoDraw) {
-    title = `Kena Penalti +${state.pendingDrawCount}!`;
-    subtitle = `Tidak bisa tumpuk · Mengambil +${state.pendingDrawCount} kartu otomatis...`;
-  } else if (state.isStackingActive) {
-    title = isViewerTurn ? `Bertahan Tumpuk +${state.pendingDrawCount}!` : `${actor?.name || 'Pemain'} Dihukum +${state.pendingDrawCount}`;
-    subtitle = isViewerTurn ? 'Mainkan kartu tumpukan sah atau klik Ambil Penalti' : `Total penalti +${state.pendingDrawCount}`;
-  } else if (shouldAutoDraw) {
-    title = 'Tidak Ada Kartu Cocok';
-    subtitle = `Warna aktif ${activeColorName} · Mengambil 1 kartu otomatis...`;
-  } else if (isViewerTurn) {
-    title = 'Giliran Anda Jalan!';
-    subtitle = `Warna aktif ${activeColorName} · Mainkan kartu terang atau Ambil 1`;
-  }
-
-  applyTurnSpotlight(el.unoTurnSpotlight, el.unoStatusTitle, el.unoStatusSub, {
-    playerIndex: actorIdx,
-    isWaiting: !isViewerTurn && !state.pendingPenaltyActive,
-    title,
-    subtitle
-  });
-
   // Action Bar Buttons
   const hand = viewer?.hand || [];
   const inWaitingDrawn = isViewerTurn && state.status === 'WAITING_DRAWN_ACTION';
+  const alreadyDrawnThisTurn = Boolean(state.hasDrawnThisTurn && !state.isStackingActive);
   el.unoDrawBtn.hidden = inWaitingDrawn;
   el.unoDrawBtn.disabled =
-    !isViewerTurn || state.status !== 'PLAYING' || Boolean(state.pendingPenaltyActive) || shouldAutoDraw;
+    !isViewerTurn ||
+    state.status !== 'PLAYING' ||
+    Boolean(state.pendingPenaltyActive) ||
+    shouldAutoDraw ||
+    alreadyDrawnThisTurn;
   el.unoDrawBtn.textContent = shouldAutoDraw
     ? state.isStackingActive
       ? `Mengambil +${state.pendingDrawCount}...`
       : 'Mengambil 1 Kartu...'
     : state.isStackingActive
       ? `Ambil +${state.pendingDrawCount} Penalti`
-      : 'Ambil 1 Kartu';
+      : alreadyDrawnThisTurn
+        ? 'Sudah Ambil 1'
+        : 'Ambil 1 Kartu';
 
   el.unoPlayDrawnBtn.hidden = !inWaitingDrawn;
   el.unoKeepDrawnBtn.hidden = !inWaitingDrawn;
@@ -1987,6 +2413,7 @@ function renderUnoPlay(state, viewerId) {
   // Color Picker Modal (mandatory turn modal)
   const showColorModal = isViewerTurn && state.status === 'CHOOSING_COLOR';
   if (showColorModal && el.unoColorModal.hidden) {
+    if (roomChatState.open) setRoomChatOpen(false);
     resetUnoColorPickUI();
     el.unoColorModal.hidden = false;
     requestAnimationFrame(() => document.getElementById('uno-color-red-btn')?.focus());
@@ -2002,6 +2429,7 @@ function renderUnoPlay(state, viewerId) {
     state.pendingChallenge.victimId === viewerId &&
     !viewer?.surrendered;
   if (isChallengeVictim) {
+    if (roomChatState.open) setRoomChatOpen(false);
     const offender = players.find((p) => p.id === state.pendingChallenge.offenderId);
     const prevColor = state.pendingChallenge.previousActiveColor
       ? UNO_COLOR_LABELS[state.pendingChallenge.previousActiveColor]
@@ -2072,30 +2500,41 @@ function openUnoResultModal(state, viewerId) {
       ? `Anda Menang Ronde ${state.roundNumber}!`
       : `${winner?.name || 'Pemain'} Menang Ronde ${state.roundNumber}`;
 
+  const isQuickMode = state.config?.gameMode !== 'points500';
+  const bySurrender = state.lastEvent?.type === 'game_over_surrender';
   const bd = state.lastRoundBreakdown;
   el.unoResultSubtitle.textContent = isGameOver
-    ? state.config?.gameMode === 'points500'
+    ? !isQuickMode
       ? `Skor akhir mencapai ${winner?.score || 0} poin.`
       : isLastLoser && loser
-        ? `${winner?.name || 'Pemain'} finis pertama, sedangkan ${loser.name} menjadi pemain terakhir yang kalah.`
-        : 'Seluruh kartu di tangan pemenang telah habis.'
+        ? `${winner?.name || 'Pemain'} finis pertama (menang ${winner?.wins || 1}x), sedangkan ${loser.name} menjadi pemain terakhir yang kalah.`
+        : bySurrender
+          ? `${winner?.name || 'Pemain'} menang karena lawan keluar atau menyerah · Total menang di room: ${winner?.wins || 1}x.`
+          : `Seluruh kartu di tangan pemenang telah habis · Total menang di room: ${winner?.wins || 1}x.`
     : `Ronde ini menambah +${bd?.roundPoints || 0} poin dari sisa kartu lawan. Target kemenangan: 500 poin.`;
 
   const ranked = state.players
     .map((p, idx) => ({ ...p, originalIndex: idx }))
     .sort((a, b) => {
+      if (winner) {
+        if (a.id === winner.id) return -1;
+        if (b.id === winner.id) return 1;
+      }
       if (Boolean(a.surrendered) !== Boolean(b.surrendered)) return a.surrendered ? 1 : -1;
       if (isLastLoser) {
         const ra = a.finishRank || 99;
         const rb = b.finishRank || 99;
         if (ra !== rb) return ra - rb;
       }
+      if (isQuickMode) {
+        return (b.wins || 0) - (a.wins || 0) || a.cardCount - b.cardCount;
+      }
       return b.score - a.score || a.cardCount - b.cardCount;
     });
   const winSet = new Set(winner ? [state.players.findIndex((p) => p.id === winner.id)] : []);
 
   let tableHtml = '';
-  if (bd && state.config?.gameMode === 'points500') {
+  if (bd && !isQuickMode) {
     tableHtml = `
       <table class="uno-points-table" aria-label="Rincian poin ronde UNO">
         <thead><tr><th>Pemain</th><th>Sisa Kartu</th><th>Nilai Kartu</th><th>Total Skor</th></tr></thead>
@@ -2118,14 +2557,20 @@ function openUnoResultModal(state, viewerId) {
   }
 
   el.unoResultSummary.innerHTML = `
-    <div class="podium-list">${buildPodiumHtml(ranked, winSet, (p) => {
-      if (p.surrendered) return 'Keluar / Menyerah';
-      if (isLastLoser) {
-        if (state.loserId && p.id === state.loserId) return `Kalah Terakhir (${p.cardCount} kartu)`;
-        if (p.finishRank) return `Juara ${p.finishRank} (Habis kartu)`;
-      }
-      return `${p.cardCount} kartu tersisa`;
-    })}</div>
+    <div class="podium-list">${buildPodiumHtml(
+      ranked,
+      winSet,
+      (p) => {
+        if (p.surrendered) return 'Keluar / Menyerah';
+        if (isLastLoser) {
+          if (state.loserId && p.id === state.loserId) return `Kalah Terakhir (${p.cardCount} kartu)`;
+          if (p.finishRank) return `Juara ${p.finishRank} (Habis kartu)`;
+        }
+        if (winner && p.id === winner.id && p.cardCount === 0) return 'Habis kartu (Menang)';
+        return `${p.cardCount} kartu tersisa`;
+      },
+      (p) => (isQuickMode ? { value: p.wins || 0, unit: 'menang' } : { value: p.score || 0, unit: 'poin' })
+    )}</div>
     ${tableHtml}
   `;
 
@@ -2750,12 +3195,13 @@ function setResultModeBadge(prefix, label, surrendered = false) {
   if (banner) banner.classList.toggle('is-surrendered', Boolean(surrendered));
 }
 
-function buildPodiumHtml(ranked, winnerSet, subFn) {
+function buildPodiumHtml(ranked, winnerSet, subFn, scoreFn = null) {
   return ranked
     .map((p, rankIdx) => {
       const isWin = winnerSet.has(p.originalIndex);
       const pClass = ` is-p${p.originalIndex + 1}`;
       const stateClass = p.surrendered ? ' is-surrendered' : isWin ? ' is-champion' : '';
+      const metric = typeof scoreFn === 'function' ? scoreFn(p) : { value: p.score, unit: 'poin' };
       return `
         <div class="podium-row${pClass}${stateClass}">
           <span class="podium-rank">${isWin && !p.surrendered ? '&#9733;' : rankIdx + 1}</span>
@@ -2764,7 +3210,7 @@ function buildPodiumHtml(ranked, winnerSet, subFn) {
             <strong>${escapeHtml(p.name)}</strong>
             <small>${subFn(p)}</small>
           </span>
-          <span class="podium-score">${p.score}<small>poin</small></span>
+          <span class="podium-score">${metric.value}<small>${metric.unit}</small></span>
         </div>
       `;
     })
@@ -2925,6 +3371,7 @@ async function cleanupActiveSessions() {
   clearUnoBotEmoteTimer();
   closeUnoEmotePicker();
   resetUnoColorPickUI();
+  resetRoomChatState();
   if (appState.activeMode === 'online' && onlineClient.code) {
     await onlineClient.leaveRoom();
     appState.room = null;
@@ -3873,7 +4320,7 @@ function init() {
 
   el.unoFinishGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('.count-pill');
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     appState.unoFinishMode = btn.dataset.finish === 'last_loser' ? 'last_loser' : 'first_win';
     refreshUnoSetupDisplays();
   });
@@ -4307,15 +4754,60 @@ function init() {
           allowStacking: appState.unoAllowStacking,
           initialHandSize: appState.unoInitialHandSize,
           finishMode: appState.unoFinishMode,
-          turnSeconds: appState.unoTurnSeconds
+          turnSeconds: appState.unoTurnSeconds,
+          preserveWins: true
         });
       }
     }
   });
 
-  // Keyboard Escape closes open informational/result modals (never mandatory UNO decision modals)
+  // Unified Room Chat events (all lobbies & online play stages)
+  document.addEventListener('click', (e) => {
+    const trigger = e.target.closest('[data-room-chat-trigger]');
+    if (!trigger) return;
+    e.preventDefault();
+    setRoomChatOpen(!roomChatState.open, { focusInput: true });
+  });
+
+  if (el.roomChatCloseBtn) {
+    el.roomChatCloseBtn.addEventListener('click', () => setRoomChatOpen(false));
+  }
+
+  if (el.roomChatToast) {
+    el.roomChatToast.addEventListener('click', () => {
+      setRoomChatOpen(true, { focusInput: true });
+    });
+  }
+
+  if (el.roomChatQuick) {
+    el.roomChatQuick.addEventListener('click', (e) => {
+      const chip = e.target.closest('.room-chat-chip');
+      if (!chip || chip.disabled) return;
+      submitRoomChatText(chip.dataset.quickChat || '');
+    });
+  }
+
+  if (el.roomChatForm && el.roomChatInput) {
+    el.roomChatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitRoomChatText(el.roomChatInput.value, { clearInput: true, source: 'drawer' });
+    });
+  }
+
+  if (el.unoInlineChatForm && el.unoInlineChatInput) {
+    el.unoInlineChatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitRoomChatText(el.unoInlineChatInput.value, { clearInput: true, source: 'inline' });
+    });
+  }
+
+  // Keyboard Escape closes open chat drawer or informational/result modals (never mandatory UNO decision modals)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (roomChatState.open) {
+        setRoomChatOpen(false);
+        return;
+      }
       if (!el.rulesModal.hidden) closeRulesModal();
       if (!el.surrenderModal.hidden) closeSurrenderModal();
       if (!el.resultModal.hidden) el.resultModal.hidden = true;

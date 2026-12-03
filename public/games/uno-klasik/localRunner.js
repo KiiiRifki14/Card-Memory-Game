@@ -269,20 +269,29 @@ export class UnoLocalRunner {
     allowStacking = false,
     initialHandSize = 7,
     finishMode = 'first_win',
-    turnSeconds = 20
+    turnSeconds = 20,
+    preserveWins = false
   } = {}) {
     this._clearTimers();
     this.lastSoundEventId = 0;
 
+    const prevWinsById = new Map(
+      preserveWins && this.state?.players?.length
+        ? this.state.players.map((p) => [p.id, p.wins || 0])
+        : []
+    );
+
     const count = Math.max(2, Math.min(4, Number(seatCount) || 4));
-    const players = [{ id: this.humanId, name: playerName || 'Anda', isBot: false }];
+    const safeFinishMode = count < 3 && finishMode === 'last_loser' ? 'first_win' : finishMode;
+    const players = [{ id: this.humanId, name: playerName || 'Anda', isBot: false, wins: prevWinsById.get(this.humanId) || 0 }];
     for (let i = 1; i < count; i += 1) {
-      players.push({ id: `bot_${i}`, name: `Bot ${i}`, isBot: true });
+      const botId = `bot_${i}`;
+      players.push({ id: botId, name: `Bot ${i}`, isBot: true, wins: prevWinsById.get(botId) || 0 });
     }
 
     this.state = createUnoMatch({
       players,
-      config: { gameMode, wildDraw4Rule, allowStacking, initialHandSize, finishMode, turnSeconds }
+      config: { gameMode, wildDraw4Rule, allowStacking, initialHandSize, finishMode: safeFinishMode, turnSeconds }
     });
     startUnoRound(this.state, this.rng, { rotateDealer: false });
     this._emitAndSchedule();

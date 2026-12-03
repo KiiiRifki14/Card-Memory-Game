@@ -24,9 +24,24 @@ import {
   surrenderPlayer,
   timeoutPlayerTurn
 } from '../../../public/games/uno-klasik/engine.js';
+import {
+  appendRoomChatMessage,
+  ensureRoomChatState,
+  serializeRoomChat
+} from '../../shared/roomChat.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const ALLOWED_EMOTE_IDS = new Set(['mock', 'laugh', 'smug', 'sweat', 'angry', 'clap']);
+const ALLOWED_EMOTE_IDS = new Set([
+  'mock',
+  'laugh',
+  'smug',
+  'sweat',
+  'angry',
+  'clap',
+  'cry',
+  'gloom',
+  'star'
+]);
 
 export { UnoRuleError as UnoRoomError };
 
@@ -456,7 +471,8 @@ export class UnoRoomManager {
       viewerIndex,
       turnDurationMs: activeTurn ? room.turnDurationMs : 0,
       turnRemainingMs,
-      ...sanitizeViewerState(room.state, viewerId)
+      ...sanitizeViewerState(room.state, viewerId),
+      ...serializeRoomChat(room, viewerId)
     };
   }
 
@@ -487,6 +503,11 @@ export class UnoRoomManager {
       throw new UnoRuleError('Kapasitas room UNO server sedang penuh. Coba lagi nanti.', 503);
     }
 
+    const cleanMax = normalizeMaxPlayers(maxPlayers, 4);
+    if (cleanMax < 3 && finishMode === 'last_loser') {
+      throw new UnoRuleError('Mode Sisa 1 Kalah hanya dapat digunakan untuk minimal 3 pemain.', 400, 'INVALID_FINISH_MODE');
+    }
+
     const code = this._generateRoomCode();
     const hostId = generateId('p');
     const hostToken = generateSecretToken();
@@ -515,10 +536,11 @@ export class UnoRoomManager {
 
     const room = {
       code,
-      maxPlayers: normalizeMaxPlayers(maxPlayers, 4),
+      maxPlayers: cleanMax,
       fillWithBots: Boolean(fillWithBots),
       hostPlayerId: hostId,
       state,
+      botWins: new Map(),
       tokens: new Map([[hostId, hostToken]]),
       listeners: new Map(),
       turnTimer: null,
@@ -534,6 +556,7 @@ export class UnoRoomManager {
     };
 
     this.rooms.set(code, room);
+    ensureRoomChatState(room);
 
     return {
       room: this.serializeForViewer(room, hostId),
@@ -585,6 +608,7 @@ export class UnoRoomManager {
       hand: [],
       hasCalledUno: false,
       score: 0,
+      wins: 0,
       surrendered: false,
       finished: false,
       finishRank: null,
@@ -735,12 +759,23 @@ export class UnoRoomManager {
       room.fillWithBots = Boolean(fillWithBots);
     }
 
+    if (finishMode === 'last_loser' && room.maxPlayers < 3) {
+      throw new UnoRuleError('Mode Sisa 1 Kalah hanya dapat digunakan untuk minimal 3 kursi pemain.', 400, 'INVALID_FINISH_MODE');
+    }
+
+    const resolvedFinishMode =
+      room.maxPlayers < 3
+        ? 'first_win'
+        : finishMode !== undefined
+          ? finishMode
+          : room.state.config.finishMode;
+
     room.state.config = normalizeUnoConfig({
       gameMode: gameMode !== undefined ? gameMode : room.state.config.gameMode,
       wildDraw4Rule: wildDraw4Rule !== undefined ? wildDraw4Rule : room.state.config.wildDraw4Rule,
       allowStacking: allowStacking !== undefined ? allowStacking : room.state.config.allowStacking,
       initialHandSize: initialHandSize !== undefined ? initialHandSize : room.state.config.initialHandSize,
-      finishMode: finishMode !== undefined ? finishMode : room.state.config.finishMode,
+      finishMode: resolvedFinishMode,
       turnSeconds: turnSeconds !== undefined ? turnSeconds : room.state.config.turnSeconds
     });
 
@@ -828,13 +863,15 @@ export class UnoRoomManager {
     if (room.fillWithBots) {
       let botNum = 1;
       while (room.state.players.length < room.maxPlayers) {
+        const botName = `Bot UNO ${botNum}`;
         room.state.players.push({
           id: generateId('bot'),
-          name: `Bot UNO ${botNum}`,
+          name: botName,
           isBot: true,
           hand: [],
           hasCalledUno: false,
           score: 0,
+          wins: room.botWins?.get(botName) || 0,
           surrendered: false,
           finished: false,
           finishRank: null,
@@ -850,6 +887,14 @@ export class UnoRoomManager {
       throw new UnoRuleError(
         'Minimal 2 pemain untuk mulai. Tunggu teman bergabung atau aktifkan opsi Isi Kursi Kosong dengan Bot.',
         400
+      );
+    }
+
+    if (room.state.config?.finishMode === 'last_loser' && room.state.players.length < 3) {
+      throw new UnoRuleError(
+        'Mode Sisa 1 Kalah membutuhkan minimal 3 pemain di meja. Tunggu teman lain, aktifkan Bot, atau pilih 1 Pemenang.',
+        400,
+        'MIN_PLAYERS_LAST_LOSER'
       );
     }
 
@@ -1002,6 +1047,12 @@ export class UnoRoomManager {
     }
 
     this._clearRoomTimers(room);
+    room.botWins = room.botWins || new Map();
+    for (const p of room.state.players) {
+      if (p.isBot && p.name) {
+        room.botWins.set(p.name, p.wins || 0);
+      }
+    }
     room.state.players = room.state.players.filter((p) => !p.isBot && room.tokens.has(p.id));
     resetMatchToLobby(room.state);
     room.updatedAt = Date.now();
@@ -1089,6 +1140,21 @@ export class UnoRoomManager {
     }
     room.updatedAt = now;
     return { ok: true, emote: payload };
+  }
+
+  sendChat({ code, playerId, playerToken, message } = {}) {
+    const room = this._getRoom(code);
+    const idx = this._requireAuth(room, playerId, playerToken);
+    const player = room.state.players[idx];
+    return appendRoomChatMessage({
+      room,
+      playerId,
+      senderName: player?.name || `Pemain ${idx + 1}`,
+      senderSeat: idx,
+      text: message,
+      createError: (msg, status) =>
+        new UnoRuleError(msg, status, status === 429 ? 'CHAT_THROTTLED' : 'INVALID_CHAT')
+    });
   }
 
   cleanupStaleRooms(maxAgeMs = 2 * 60 * 60 * 1000) {

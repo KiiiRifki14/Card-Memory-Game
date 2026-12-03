@@ -1202,7 +1202,7 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
 
     // 5) Next round resets finished & finishOrder cleanly for all 4 seats
     startUnoRound(st, Math.random, { rotateDealer: true });
-    assert.equal(st.status, 'PLAYING');
+    assert.ok(st.status === 'PLAYING' || st.status === 'CHOOSING_COLOR');
     assert.deepEqual(st.finishOrder, []);
     assert.equal(st.loserId, null);
     for (const p of st.players) {
@@ -1342,6 +1342,143 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
       });
       assert.equal(['PLAYING', 'CHOOSING_COLOR'].includes(started.status), true);
       assert.equal(started.players.length, 2);
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it('24. restricts last_loser mode to rooms with >=3 players and accepts expanded chibi emote IDs', () => {
+    const manager = new UnoRoomManager({ botDelayMs: 5000, turnTimeoutMs: 0 });
+    try {
+      assert.throws(
+        () => manager.createRoom({ hostName: 'Host', maxPlayers: 2, finishMode: 'last_loser' }),
+        { statusCode: 400, code: 'INVALID_FINISH_MODE' }
+      );
+
+      const created = manager.createRoom({ hostName: 'Host', maxPlayers: 3, finishMode: 'last_loser' });
+      assert.equal(created.room.config.finishMode, 'last_loser');
+
+      const g1 = manager.joinRoom({ code: created.room.code, guestName: 'G1', expectedGameId: 'uno-klasik' });
+      manager.setReady({ code: created.room.code, playerId: g1.playerId, playerToken: g1.playerToken, ready: true });
+
+      // Cannot start last_loser with only 2 seated players and bots off
+      assert.throws(
+        () => manager.startGame({ code: created.room.code, playerId: created.playerId, playerToken: created.playerToken }),
+        { statusCode: 400, code: 'MIN_PLAYERS_LAST_LOSER' }
+      );
+
+      // Lowering maxPlayers down to 2 auto-resets finishMode to first_win
+      const lowered = manager.updateConfig({
+        code: created.room.code,
+        playerId: created.playerId,
+        playerToken: created.playerToken,
+        maxPlayers: 2
+      });
+      assert.equal(lowered.maxPlayers, 2);
+      assert.equal(lowered.config.finishMode, 'first_win');
+
+      // Trying to force last_loser while maxPlayers is 2 is rejected
+      assert.throws(
+        () =>
+          manager.updateConfig({
+            code: created.room.code,
+            playerId: created.playerId,
+            playerToken: created.playerToken,
+            finishMode: 'last_loser'
+          }),
+        { statusCode: 400, code: 'INVALID_FINISH_MODE' }
+      );
+
+      // Expanded chibi emote IDs work cleanly
+      const emoteRes = manager.sendEmote({
+        code: created.room.code,
+        playerId: created.playerId,
+        playerToken: created.playerToken,
+        emoteId: 'cry'
+      });
+      assert.equal(emoteRes.ok, true);
+      assert.equal(emoteRes.emote.emoteId, 'cry');
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it('25. keeps player turn and existing playable cards when drawing an unplayable card if hand already had playable cards', () => {
+    const state = makePlayingState([
+      {
+        id: 'p1',
+        hand: [
+          { id: 'r2', color: 'red', value: '2' },
+          { id: 'g9', color: 'green', value: '9' }
+        ]
+      },
+      { id: 'p2', hand: [{ id: 'b1', color: 'blue', value: '1' }] }
+    ]);
+
+    // Top of drawPile is Blue 8 (unplayable against Red 5), while P1 already holds Red 2
+    state.drawPile = [{ id: 'b8', color: 'blue', value: '8' }];
+
+    drawOneCard(state, 'p1');
+    assert.equal(state.status, 'PLAYING');
+    assert.equal(state.currentPlayerIndex, 0);
+    assert.equal(state.hasDrawnThisTurn, true);
+    assert.equal(state.lastEvent?.type, 'draw_keep_turn');
+
+    const viewerView = sanitizeViewerState(state, 'p1');
+    assert.equal(viewerView.hasDrawnThisTurn, true);
+    assert.ok(viewerView.playableCardIds.includes('r2'));
+    assert.ok(viewerView.players[0].hand.some((c) => c.id === 'b8'));
+
+    // Cannot keep drawing infinitely during the same turn
+    assert.throws(() => drawOneCard(state, 'p1'), { statusCode: 409, code: 'ALREADY_DRAWN' });
+
+    // Playing existing playable card works and resets hasDrawnThisTurn for next player
+    playCard(state, 'p1', 'r2');
+    assert.equal(state.status, 'PLAYING');
+    assert.equal(state.currentPlayerIndex, 1);
+    assert.equal(state.hasDrawnThisTurn, false);
+  });
+
+  it('26. tracks cumulative Quick Match wins per player across matches in the same room and on opponent surrender', () => {
+    const manager = new UnoRoomManager({ botDelayMs: 5000, turnTimeoutMs: 0 });
+    try {
+      const created = manager.createRoom({ hostName: 'Host', maxPlayers: 2, gameMode: 'quick' });
+      const guest = manager.joinRoom({ code: created.room.code, guestName: 'Guest', expectedGameId: 'uno-klasik' });
+      manager.setReady({ code: created.room.code, playerId: guest.playerId, playerToken: guest.playerToken, ready: true });
+
+      const started = manager.startGame({
+        code: created.room.code,
+        playerId: created.playerId,
+        playerToken: created.playerToken
+      });
+      assert.equal(started.players[0].wins, 0);
+      assert.equal(started.players[1].wins, 0);
+
+      // Match 1: Host surrenders -> Guest wins by surrender -> Guest wins increments to 1
+      const afterSurrender = manager.surrender({
+        code: created.room.code,
+        playerId: created.playerId,
+        playerToken: created.playerToken
+      });
+      assert.equal(afterSurrender.status, 'GAME_OVER');
+      assert.equal(afterSurrender.winnerId, guest.playerId);
+      const guestSeatAfterM1 = afterSurrender.players.find((p) => p.id === guest.playerId);
+      assert.equal(guestSeatAfterM1.wins, 1);
+
+      // When Host surrenders in online room, host role transfers to the surviving Guest
+      assert.equal(afterSurrender.hostPlayerId, guest.playerId);
+
+      // Rematch back to same room lobby preserves cumulative room wins while resetting score
+      const backLobby = manager.rematch({
+        code: created.room.code,
+        playerId: guest.playerId,
+        playerToken: guest.playerToken,
+        expectedVersion: afterSurrender.stateVersion
+      });
+      assert.equal(backLobby.status, 'LOBBY');
+      assert.equal(backLobby.players.find((p) => p.id === guest.playerId).wins, 1);
+      assert.equal(backLobby.players.find((p) => p.id === created.playerId).wins, 0);
+      assert.equal(backLobby.players.find((p) => p.id === guest.playerId).score, 0);
     } finally {
       manager.dispose();
     }

@@ -359,6 +359,19 @@ export async function handleUnoRoutes({
     return true;
   }
 
+  if (method === 'POST' && action === 'chat') {
+    const body = await readJsonBody(req);
+    const { playerId, playerToken } = getAuthFromRequest(req, body);
+    const result = unoRoomManager.sendChat({
+      code,
+      playerId,
+      playerToken,
+      message: body.message
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
   if (method === 'POST' && action === 'surrender') {
     const body = await readJsonBody(req);
     const { playerId, playerToken } = getAuthFromRequest(req, body);

@@ -2,11 +2,12 @@ const UNO_SESSION_STORAGE_KEY = 'uno-klasik-online-session';
 export const UNO_Klasik_GAME_ID = 'uno-klasik';
 
 export class UnoOnlineClient {
-  constructor({ onRoomState, onConnectionChange, onError, onEmote, onKicked } = {}) {
+  constructor({ onRoomState, onConnectionChange, onError, onEmote, onChat, onKicked } = {}) {
     this.onRoomState = onRoomState;
     this.onConnectionChange = onConnectionChange;
     this.onError = onError;
     this.onEmote = onEmote;
+    this.onChat = onChat;
     this.onKicked = onKicked;
 
     this.code = null;
@@ -228,6 +229,15 @@ export class UnoOnlineClient {
       }
     });
 
+    es.addEventListener('chat', (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        this.onChat?.(payload);
+      } catch {
+        // Ignore parse error
+      }
+    });
+
     es.addEventListener('kicked', (e) => {
       let payload = { message: 'Anda telah dikeluarkan dari room oleh Host.' };
       try {
@@ -417,6 +427,14 @@ export class UnoOnlineClient {
     return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/emote`, {
       method: 'POST',
       body: { playerId: this.playerId, emoteId }
+    });
+  }
+
+  async sendChat(message) {
+    if (!this.code || !this.playerId) return null;
+    return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/chat`, {
+      method: 'POST',
+      body: { playerId: this.playerId, message }
     });
   }
 

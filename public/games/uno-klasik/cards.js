@@ -469,23 +469,37 @@ export function drawUnoCardFace(
   y,
   w,
   h,
-  { playable = true, isViewerTurn = false, selected = false, dimmed = false, dpr = 1 } = {}
+  { playable = true, isViewerTurn = false, selected = false, dimmed = false, dpr = 1, depth = 3 } = {}
 ) {
   const key = `f_${card.color}_${card.value}_${Math.round(w)}_${Math.round(h)}_${dpr}`;
   const sprite = getCachedSprite(key, () => renderCardSprite(card, w, h, dpr));
+  const r = Math.max(6, Math.min(14, w * 0.13));
 
   ctx.save();
-  // Grounded drop shadow
-  ctx.fillStyle = 'rgba(14, 9, 5, 0.36)';
-  drawRoundedRect(ctx, x + 2, y + 4, w, h, Math.max(6, Math.min(14, w * 0.13)));
+  // Grounded 3D table shadow
+  ctx.fillStyle = 'rgba(8, 12, 8, 0.42)';
+  drawRoundedRect(ctx, x + depth + 1, y + depth + 3.5, w, h, r);
   ctx.fill();
 
+  // Tactile 3D cardstock edge thickness
+  if (depth > 0) {
+    drawRoundedRect(ctx, x + depth * 0.55, y + depth, w, h, r);
+    ctx.fillStyle = '#D5C7AC';
+    ctx.fill();
+  }
+
   ctx.drawImage(sprite, x, y, w, h);
+
+  // Subtle top-left gloss bevel for 3D sheen
+  drawRoundedRect(ctx, x + 0.8, y + 0.8, w - 1.6, h - 1.6, r);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.stroke();
 
   // Dim cards whenever it is not your turn or the card cannot be played
   const shouldDim = dimmed || (isViewerTurn && !playable);
   if (shouldDim) {
-    drawRoundedRect(ctx, x, y, w, h, Math.max(6, Math.min(14, w * 0.13)));
+    drawRoundedRect(ctx, x, y, w, h, r);
     ctx.fillStyle = 'rgba(22, 14, 8, 0.48)';
     ctx.fill();
   }
@@ -500,14 +514,20 @@ export function drawUnoCardFace(
   ctx.restore();
 }
 
-export function drawUnoCardBack(ctx, x, y, w, h, { dpr = 1, shadow = true } = {}) {
+export function drawUnoCardBack(ctx, x, y, w, h, { dpr = 1, shadow = true, depth = 2.6 } = {}) {
   const key = `b_${Math.round(w)}_${Math.round(h)}_${dpr}`;
   const sprite = getCachedSprite(key, () => renderCardBackSprite(w, h, dpr));
+  const r = Math.max(5, Math.min(14, w * 0.13));
 
   ctx.save();
   if (shadow) {
-    ctx.fillStyle = 'rgba(14, 9, 5, 0.34)';
-    drawRoundedRect(ctx, x + 2, y + 3, w, h, Math.max(5, Math.min(14, w * 0.13)));
+    ctx.fillStyle = 'rgba(8, 12, 8, 0.42)';
+    drawRoundedRect(ctx, x + depth + 1, y + depth + 3, w, h, r);
+    ctx.fill();
+  }
+  if (depth > 0) {
+    drawRoundedRect(ctx, x + depth * 0.55, y + depth, w, h, r);
+    ctx.fillStyle = '#D5C7AC';
     ctx.fill();
   }
   ctx.drawImage(sprite, x, y, w, h);

@@ -705,11 +705,25 @@ class SoundEffects {
       this._noiseBurst(0.07, { gain: 0.065, delay: 0.09, freq: 1600, q: 0.9 });
     } else if (emoteId === 'smug') {
       this._glide(380, 540, 0.13, { type: 'triangle', gain: 0.065, delay: 0 });
+    } else if (emoteId === 'cry' || emoteId === 'gloom') {
+      this._glide(440, 260, 0.18, { type: 'sine', gain: 0.06, delay: 0 });
+    } else if (emoteId === 'star') {
+      this._tone(587.33, 0.08, { type: 'sine', gain: 0.055, delay: 0 });
+      this._tone(880, 0.14, { type: 'sine', gain: 0.06, delay: 0.06 });
     } else {
       // mock / cheeky boing
       this._glide(390, 660, 0.09, { type: 'triangle', gain: 0.07, delay: 0 });
       this._glide(660, 440, 0.1, { type: 'triangle', gain: 0.065, delay: 0.08 });
     }
+  }
+
+  playChatPop({ isSelf = false } = {}) {
+    if (isSelf) {
+      this._tone(587.33, 0.065, { type: 'sine', gain: 0.032, delay: 0 });
+      return;
+    }
+    this._tone(659.25, 0.075, { type: 'sine', gain: 0.042, delay: 0 });
+    this._tone(880, 0.095, { type: 'sine', gain: 0.04, delay: 0.055 });
   }
 }
 

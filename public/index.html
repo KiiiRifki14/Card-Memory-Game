@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/styles.css?v=27" />
+  <link rel="stylesheet" href="/styles.css?v=31" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -1368,6 +1368,21 @@
 
           <div class="play-actions">
             <span id="online-conn-info" class="conn-dot-label" hidden>Langsung</span>
+            <button
+              type="button"
+              id="mem-play-chat-btn"
+              class="btn btn-wood-quiet btn-compact btn-chat-trigger is-topbar"
+              data-room-chat-trigger
+              aria-expanded="false"
+              aria-controls="room-chat-drawer"
+              hidden
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 14a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+              </svg>
+              <span>Chat</span>
+              <span class="chat-unread-badge" data-room-chat-badge hidden>0</span>
+            </button>
             <button type="button" id="play-surrender-btn" class="btn btn-danger-quiet btn-compact">
               Menyerah
             </button>
@@ -2113,11 +2128,8 @@
 
           <div class="play-actions">
             <span id="uno-conn-info" class="conn-dot-label" hidden>Langsung</span>
-            <div id="uno-turn-timer-pill" class="turn-timer-pill" hidden>
-              <span id="uno-turn-timer-text">Giliran: 60d</span>
-            </div>
             <button type="button" id="uno-surrender-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
-            <button type="button" id="uno-restart-btn" class="btn btn-wood-quiet btn-compact">Mulai Ulang</button>
+            <button type="button" id="uno-restart-btn" class="btn btn-wood-quiet btn-compact">Main Ulang</button>
             <button type="button" id="uno-menu-btn" class="btn btn-wood-quiet btn-compact">Menu</button>
             <button type="button" id="uno-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">Suara</button>
             <button type="button" id="uno-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
@@ -2135,41 +2147,123 @@
             <span id="uno-callout-text"></span>
           </div>
 
-          <div class="uno-emote-wrap">
-            <div id="uno-emote-picker" class="uno-emote-picker" role="menu" aria-label="Pilih emote untuk lawan" hidden>
-              <button type="button" class="uno-emote-item" data-emote="mock" role="menuitem">
-                <span class="uno-emote-face" aria-hidden="true">😜</span>
-                <span>Wleee!</span>
+          <div class="uno-bottom-left-hud">
+            <div id="uno-viewer-profile" class="uno-viewer-profile is-p1" aria-label="Profil Anda">
+              <div class="uno-profile-avatar-wrap">
+                <svg class="uno-profile-ring-svg" viewBox="0 0 56 56" aria-hidden="true">
+                  <circle class="uno-ring-track" cx="28" cy="28" r="24" />
+                  <circle id="uno-viewer-timer-ring" class="uno-ring-fill" cx="28" cy="28" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" />
+                </svg>
+                <span id="uno-viewer-avatar-badge" class="uno-profile-avatar">P1</span>
+                <span id="uno-viewer-timer-badge" class="uno-profile-timer-badge" hidden>20d</span>
+              </div>
+              <div class="uno-profile-meta">
+                <strong id="uno-viewer-name">Anda</strong>
+                <span id="uno-viewer-win-chip" class="uno-wins-chip is-compact" hidden></span>
+              </div>
+            </div>
+
+            <div class="uno-comm-bar">
+              <div class="uno-emote-wrap">
+                <div id="uno-emote-picker" class="uno-emote-picker" role="menu" aria-label="Pilih emote untuk lawan" hidden>
+                  <button type="button" class="uno-emote-item" data-emote="mock" role="menuitem">
+                    <img src="/assets/emotes/mock.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>Wleee!</span>
+                  </button>
+                  <button type="button" class="uno-emote-item" data-emote="laugh" role="menuitem">
+                    <img src="/assets/emotes/laugh.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>Hahaha!</span>
+                  </button>
+                  <button type="button" class="uno-emote-item" data-emote="smug" role="menuitem">
+                    <img src="/assets/emotes/smug.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>Santai~</span>
+                  </button>
+                  <button type="button" class="uno-emote-item" data-emote="sweat" role="menuitem">
+                    <img src="/assets/emotes/sweat.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>Gawat!</span>
+                  </button>
+                  <button type="button" class="uno-emote-item" data-emote="angry" role="menuitem">
+                    <img src="/assets/emotes/angry.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>Awas Ya!</span>
+                  </button>
+                  <button type="button" class="uno-emote-item" data-emote="clap" role="menuitem">
+                    <img src="/assets/emotes/clap.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>GG!</span>
+                  </button>
+                  <button type="button" class="uno-emote-item" data-emote="cry" role="menuitem">
+                    <img src="/assets/emotes/cry.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>Hiks!</span>
+                  </button>
+                  <button type="button" class="uno-emote-item" data-emote="gloom" role="menuitem">
+                    <img src="/assets/emotes/gloom.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>Pasrah...</span>
+                  </button>
+                  <button type="button" class="uno-emote-item" data-emote="star" role="menuitem">
+                    <img src="/assets/emotes/star.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <span>Mantap!</span>
+                  </button>
+                </div>
+                <button type="button" id="uno-emote-toggle-btn" class="uno-emote-toggle-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Kirim emote ke lawan">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5"></circle>
+                    <path d="M8.5 14.5c1 1.6 2.2 2.3 3.5 2.3s2.5-.7 3.5-2.3"></path>
+                    <circle cx="9" cy="10" r="1.1" fill="currentColor" stroke="none"></circle>
+                    <circle cx="15" cy="10" r="1.1" fill="currentColor" stroke="none"></circle>
+                  </svg>
+                </button>
+              </div>
+
+              <div id="uno-inline-chat-wrap" class="uno-inline-chat-wrap" hidden>
+                <form id="uno-inline-chat-form" class="uno-inline-chat-form" autocomplete="off">
+                  <input
+                    id="uno-inline-chat-input"
+                    class="uno-inline-chat-input"
+                    type="text"
+                    maxlength="220"
+                    placeholder="Ketik pesan..."
+                    aria-label="Ketik pesan obrolan room"
+                  />
+                  <button type="submit" id="uno-inline-chat-send" class="uno-inline-send-btn" aria-label="Kirim pesan">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M22 2L11 13"></path>
+                      <path d="M22 2L15 22L11 13L2 9L22 2Z"></path>
+                    </svg>
+                  </button>
+                </form>
+                <button
+                  type="button"
+                  id="uno-inline-chat-log-btn"
+                  class="uno-inline-log-btn btn-chat-trigger"
+                  data-room-chat-trigger
+                  aria-expanded="false"
+                  aria-controls="room-chat-drawer"
+                  aria-label="Buka riwayat chat room"
+                  title="Buka riwayat chat room"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 14a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+                  </svg>
+                  <span class="chat-unread-badge" data-room-chat-badge hidden>0</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="uno-floating-actions">
+            <div id="uno-action-bar" class="uno-action-bar" role="group" aria-label="Aksi permainan UNO">
+              <button type="button" id="uno-draw-btn" class="btn btn-wood-outline uno-act-btn">
+                Ambil 1 Kartu
               </button>
-              <button type="button" class="uno-emote-item" data-emote="laugh" role="menuitem">
-                <span class="uno-emote-face" aria-hidden="true">😂</span>
-                <span>Hahaha!</span>
+              <button type="button" id="uno-play-drawn-btn" class="btn btn-brass uno-act-btn" hidden>
+                Mainkan Kartu Diambil
               </button>
-              <button type="button" class="uno-emote-item" data-emote="smug" role="menuitem">
-                <span class="uno-emote-face" aria-hidden="true">😏</span>
-                <span>Santai~</span>
+              <button type="button" id="uno-keep-drawn-btn" class="btn btn-wood-outline uno-act-btn" hidden>
+                Simpan (Lewat)
               </button>
-              <button type="button" class="uno-emote-item" data-emote="sweat" role="menuitem">
-                <span class="uno-emote-face" aria-hidden="true">😅</span>
-                <span>Gawat!</span>
-              </button>
-              <button type="button" class="uno-emote-item" data-emote="angry" role="menuitem">
-                <span class="uno-emote-face" aria-hidden="true">😤</span>
-                <span>Awas Ya!</span>
-              </button>
-              <button type="button" class="uno-emote-item" data-emote="clap" role="menuitem">
-                <span class="uno-emote-face" aria-hidden="true">👏</span>
-                <span>GG!</span>
+              <button type="button" id="uno-catch-btn" class="btn uno-catch-btn uno-act-btn" hidden>
+                Tangkap UNO!
               </button>
             </div>
-            <button type="button" id="uno-emote-toggle-btn" class="uno-emote-toggle-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Kirim emote ke lawan">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9.5"></circle>
-                <path d="M8.5 14.5c1 1.6 2.2 2.3 3.5 2.3s2.5-.7 3.5-2.3"></path>
-                <circle cx="9" cy="10" r="1.1" fill="currentColor" stroke="none"></circle>
-                <circle cx="15" cy="10" r="1.1" fill="currentColor" stroke="none"></circle>
-              </svg>
-            </button>
           </div>
 
           <button type="button" id="uno-call-btn" class="uno-call-orb" disabled aria-label="Teriak UNO!">
@@ -2178,33 +2272,6 @@
           </button>
 
           <div id="uno-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-        </div>
-
-        <div class="play-dock uno-play-dock">
-          <div class="dock-turn-group">
-            <div id="uno-turn-spotlight" class="turn-spotlight is-p1">
-              <span class="turn-dot" aria-hidden="true"></span>
-              <div class="turn-spotlight-text">
-                <strong id="uno-status-title">Giliran Anda</strong>
-                <span id="uno-status-sub">Pilih kartu yang cocok atau ambil 1 kartu</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="uno-action-bar" role="group" aria-label="Aksi permainan UNO">
-            <button type="button" id="uno-draw-btn" class="btn btn-wood-outline uno-act-btn">
-              Ambil 1 Kartu
-            </button>
-            <button type="button" id="uno-play-drawn-btn" class="btn btn-brass uno-act-btn" hidden>
-              Mainkan Kartu Diambil
-            </button>
-            <button type="button" id="uno-keep-drawn-btn" class="btn btn-wood-outline uno-act-btn" hidden>
-              Simpan (Lewat)
-            </button>
-            <button type="button" id="uno-catch-btn" class="btn uno-catch-btn uno-act-btn" hidden>
-              Tangkap UNO!
-            </button>
-          </div>
         </div>
       </section>
     </main>
@@ -2451,8 +2518,87 @@
         </div>
       </div>
     </div>
+
+    <!-- UNIFIED ROOM CHAT TOAST, LOBBY FAB BUBBLE & DRAWER -->
+    <button
+      type="button"
+      id="room-chat-fab"
+      class="room-chat-fab"
+      data-room-chat-trigger
+      aria-expanded="false"
+      aria-controls="room-chat-drawer"
+      aria-label="Buka Chat Room"
+      title="Chat Room"
+      hidden
+    >
+      <svg class="room-chat-fab-ico" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 14a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+        <path d="M8.5 10h.01M12 10h.01M15.5 10h.01" stroke-width="2.6" />
+      </svg>
+      <span class="chat-unread-badge room-chat-fab-badge" data-room-chat-badge hidden>0</span>
+    </button>
+
+    <button type="button" id="room-chat-toast" class="room-chat-toast" hidden>
+      <span id="room-chat-toast-badge" class="room-chat-toast-badge is-p1">P1</span>
+      <span class="room-chat-toast-copy">
+        <strong id="room-chat-toast-name">Pemain</strong>
+        <span id="room-chat-toast-text">Pesan baru</span>
+      </span>
+      <span class="room-chat-toast-cta">Balas</span>
+    </button>
+
+    <aside
+      id="room-chat-drawer"
+      class="room-chat-drawer"
+      role="dialog"
+      aria-labelledby="room-chat-title"
+      aria-hidden="true"
+      hidden
+    >
+      <div class="room-chat-head">
+        <div class="room-chat-head-copy">
+          <strong id="room-chat-title">Chat Room</strong>
+          <span id="room-chat-subtitle">Ruang Tunggu Online</span>
+        </div>
+        <button type="button" id="room-chat-close-btn" class="room-chat-close-btn" aria-label="Tutup panel chat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="room-chat-messages" class="room-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+        <div id="room-chat-empty" class="room-chat-empty">
+          Belum ada obrolan di room ini. Sapa temanmu dulu sebelum mulai!
+        </div>
+      </div>
+
+      <div id="room-chat-quick" class="room-chat-quick" role="group" aria-label="Pesan cepat">
+        <button type="button" class="room-chat-chip" data-quick-chat="Siap!">Siap!</button>
+        <button type="button" class="room-chat-chip" data-quick-chat="Gas mulai!">Gas!</button>
+        <button type="button" class="room-chat-chip" data-quick-chat="Wkwk 😂">Wkwk 😂</button>
+        <button type="button" class="room-chat-chip" data-quick-chat="Tunggu bentar ya">Bentar ya</button>
+        <button type="button" class="room-chat-chip" data-quick-chat="Hoki banget!">Hoki!</button>
+        <button type="button" class="room-chat-chip" data-quick-chat="GG! 👏">GG 👏</button>
+      </div>
+
+      <form id="room-chat-form" class="room-chat-form">
+        <input
+          type="text"
+          id="room-chat-input"
+          class="room-chat-input"
+          maxlength="200"
+          placeholder="Ketik pesan ke room..."
+          autocomplete="off"
+          aria-label="Ketik pesan chat room"
+        />
+        <button type="submit" id="room-chat-send-btn" class="btn btn-brass btn-compact room-chat-send-btn">
+          Kirim
+        </button>
+      </form>
+    </aside>
   </div>
 
-  <script type="module" src="/js/core/app.js?v=17"></script>
+  <script type="module" src="/js/core/app.js?v=18"></script>
 </body>
 </html>

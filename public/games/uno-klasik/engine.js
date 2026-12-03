@@ -354,6 +354,9 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
   } else {
     winner.score += 1;
   }
+  if (state.config.gameMode === 'quick' || winner.score >= UNO_POINT_TARGET) {
+    winner.wins = (winner.wins || 0) + 1;
+  }
 
   const loserPlayer = state.loserId ? state.players.find((p) => p.id === state.loserId) : null;
 
@@ -377,7 +380,8 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
       isLoser: Boolean(state.loserId && p.id === state.loserId),
       cardsLeft: p.hand.length,
       handPoints: p.id === winner.id || p.surrendered || p.finished ? 0 : calculateHandPoints(p.hand),
-      totalScore: p.score
+      totalScore: p.score,
+      wins: p.wins || 0
     }))
   };
 
@@ -386,6 +390,7 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
   state.pendingChallenge = null;
   state.pendingAutoPenalty = null;
   state.drawnCardId = null;
+  state.hasDrawnThisTurn = false;
   state.unoVulnerablePlayerId = null;
   state.isStackingActive = false;
   state.pendingDrawCount = 0;
@@ -431,6 +436,7 @@ export function createUnoMatch({ players = [], config = {}, dealerIndex = null }
     hand: [],
     hasCalledUno: false,
     score: 0,
+    wins: Number.isFinite(p.wins) ? p.wins : 0,
     surrendered: false,
     finished: false,
     finishRank: null,
@@ -488,6 +494,7 @@ export function resetMatchToLobby(state) {
   state.activeColor = null;
   state.pendingEffectCardId = null;
   state.drawnCardId = null;
+  state.hasDrawnThisTurn = false;
   state.unoVulnerablePlayerId = null;
   state.isStackingActive = false;
   state.pendingDrawCount = 0;
@@ -505,6 +512,7 @@ export function resetMatchToLobby(state) {
     p.hand = [];
     p.hasCalledUno = false;
     p.score = 0;
+    p.wins = p.wins || 0;
     p.surrendered = false;
     p.finished = false;
     p.finishRank = null;
@@ -535,6 +543,7 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
   state.direction = 1;
   state.pendingEffectCardId = null;
   state.drawnCardId = null;
+  state.hasDrawnThisTurn = false;
   state.unoVulnerablePlayerId = null;
   state.isStackingActive = false;
   state.pendingDrawCount = 0;
@@ -700,6 +709,7 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
   }
 
   player.consecutiveTimeouts = 0;
+  state.hasDrawnThisTurn = false;
 
   // Bagian 6.3: Voluntary action by another player closes any open catch window
   closeCatchWindowIfVoluntaryByOther(state, playerId);
@@ -1120,6 +1130,7 @@ export function executePendingAutoPenalty(state, rng = Math.random) {
   if (!pending) return state;
 
   state.pendingAutoPenalty = null;
+  state.hasDrawnThisTurn = false;
   const victimIdx = state.players.findIndex((p) => p.id === pending.victimId);
   const offenderIdx = state.players.findIndex((p) => p.id === pending.offenderId);
   const victim = victimIdx !== -1 ? state.players[victimIdx] : null;
@@ -1188,9 +1199,18 @@ export function drawOneCard(state, playerId, rng = Math.random) {
   // Voluntary action by another player closes open UNO catch window
   closeCatchWindowIfVoluntaryByOther(state, playerId);
 
+  if (state.hasDrawnThisTurn) {
+    throw new UnoRuleError(
+      'Anda sudah mengambil 1 kartu pada giliran ini. Mainkan kartu yang tersedia.',
+      409,
+      'ALREADY_DRAWN'
+    );
+  }
+
   const drawn = drawCardsFromPile(state, player, 1, rng);
   if (drawn.length === 0) {
     // Extreme empty drawPile + 1-card discardPile edge case (Bagian 4.C): gracefully pass
+    state.hasDrawnThisTurn = false;
     state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     recordEvent(state, 'deck_exhausted_pass', player.id, `Tumpukan dek habis: giliran ${player.name} lewat.`);
     bumpVersion(state);
@@ -1199,6 +1219,7 @@ export function drawOneCard(state, playerId, rng = Math.random) {
 
   const drawnCard = drawn[0];
   if (isCardPlayable(drawnCard, player.hand, state)) {
+    state.hasDrawnThisTurn = true;
     state.status = 'WAITING_DRAWN_ACTION';
     state.drawnCardId = drawnCard.id;
     recordEvent(
@@ -1209,13 +1230,26 @@ export function drawOneCard(state, playerId, rng = Math.random) {
       { drawnCardId: drawnCard.id }
     );
   } else {
-    state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
-    recordEvent(
-      state,
-      'draw_pass',
-      player.id,
-      `${player.name} mengambil 1 kartu dan mengakhiri giliran.`
-    );
+    const remainingPlayable = player.hand.filter((c) => isCardPlayable(c, player.hand, state));
+    if (remainingPlayable.length > 0) {
+      state.hasDrawnThisTurn = true;
+      recordEvent(
+        state,
+        'draw_keep_turn',
+        player.id,
+        `${player.name} mengambil 1 kartu dan masih dapat memainkan kartu di tangan.`,
+        { drawnCardId: drawnCard.id }
+      );
+    } else {
+      state.hasDrawnThisTurn = false;
+      state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+      recordEvent(
+        state,
+        'draw_pass',
+        player.id,
+        `${player.name} mengambil 1 kartu dan mengakhiri giliran.`
+      );
+    }
   }
 
   bumpVersion(state);
@@ -1233,6 +1267,7 @@ export function playDrawnCard(state, playerId, rng = Math.random, opts = {}) {
 
   const cardId = state.drawnCardId;
   state.drawnCardId = null;
+  state.hasDrawnThisTurn = false;
   state.status = 'PLAYING';
   return playCard(state, playerId, cardId, rng, opts);
 }
@@ -1251,6 +1286,7 @@ export function keepDrawnCard(state, playerId) {
   closeCatchWindowIfVoluntaryByOther(state, playerId);
 
   state.drawnCardId = null;
+  state.hasDrawnThisTurn = false;
   state.status = 'PLAYING';
   state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
   recordEvent(state, 'keep_drawn', player.id, `${player.name} menyimpan kartu yang diambil.`);
@@ -1276,6 +1312,7 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
 
   // Voluntary victim decision closes any prior catch window (unless victim wasn't the vulnerable actor, already ensured)
   closeCatchWindowIfVoluntaryByOther(state, playerId);
+  state.hasDrawnThisTurn = false;
 
   if (action === 'accept') {
     const count = state.isStackingActive ? state.pendingDrawCount : 4;
@@ -1509,6 +1546,12 @@ export function surrenderPlayer(state, playerId, rng = Math.random) {
       }
     }
     const survivor = lastPlaying;
+    if (survivor) {
+      survivor.wins = (survivor.wins || 0) + 1;
+      if (state.config.gameMode === 'quick') {
+        survivor.score = survivor.wins;
+      }
+    }
     state.status = 'GAME_OVER';
     state.winnerId = survivor ? survivor.id : null;
     state.roundWinnerId = state.winnerId;
@@ -1628,6 +1671,7 @@ export function timeoutPlayerTurn(state, playerId, rng = Math.random, { deferAut
     // Standard turn timeout: play NO card, draw NO card, simply skip turn!
     closeCatchWindowIfVoluntaryByOther(state, playerId);
     state.drawnCardId = null;
+    state.hasDrawnThisTurn = false;
     state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     recordEvent(
       state,
@@ -1642,6 +1686,7 @@ export function timeoutPlayerTurn(state, playerId, rng = Math.random, { deferAut
 
   if (state.status === 'WAITING_DRAWN_ACTION') {
     state.drawnCardId = null;
+    state.hasDrawnThisTurn = false;
     state.status = 'PLAYING';
     state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     recordEvent(
@@ -1839,6 +1884,7 @@ export function sanitizeViewerState(state, viewerId = null) {
     activeColor: state.activeColor,
     pendingEffectCardId: state.pendingEffectCardId,
     drawnCardId: isViewerTurn ? state.drawnCardId : null,
+    hasDrawnThisTurn: Boolean(isViewerTurn && state.hasDrawnThisTurn),
     unoVulnerablePlayerId: state.unoVulnerablePlayerId,
     isStackingActive: Boolean(state.isStackingActive),
     pendingDrawCount: state.pendingDrawCount || 0,
@@ -1875,6 +1921,7 @@ export function sanitizeViewerState(state, viewerId = null) {
         cardCount: p.hand.length,
         hasCalledUno: Boolean(p.hasCalledUno),
         score: p.score,
+        wins: p.wins || 0,
         surrendered: Boolean(p.surrendered),
         finished: Boolean(p.finished),
         finishRank: p.finishRank || null,

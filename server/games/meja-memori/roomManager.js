@@ -22,6 +22,11 @@ import {
   dealRandomSkills,
   getSkillDef
 } from '../../../public/games/meja-memori/skills.js';
+import {
+  appendRoomChatMessage,
+  ensureRoomChatState,
+  serializeRoomChat
+} from '../../shared/roomChat.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const MEJA_MEMORI_GAME_ID = 'meja-memori';
@@ -353,6 +358,7 @@ export class RoomManager {
     };
 
     this.rooms.set(code, room);
+    ensureRoomChatState(room);
 
     return {
       room: this.serializeRoom(room, 0),
@@ -1154,6 +1160,20 @@ export class RoomManager {
     return this.serializeRoom(room, viewerIndex);
   }
 
+  sendChat({ code, playerId, message } = {}) {
+    const room = this._getRoom(code);
+    const playerIndex = this._requirePlayer(room, playerId);
+    const player = room.players[playerIndex];
+    return appendRoomChatMessage({
+      room,
+      playerId,
+      senderName: player?.name || `Pemain ${playerIndex + 1}`,
+      senderSeat: playerIndex,
+      text: message,
+      createError: (msg, status) => new RoomError(msg, status)
+    });
+  }
+
   subscribe(code, playerId, listener) {
     const room = this._getRoom(code);
     const playerIndex = this._requirePlayer(room, playerId);
@@ -1255,7 +1275,8 @@ export class RoomManager {
           symbolId: card.faceUp || card.matchedBy !== null || hinted ? card.symbolId : null
         };
       }),
-      lastEvent: room.lastEvent
+      lastEvent: room.lastEvent,
+      ...serializeRoomChat(room, viewerIndex >= 0 ? room.players[viewerIndex]?.id : null)
     };
   }
 
