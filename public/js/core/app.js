@@ -1726,7 +1726,6 @@ function renderUnoPlay(state, viewerId) {
     isViewerTurn &&
     state.status === 'PLAYING' &&
     !state.pendingPenaltyActive &&
-    !state.isStackingActive &&
     Array.isArray(state.playableCardIds) &&
     state.playableCardIds.length === 0;
 
@@ -1736,17 +1735,18 @@ function renderUnoPlay(state, viewerId) {
       clearUnoAutoDraw();
       unoAutoDrawStateKey = autoKey;
       const expectedVersion = state.stateVersion;
+      const delayMs = state.isStackingActive ? 750 : 650;
       unoAutoDrawTimer = setTimeout(() => {
         unoAutoDrawTimer = null;
         if (appState.view !== 'uno_play') return;
         const cur = appState.unoState;
         if (!cur || cur.stateVersion !== expectedVersion || cur.status !== 'PLAYING') return;
-        if (cur.currentPlayerId !== viewerId || cur.pendingPenaltyActive || cur.isStackingActive) return;
+        if (cur.currentPlayerId !== viewerId || cur.pendingPenaltyActive) return;
         if (Array.isArray(cur.playableCardIds) && cur.playableCardIds.length > 0) return;
         runUnoAction(() =>
           appState.unoActiveMode === 'online' ? unoOnlineClient.drawCard() : unoLocalRunner.drawCard()
         );
-      }, 650);
+      }, delayMs);
     }
   } else {
     clearUnoAutoDraw();
@@ -1776,6 +1776,9 @@ function renderUnoPlay(state, viewerId) {
     const isVictim = state.pendingChallenge?.victimId === viewerId;
     title = isVictim ? 'Anda Terkena Wild +4!' : `Tantangan +4 ke ${actor?.name || 'Korban'}`;
     subtitle = isVictim ? 'Pilih Terima, Tantang Bluff, atau Tumpuk' : 'Menunggu keputusan target +4';
+  } else if (state.isStackingActive && shouldAutoDraw) {
+    title = `Kena Penalti +${state.pendingDrawCount}!`;
+    subtitle = `Tidak bisa tumpuk · Mengambil +${state.pendingDrawCount} kartu otomatis...`;
   } else if (state.isStackingActive) {
     title = isViewerTurn ? `Bertahan Tumpuk +${state.pendingDrawCount}!` : `${actor?.name || 'Pemain'} Dihukum +${state.pendingDrawCount}`;
     subtitle = isViewerTurn ? 'Mainkan kartu tumpukan sah atau klik Ambil Penalti' : `Total penalti +${state.pendingDrawCount}`;
@@ -1798,18 +1801,27 @@ function renderUnoPlay(state, viewerId) {
   const hand = viewer?.hand || [];
   const inWaitingDrawn = isViewerTurn && state.status === 'WAITING_DRAWN_ACTION';
   el.unoDrawBtn.hidden = inWaitingDrawn;
-  el.unoDrawBtn.disabled = !isViewerTurn || state.status !== 'PLAYING' || Boolean(state.pendingPenaltyActive);
-  el.unoDrawBtn.textContent = state.isStackingActive
-    ? `Ambil +${state.pendingDrawCount} Penalti`
-    : 'Ambil 1 Kartu';
+  el.unoDrawBtn.disabled =
+    !isViewerTurn || state.status !== 'PLAYING' || Boolean(state.pendingPenaltyActive) || shouldAutoDraw;
+  el.unoDrawBtn.textContent = shouldAutoDraw
+    ? state.isStackingActive
+      ? `Mengambil +${state.pendingDrawCount}...`
+      : 'Mengambil 1 Kartu...'
+    : state.isStackingActive
+      ? `Ambil +${state.pendingDrawCount} Penalti`
+      : 'Ambil 1 Kartu';
 
   el.unoPlayDrawnBtn.hidden = !inWaitingDrawn;
   el.unoKeepDrawnBtn.hidden = !inWaitingDrawn;
 
+  const hasPlayableCard =
+    Array.isArray(state.playableCardIds) && state.playableCardIds.length > 0;
   const canPreCallUno =
     isViewerTurn &&
     (state.status === 'PLAYING' || state.status === 'WAITING_DRAWN_ACTION') &&
+    !state.pendingPenaltyActive &&
     hand.length === 2 &&
+    hasPlayableCard &&
     !viewer.hasCalledUno;
   const canPostCallUno =
     Boolean(viewer) &&

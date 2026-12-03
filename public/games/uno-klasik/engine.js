@@ -1233,10 +1233,17 @@ export function callUno(state, playerId) {
     return { state, called: false, ignored: true };
   }
 
+  const hasPlayableForPreCall =
+    state.status === 'WAITING_DRAWN_ACTION'
+      ? Boolean(state.drawnCardId)
+      : player.hand.some((c) => isCardPlayable(c, player.hand, state));
+
   const isMyPreCall =
     (state.status === 'PLAYING' || state.status === 'WAITING_DRAWN_ACTION') &&
+    !state.pendingAutoPenalty &&
     state.currentPlayerIndex === pIdx &&
-    player.hand.length === 2;
+    player.hand.length === 2 &&
+    hasPlayableForPreCall;
 
   const isPostCall =
     player.hand.length === 1 &&

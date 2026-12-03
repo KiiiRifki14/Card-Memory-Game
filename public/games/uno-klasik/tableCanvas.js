@@ -1488,8 +1488,14 @@ export class UnoTableCanvas {
     drawUnoCardBack(ctx, -cardW / 2, -cardH / 2, cardW, cardH, { dpr: this.dpr, shadow: true });
     ctx.restore();
 
+    const autoStackDraw =
+      isViewerTurn &&
+      state.status === 'PLAYING' &&
+      state.isStackingActive &&
+      Array.isArray(state.playableCardIds) &&
+      state.playableCardIds.length === 0;
     const canClickDraw =
-      isViewerTurn && (state.status === 'PLAYING' || state.status === 'CHALLENGE_WD4');
+      isViewerTurn && !autoStackDraw && (state.status === 'PLAYING' || state.status === 'CHALLENGE_WD4');
 
     if (canClickDraw && (this.hoverDrawPile || state.isStackingActive)) {
       ctx.save();
@@ -1501,13 +1507,15 @@ export class UnoTableCanvas {
     }
 
     // Draw Pile caption pill (keep clear gap from Discard color pill on narrow mobile screens)
-    const drawLabel = state.isStackingActive
-      ? `Ambil +${state.pendingDrawCount}!`
-      : deckCount > 1
-        ? metrics.isMobile
-          ? `Dek ${drawCount} (${deckCount}x)`
-          : `Dek (${drawCount}) · ${deckCount}x`
-        : `Dek (${drawCount})`;
+    const drawLabel = autoStackDraw
+      ? `Otomatis +${state.pendingDrawCount}...`
+      : state.isStackingActive
+        ? `Ambil +${state.pendingDrawCount}!`
+        : deckCount > 1
+          ? metrics.isMobile
+            ? `Dek ${drawCount} (${deckCount}x)`
+            : `Dek (${drawCount}) · ${deckCount}x`
+          : `Dek (${drawCount})`;
     const colPillW = metrics.isMobile ? Math.max(cardW + 18, 104) : Math.max(cardW + 32, 122);
     const drawPillW = metrics.isMobile
       ? Math.max(cardW + 10, deckCount > 1 ? 94 : 78)

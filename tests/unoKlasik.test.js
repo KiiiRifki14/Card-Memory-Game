@@ -1018,4 +1018,61 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
     assert.equal(st.pendingDrawCount, 0);
     assert.equal(st.currentPlayerIndex, 0);
   });
+
+  it('19. blocks UNO pre-call when holding 2 unplayable cards under +2 stack, allows when stackable', () => {
+    const st = makePlayingState(
+      [
+        {
+          id: 'p1',
+          hand: [
+            { id: 'g-d2', color: 'green', value: 'draw2' },
+            { id: 'r1', color: 'red', value: '1' }
+          ]
+        },
+        {
+          id: 'p2',
+          hand: [
+            { id: 'y3', color: 'yellow', value: '3' },
+            { id: 'g4', color: 'green', value: '4' }
+          ]
+        },
+        {
+          id: 'p3',
+          hand: [
+            { id: 'r-d2', color: 'red', value: 'draw2' },
+            { id: 'b7', color: 'blue', value: '7' }
+          ]
+        }
+      ],
+      {
+        config: { allowStacking: true, wildDraw4Rule: 'challenge' },
+        topCard: { id: 'top-g9', color: 'green', value: '9' },
+        activeColor: 'green',
+        currentPlayerIndex: 0
+      }
+    );
+
+    // P1 plays +2 -> P2 has 2 cards (Yellow 3, Green 4), NEITHER can stack
+    playCard(st, 'p1', 'g-d2');
+    assert.equal(st.isStackingActive, true);
+    assert.equal(st.pendingDrawCount, 2);
+    assert.equal(st.currentPlayerIndex, 1);
+
+    const viewP2 = sanitizeViewerState(st, 'p2');
+    assert.equal(viewP2.playableCardIds.length, 0);
+
+    // P2 attempting pre-call UNO MUST be ignored because no card is playable
+    const blockedRes = callUno(st, 'p2');
+    assert.equal(blockedRes.called, false);
+    assert.equal(blockedRes.ignored, true);
+    assert.equal(st.players[1].hasCalledUno, false);
+
+    // Give P3 the turn under active +2: P3 has Red +2 (stackable!) + Blue 7 -> pre-call UNO allowed
+    st.currentPlayerIndex = 2;
+    const viewP3 = sanitizeViewerState(st, 'p3');
+    assert.deepEqual(viewP3.playableCardIds, ['r-d2']);
+    const allowedRes = callUno(st, 'p3');
+    assert.equal(allowedRes.called, true);
+    assert.equal(st.players[2].hasCalledUno, true);
+  });
 });

@@ -351,7 +351,7 @@ export class UnoRoomManager {
       } else if (action.type === 'keep') {
         keepDrawnCard(state, actor.id);
       } else if (action.type === 'challengeResponse') {
-        respondToWild4(state, actor.id, action.action, {}, this.rng);
+        respondToWild4(state, actor.id, action.action, { cardId: action.cardId || null }, this.rng);
       } else if (action.type === 'draw') {
         drawOneCard(state, actor.id, this.rng);
       } else if (action.type === 'play') {

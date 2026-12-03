@@ -16,13 +16,25 @@ import {
   timeoutPlayerTurn
 } from './engine.js';
 
+function createBrowserCryptoRng() {
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+    const buf = new Uint32Array(1);
+    return () => {
+      globalThis.crypto.getRandomValues(buf);
+      return buf[0] / 0x100000000;
+    };
+  }
+  return Math.random;
+}
+
 export class UnoLocalRunner {
-  constructor({ onStateChange, onError, autoPenaltyDelayMs = 2000, botDelayMs = 1150, turnTimeoutMs = 20_000 } = {}) {
+  constructor({ onStateChange, onError, autoPenaltyDelayMs = 2000, botDelayMs = 1150, turnTimeoutMs = 20_000, rng = createBrowserCryptoRng() } = {}) {
     this.onStateChange = onStateChange;
     this.onError = onError;
     this.autoPenaltyDelayMs = autoPenaltyDelayMs;
     this.botDelayMs = botDelayMs;
     this.turnTimeoutMs = turnTimeoutMs;
+    this.rng = rng;
 
     this.state = null;
     this.humanId = 'human';
@@ -213,25 +225,25 @@ export class UnoLocalRunner {
     const actor = this.state.players[this.state.currentPlayerIndex];
     if (!actor || !actor.isBot || actor.surrendered) return;
 
-    const action = decideBotAction(this.state, actor.id);
+    const action = decideBotAction(this.state, actor.id, this.rng);
     if (!action) return;
 
     try {
       if (action.type === 'color') {
-        chooseWildColor(this.state, actor.id, action.color, Math.random, { deferAutoPenalty: true });
+        chooseWildColor(this.state, actor.id, action.color, this.rng, { deferAutoPenalty: true });
       } else if (action.type === 'playDrawn') {
-        playDrawnCard(this.state, actor.id, Math.random, { deferAutoPenalty: true });
+        playDrawnCard(this.state, actor.id, this.rng, { deferAutoPenalty: true });
       } else if (action.type === 'keep') {
         keepDrawnCard(this.state, actor.id);
       } else if (action.type === 'challengeResponse') {
-        respondToWild4(this.state, actor.id, action.action);
+        respondToWild4(this.state, actor.id, action.action, { cardId: action.cardId || null }, this.rng);
       } else if (action.type === 'draw') {
-        drawOneCard(this.state, actor.id);
+        drawOneCard(this.state, actor.id, this.rng);
       } else if (action.type === 'play') {
         if (action.callUnoFirst) {
           callUno(this.state, actor.id);
         }
-        playCard(this.state, actor.id, action.cardId, Math.random, { deferAutoPenalty: true });
+        playCard(this.state, actor.id, action.cardId, this.rng, { deferAutoPenalty: true });
       }
       this._emitAndSchedule();
     } catch (err) {
@@ -253,7 +265,7 @@ export class UnoLocalRunner {
       players,
       config: { gameMode, wildDraw4Rule, allowStacking }
     });
-    startUnoRound(this.state, Math.random, { rotateDealer: false });
+    startUnoRound(this.state, this.rng, { rotateDealer: false });
     this._emitAndSchedule();
   }
 
@@ -263,26 +275,26 @@ export class UnoLocalRunner {
 
   playCard(cardId) {
     if (!this.state) return;
-    playCard(this.state, this.humanId, cardId, Math.random, { deferAutoPenalty: true });
+    playCard(this.state, this.humanId, cardId, this.rng, { deferAutoPenalty: true });
     this._emitAndSchedule();
   }
 
   chooseColor(color) {
     if (!this.state) return;
-    chooseWildColor(this.state, this.humanId, color, Math.random, { deferAutoPenalty: true });
+    chooseWildColor(this.state, this.humanId, color, this.rng, { deferAutoPenalty: true });
     this._emitAndSchedule();
   }
 
   drawCard() {
     if (!this.state) return;
-    drawOneCard(this.state, this.humanId);
+    drawOneCard(this.state, this.humanId, this.rng);
     this._emitAndSchedule();
   }
 
   resolveDrawn(decision) {
     if (!this.state) return;
     if (decision === 'play') {
-      playDrawnCard(this.state, this.humanId, Math.random, { deferAutoPenalty: true });
+      playDrawnCard(this.state, this.humanId, this.rng, { deferAutoPenalty: true });
     } else {
       keepDrawnCard(this.state, this.humanId);
     }
@@ -291,7 +303,7 @@ export class UnoLocalRunner {
 
   respondChallenge(action, cardId = null) {
     if (!this.state) return;
-    respondToWild4(this.state, this.humanId, action, { cardId });
+    respondToWild4(this.state, this.humanId, action, { cardId }, this.rng);
     this._emitAndSchedule();
   }
 
@@ -305,13 +317,13 @@ export class UnoLocalRunner {
 
   catchUno(targetId = null) {
     if (!this.state) return;
-    catchUno(this.state, this.humanId, targetId);
+    catchUno(this.state, this.humanId, targetId, this.rng);
     this._emitAndSchedule();
   }
 
   nextRound() {
     if (!this.state || this.state.status !== 'ROUND_OVER') return;
-    startUnoRound(this.state, Math.random, { rotateDealer: true });
+    startUnoRound(this.state, this.rng, { rotateDealer: true });
     this._emitAndSchedule();
   }
 
