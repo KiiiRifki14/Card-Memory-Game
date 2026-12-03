@@ -202,7 +202,7 @@ export class UnoTableCanvas {
         ? Math.max(90, Math.min(124, this.height * 0.245))
         : Math.max(114, Math.min(172, this.height * 0.265));
     const handCardW = Math.round(handCardH * 0.68);
-    const handBottomInset = isCompactLandscape ? 8 : isMobilePortrait ? 22 : Math.max(30, Math.round(this.height * 0.055));
+    const handBottomInset = isCompactLandscape ? 14 : isMobilePortrait ? 22 : Math.max(30, Math.round(this.height * 0.055));
     const topSeatY = isCompactLandscape
       ? Math.max(18, Math.round(this.height * 0.08))
       : Math.max(58, Math.round(this.height * 0.092));

@@ -158,6 +158,7 @@ const el = {
   createRoomSummary: document.getElementById('create-room-summary'),
   createRoomBtn: document.getElementById('create-room-btn'),
   switchToJoinRoomBtn: document.getElementById('switch-to-join-room-btn'),
+  memVisibilityGrid: document.getElementById('mem-visibility-grid'),
 
   joinRoomStage: document.getElementById('join-room-stage'),
   joinRoomForm: document.getElementById('join-room-form'),
@@ -166,11 +167,23 @@ const el = {
   joinRoomBtn: document.getElementById('join-room-btn'),
   switchToCreateRoomBtn: document.getElementById('switch-to-create-room-btn'),
 
+  memBrowseStage: document.getElementById('mem-browse-stage'),
+  memBrowseRefreshBtn: document.getElementById('mem-browse-refresh-btn'),
+  memBrowseGuestName: document.getElementById('mem-browse-guest-name'),
+  memRequestWaitCard: document.getElementById('mem-request-wait-card'),
+  memRequestWaitDetail: document.getElementById('mem-request-wait-detail'),
+  memRequestCancelBtn: document.getElementById('mem-request-cancel-btn'),
+  memServerList: document.getElementById('mem-server-list'),
+
   // Online Lobby
   lobbyRoomCode: document.getElementById('lobby-room-code'),
   copyCodeBtn: document.getElementById('copy-code-btn'),
   copyLinkBtn: document.getElementById('copy-link-btn'),
   lobbyMaxPlayersGrid: document.getElementById('lobby-max-players-grid'),
+  lobbyVisibilityGrid: document.getElementById('lobby-visibility-grid'),
+  lobbyJoinRequestsWrap: document.getElementById('lobby-join-requests-wrap'),
+  lobbyRequestsCount: document.getElementById('lobby-requests-count'),
+  lobbyJoinRequestsList: document.getElementById('lobby-join-requests-list'),
   lobbyPlayersGrid: document.getElementById('lobby-players-grid'),
   lobbyCardGrid: document.getElementById('lobby-card-grid'),
   lobbyCardSlider: document.getElementById('lobby-card-slider'),
@@ -324,6 +337,7 @@ const el = {
   unoCreateForm: document.getElementById('uno-create-form'),
   unoOnlineSeatsGrid: document.getElementById('uno-online-seats-grid'),
   unoInputHostName: document.getElementById('uno-input-host-name'),
+  unoVisibilityGrid: document.getElementById('uno-visibility-grid'),
   unoBotsToggle: document.getElementById('uno-bots-toggle'),
   unoCreateSummary: document.getElementById('uno-create-summary'),
   unoCreateRoomBtn: document.getElementById('uno-create-room-btn'),
@@ -360,12 +374,24 @@ const el = {
   unoJoinRoomBtn: document.getElementById('uno-join-room-btn'),
   unoSwitchToCreateBtn: document.getElementById('uno-switch-to-create-btn'),
 
+  unoBrowseStage: document.getElementById('uno-browse-stage'),
+  unoBrowseRefreshBtn: document.getElementById('uno-browse-refresh-btn'),
+  unoBrowseGuestName: document.getElementById('uno-browse-guest-name'),
+  unoRequestWaitCard: document.getElementById('uno-request-wait-card'),
+  unoRequestWaitDetail: document.getElementById('uno-request-wait-detail'),
+  unoRequestCancelBtn: document.getElementById('uno-request-cancel-btn'),
+  unoServerList: document.getElementById('uno-server-list'),
+
   unoLobbyCode: document.getElementById('uno-lobby-code'),
   unoLobbySeatPill: document.getElementById('uno-lobby-seat-pill'),
   unoLobbyRulePill: document.getElementById('uno-lobby-rule-pill'),
   unoCopyCodeBtn: document.getElementById('uno-copy-code-btn'),
   unoCopyLinkBtn: document.getElementById('uno-copy-link-btn'),
   unoLobbyMaxPlayers: document.getElementById('uno-lobby-max-players'),
+  unoLobbyVisibilityGrid: document.getElementById('uno-lobby-visibility-grid'),
+  unoLobbyJoinRequestsWrap: document.getElementById('uno-lobby-join-requests-wrap'),
+  unoLobbyRequestsCount: document.getElementById('uno-lobby-requests-count'),
+  unoLobbyJoinRequestsList: document.getElementById('uno-lobby-join-requests-list'),
   unoLobbyPlayers: document.getElementById('uno-lobby-players'),
   unoLobbyLeaveBtn: document.getElementById('uno-lobby-leave-btn'),
   unoLobbyWaitNote: document.getElementById('uno-lobby-wait-note'),
@@ -469,7 +495,8 @@ const el = {
 
 const appState = {
   view: 'landing', // 'landing' | 'hub' | 'setup' | 'lobby' | 'play' | 'seq_setup' | 'seq_play'
-  setupMode: 'solo', // 'solo' | 'local_multi' | 'online_create' | 'online_join'
+  setupMode: 'solo', // 'solo' | 'local_multi' | 'online_create' | 'online_join' | 'online_browse'
+  memVisibility: 'public', // 'public' | 'private'
   hubFilter: 'all',
   localPlayerCount: DEFAULT_MULTI_PLAYERS,
   onlineMaxPlayers: DEFAULT_MULTI_PLAYERS,
@@ -502,7 +529,8 @@ const appState = {
   seqSpeedMode: 'normal',
 
   // UNO Klasik & No Mercy state
-  unoSetupMode: 'solo', // 'solo' | 'online_create' | 'online_join'
+  unoSetupMode: 'solo', // 'solo' | 'online_create' | 'online_join' | 'online_browse'
+  unoVisibility: 'public', // 'public' | 'private'
   unoVariant: 'classic', // 'classic' | 'no_mercy' | 'custom'
   unoDeckType: 'classic', // 'classic' | 'extreme' | 'no_mercy'
   unoSeatCount: 4, // 2..6
@@ -723,6 +751,9 @@ function setView(viewName) {
   }
   if (typeof syncPlayOrientation === 'function') {
     syncPlayOrientation();
+  }
+  if (isPlaying && typeof window.__syncSettledPlayCanvas === 'function') {
+    window.__syncSettledPlayCanvas();
   }
 
   el.viewLanding.hidden = !isLanding;
@@ -992,13 +1023,25 @@ function switchSetupMode(rawMode) {
   });
 
   if (mode === 'online_join') {
+    if (typeof memServerBrowser !== 'undefined') memServerBrowser.stop(false);
     el.memorySetupGrid.hidden = true;
     el.joinRoomStage.hidden = false;
+    if (el.memBrowseStage) el.memBrowseStage.hidden = true;
     return;
   }
 
+  if (mode === 'online_browse') {
+    el.memorySetupGrid.hidden = true;
+    el.joinRoomStage.hidden = true;
+    if (el.memBrowseStage) el.memBrowseStage.hidden = false;
+    if (typeof memServerBrowser !== 'undefined') memServerBrowser.start();
+    return;
+  }
+
+  if (typeof memServerBrowser !== 'undefined') memServerBrowser.stop(false);
   el.memorySetupGrid.hidden = false;
   el.joinRoomStage.hidden = true;
+  if (el.memBrowseStage) el.memBrowseStage.hidden = true;
 
   if (mode === 'online_create') {
     el.localSetupForm.hidden = true;
@@ -2174,6 +2217,336 @@ function refreshUnoSetupDisplays() {
   } · ${modeShort} · ${formatUnoTurnLabel(cfg.turnSec)}`;
 }
 
+function syncVisibilityPills(gridEl, visibility = 'public', disabled = false) {
+  if (!gridEl) return;
+  const normalized = visibility === 'private' ? 'private' : 'public';
+  gridEl.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.visibility === normalized);
+    btn.disabled = Boolean(disabled);
+  });
+}
+
+function renderHostJoinRequests({ wrapEl, countEl, listEl, isHost, requests = [] }) {
+  if (!wrapEl || !listEl) return;
+  const items = Array.isArray(requests) ? requests : [];
+  if (!isHost || items.length === 0) {
+    wrapEl.hidden = true;
+    listEl.innerHTML = '';
+    if (countEl) countEl.textContent = '0';
+    return;
+  }
+  wrapEl.hidden = false;
+  if (countEl) countEl.textContent = String(items.length);
+  listEl.innerHTML = items
+    .map(
+      (req) => `
+      <div class="lobby-request-item" data-req-id="${escapeHtml(req.id)}">
+        <div class="lobby-request-info">
+          <strong>${escapeHtml(req.name)}</strong>
+          <span>Ingin bergabung ke room privat</span>
+        </div>
+        <div class="lobby-request-actions">
+          <button type="button" class="btn btn-forest btn-compact req-accept-btn" data-req-id="${escapeHtml(req.id)}">Terima (ACC)</button>
+          <button type="button" class="btn btn-wood-outline btn-compact req-reject-btn" data-req-id="${escapeHtml(req.id)}">Tolak</button>
+        </div>
+      </div>
+    `
+    )
+    .join('');
+}
+
+function createServerBrowser({
+  client,
+  gameId,
+  stageEl,
+  listEl,
+  nameInputEl,
+  waitCardEl,
+  waitDetailEl,
+  cancelBtnEl,
+  refreshBtnEl,
+  emptyLabel,
+  formatMeta,
+  onEnterLobby
+}) {
+  const state = {
+    rooms: [],
+    loading: false,
+    error: '',
+    pending: null,
+    refreshTimer: null,
+    pollTimer: null
+  };
+
+  function syncWaitUi() {
+    if (!waitCardEl) return;
+    if (!state.pending) {
+      waitCardEl.hidden = true;
+      return;
+    }
+    waitCardEl.hidden = false;
+    if (waitDetailEl) {
+      waitDetailEl.textContent = `Room ${state.pending.code} (Host: ${state.pending.hostName}). Menunggu persetujuan Host...`;
+    }
+  }
+
+  function stopPolling(cancelOnServer = false) {
+    if (state.pollTimer) {
+      clearTimeout(state.pollTimer);
+      state.pollTimer = null;
+    }
+    if (cancelOnServer && state.pending) {
+      const pendingCopy = state.pending;
+      state.pending = null;
+      syncWaitUi();
+      client.cancelJoinRequest(pendingCopy).catch(() => {});
+    } else {
+      state.pending = null;
+      syncWaitUi();
+    }
+  }
+
+  function render() {
+    if (!listEl) return;
+    if (state.loading && state.rooms.length === 0) {
+      listEl.innerHTML = `<div class="server-list-state">Memuat daftar server aktif...</div>`;
+      return;
+    }
+    if (state.error) {
+      listEl.innerHTML = `<div class="server-list-state is-error">${escapeHtml(state.error)}</div>`;
+      return;
+    }
+    if (state.rooms.length === 0) {
+      listEl.innerHTML = `<div class="server-list-state">${escapeHtml(emptyLabel)}</div>`;
+      return;
+    }
+
+    const pendingCode = state.pending?.code || '';
+    listEl.innerHTML = state.rooms
+      .map((room) => {
+        const isLobby = room.status === 'lobby';
+        const isPrivate = room.visibility === 'private';
+        const isFull = room.playerCount >= room.maxPlayers;
+        const isThisPending = pendingCode === room.code;
+        const statusChip = isLobby
+          ? '<span class="srv-badge is-lobby">Di Lobi</span>'
+          : room.status === 'finished'
+            ? '<span class="srv-badge is-ended">Selesai</span>'
+            : '<span class="srv-badge is-playing">Sedang Main</span>';
+        const visChip = isPrivate
+          ? '<span class="srv-badge is-private">Privat</span>'
+          : '<span class="srv-badge is-public">Publik</span>';
+
+        let btnLabel = 'Masuk Lobi';
+        let btnClass = 'btn-forest';
+        let disabledAttr = '';
+        if (isThisPending) {
+          btnLabel = 'Menunggu ACC...';
+          btnClass = 'btn-wood-outline';
+          disabledAttr = 'disabled';
+        } else if (!isLobby) {
+          btnLabel = room.status === 'finished' ? 'Selesai' : 'Sedang Main';
+          btnClass = 'btn-wood-outline';
+          disabledAttr = 'disabled';
+        } else if (isFull) {
+          btnLabel = 'Penuh';
+          btnClass = 'btn-wood-outline';
+          disabledAttr = 'disabled';
+        } else if (isPrivate) {
+          btnLabel = 'Minta Masuk';
+          btnClass = 'btn-brass';
+        }
+
+        return `
+          <div class="server-room-card">
+            <div class="server-room-main">
+              <div class="server-room-top">
+                <strong class="server-room-code">${escapeHtml(room.code)}</strong>
+                <span class="server-room-host">Host: ${escapeHtml(room.hostName || 'Host')}</span>
+                ${visChip}
+                ${statusChip}
+              </div>
+              <div class="server-room-meta">
+                <span>${room.playerCount}/${room.maxPlayers} Pemain</span>
+                <span>&middot;</span>
+                <span>${escapeHtml(formatMeta(room))}</span>
+              </div>
+            </div>
+            <div class="server-room-action">
+              <button
+                type="button"
+                class="btn ${btnClass} btn-compact server-join-btn"
+                data-room-code="${escapeHtml(room.code)}"
+                data-visibility="${escapeHtml(room.visibility || 'public')}"
+                ${disabledAttr}
+              >
+                ${btnLabel}
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  async function refresh() {
+    if (!stageEl || stageEl.hidden) return;
+    state.loading = true;
+    state.error = '';
+    if (state.rooms.length === 0) render();
+    try {
+      state.rooms = await client.listRooms();
+      state.error = '';
+    } catch (err) {
+      state.error = err.message || 'Gagal memuat daftar server.';
+    } finally {
+      state.loading = false;
+      render();
+    }
+  }
+
+  function scheduleNextPoll() {
+    if (!state.pending) return;
+    state.pollTimer = setTimeout(async () => {
+      if (!state.pending) return;
+      const reqInfo = state.pending;
+      try {
+        const res = await client.getJoinRequestStatus(reqInfo);
+        if (!state.pending || state.pending.requestId !== reqInfo.requestId) return;
+        if (res.status === 'approved') {
+          stopPolling(false);
+          stop(false);
+          onEnterLobby?.();
+          await client.applyApprovedJoin(res);
+          return;
+        }
+        if (res.status === 'rejected' || res.status === 'expired') {
+          stopPolling(false);
+          showAlert(res.message || 'Permintaan masuk ditolak Host.');
+          refresh();
+          return;
+        }
+        scheduleNextPoll();
+      } catch (err) {
+        if (!state.pending) return;
+        scheduleNextPoll();
+      }
+    }, 1200);
+  }
+
+  async function handleAction(code, visibility) {
+    hideAlert();
+    const guestName = sanitizeInputText(nameInputEl?.value || '') || 'Tamu';
+    if (visibility === 'private') {
+      stopPolling(true);
+      const res = await client.requestJoin({
+        code,
+        guestName,
+        expectedGameId: gameId
+      });
+      state.pending = {
+        code: res.code || code,
+        requestId: res.requestId,
+        requestToken: res.requestToken,
+        hostName: res.hostName || 'Host'
+      };
+      syncWaitUi();
+      render();
+      scheduleNextPoll();
+      return;
+    }
+
+    stop(false);
+    onEnterLobby?.();
+    await client.joinRoom({
+      code,
+      guestName,
+      expectedGameId: gameId,
+      viaDirectory: true
+    });
+  }
+
+  listEl?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.server-join-btn');
+    if (!btn || btn.disabled) return;
+    const code = btn.dataset.roomCode;
+    const visibility = btn.dataset.visibility || 'public';
+    if (!code) return;
+    btn.disabled = true;
+    try {
+      await handleAction(code, visibility);
+    } catch (err) {
+      showAlert(err.message);
+      btn.disabled = false;
+      refresh();
+    }
+  });
+
+  refreshBtnEl?.addEventListener('click', () => refresh());
+  cancelBtnEl?.addEventListener('click', () => {
+    stopPolling(true);
+    render();
+  });
+
+  function start() {
+    refresh();
+    if (!state.refreshTimer) {
+      state.refreshTimer = setInterval(() => {
+        if (stageEl && !stageEl.hidden) refresh();
+      }, 4500);
+    }
+  }
+
+  function stop(cancelPending = true) {
+    if (state.refreshTimer) {
+      clearInterval(state.refreshTimer);
+      state.refreshTimer = null;
+    }
+    if (cancelPending) {
+      stopPolling(true);
+    }
+  }
+
+  return { start, stop, refresh };
+}
+
+const memServerBrowser = createServerBrowser({
+  client: onlineClient,
+  gameId: MEJA_MEMORI_GAME_ID,
+  stageEl: el.memBrowseStage,
+  listEl: el.memServerList,
+  nameInputEl: el.memBrowseGuestName,
+  waitCardEl: el.memRequestWaitCard,
+  waitDetailEl: el.memRequestWaitDetail,
+  cancelBtnEl: el.memRequestCancelBtn,
+  refreshBtnEl: el.memBrowseRefreshBtn,
+  emptyLabel: 'Belum ada server Meja Memori yang aktif. Buat room baru atau coba segarkan lagi.',
+  formatMeta: (room) => `${room.cardCount} Kartu · ${room.skillsEnabled !== false ? 'Skill Aktif' : 'Klasik'}`,
+  onEnterLobby: () => {
+    appState.activeMode = 'online';
+    appState.lastOnlineEventId = null;
+  }
+});
+
+const unoServerBrowser = createServerBrowser({
+  client: unoOnlineClient,
+  gameId: UNO_GAME_ID,
+  stageEl: el.unoBrowseStage,
+  listEl: el.unoServerList,
+  nameInputEl: el.unoBrowseGuestName,
+  waitCardEl: el.unoRequestWaitCard,
+  waitDetailEl: el.unoRequestWaitDetail,
+  cancelBtnEl: el.unoRequestCancelBtn,
+  refreshBtnEl: el.unoBrowseRefreshBtn,
+  emptyLabel: 'Belum ada server UNO yang aktif. Buat room baru atau klik Segarkan.',
+  formatMeta: (room) =>
+    `${getUnoVariantTitle(room.variant)} · ${room.gameMode === 'quick' ? 'Quick Match' : `${room.pointTarget || 500} Poin`}`,
+  onEnterLobby: () => {
+    appState.unoActiveMode = 'online';
+    appState.unoLastEventId = 0;
+  }
+});
+
 function switchUnoSetupMode(rawMode) {
   const mode = rawMode || 'solo';
   appState.unoSetupMode = mode;
@@ -2185,13 +2558,25 @@ function switchUnoSetupMode(rawMode) {
   });
 
   if (mode === 'online_join') {
+    unoServerBrowser.stop(false);
     el.unoSetupGrid.hidden = true;
     el.unoJoinStage.hidden = false;
+    if (el.unoBrowseStage) el.unoBrowseStage.hidden = true;
     return;
   }
 
+  if (mode === 'online_browse') {
+    el.unoSetupGrid.hidden = true;
+    el.unoJoinStage.hidden = true;
+    if (el.unoBrowseStage) el.unoBrowseStage.hidden = false;
+    unoServerBrowser.start();
+    return;
+  }
+
+  unoServerBrowser.stop(false);
   el.unoSetupGrid.hidden = false;
   el.unoJoinStage.hidden = true;
+  if (el.unoBrowseStage) el.unoBrowseStage.hidden = true;
 
   if (mode === 'online_create') {
     el.unoLocalForm.hidden = true;
@@ -2208,6 +2593,14 @@ function renderUnoLobby(room) {
   el.unoLobbyCode.textContent = room.code || '------';
 
   syncUnoSeatPills(el.unoLobbyMaxPlayers, room.maxPlayers, !isHost, Math.max(2, room.players.length));
+  syncVisibilityPills(el.unoLobbyVisibilityGrid, room.visibility || 'public', !isHost);
+  renderHostJoinRequests({
+    wrapEl: el.unoLobbyJoinRequestsWrap,
+    countEl: el.unoLobbyRequestsCount,
+    listEl: el.unoLobbyJoinRequestsList,
+    isHost,
+    requests: room.joinRequests
+  });
 
   const lobbyCfg = room.config || {};
   const lobbyVariant = lobbyCfg.variant || 'classic';
@@ -3190,6 +3583,14 @@ function renderLobby(room, playerIndex) {
     !isHost,
     Math.max(2, joinedPlayers.length)
   );
+  syncVisibilityPills(el.lobbyVisibilityGrid, room.visibility || 'public', !isHost);
+  renderHostJoinRequests({
+    wrapEl: el.lobbyJoinRequestsWrap,
+    countEl: el.lobbyRequestsCount,
+    listEl: el.lobbyJoinRequestsList,
+    isHost,
+    requests: room.joinRequests
+  });
 
   const slotsHtml = [];
   for (let i = 0; i < maxPlayers; i += 1) {
@@ -3780,6 +4181,8 @@ async function cleanupActiveSessions() {
   closeUnoEmotePicker();
   resetUnoColorPickUI();
   resetRoomChatState();
+  memServerBrowser.stop(true);
+  unoServerBrowser.stop(true);
   if (appState.activeMode === 'online' && onlineClient.code) {
     await onlineClient.leaveRoom();
     appState.room = null;
@@ -4259,10 +4662,49 @@ function init() {
     }
   };
 
+  let settledResizeTimers = [];
+  const syncViewportMetrics = () => {
+    const vv = window.visualViewport;
+    const h = Math.round(vv?.height || window.innerHeight || 0);
+    const w = Math.round(vv?.width || window.innerWidth || 0);
+    if (h > 0) document.documentElement.style.setProperty('--app-vh', `${h}px`);
+    if (w > 0) document.documentElement.style.setProperty('--app-vw', `${w}px`);
+  };
+
+  const scheduleSettledPlayCanvasResize = () => {
+    settledResizeTimers.forEach((id) => clearTimeout(id));
+    settledResizeTimers = [];
+    syncViewportMetrics();
+    syncPlayOrientation();
+    syncActivePlayCanvasSize();
+    [70, 210, 440, 780, 1150].forEach((delay) => {
+      settledResizeTimers.push(
+        setTimeout(() => {
+          syncViewportMetrics();
+          syncPlayOrientation();
+          syncActivePlayCanvasSize();
+        }, delay)
+      );
+    });
+  };
+  window.__syncSettledPlayCanvas = scheduleSettledPlayCanvasResize;
+
+  if (typeof ResizeObserver === 'function') {
+    const playStageObserver = new ResizeObserver(() => {
+      if (appState.view === 'play' || appState.view === 'seq_play' || appState.view === 'uno_play') {
+        syncActivePlayCanvasSize();
+      }
+    });
+    if (el.canvas?.parentElement) playStageObserver.observe(el.canvas.parentElement);
+    if (el.seqCanvas?.parentElement) playStageObserver.observe(el.seqCanvas.parentElement);
+    if (el.unoCanvas?.parentElement) playStageObserver.observe(el.unoCanvas.parentElement);
+  }
+  syncViewportMetrics();
+
   function syncPlayOrientation() {
     const isPlaying = appState.view === 'play' || appState.view === 'seq_play' || appState.view === 'uno_play';
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = window.visualViewport?.width || window.innerWidth;
+    const vh = window.visualViewport?.height || window.innerHeight;
     const isMobile = isMobilePlayEnvironment();
     const isPortrait = vh > vw * 1.05;
     const forceLandscape = isPlaying && isMobile && isPortrait;
@@ -4300,8 +4742,7 @@ function init() {
     } catch {
       // Orientation lock unsupported (e.g. iOS Safari or desktop); fallback handles it
     }
-    syncPlayOrientation();
-    syncActivePlayCanvasSize();
+    scheduleSettledPlayCanvasResize();
   }
 
   async function releaseAutoFullscreenLandscape() {
@@ -4340,22 +4781,28 @@ function init() {
   });
 
   window.addEventListener('resize', () => {
+    syncViewportMetrics();
+    syncPlayOrientation();
+    if (appState.view === 'play' || appState.view === 'seq_play' || appState.view === 'uno_play') {
+      syncActivePlayCanvasSize();
+    }
+  });
+  window.visualViewport?.addEventListener('resize', () => {
+    syncViewportMetrics();
     syncPlayOrientation();
     if (appState.view === 'play' || appState.view === 'seq_play' || appState.view === 'uno_play') {
       syncActivePlayCanvasSize();
     }
   });
   window.addEventListener('orientationchange', () => {
-    syncPlayOrientation();
-    setTimeout(() => {
-      syncPlayOrientation();
-      syncActivePlayCanvasSize();
-    }, 140);
+    scheduleSettledPlayCanvasResize();
+  });
+  screen.orientation?.addEventListener?.('change', () => {
+    scheduleSettledPlayCanvasResize();
   });
   document.addEventListener('fullscreenchange', () => {
     syncFullscreenButtons();
-    syncPlayOrientation();
-    setTimeout(syncActivePlayCanvasSize, 80);
+    scheduleSettledPlayCanvasResize();
   });
 
   function openMobileNavDrawer() {
@@ -4487,6 +4934,40 @@ function init() {
       await onlineClient.updateConfig({ maxPlayers: normalizeMaxPlayers(btn.dataset.players) });
     } catch (err) {
       showAlert(err.message);
+    }
+  });
+
+  el.memVisibilityGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.memVisibility = btn.dataset.visibility === 'private' ? 'private' : 'public';
+    syncVisibilityPills(el.memVisibilityGrid, appState.memVisibility, false);
+  });
+
+  el.lobbyVisibilityGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled || appState.playerIndex !== 0) return;
+    const vis = btn.dataset.visibility === 'private' ? 'private' : 'public';
+    try {
+      await onlineClient.updateConfig({ visibility: vis });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.lobbyJoinRequestsList?.addEventListener('click', async (e) => {
+    const acceptBtn = e.target.closest('.req-accept-btn');
+    const rejectBtn = e.target.closest('.req-reject-btn');
+    const targetBtn = acceptBtn || rejectBtn;
+    if (!targetBtn || targetBtn.disabled || appState.playerIndex !== 0) return;
+    const requestId = targetBtn.dataset.reqId;
+    if (!requestId) return;
+    targetBtn.disabled = true;
+    try {
+      await onlineClient.respondJoinRequest({ requestId, accept: Boolean(acceptBtn) });
+    } catch (err) {
+      showAlert(err.message);
+      targetBtn.disabled = false;
     }
   });
 
@@ -4733,7 +5214,8 @@ function init() {
         peekSeconds: appState.selectedPeekSeconds,
         turnSeconds: appState.selectedTurnSeconds,
         maxPlayers: appState.onlineMaxPlayers,
-        skillsEnabled: appState.skillsEnabled
+        skillsEnabled: appState.skillsEnabled,
+        visibility: appState.memVisibility
       });
       if (createdRoom && createdRoom.maxPlayers === undefined) {
         showAlert(
@@ -5139,7 +5621,8 @@ function init() {
         turnSeconds: cfg.turnSec,
         mercyLimit: cfg.mercyLimit,
         enable07Rules: cfg.enable07Rules,
-        fillWithBots: appState.unoFillWithBots
+        fillWithBots: appState.unoFillWithBots,
+        visibility: appState.unoVisibility
       });
     } catch (err) {
       appState.unoActiveMode = 'solo';
@@ -5361,6 +5844,40 @@ function init() {
       showAlert(err.message);
     } finally {
       el.unoLobbyReadyBtn.disabled = false;
+    }
+  });
+
+  el.unoVisibilityGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.unoVisibility = btn.dataset.visibility === 'private' ? 'private' : 'public';
+    syncVisibilityPills(el.unoVisibilityGrid, appState.unoVisibility, false);
+  });
+
+  el.unoLobbyVisibilityGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    const vis = btn.dataset.visibility === 'private' ? 'private' : 'public';
+    try {
+      await unoOnlineClient.updateConfig({ visibility: vis });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyJoinRequestsList?.addEventListener('click', async (e) => {
+    const acceptBtn = e.target.closest('.req-accept-btn');
+    const rejectBtn = e.target.closest('.req-reject-btn');
+    const targetBtn = acceptBtn || rejectBtn;
+    if (!targetBtn || targetBtn.disabled) return;
+    const requestId = targetBtn.dataset.reqId;
+    if (!requestId) return;
+    targetBtn.disabled = true;
+    try {
+      await unoOnlineClient.respondJoinRequest({ requestId, accept: Boolean(acceptBtn) });
+    } catch (err) {
+      showAlert(err.message);
+      targetBtn.disabled = false;
     }
   });
 

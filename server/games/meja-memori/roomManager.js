@@ -55,6 +55,23 @@ function normalizeCode(code) {
   return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
+function normalizeRoomVisibility(val, fallback = 'public') {
+  const clean = typeof val === 'string' ? val.trim().toLowerCase() : '';
+  return clean === 'private' ? 'private' : clean === 'public' ? 'public' : fallback;
+}
+
+function generateSecretToken(bytes = 24) {
+  return crypto.randomBytes(bytes).toString('base64url');
+}
+
+function tokensMatch(expected, actual) {
+  if (typeof expected !== 'string' || typeof actual !== 'string') return false;
+  const bufA = Buffer.from(expected, 'utf8');
+  const bufB = Buffer.from(actual, 'utf8');
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 function generateId(bytes = 12) {
   return crypto.randomBytes(bytes).toString('hex');
 }
@@ -275,7 +292,8 @@ export class RoomManager {
     peekSeconds = DEFAULT_PEEK_SECONDS,
     turnSeconds = DEFAULT_TURN_SECONDS,
     maxPlayers = DEFAULT_MULTI_PLAYERS,
-    skillsEnabled = true
+    skillsEnabled = true,
+    visibility = 'public'
   } = {}) {
     if (this.rooms.size >= this.maxRooms) {
       this.cleanupStaleRooms();
@@ -310,6 +328,8 @@ export class RoomManager {
       gameId: MEJA_MEMORI_GAME_ID,
       gameName: MEJA_MEMORI_GAME_NAME,
       status: 'waiting',
+      visibility: normalizeRoomVisibility(visibility, 'public'),
+      joinRequests: new Map(),
       maxPlayers: cleanMax,
       skillsEnabled: Boolean(skillsEnabled),
       cardCount: count,
@@ -379,12 +399,253 @@ export class RoomManager {
     };
   }
 
-  joinRoom({ code, guestName, playerId, expectedGameId } = {}) {
+  _rejectPendingRequests(room, reason = 'Permintaan masuk dibatalkan.') {
+    if (!room.joinRequests || room.joinRequests.size === 0) return;
+    for (const req of room.joinRequests.values()) {
+      if (req.status === 'pending') {
+        req.status = 'rejected';
+        req.reason = reason;
+        req.updatedAt = Date.now();
+      }
+    }
+  }
+
+  _pruneJoinRequests(room) {
+    if (!room.joinRequests) {
+      room.joinRequests = new Map();
+      return;
+    }
+    const now = Date.now();
+    for (const [id, req] of room.joinRequests.entries()) {
+      const ttl = req.status === 'pending' ? 10 * 60 * 1000 : 2 * 60 * 1000;
+      if (now - (req.updatedAt || req.createdAt) > ttl) {
+        room.joinRequests.delete(id);
+      }
+    }
+  }
+
+  _serializeJoinRequestsForHost(room) {
+    this._pruneJoinRequests(room);
+    const list = [];
+    for (const req of room.joinRequests.values()) {
+      if (req.status === 'pending') {
+        list.push({
+          id: req.id,
+          name: req.name,
+          createdAt: req.createdAt
+        });
+      }
+    }
+    list.sort((a, b) => a.createdAt - b.createdAt);
+    return list;
+  }
+
+  listRooms() {
+    this.cleanupStaleRooms();
+    const rooms = [];
+    for (const room of this.rooms.values()) {
+      if (!room.players || room.players.length === 0) continue;
+      const host = room.players[0];
+      const status =
+        room.status === 'waiting'
+          ? 'lobby'
+          : room.status === 'finished'
+            ? 'finished'
+            : 'playing';
+      rooms.push({
+        code: room.code,
+        gameId: room.gameId,
+        hostName: host?.name || 'Host',
+        status,
+        rawStatus: room.status,
+        visibility: room.visibility === 'private' ? 'private' : 'public',
+        playerCount: room.players.length,
+        maxPlayers: room.maxPlayers,
+        cardCount: room.cardCount,
+        peekSeconds: room.peekSeconds,
+        turnSeconds: room.turnSeconds,
+        skillsEnabled: Boolean(room.skillsEnabled),
+        createdAt: room.createdAt || room.updatedAt,
+        updatedAt: room.updatedAt
+      });
+    }
+    rooms.sort((a, b) => {
+      const rank = (s) => (s === 'lobby' ? 0 : s === 'playing' ? 1 : 2);
+      const rDiff = rank(a.status) - rank(b.status);
+      if (rDiff !== 0) return rDiff;
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+    return rooms;
+  }
+
+  requestJoin({ code, guestName, expectedGameId } = {}) {
     const room = this._getRoom(code);
     if (expectedGameId && expectedGameId !== room.gameId) {
       throw new RoomError(
         `Kode room ${room.code} adalah milik permainan ${room.gameName}, bukan permainan yang sedang Anda buka.`,
         400
+      );
+    }
+    if (room.status !== 'waiting') {
+      throw new RoomError('Pertandingan sedang berlangsung. Hanya room di lobi yang dapat menerima permintaan.', 409);
+    }
+    if (room.players.length >= room.maxPlayers) {
+      throw new RoomError(`Room sudah penuh (maksimal ${room.maxPlayers} pemain).`, 409);
+    }
+    const cleanName = sanitizeName(guestName, 'Tamu');
+    this._pruneJoinRequests(room);
+    let pendingCount = 0;
+    for (const req of room.joinRequests.values()) {
+      if (req.status === 'pending') pendingCount += 1;
+    }
+    if (pendingCount >= 12) {
+      throw new RoomError('Antrean permintaan masuk untuk room ini sedang penuh. Coba lagi sebentar.', 429);
+    }
+    const requestId = `req_${generateId(6)}`;
+    const requestToken = generateSecretToken();
+    const now = Date.now();
+    room.joinRequests.set(requestId, {
+      id: requestId,
+      token: requestToken,
+      name: cleanName,
+      status: 'pending',
+      reason: null,
+      approvedAuth: null,
+      createdAt: now,
+      updatedAt: now
+    });
+    room.updatedAt = now;
+    this._broadcast(room);
+    return {
+      requestId,
+      requestToken,
+      status: 'pending',
+      code: room.code,
+      hostName: room.players[0]?.name || 'Host'
+    };
+  }
+
+  getJoinRequestStatus({ code, requestId, requestToken } = {}) {
+    const normalized = normalizeCode(code);
+    const room = this.rooms.get(normalized);
+    if (!room) {
+      return { status: 'expired', message: 'Room sudah ditutup atau tidak ditemukan.' };
+    }
+    this._pruneJoinRequests(room);
+    const req = room.joinRequests.get(typeof requestId === 'string' ? requestId.trim() : '');
+    if (!req) {
+      return { status: 'expired', message: 'Permintaan masuk sudah kedaluwarsa.' };
+    }
+    if (!tokensMatch(req.token, requestToken)) {
+      throw new RoomError('Token permintaan tidak valid.', 401);
+    }
+    if (req.status === 'approved' && req.approvedAuth) {
+      return {
+        status: 'approved',
+        code: room.code,
+        playerId: req.approvedAuth.playerId,
+        playerIndex: req.approvedAuth.playerIndex,
+        room: this.serializeRoom(room, req.approvedAuth.playerIndex)
+      };
+    }
+    if (req.status === 'rejected') {
+      return {
+        status: 'rejected',
+        message: req.reason || 'Host menolak permintaan masuk Anda.'
+      };
+    }
+    if (room.status !== 'waiting') {
+      req.status = 'rejected';
+      req.reason = 'Pertandingan sudah dimulai oleh Host.';
+      req.updatedAt = Date.now();
+      return {
+        status: 'rejected',
+        message: req.reason
+      };
+    }
+    return { status: 'pending', code: room.code };
+  }
+
+  cancelJoinRequest({ code, requestId, requestToken } = {}) {
+    const normalized = normalizeCode(code);
+    const room = this.rooms.get(normalized);
+    if (!room || !room.joinRequests) return { ok: true };
+    const req = room.joinRequests.get(typeof requestId === 'string' ? requestId.trim() : '');
+    if (!req) return { ok: true };
+    if (!tokensMatch(req.token, requestToken)) {
+      throw new RoomError('Token permintaan tidak valid.', 401);
+    }
+    room.joinRequests.delete(req.id);
+    room.updatedAt = Date.now();
+    this._broadcast(room);
+    return { ok: true };
+  }
+
+  respondJoinRequest({ code, playerId, requestId, accept } = {}) {
+    const room = this._getRoom(code);
+    const playerIndex = this._requirePlayer(room, playerId);
+    if (playerIndex !== 0) {
+      throw new RoomError('Hanya host yang dapat memproses permintaan masuk.', 403);
+    }
+    if (room.status !== 'waiting') {
+      throw new RoomError('Permintaan hanya dapat diproses saat di ruang tunggu.', 409);
+    }
+    this._pruneJoinRequests(room);
+    const req = room.joinRequests.get(typeof requestId === 'string' ? requestId.trim() : '');
+    if (!req || req.status !== 'pending') {
+      throw new RoomError('Permintaan masuk tidak ditemukan atau sudah diproses.', 404);
+    }
+    if (!accept) {
+      req.status = 'rejected';
+      req.reason = 'Host menolak permintaan masuk Anda.';
+      req.updatedAt = Date.now();
+      room.updatedAt = Date.now();
+      this._broadcast(room);
+      return this.serializeRoom(room, playerIndex);
+    }
+    if (room.players.length >= room.maxPlayers) {
+      throw new RoomError(`Room sudah penuh (maksimal ${room.maxPlayers} pemain).`, 409);
+    }
+    const nextIdx = room.players.length;
+    const guestId = generateId(12);
+    room.players.push({
+      id: guestId,
+      name: req.name,
+      score: 0,
+      pairs: 0,
+      maxStreak: 0,
+      connected: true,
+      rematchReady: false,
+      surrendered: false,
+      skills: [],
+      buffs: { doublePoints: false, shield: false }
+    });
+    req.status = 'approved';
+    req.updatedAt = Date.now();
+    req.approvedAuth = { playerId: guestId, playerIndex: nextIdx };
+    room.updatedAt = Date.now();
+    room.lastEvent = {
+      id: this._nextEventId(room),
+      type: 'player_joined',
+      playerName: req.name,
+      playerIndex: nextIdx
+    };
+    this._broadcast(room);
+    return this.serializeRoom(room, playerIndex);
+  }
+
+  joinRoom({ code, guestName, playerId, expectedGameId, viaDirectory = false } = {}) {
+    const room = this._getRoom(code);
+    if (expectedGameId && expectedGameId !== room.gameId) {
+      throw new RoomError(
+        `Kode room ${room.code} adalah milik permainan ${room.gameName}, bukan permainan yang sedang Anda buka.`,
+        400
+      );
+    }
+    if (viaDirectory && room.visibility === 'private') {
+      throw new RoomError(
+        'Room ini bersifat Privat. Kirim permintaan masuk dan tunggu persetujuan Host.',
+        403
       );
     }
     const existingIdx = this._findPlayerIndex(room, playerId);
@@ -443,7 +704,7 @@ export class RoomManager {
     };
   }
 
-  updateConfig({ code, playerId, cardCount, peekSeconds, turnSeconds, maxPlayers, skillsEnabled } = {}) {
+  updateConfig({ code, playerId, cardCount, peekSeconds, turnSeconds, maxPlayers, skillsEnabled, visibility } = {}) {
     const room = this._getRoom(code);
     const playerIndex = this._requirePlayer(room, playerId);
 
@@ -491,6 +752,10 @@ export class RoomManager {
       room.skillsEnabled = Boolean(skillsEnabled);
     }
 
+    if (visibility !== undefined && visibility !== null) {
+      room.visibility = normalizeRoomVisibility(visibility, room.visibility || 'public');
+    }
+
     room.updatedAt = Date.now();
     room.lastEvent = {
       id: this._nextEventId(room),
@@ -499,7 +764,8 @@ export class RoomManager {
       peekSeconds: room.peekSeconds,
       turnSeconds: room.turnSeconds,
       maxPlayers: room.maxPlayers,
-      skillsEnabled: room.skillsEnabled
+      skillsEnabled: room.skillsEnabled,
+      visibility: room.visibility === 'private' ? 'private' : 'public'
     };
 
     this._broadcast(room);
@@ -568,6 +834,7 @@ export class RoomManager {
     }
 
     this._clearRoomTimers(room);
+    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
 
     const nextRound = room.round + 1;
     const nextStarter =
@@ -705,6 +972,7 @@ export class RoomManager {
     if (matchedPairs >= totalPairs) {
       room.status = 'finished';
       this._clearRoomTimers(room);
+    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
       const outcome = computeWinners(room.players);
       room.winner = outcome.winner;
       room.winners = outcome.winners;
@@ -1038,6 +1306,7 @@ export class RoomManager {
 
     if (activeIndices.length <= 1) {
       this._clearRoomTimers(room);
+    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
       for (const card of room.deck) {
         card.faceUp = true;
       }
@@ -1109,6 +1378,7 @@ export class RoomManager {
 
     if (room.players.length === 0) {
       this._clearRoomTimers(room);
+    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
       room.listeners.clear();
       this.rooms.delete(normalized);
       return { removed: true };
@@ -1116,6 +1386,7 @@ export class RoomManager {
 
     if (wasActiveMatch || wasHost) {
       this._clearRoomTimers(room);
+    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
       room.status = 'waiting';
       room.peekEndsAt = null;
       room.peekDurationMs = 0;
@@ -1232,6 +1503,8 @@ export class RoomManager {
       gameId: room.gameId,
       gameName: room.gameName,
       status: room.status,
+      visibility: room.visibility === 'private' ? 'private' : 'public',
+      joinRequests: viewerIndex === 0 ? this._serializeJoinRequestsForHost(room) : [],
       maxPlayers: room.maxPlayers,
       skillsEnabled: Boolean(room.skillsEnabled),
       cardCount: room.cardCount,
@@ -1285,6 +1558,7 @@ export class RoomManager {
     for (const [code, room] of this.rooms.entries()) {
       if (room.listeners.size === 0 && room.updatedAt < cutoff) {
         this._clearRoomTimers(room);
+    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
         this.rooms.delete(code);
       }
     }

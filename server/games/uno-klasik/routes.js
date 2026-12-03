@@ -26,6 +26,12 @@ export async function handleUnoRoutes({
   sendJson,
   readJsonBody
 }) {
+  if (method === 'GET' && pathname === '/api/uno/rooms') {
+    const rooms = unoRoomManager.listRooms();
+    sendJson(res, 200, { rooms });
+    return true;
+  }
+
   if (method === 'POST' && pathname === '/api/uno/rooms') {
     const body = await readJsonBody(req);
     const result = unoRoomManager.createRoom({
@@ -41,7 +47,8 @@ export async function handleUnoRoutes({
       turnSeconds: body.turnSeconds,
       mercyLimit: body.mercyLimit,
       enable07Rules: body.enable07Rules,
-      fillWithBots: body.fillWithBots
+      fillWithBots: body.fillWithBots,
+      visibility: body.visibility
     });
     sendJson(res, 201, result);
     return true;
@@ -156,7 +163,8 @@ export async function handleUnoRoutes({
         guestName: body.guestName,
         playerId,
         playerToken,
-        expectedGameId: body.expectedGameId
+        expectedGameId: body.expectedGameId,
+        viaDirectory: Boolean(body.viaDirectory)
       });
       sendJson(res, 200, result);
     } catch (err) {
@@ -197,7 +205,55 @@ export async function handleUnoRoutes({
       turnSeconds: body.turnSeconds,
       mercyLimit: body.mercyLimit,
       enable07Rules: body.enable07Rules,
-      fillWithBots: body.fillWithBots
+      fillWithBots: body.fillWithBots,
+      visibility: body.visibility
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'request-join') {
+    const body = await readJsonBody(req);
+    const result = unoRoomManager.requestJoin({
+      code,
+      guestName: body.guestName,
+      expectedGameId: body.expectedGameId
+    });
+    sendJson(res, 201, result);
+    return true;
+  }
+
+  if (method === 'POST' && action === 'request-status') {
+    const body = await readJsonBody(req);
+    const result = unoRoomManager.getJoinRequestStatus({
+      code,
+      requestId: body.requestId,
+      requestToken: body.requestToken
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'POST' && action === 'cancel-request') {
+    const body = await readJsonBody(req);
+    const result = unoRoomManager.cancelJoinRequest({
+      code,
+      requestId: body.requestId,
+      requestToken: body.requestToken
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'POST' && action === 'respond-request') {
+    const body = await readJsonBody(req);
+    const { playerId, playerToken } = getAuthFromRequest(req, body);
+    const room = unoRoomManager.respondJoinRequest({
+      code,
+      playerId,
+      playerToken,
+      requestId: body.requestId,
+      accept: Boolean(body.accept)
     });
     sendJson(res, 200, { room });
     return true;

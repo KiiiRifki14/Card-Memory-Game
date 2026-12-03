@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/styles.css?v=34" />
+  <link rel="stylesheet" href="/styles.css?v=35" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -931,7 +931,7 @@
             <p>Pilih cara bermain di bawah ini. Halaman <strong>Buat Room</strong> dan <strong>Masuk Room</strong> dipisahkan agar jelas.</p>
           </div>
 
-          <div class="mode-tabs is-four" role="tablist" aria-label="Pilih mode permainan Meja Memori">
+          <div class="mode-tabs is-five" role="tablist" aria-label="Pilih mode permainan Meja Memori">
             <button
               type="button"
               class="mode-tab is-active"
@@ -975,6 +975,17 @@
             >
               <strong>Masuk Room</strong>
               <span>Pakai Kode Teman</span>
+            </button>
+            <button
+              type="button"
+              class="mode-tab"
+              role="tab"
+              id="tab-online-browse"
+              aria-selected="false"
+              data-mode="online_browse"
+            >
+              <strong>Cari Server</strong>
+              <span>Lobi &amp; Publik</span>
             </button>
           </div>
         </div>
@@ -1067,6 +1078,14 @@
                 <div class="field">
                   <label for="input-host-name">Nama Anda (Host P1)</label>
                   <input type="text" id="input-host-name" maxlength="24" placeholder="Nama Host" autocomplete="off" />
+                </div>
+
+                <div class="player-count-row">
+                  <span class="field-inline-label">Akses Room</span>
+                  <div id="mem-visibility-grid" class="mini-pill-group is-two" role="group" aria-label="Akses room Meja Memori">
+                    <button type="button" class="count-pill is-selected" data-visibility="public">Publik (Bebas Masuk)</button>
+                    <button type="button" class="count-pill" data-visibility="private">Privat (Butuh ACC)</button>
+                  </div>
                 </div>
 
                 <div class="match-ticket">
@@ -1240,6 +1259,37 @@
             </div>
           </div>
         </div>
+
+        <!-- Stage C: Server Browser Meja Memori -->
+        <div id="mem-browse-stage" class="join-room-stage browse-stage" hidden>
+          <div class="join-room-card browse-server-card">
+            <div class="join-room-banner">
+              <div class="browse-head-row">
+                <span class="room-lock-chip">Daftar Server Live: Meja Memori</span>
+                <button type="button" id="mem-browse-refresh-btn" class="btn btn-wood-quiet btn-compact">Segarkan</button>
+              </div>
+              <h3>Server Aktif Meja Memori</h3>
+              <p>
+                Room <strong>Publik</strong> di lobi langsung bisa dimasuki. Room <strong>Privat</strong> mengirim permintaan masuk hingga disetujui (ACC) oleh Host.
+              </p>
+            </div>
+
+            <div class="field browse-name-field">
+              <label for="mem-browse-guest-name">Nama Tampilan Anda</label>
+              <input type="text" id="mem-browse-guest-name" maxlength="24" placeholder="Contoh: Budi" autocomplete="off" />
+            </div>
+
+            <div id="mem-request-wait-card" class="request-wait-banner" hidden>
+              <div>
+                <strong>Menunggu ACC dari Host</strong>
+                <p id="mem-request-wait-detail">Permintaan masuk telah dikirim...</p>
+              </div>
+              <button type="button" id="mem-request-cancel-btn" class="btn btn-wood-quiet btn-compact">Batalkan</button>
+            </div>
+
+            <div id="mem-server-list" class="server-browser-list" aria-live="polite"></div>
+          </div>
+        </div>
       </section>
 
       <!-- ============================================================
@@ -1270,6 +1320,22 @@
                 <button type="button" class="count-pill" data-players="3">3 Orang</button>
                 <button type="button" class="count-pill" data-players="4">4 Orang</button>
               </div>
+            </div>
+
+            <div class="player-count-row">
+              <span class="field-inline-label">Akses Room</span>
+              <div id="lobby-visibility-grid" class="mini-pill-group is-two" role="group" aria-label="Mode akses room Meja Memori">
+                <button type="button" class="count-pill is-selected" data-visibility="public">Publik</button>
+                <button type="button" class="count-pill" data-visibility="private">Privat (ACC Host)</button>
+              </div>
+            </div>
+
+            <div id="lobby-join-requests-wrap" class="lobby-requests-box" hidden>
+              <div class="lobby-requests-head">
+                <strong>Permintaan Masuk (<span id="lobby-requests-count">0</span>)</strong>
+                <span>Setujui agar pemain masuk ke lobi</span>
+              </div>
+              <div id="lobby-join-requests-list" class="lobby-requests-list"></div>
             </div>
 
             <div id="lobby-players-grid" class="lobby-players"></div>
@@ -1759,7 +1825,7 @@
             <p>Pilih mode <strong>UNO Klasik</strong> (108 kartu resmi), <strong>UNO No Mercy</strong> (174 kartu brutal + Mercy Rule), atau <strong>Kustom</strong> sesuai seleramu.</p>
           </div>
 
-          <div class="mode-tabs is-three" role="tablist" aria-label="Pilih mode permainan UNO Klasik">
+          <div class="mode-tabs is-four" role="tablist" aria-label="Pilih mode permainan UNO Klasik">
             <button type="button" class="mode-tab is-active" role="tab" id="uno-tab-solo" aria-selected="true" data-uno-mode="solo">
               <strong>Solo vs Bot AI</strong>
               <span>2-6 Kursi Meja</span>
@@ -1771,6 +1837,10 @@
             <button type="button" class="mode-tab" role="tab" id="uno-tab-online-join" aria-selected="false" data-uno-mode="online_join">
               <strong>Masuk Room</strong>
               <span>Pakai Kode Teman</span>
+            </button>
+            <button type="button" class="mode-tab" role="tab" id="uno-tab-online-browse" aria-selected="false" data-uno-mode="online_browse">
+              <strong>Cari Server</strong>
+              <span>Lobi &amp; Publik</span>
             </button>
           </div>
         </div>
@@ -1855,6 +1925,14 @@
                 <div class="field">
                   <label for="uno-input-host-name">Nama Anda (Host)</label>
                   <input type="text" id="uno-input-host-name" maxlength="24" placeholder="Nama Host" autocomplete="off" />
+                </div>
+
+                <div class="player-count-row">
+                  <span class="field-inline-label">Akses Room</span>
+                  <div id="uno-visibility-grid" class="mini-pill-group is-two" role="group" aria-label="Akses room UNO Klasik">
+                    <button type="button" class="count-pill is-selected" data-visibility="public">Publik (Bebas Masuk)</button>
+                    <button type="button" class="count-pill" data-visibility="private">Privat (Butuh ACC)</button>
+                  </div>
                 </div>
 
                 <div class="skill-toggle-row config-subcard is-skill-card">
@@ -2129,6 +2207,36 @@
             </div>
           </div>
         </div>
+
+        <div id="uno-browse-stage" class="join-room-stage browse-stage" hidden>
+          <div class="join-room-card browse-server-card">
+            <div class="join-room-banner">
+              <div class="browse-head-row">
+                <span class="room-lock-chip">Daftar Server Live: UNO Klasik &amp; No Mercy</span>
+                <button type="button" id="uno-browse-refresh-btn" class="btn btn-wood-quiet btn-compact">Segarkan</button>
+              </div>
+              <h3>Server Aktif UNO</h3>
+              <p>
+                Room <strong>Publik</strong> di lobi langsung masuk otomatis. Room <strong>Privat</strong> memerlukan persetujuan (ACC) Host sebelum masuk lobi.
+              </p>
+            </div>
+
+            <div class="field browse-name-field">
+              <label for="uno-browse-guest-name">Nama Tampilan Anda</label>
+              <input type="text" id="uno-browse-guest-name" maxlength="24" placeholder="Contoh: Raka" autocomplete="off" />
+            </div>
+
+            <div id="uno-request-wait-card" class="request-wait-banner" hidden>
+              <div>
+                <strong>Menunggu ACC dari Host</strong>
+                <p id="uno-request-wait-detail">Permintaan masuk telah dikirim...</p>
+              </div>
+              <button type="button" id="uno-request-cancel-btn" class="btn btn-wood-quiet btn-compact">Batalkan</button>
+            </div>
+
+            <div id="uno-server-list" class="server-browser-list" aria-live="polite"></div>
+          </div>
+        </div>
       </section>
 
       <!-- ============================================================
@@ -2188,6 +2296,22 @@
                 <button type="button" class="count-pill" data-players="5">5 Orang</button>
                 <button type="button" class="count-pill" data-players="6">6 Orang</button>
               </div>
+            </div>
+
+            <div class="player-count-row">
+              <span class="field-inline-label">Akses Room</span>
+              <div id="uno-lobby-visibility-grid" class="mini-pill-group is-two" role="group" aria-label="Mode akses room UNO">
+                <button type="button" class="count-pill is-selected" data-visibility="public">Publik</button>
+                <button type="button" class="count-pill" data-visibility="private">Privat (ACC Host)</button>
+              </div>
+            </div>
+
+            <div id="uno-lobby-join-requests-wrap" class="lobby-requests-box" hidden>
+              <div class="lobby-requests-head">
+                <strong>Permintaan Masuk (<span id="uno-lobby-requests-count">0</span>)</strong>
+                <span>Setujui agar pemain masuk ke lobi</span>
+              </div>
+              <div id="uno-lobby-join-requests-list" class="lobby-requests-list"></div>
             </div>
 
             <div id="uno-lobby-players" class="lobby-players"></div>
@@ -2880,6 +3004,6 @@
     </aside>
   </div>
 
-  <script type="module" src="/js/core/app.js?v=25"></script>
+  <script type="module" src="/js/core/app.js?v=26"></script>
 </body>
 </html>

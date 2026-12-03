@@ -14,6 +14,12 @@ export async function handleMejaMemoriRoutes({
   sendJson,
   readJsonBody
 }) {
+  if (method === 'GET' && pathname === '/api/rooms') {
+    const rooms = roomManager.listRooms();
+    sendJson(res, 200, { rooms });
+    return true;
+  }
+
   if (method === 'POST' && pathname === '/api/rooms') {
     const body = await readJsonBody(req);
     const result = roomManager.createRoom({
@@ -22,7 +28,8 @@ export async function handleMejaMemoriRoutes({
       peekSeconds: body.peekSeconds,
       turnSeconds: body.turnSeconds,
       maxPlayers: body.maxPlayers,
-      skillsEnabled: body.skillsEnabled
+      skillsEnabled: body.skillsEnabled,
+      visibility: body.visibility
     });
     sendJson(res, 201, result);
     return true;
@@ -118,7 +125,8 @@ export async function handleMejaMemoriRoutes({
         code,
         guestName: body.guestName,
         playerId: body.playerId,
-        expectedGameId: body.expectedGameId
+        expectedGameId: body.expectedGameId,
+        viaDirectory: Boolean(body.viaDirectory)
       });
       sendJson(res, 200, result);
     } catch (err) {
@@ -150,7 +158,53 @@ export async function handleMejaMemoriRoutes({
       peekSeconds: body.peekSeconds,
       turnSeconds: body.turnSeconds,
       maxPlayers: body.maxPlayers,
-      skillsEnabled: body.skillsEnabled
+      skillsEnabled: body.skillsEnabled,
+      visibility: body.visibility
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'request-join') {
+    const body = await readJsonBody(req);
+    const result = roomManager.requestJoin({
+      code,
+      guestName: body.guestName,
+      expectedGameId: body.expectedGameId
+    });
+    sendJson(res, 201, result);
+    return true;
+  }
+
+  if (method === 'POST' && action === 'request-status') {
+    const body = await readJsonBody(req);
+    const result = roomManager.getJoinRequestStatus({
+      code,
+      requestId: body.requestId,
+      requestToken: body.requestToken
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'POST' && action === 'cancel-request') {
+    const body = await readJsonBody(req);
+    const result = roomManager.cancelJoinRequest({
+      code,
+      requestId: body.requestId,
+      requestToken: body.requestToken
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  if (method === 'POST' && action === 'respond-request') {
+    const body = await readJsonBody(req);
+    const room = roomManager.respondJoinRequest({
+      code,
+      playerId: body.playerId,
+      requestId: body.requestId,
+      accept: Boolean(body.accept)
     });
     sendJson(res, 200, { room });
     return true;

@@ -70,7 +70,7 @@ export class OnlineClient {
     }
   }
 
-  async createRoom({ hostName, cardCount, peekSeconds, turnSeconds, maxPlayers, skillsEnabled }) {
+  async createRoom({ hostName, cardCount, peekSeconds, turnSeconds, maxPlayers, skillsEnabled, visibility = 'public' }) {
     const data = await apiJson('/api/rooms', {
       method: 'POST',
       body: JSON.stringify({
@@ -79,7 +79,8 @@ export class OnlineClient {
         peekSeconds,
         turnSeconds,
         maxPlayers,
-        skillsEnabled
+        skillsEnabled,
+        visibility
       })
     });
     this.code = data.room.code;
@@ -102,7 +103,7 @@ export class OnlineClient {
     return data.info;
   }
 
-  async joinRoom({ code, guestName, playerId, expectedGameId = MEJA_MEMORI_GAME_ID }) {
+  async joinRoom({ code, guestName, playerId, expectedGameId = MEJA_MEMORI_GAME_ID, viaDirectory = false }) {
     const cleanCode = String(code || '').trim().toUpperCase();
     if (!cleanCode) {
       throw new Error('Masukkan kode room terlebih dahulu.');
@@ -110,7 +111,7 @@ export class OnlineClient {
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/join`, {
       method: 'POST',
-      body: JSON.stringify({ guestName, playerId, expectedGameId })
+      body: JSON.stringify({ guestName, playerId, expectedGameId, viaDirectory })
     });
     this.code = data.room.code;
     this.playerId = data.playerId;
@@ -121,7 +122,7 @@ export class OnlineClient {
     return data.room;
   }
 
-  async updateConfig({ cardCount, peekSeconds, turnSeconds, maxPlayers, skillsEnabled } = {}) {
+  async updateConfig({ cardCount, peekSeconds, turnSeconds, maxPlayers, skillsEnabled, visibility } = {}) {
     if (!this.code || !this.playerId) return null;
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/config`, {
       method: 'POST',
@@ -131,7 +132,8 @@ export class OnlineClient {
         peekSeconds,
         turnSeconds,
         maxPlayers,
-        skillsEnabled
+        skillsEnabled,
+        visibility
       })
     });
     if (data.room) {
@@ -289,6 +291,61 @@ export class OnlineClient {
         this.onConnectionChange?.('disconnected');
       }
     });
+  }
+
+  async listRooms() {
+    const data = await apiJson('/api/rooms', { method: 'GET' });
+    return Array.isArray(data?.rooms) ? data.rooms : [];
+  }
+
+  async requestJoin({ code, guestName, expectedGameId = MEJA_MEMORI_GAME_ID }) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    return apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/request-join`, {
+      method: 'POST',
+      body: JSON.stringify({ guestName, expectedGameId })
+    });
+  }
+
+  async getJoinRequestStatus({ code, requestId, requestToken }) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    return apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/request-status`, {
+      method: 'POST',
+      body: JSON.stringify({ requestId, requestToken })
+    });
+  }
+
+  async cancelJoinRequest({ code, requestId, requestToken }) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    return apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/cancel-request`, {
+      method: 'POST',
+      body: JSON.stringify({ requestId, requestToken })
+    });
+  }
+
+  async respondJoinRequest({ requestId, accept }) {
+    if (!this.code || !this.playerId) return null;
+    const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/respond-request`, {
+      method: 'POST',
+      body: JSON.stringify({
+        playerId: this.playerId,
+        requestId,
+        accept: Boolean(accept)
+      })
+    });
+    if (data.room) {
+      this.onRoomState?.(data.room, this.playerIndex);
+    }
+    return data.room;
+  }
+
+  applyApprovedJoin({ code, playerId, playerIndex, room }) {
+    this.code = String(code || room?.code || '').trim().toUpperCase();
+    this.playerId = playerId;
+    this.playerIndex = playerIndex;
+    this.saveSession();
+    this.connectEvents();
+    this.onRoomState?.(room, this.playerIndex);
+    return room;
   }
 
   closeStream() {

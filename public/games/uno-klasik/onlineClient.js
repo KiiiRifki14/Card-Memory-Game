@@ -112,7 +112,8 @@ export class UnoOnlineClient {
     turnSeconds = 20,
     mercyLimit = 0,
     enable07Rules = false,
-    fillWithBots = false
+    fillWithBots = false,
+    visibility = 'public'
   }) {
     const data = await this._request('/api/uno/rooms', {
       method: 'POST',
@@ -130,7 +131,8 @@ export class UnoOnlineClient {
         turnSeconds,
         mercyLimit,
         enable07Rules,
-        fillWithBots
+        fillWithBots,
+        visibility
       }
     });
     this.code = data.room.code;
@@ -153,7 +155,7 @@ export class UnoOnlineClient {
     return data.info;
   }
 
-  async joinRoom({ code, guestName, playerId = null, playerToken = null, expectedGameId = UNO_Klasik_GAME_ID }) {
+  async joinRoom({ code, guestName, playerId = null, playerToken = null, expectedGameId = UNO_Klasik_GAME_ID, viaDirectory = false }) {
     const cleanCode = String(code || '').trim().toUpperCase();
     if (!cleanCode) throw new Error('Masukkan kode room terlebih dahulu.');
 
@@ -161,7 +163,7 @@ export class UnoOnlineClient {
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/join`, {
       method: 'POST',
       useToken: false,
-      body: { guestName, playerId, playerToken: tokenToSend, expectedGameId }
+      body: { guestName, playerId, playerToken: tokenToSend, expectedGameId, viaDirectory }
     });
     this.code = data.room.code;
     this.playerId = data.playerId;
@@ -298,7 +300,8 @@ export class UnoOnlineClient {
     turnSeconds,
     mercyLimit,
     enable07Rules,
-    fillWithBots
+    fillWithBots,
+    visibility
   }) {
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/config`, {
       method: 'POST',
@@ -315,7 +318,8 @@ export class UnoOnlineClient {
         turnSeconds,
         mercyLimit,
         enable07Rules,
-        fillWithBots
+        fillWithBots,
+        visibility
       }
     });
     if (data.room) this._applyRoom(data.room);
@@ -462,6 +466,62 @@ export class UnoOnlineClient {
     });
     if (data.room) this._applyRoom(data.room);
     return data.room;
+  }
+
+  async listRooms() {
+    const data = await this._request('/api/uno/rooms', {
+      method: 'GET',
+      useToken: false
+    });
+    return Array.isArray(data?.rooms) ? data.rooms : [];
+  }
+
+  async requestJoin({ code, guestName, expectedGameId = UNO_Klasik_GAME_ID }) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    return this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/request-join`, {
+      method: 'POST',
+      useToken: false,
+      body: { guestName, expectedGameId }
+    });
+  }
+
+  async getJoinRequestStatus({ code, requestId, requestToken }) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    return this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/request-status`, {
+      method: 'POST',
+      useToken: false,
+      body: { requestId, requestToken }
+    });
+  }
+
+  async cancelJoinRequest({ code, requestId, requestToken }) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    return this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/cancel-request`, {
+      method: 'POST',
+      useToken: false,
+      body: { requestId, requestToken }
+    });
+  }
+
+  async respondJoinRequest({ requestId, accept }) {
+    const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/respond-request`, {
+      method: 'POST',
+      body: { playerId: this.playerId, requestId, accept: Boolean(accept) }
+    });
+    if (data.room) this._applyRoom(data.room);
+    return data.room;
+  }
+
+  async applyApprovedJoin({ code, playerId, playerToken, room }) {
+    this.manualDisconnect = false;
+    this.code = String(code || room?.code || '').trim().toUpperCase();
+    this.playerId = playerId;
+    this.playerToken = playerToken;
+    this.playerIndex = Number.isInteger(room?.viewerIndex) ? room.viewerIndex : null;
+    this.saveSession();
+    await this.connectEvents();
+    this._applyRoom(room);
+    return room;
   }
 
   async leaveRoom() {
