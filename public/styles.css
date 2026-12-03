@@ -6840,3 +6840,1518 @@ input:disabled {
     max-width: calc(100vw - 20px);
   }
 }
+
+/* =====================================================
+   MOBILE NAVIGATION DRAWER & COMPACT RESPONSIVE SYSTEM
+   (Preserves >= 980px Desktop Layout Completely Intact)
+   ===================================================== */
+.mobile-nav-toggle,
+.play-hamburger-btn,
+.play-fs-only-btn {
+  display: none;
+}
+
+.play-actions-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mobile-nav-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  background: rgba(16, 9, 4, 0.56);
+}
+
+.mobile-nav-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  width: min(296px, 84vw);
+  max-height: 100dvh;
+  overflow-y: auto;
+  padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #432917 0%, #2C180B 100%);
+  color: #FFF7E4;
+  border-left: 2px solid var(--wood-oak);
+  box-shadow: -12px 0 36px rgba(10, 5, 2, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: mobileDrawerIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.mobile-nav-drawer[hidden],
+.mobile-nav-backdrop[hidden] {
+  display: none;
+}
+
+@keyframes mobileDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.mobile-nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(251, 241, 222, 0.16);
+}
+
+.mobile-nav-head strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #FFE082;
+}
+
+.mobile-nav-close-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(251, 241, 222, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFF7E4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobile-nav-link {
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--ink-on-dark);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.88rem;
+  display: flex;
+  align-items: center;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.mobile-nav-link.is-active,
+.mobile-nav-link:hover {
+  background: rgba(245, 184, 61, 0.18);
+  color: #FFD067;
+}
+
+.mobile-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(251, 241, 222, 0.14);
+}
+
+.mobile-nav-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-on-dark-muted);
+}
+
+.mobile-nav-btn {
+  width: 100%;
+  min-height: 42px;
+  justify-content: center;
+  font-size: 0.82rem;
+}
+
+.mobile-nav-duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.mobile-nav-duo .btn {
+  min-height: 40px;
+  font-size: 0.78rem;
+  padding: 0 8px;
+}
+
+@media (max-width: 979px) {
+  .site-header {
+    min-height: 48px;
+  }
+
+  .site-header-inner {
+    width: 100%;
+    padding: 5px 12px;
+    gap: 8px;
+  }
+
+  .brand-home-btn {
+    min-height: 40px;
+    gap: 8px;
+  }
+
+  .brand-logo-img {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+
+  .brand-name {
+    font-size: 0.96rem;
+  }
+
+  .brand-sub,
+  .site-nav,
+  #sound-toggle-btn,
+  #rules-toggle-btn,
+  #join-room-dropdown,
+  #nav-quick-memory-btn {
+    display: none;
+  }
+
+  .mobile-nav-toggle {
+    display: inline-flex;
+    min-height: 40px;
+    padding: 0 11px;
+    gap: 6px;
+    font-size: 0.8rem;
+    border-radius: 9px;
+  }
+
+  /* Compact Hub Carousel for Mobile & Tablet */
+  .hub-shell {
+    min-height: calc(100dvh - 48px);
+    padding: 10px 12px 26px;
+    gap: 8px;
+  }
+
+  .hub-plaque-wrap {
+    padding-top: 22px;
+  }
+
+  .hub-plaque-cards {
+    top: -33px;
+    transform: translateX(-50%) scale(0.68);
+  }
+
+  .hub-plaque {
+    padding: 11px 16px 8px;
+    min-width: 0;
+    max-width: 260px;
+    border-width: 3px;
+    border-radius: 13px;
+  }
+
+  .hub-plaque h2 {
+    font-size: 1.05rem;
+  }
+
+  .hub-mascot-img {
+    width: 120px;
+  }
+
+  .hub-game-card {
+    flex: 0 0 176px;
+    min-width: 176px;
+    max-width: 188px;
+    border-radius: 14px;
+    padding: 3px;
+  }
+
+  .hub-card-inner {
+    padding: 8px 8px 9px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+
+  .hub-card-badge {
+    font-size: 0.64rem;
+    padding: 2px 7px;
+  }
+
+  .hub-card-art {
+    height: 62px;
+  }
+
+  .hub-card-art svg {
+    max-height: 60px;
+  }
+
+  .hub-art-img {
+    width: 60px;
+    height: 60px;
+  }
+
+  .hub-card-info h3 {
+    font-size: 0.9rem;
+  }
+
+  .hub-card-info p {
+    font-size: 0.65rem;
+  }
+
+  .hub-play-pill {
+    min-height: 40px;
+    font-size: 0.78rem;
+  }
+
+  .hub-mini-link {
+    font-size: 0.68rem;
+    min-height: 30px;
+    padding: 2px 4px;
+  }
+
+  /* Compact Desk Setup & Online Lobbies across all games */
+  .desk-shell,
+  .desk-shell.is-uno-desk {
+    width: 100%;
+    padding: 10px 10px 24px;
+    gap: 9px;
+  }
+
+  .desk-subbar {
+    gap: 6px;
+  }
+
+  .desk-subbar .btn {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 0.74rem;
+  }
+
+  .desk-crumb {
+    font-size: 0.72rem;
+  }
+
+  .game-lobby-header,
+  .desk-shell.is-uno-desk .game-lobby-header {
+    padding: 11px 12px;
+    gap: 9px;
+    border-radius: 13px;
+  }
+
+  .game-badge-pill {
+    font-size: 0.64rem;
+    padding: 2px 8px;
+  }
+
+  .game-lobby-title h2,
+  .desk-shell.is-uno-desk .game-lobby-header h2,
+  .lobby-top h2 {
+    font-size: 1.12rem;
+  }
+
+  .game-lobby-title p {
+    font-size: 0.74rem;
+    line-height: 1.4;
+  }
+
+  .mode-tabs {
+    padding: 4px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+
+  .mode-tabs.is-two,
+  .mode-tabs.is-three,
+  .mode-tabs.is-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .mode-tabs.is-three > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .mode-tab {
+    min-height: 40px;
+    padding: 5px 7px;
+    border-radius: 7px;
+  }
+
+  .mode-tab strong {
+    font-size: 0.78rem;
+  }
+
+  .mode-tab span {
+    font-size: 0.64rem;
+  }
+
+  .workspace-grid,
+  .desk-shell.is-uno-desk .workspace-grid {
+    gap: 10px;
+  }
+
+  .pane,
+  .desk-shell.is-uno-desk .pane-wood,
+  .desk-shell.is-uno-desk .pane-config,
+  .pane-config.is-uno-compact {
+    padding: 11px 12px;
+    gap: 9px;
+    border-radius: 13px;
+  }
+
+  .pane-card-head h3 {
+    font-size: 0.98rem;
+  }
+
+  .pane-card-head p,
+  .online-card-note {
+    font-size: 0.73rem;
+  }
+
+  .field-inline-label,
+  .pane-wood .field label,
+  .join-room-form-body label {
+    font-size: 0.74rem;
+  }
+
+  .field input {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 0.88rem;
+    border-radius: 9px;
+  }
+
+  .input-code.is-hero-code {
+    min-height: 44px;
+    font-size: 1.18rem;
+  }
+
+  .match-ticket,
+  .desk-shell.is-uno-desk .match-ticket {
+    padding: 8px 10px;
+    gap: 4px;
+    border-radius: 10px;
+  }
+
+  .ticket-row {
+    font-size: 0.73rem;
+  }
+
+  .ticket-row strong {
+    font-size: 0.8rem;
+  }
+
+  .config-subcard,
+  .pane-config.is-uno-compact .config-subcard,
+  .config-subcard.is-skill-card,
+  .pane-config.is-uno-compact .config-subcard.is-skill-card {
+    padding: 9px 10px;
+    gap: 6px;
+    border-radius: 10px;
+  }
+
+  .block-label,
+  .pane-config.is-uno-compact .block-label {
+    font-size: 0.8rem;
+  }
+
+  .block-hint,
+  .pane-config.is-uno-compact .block-hint {
+    font-size: 0.69rem;
+  }
+
+  .count-pill,
+  .pane-config.is-uno-compact .count-pill {
+    min-height: 38px;
+    padding: 4px 5px;
+    font-size: 0.73rem;
+    border-radius: 8px;
+  }
+
+  .count-pill strong,
+  .pane-config.is-uno-compact .count-pill strong {
+    font-size: 0.78rem;
+  }
+
+  .count-pill span,
+  .pane-config.is-uno-compact .count-pill span {
+    font-size: 0.62rem;
+  }
+
+  .desk-shell .btn-lg,
+  .desk-shell.is-uno-desk .btn-lg,
+  .desk-shell .btn-wide {
+    min-height: 42px;
+    padding: 6px 12px;
+    font-size: 0.82rem;
+    border-radius: 10px;
+  }
+
+  .lobby-code-box {
+    padding: 8px 10px;
+    border-radius: 10px;
+  }
+
+  .code-value {
+    font-size: 1.18rem;
+    letter-spacing: 0.12em;
+  }
+
+  .lobby-seat,
+  .player-slot {
+    padding: 8px 10px;
+    gap: 8px;
+    border-radius: 10px;
+  }
+
+  .seat-badge {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+    font-size: 0.7rem;
+    border-radius: 8px;
+  }
+
+  .seat-meta strong,
+  .slot-name {
+    font-size: 0.82rem;
+  }
+
+  .seat-meta span,
+  .slot-status {
+    font-size: 0.68rem;
+  }
+
+  .join-room-card {
+    padding: 14px 12px;
+    gap: 12px;
+    border-radius: 15px;
+  }
+
+  .join-room-banner h3 {
+    font-size: 1.18rem;
+  }
+
+  .join-room-banner p {
+    font-size: 0.76rem;
+  }
+}
+
+@media (min-width: 540px) and (max-width: 979px) {
+  .catalog-secondary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 720px) {
+  .band-inner {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  /* Hero Mobile Scale (compact, crisp, zero bloat) */
+  .hero-band {
+    min-height: auto;
+    padding: 16px 0 22px;
+  }
+
+  .hero-copy {
+    gap: 9px;
+  }
+
+  .hero-copy h1 {
+    font-size: clamp(1.36rem, 5.4vw, 1.82rem);
+    line-height: 1.12;
+  }
+
+  .hero-copy h1 em {
+    text-decoration-thickness: 2.5px;
+    text-underline-offset: 4px;
+  }
+
+  .hero-lead {
+    font-size: clamp(0.76rem, 3vw, 0.84rem);
+    line-height: 1.46;
+  }
+
+  .hero-cta-row {
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .hero-cta-row .btn,
+  .hero-cta-row .btn-lg {
+    flex: 1 1 124px;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 0.79rem;
+    border-radius: 9px;
+  }
+
+  .hero-chips {
+    margin-top: 4px;
+    padding-top: 9px;
+    gap: 6px 12px;
+  }
+
+  .hero-chips li {
+    font-size: 0.72rem;
+    gap: 4px;
+  }
+
+  .hero-chips svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  /* Catalog Mobile Scale */
+  .catalog-band {
+    padding: 20px 0 24px;
+  }
+
+  .section-head {
+    margin-bottom: 14px;
+    gap: 9px;
+  }
+
+  .heading-icon-badge svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .section-head h2 {
+    font-size: clamp(1.12rem, 4.4vw, 1.38rem);
+  }
+
+  .section-head p {
+    font-size: 0.75rem;
+    line-height: 1.42;
+  }
+
+  .game-feature-flagship {
+    margin-bottom: 12px;
+    border-radius: 13px;
+  }
+
+  .flagship-plate {
+    padding: 13px 12px;
+    gap: 8px;
+  }
+
+  .plate-card-stack {
+    padding: 2px 0;
+  }
+
+  .plate-mini-card {
+    width: 60px;
+    height: 82px;
+    border-radius: 7px;
+  }
+
+  .plate-mini-card svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .mini-num {
+    top: 7px;
+    left: 6px;
+    font-size: 0.62rem;
+  }
+
+  .mini-diamond {
+    width: 16px;
+    height: 16px;
+  }
+
+  .plate-caption {
+    gap: 10px;
+    font-size: 0.7rem;
+  }
+
+  .flagship-body,
+  .game-card-secondary,
+  .game-card-upcoming {
+    padding: 12px 13px;
+    gap: 7px;
+    border-radius: 13px;
+  }
+
+  .game-meta-line {
+    gap: 6px;
+  }
+
+  .status-tag {
+    font-size: 0.64rem;
+    padding: 2px 8px;
+  }
+
+  .meta-text {
+    font-size: 0.69rem;
+  }
+
+  .tile-swatch {
+    width: 22px;
+    height: 22px;
+    font-size: 0.68rem;
+    border-radius: 5px;
+  }
+
+  .flagship-body h3,
+  .game-card-secondary h3,
+  .game-card-upcoming h3 {
+    font-size: 1.06rem;
+    line-height: 1.16;
+  }
+
+  .flagship-body p,
+  .game-card-secondary p,
+  .game-card-upcoming p {
+    font-size: 0.76rem;
+    line-height: 1.42;
+  }
+
+  .flagship-specs,
+  .secondary-specs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 7px 0;
+    margin: 2px 0;
+  }
+
+  .flagship-specs dt,
+  .secondary-specs dt {
+    font-size: 0.58rem;
+  }
+
+  .flagship-specs dd,
+  .secondary-specs dd {
+    font-size: 0.73rem;
+    line-height: 1.2;
+  }
+
+  .card-action-row {
+    gap: 7px;
+    padding-top: 3px;
+  }
+
+  .card-action-row .btn {
+    min-height: 40px;
+    padding: 0 10px;
+    font-size: 0.76rem;
+    border-radius: 9px;
+    flex: 1 1 118px;
+  }
+
+  .game-card-upcoming.is-full-row {
+    margin-top: 12px;
+    padding-right: 13px;
+  }
+
+  .upcoming-board-art {
+    width: 90px;
+    opacity: 0.9;
+  }
+
+  /* Highlights, Flow & Footer Mobile Scale */
+  .highlights-band {
+    padding: 22px 0 0;
+  }
+
+  .highlights-grid {
+    gap: 16px;
+  }
+
+  .highlights-intro {
+    gap: 10px;
+  }
+
+  .highlights-intro h2 {
+    font-size: 1.14rem;
+    margin-bottom: 6px;
+  }
+
+  .highlights-intro p {
+    font-size: 0.76rem;
+    line-height: 1.44;
+  }
+
+  .perks-mascot-art {
+    width: min(168px, 48vw);
+  }
+
+  .highlights-list {
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+
+  .highlights-list li {
+    padding: 10px 11px 10px 44px;
+    border-radius: 11px;
+  }
+
+  .highlights-list li::before {
+    left: 10px;
+    top: 10px;
+    width: 26px;
+    height: 26px;
+    font-size: 0.74rem;
+  }
+
+  .highlights-list h3 {
+    font-size: 0.88rem;
+    margin-bottom: 2px;
+  }
+
+  .highlights-list p {
+    font-size: 0.74rem;
+    line-height: 1.4;
+  }
+
+  .flow-band {
+    padding: 20px 0 24px;
+  }
+
+  .flow-two-col {
+    gap: 10px;
+  }
+
+  .flow-track {
+    gap: 11px;
+    padding: 9px 0 11px;
+  }
+
+  .flow-medallion {
+    width: 40px;
+    height: 40px;
+  }
+
+  .flow-medallion svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .flow-track h3 {
+    font-size: 0.9rem;
+  }
+
+  .flow-track p {
+    font-size: 0.75rem;
+    line-height: 1.42;
+  }
+
+  .site-footer {
+    padding: 16px 0 14px;
+  }
+
+  .footer-nav {
+    gap: 12px;
+  }
+
+  .footer-nav a,
+  .footer-links .footer-btn,
+  .footer-copy,
+  .footer-socials {
+    font-size: 0.73rem;
+  }
+
+  .footer-links {
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* Modals & Tables Compact Mobile Styling */
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-card {
+    padding: 14px 14px;
+    gap: 9px;
+    border-radius: 14px;
+    max-height: calc(100% - 20px);
+  }
+
+  .modal-card h2 {
+    font-size: 1.12rem;
+  }
+
+  .modal-subtitle,
+  .modal-note {
+    font-size: 0.76rem;
+  }
+
+  .rules-list {
+    font-size: 0.78rem;
+    gap: 6px;
+    padding-left: 16px;
+  }
+
+  .uno-points-table {
+    font-size: 0.76rem;
+  }
+
+  .uno-points-table th,
+  .uno-points-table td {
+    padding: 5px 7px;
+  }
+
+  .result-hero-banner {
+    padding: 9px 11px;
+    gap: 9px;
+  }
+
+  .result-trophy-img {
+    width: 38px;
+    height: 38px;
+  }
+
+  .summary-box {
+    padding: 7px 9px;
+  }
+
+  .summary-val {
+    font-size: 1.06rem;
+  }
+
+  .modal-actions .btn,
+  .result-modal-card .modal-actions .btn {
+    min-height: 40px;
+    font-size: 0.8rem;
+    padding: 0 12px;
+  }
+
+  .preset-grid.cols-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 359px) {
+  .flagship-specs,
+  .secondary-specs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* =====================================================
+   MOBILE PLAY LANDSCAPE STAGE (Forced 90deg CSS OR Native Mobile Landscape)
+   Covers all 3 games (UNO Klasik/No Mercy, Meja Memori, Urut Kilat)
+   ===================================================== */
+.app-shell.is-playing.is-force-landscape {
+  position: fixed;
+  top: 0;
+  left: 100vw;
+  width: 100dvh;
+  height: 100vw;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  transform: rotate(90deg);
+  transform-origin: top left;
+  overflow: hidden;
+  z-index: 50;
+  padding: 4px max(6px, env(safe-area-inset-bottom)) 4px max(6px, env(safe-area-inset-top));
+  gap: 4px;
+}
+
+.app-shell.is-playing.is-mobile-landscape-play {
+  height: 100dvh;
+  overflow: hidden;
+  padding: 3px max(6px, env(safe-area-inset-right)) 3px max(6px, env(safe-area-inset-left));
+  gap: 3px;
+}
+
+.app-shell.is-playing.is-force-landscape .play-topbar,
+.app-shell.is-playing.is-mobile-landscape-play .play-topbar {
+  flex-wrap: nowrap;
+  min-height: 34px;
+  padding: 2px 8px;
+  gap: 6px;
+  border-radius: 10px;
+}
+
+.app-shell.is-playing.is-force-landscape .play-brand,
+.app-shell.is-playing.is-mobile-landscape-play .play-brand {
+  gap: 6px;
+}
+
+.app-shell.is-playing.is-force-landscape .play-brand .brand-svg,
+.app-shell.is-playing.is-mobile-landscape-play .play-brand .brand-svg {
+  width: 18px;
+  height: 18px;
+}
+
+.app-shell.is-playing.is-force-landscape .play-title,
+.app-shell.is-playing.is-mobile-landscape-play .play-title {
+  font-size: 0.78rem;
+}
+
+.app-shell.is-playing.is-force-landscape .play-subtitle,
+.app-shell.is-playing.is-mobile-landscape-play .play-subtitle {
+  display: none;
+}
+
+.app-shell.is-playing.is-force-landscape .play-hud-center,
+.app-shell.is-playing.is-mobile-landscape-play .play-hud-center {
+  order: 0;
+  flex: 1 1 auto;
+  flex-basis: auto;
+  min-width: 0;
+  border-top: none;
+  padding-top: 0;
+  justify-content: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.app-shell.is-playing.is-force-landscape .play-hud-center::-webkit-scrollbar,
+.app-shell.is-playing.is-mobile-landscape-play .play-hud-center::-webkit-scrollbar {
+  display: none;
+}
+
+.app-shell.is-playing.is-force-landscape .hud-solo-inline,
+.app-shell.is-playing.is-mobile-landscape-play .hud-solo-inline {
+  gap: 9px;
+  flex-wrap: nowrap;
+}
+
+.app-shell.is-playing.is-force-landscape .inline-stat span,
+.app-shell.is-playing.is-mobile-landscape-play .inline-stat span {
+  font-size: 0.64rem;
+}
+
+.app-shell.is-playing.is-force-landscape .inline-stat strong,
+.app-shell.is-playing.is-mobile-landscape-play .inline-stat strong {
+  font-size: 0.82rem;
+}
+
+.app-shell.is-playing.is-force-landscape .hud-multi-players,
+.app-shell.is-playing.is-mobile-landscape-play .hud-multi-players,
+.app-shell.is-playing.is-force-landscape #uno-hud-players,
+.app-shell.is-playing.is-mobile-landscape-play #uno-hud-players {
+  flex-wrap: nowrap;
+  gap: 4px;
+  justify-content: flex-start;
+}
+
+.app-shell.is-playing.is-force-landscape .score-pill,
+.app-shell.is-playing.is-mobile-landscape-play .score-pill {
+  padding: 2px 6px;
+  gap: 3px;
+  font-size: 0.67rem;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.app-shell.is-playing.is-force-landscape .score-pill.is-active,
+.app-shell.is-playing.is-mobile-landscape-play .score-pill.is-active {
+  transform: none;
+}
+
+.app-shell.is-playing.is-force-landscape .player-badge,
+.app-shell.is-playing.is-mobile-landscape-play .player-badge {
+  font-size: 0.56rem;
+  padding: 1px 4px;
+}
+
+.app-shell.is-playing.is-force-landscape .player-name,
+.app-shell.is-playing.is-mobile-landscape-play .player-name {
+  max-width: 52px;
+  font-size: 0.67rem;
+}
+
+.app-shell.is-playing.is-force-landscape .score-num,
+.app-shell.is-playing.is-mobile-landscape-play .score-num {
+  font-size: 0.78rem;
+}
+
+.app-shell.is-playing.is-force-landscape .pairs-num,
+.app-shell.is-playing.is-mobile-landscape-play .pairs-num {
+  font-size: 0.61rem;
+}
+
+.app-shell.is-playing.is-force-landscape .turn-live-tag,
+.app-shell.is-playing.is-mobile-landscape-play .turn-live-tag {
+  font-size: 0.52rem;
+  padding: 1px 4px;
+}
+
+.app-shell.is-playing.is-force-landscape .score-pill .uno-wins-chip,
+.app-shell.is-playing.is-mobile-landscape-play .score-pill .uno-wins-chip {
+  display: none;
+}
+
+/* Top-Right Play Hamburger Trigger & Popover Menu */
+.app-shell.is-playing.is-force-landscape .play-actions,
+.app-shell.is-playing.is-mobile-landscape-play .play-actions {
+  position: relative;
+  width: auto;
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.app-shell.is-playing.is-force-landscape .conn-dot-label,
+.app-shell.is-playing.is-mobile-landscape-play .conn-dot-label {
+  font-size: 0.6rem;
+  padding: 1px 6px;
+}
+
+.app-shell.is-playing.is-force-landscape .play-hamburger-btn,
+.app-shell.is-playing.is-mobile-landscape-play .play-hamburger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 0.7rem;
+}
+
+.app-shell.is-playing.is-force-landscape .play-fs-only-btn,
+.app-shell.is-playing.is-mobile-landscape-play .play-fs-only-btn {
+  display: inline-flex;
+}
+
+.app-shell.is-playing.is-force-landscape .play-actions-list,
+.app-shell.is-playing.is-mobile-landscape-play .play-actions-list {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 66;
+  min-width: 132px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 4px;
+  gap: 3px;
+  border-radius: 10px;
+  background: rgba(41, 23, 11, 0.97);
+  border: 1.5px solid #E8B84B;
+  box-shadow: 0 12px 28px rgba(10, 5, 2, 0.68);
+}
+
+.app-shell.is-playing.is-force-landscape .play-actions-list.is-open,
+.app-shell.is-playing.is-mobile-landscape-play .play-actions-list.is-open {
+  display: flex;
+}
+
+.app-shell.is-playing.is-force-landscape .play-actions-list .btn,
+.app-shell.is-playing.is-mobile-landscape-play .play-actions-list .btn {
+  width: 100%;
+  min-height: 30px;
+  justify-content: flex-start;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  border-radius: 7px;
+}
+
+/* Slim Bottom Dock (Meja Memori & Urut Kilat in Landscape) */
+.app-shell.is-playing.is-force-landscape .play-dock,
+.app-shell.is-playing.is-mobile-landscape-play .play-dock {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 3px 8px;
+  gap: 6px;
+  border-radius: 10px;
+}
+
+.app-shell.is-playing.is-force-landscape .dock-turn-group,
+.app-shell.is-playing.is-mobile-landscape-play .dock-turn-group {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+.app-shell.is-playing.is-force-landscape .turn-spotlight,
+.app-shell.is-playing.is-mobile-landscape-play .turn-spotlight {
+  padding: 3px 8px;
+  gap: 6px;
+  border-radius: 8px;
+}
+
+.app-shell.is-playing.is-force-landscape .turn-spotlight-text strong,
+.app-shell.is-playing.is-mobile-landscape-play .turn-spotlight-text strong {
+  font-size: 0.73rem;
+}
+
+.app-shell.is-playing.is-force-landscape .turn-spotlight-text span,
+.app-shell.is-playing.is-mobile-landscape-play .turn-spotlight-text span {
+  font-size: 0.62rem;
+}
+
+.app-shell.is-playing.is-force-landscape .peek-pill,
+.app-shell.is-playing.is-mobile-landscape-play .peek-pill,
+.app-shell.is-playing.is-force-landscape .turn-timer-pill,
+.app-shell.is-playing.is-mobile-landscape-play .turn-timer-pill {
+  padding: 3px 7px;
+  font-size: 0.69rem;
+}
+
+.app-shell.is-playing.is-force-landscape .skill-dock-wrap,
+.app-shell.is-playing.is-mobile-landscape-play .skill-dock-wrap {
+  width: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-shell.is-playing.is-force-landscape .skill-owner-label,
+.app-shell.is-playing.is-mobile-landscape-play .skill-owner-label,
+.app-shell.is-playing.is-force-landscape .seq-kbd-hint,
+.app-shell.is-playing.is-mobile-landscape-play .seq-kbd-hint,
+.app-shell.is-playing.is-force-landscape .skill-hotkey,
+.app-shell.is-playing.is-mobile-landscape-play .skill-hotkey,
+.app-shell.is-playing.is-force-landscape .skill-tag,
+.app-shell.is-playing.is-mobile-landscape-play .skill-tag,
+.app-shell.is-playing.is-force-landscape .skill-btn-text span,
+.app-shell.is-playing.is-mobile-landscape-play .skill-btn-text span {
+  display: none;
+}
+
+.app-shell.is-playing.is-force-landscape .skill-dock,
+.app-shell.is-playing.is-mobile-landscape-play .skill-dock {
+  display: flex;
+  gap: 4px;
+}
+
+.app-shell.is-playing.is-force-landscape .skill-btn,
+.app-shell.is-playing.is-mobile-landscape-play .skill-btn {
+  min-height: 31px;
+  padding: 2px 8px;
+  border-radius: 8px;
+}
+
+.app-shell.is-playing.is-force-landscape .skill-btn-text strong,
+.app-shell.is-playing.is-mobile-landscape-play .skill-btn-text strong {
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+/* UNO Floating Controls in Landscape Mobile */
+.app-shell.is-playing.is-force-landscape .uno-bottom-left-hud,
+.app-shell.is-playing.is-mobile-landscape-play .uno-bottom-left-hud {
+  left: 8px;
+  bottom: 7px;
+  gap: 4px;
+  max-width: 162px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-viewer-profile,
+.app-shell.is-playing.is-mobile-landscape-play .uno-viewer-profile {
+  padding: 3px 8px 3px 4px;
+  gap: 5px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-profile-avatar-wrap,
+.app-shell.is-playing.is-mobile-landscape-play .uno-profile-avatar-wrap {
+  width: 30px;
+  height: 30px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-profile-avatar,
+.app-shell.is-playing.is-mobile-landscape-play .uno-profile-avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 0.62rem;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-profile-timer-badge,
+.app-shell.is-playing.is-mobile-landscape-play .uno-profile-timer-badge {
+  font-size: 0.56rem;
+  padding: 0 4px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-profile-meta strong,
+.app-shell.is-playing.is-mobile-landscape-play .uno-profile-meta strong {
+  font-size: 0.7rem;
+  max-width: 72px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-mercy-chip,
+.app-shell.is-playing.is-mobile-landscape-play .uno-mercy-chip {
+  font-size: 0.6rem;
+  padding: 1px 5px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-comm-bar,
+.app-shell.is-playing.is-mobile-landscape-play .uno-comm-bar {
+  padding: 2px 3px;
+  gap: 3px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-emote-toggle-btn,
+.app-shell.is-playing.is-mobile-landscape-play .uno-emote-toggle-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-inline-chat-input,
+.app-shell.is-playing.is-mobile-landscape-play .uno-inline-chat-input {
+  width: 64px;
+  height: 26px;
+  padding: 0 7px;
+  font-size: 0.7rem;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-inline-send-btn,
+.app-shell.is-playing.is-mobile-landscape-play .uno-inline-send-btn,
+.app-shell.is-playing.is-force-landscape .uno-inline-log-btn,
+.app-shell.is-playing.is-mobile-landscape-play .uno-inline-log-btn {
+  width: 26px;
+  height: 26px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-emote-picker,
+.app-shell.is-playing.is-mobile-landscape-play .uno-emote-picker {
+  bottom: 36px;
+  left: 0;
+  width: min(214px, calc(100% - 16px));
+  padding: 6px;
+  gap: 5px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-emote-item,
+.app-shell.is-playing.is-mobile-landscape-play .uno-emote-item {
+  min-height: 48px;
+  padding: 4px 2px;
+  font-size: 0.62rem;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-emote-img,
+.app-shell.is-playing.is-mobile-landscape-play .uno-emote-img {
+  width: 26px;
+  height: 26px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-call-orb,
+.app-shell.is-playing.is-mobile-landscape-play .uno-call-orb {
+  right: 12px;
+  bottom: 10px;
+  width: 52px;
+  height: 52px;
+  border-width: 2.5px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-call-orb::after,
+.app-shell.is-playing.is-mobile-landscape-play .uno-call-orb::after {
+  top: -17px;
+  font-size: 0.56rem;
+  padding: 1px 6px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-orb-text,
+.app-shell.is-playing.is-mobile-landscape-play .uno-orb-text {
+  font-size: 0.94rem;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-floating-actions,
+.app-shell.is-playing.is-mobile-landscape-play .uno-floating-actions {
+  right: 12px;
+  bottom: 68px;
+  max-width: 152px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-floating-actions .uno-act-btn,
+.app-shell.is-playing.is-mobile-landscape-play .uno-floating-actions .uno-act-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.7rem;
+}
+
+.app-shell.is-playing.is-force-landscape #uno-callout,
+.app-shell.is-playing.is-mobile-landscape-play #uno-callout {
+  top: 40px;
+  padding: 3px 10px;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  max-width: calc(100% - 140px);
+}
+
+/* Compact Modals, Pick-Color & Chat inside Rotated / Mobile Landscape */
+/* Disable backdrop-filter inside CSS-rotated container to avoid Chromium viewport clipping */
+.app-shell.is-playing.is-force-landscape .modal-backdrop,
+.app-shell.is-playing.is-force-landscape .uno-color-backdrop,
+.app-shell.is-playing.is-force-landscape .loading-overlay,
+.app-shell.is-playing.is-force-landscape .room-chat-drawer,
+.app-shell.is-playing.is-force-landscape .uno-viewer-profile,
+.app-shell.is-playing.is-force-landscape .uno-comm-bar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.app-shell.is-playing.is-force-landscape .modal-backdrop,
+.app-shell.is-playing.is-mobile-landscape-play .modal-backdrop {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-color-backdrop {
+  background: rgba(15, 22, 17, 0.78);
+}
+
+.app-shell.is-playing.is-force-landscape .loading-overlay {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.app-shell.is-playing.is-force-landscape .modal-card,
+.app-shell.is-playing.is-mobile-landscape-play .modal-card {
+  width: 100%;
+  max-width: min(560px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  padding: 11px 14px;
+  gap: 7px;
+  border-radius: 13px;
+}
+
+.app-shell.is-playing.is-force-landscape .modal-card h2,
+.app-shell.is-playing.is-mobile-landscape-play .modal-card h2 {
+  font-size: 1.02rem;
+}
+
+.app-shell.is-playing.is-force-landscape .modal-subtitle,
+.app-shell.is-playing.is-mobile-landscape-play .modal-subtitle,
+.app-shell.is-playing.is-force-landscape .modal-note,
+.app-shell.is-playing.is-mobile-landscape-play .modal-note {
+  font-size: 0.74rem;
+}
+
+.app-shell.is-playing.is-force-landscape .rules-list,
+.app-shell.is-playing.is-mobile-landscape-play .rules-list {
+  font-size: 0.74rem;
+  gap: 5px;
+}
+
+.app-shell.is-playing.is-force-landscape .result-hero-banner,
+.app-shell.is-playing.is-mobile-landscape-play .result-hero-banner {
+  padding: 7px 10px;
+  gap: 8px;
+}
+
+.app-shell.is-playing.is-force-landscape .result-trophy-img,
+.app-shell.is-playing.is-mobile-landscape-play .result-trophy-img {
+  width: 32px;
+  height: 32px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-points-table,
+.app-shell.is-playing.is-mobile-landscape-play .uno-points-table {
+  font-size: 0.72rem;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-points-table th,
+.app-shell.is-playing.is-mobile-landscape-play .uno-points-table th,
+.app-shell.is-playing.is-force-landscape .uno-points-table td,
+.app-shell.is-playing.is-mobile-landscape-play .uno-points-table td {
+  padding: 4px 6px;
+}
+
+.app-shell.is-playing.is-force-landscape .modal-actions .btn,
+.app-shell.is-playing.is-mobile-landscape-play .modal-actions .btn {
+  min-height: 36px;
+  font-size: 0.76rem;
+  padding: 0 10px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-color-tray,
+.app-shell.is-playing.is-mobile-landscape-play .uno-color-tray {
+  padding: 10px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-color-prompt,
+.app-shell.is-playing.is-mobile-landscape-play .uno-color-prompt {
+  margin-bottom: 8px;
+  padding: 5px 12px;
+  font-size: 0.82rem;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-color-btn,
+.app-shell.is-playing.is-mobile-landscape-play .uno-color-btn {
+  width: clamp(54px, 14%, 82px);
+  min-height: 80px;
+  border-radius: 12px;
+  padding: 4px;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-pick-center .uno-shape-dot,
+.app-shell.is-playing.is-mobile-landscape-play .uno-pick-center .uno-shape-dot {
+  width: 18px;
+  height: 18px;
+}
+
+.app-shell.is-playing.is-force-landscape .room-chat-drawer.is-play-anchor,
+.app-shell.is-playing.is-mobile-landscape-play .room-chat-drawer.is-play-anchor,
+.app-shell.is-playing.is-force-landscape .room-chat-drawer.is-uno-play-anchor,
+.app-shell.is-playing.is-mobile-landscape-play .room-chat-drawer.is-uno-play-anchor {
+  left: 8px;
+  right: auto;
+  top: auto;
+  bottom: 8px;
+  width: min(300px, calc(100% - 16px));
+  height: min(255px, calc(100% - 50px));
+}
+
+.app-shell.is-playing.is-force-landscape .room-chat-toast.is-play-anchor,
+.app-shell.is-playing.is-mobile-landscape-play .room-chat-toast.is-play-anchor,
+.app-shell.is-playing.is-force-landscape .room-chat-toast.is-uno-play-anchor,
+.app-shell.is-playing.is-mobile-landscape-play .room-chat-toast.is-uno-play-anchor {
+  left: auto;
+  right: 8px;
+  top: 40px;
+  bottom: auto;
+  max-width: min(260px, calc(100% - 20px));
+}
+
+.app-shell.is-playing.is-force-landscape .loading-box,
+.app-shell.is-playing.is-mobile-landscape-play .loading-box {
+  min-width: min(280px, calc(100% - 24px));
+  padding: 16px 20px;
+  gap: 10px;
+}
+
+.app-shell.is-playing.is-force-landscape .alert-toast,
+.app-shell.is-playing.is-mobile-landscape-play .alert-toast {
+  top: 42px;
+  max-width: min(440px, calc(100% - 24px));
+  padding: 6px 12px;
+  font-size: 0.76rem;
+}
+
+@media (max-width: 720px) {
+  .loading-box {
+    min-width: min(86vw, 270px);
+    padding: 18px 20px;
+    gap: 10px;
+    border-radius: 14px;
+  }
+
+  .loading-title {
+    font-size: 0.96rem;
+  }
+
+  .alert-toast {
+    max-width: calc(100vw - 24px);
+    padding: 7px 11px;
+    font-size: 0.78rem;
+  }
+}

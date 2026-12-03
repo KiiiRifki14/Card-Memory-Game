@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Meja Main | Koleksi Permainan Meja &amp; Adu Otak</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-meja-main.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/styles.css?v=33" />
+  <link rel="stylesheet" href="/styles.css?v=34" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -135,9 +135,71 @@
             </svg>
             Pilih Game
           </button>
+          <button
+            type="button"
+            id="mobile-menu-toggle-btn"
+            class="btn btn-wood-outline btn-compact mobile-nav-toggle"
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+            aria-label="Buka menu navigasi"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7H20M4 12H20M4 17H20" />
+            </svg>
+            <span>Menu</span>
+          </button>
         </div>
       </div>
     </header>
+
+    <!-- Mobile Navigation Drawer (Shown only on < 980px viewports) -->
+    <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" hidden></div>
+    <aside
+      id="mobile-nav-drawer"
+      class="mobile-nav-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="mobile-nav-title"
+      hidden
+    >
+      <div class="mobile-nav-head">
+        <strong id="mobile-nav-title">Menu Meja Main</strong>
+        <button type="button" id="mobile-nav-close-btn" class="mobile-nav-close-btn" aria-label="Tutup menu">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <nav class="mobile-nav-links" aria-label="Navigasi seluler">
+        <a href="#beranda-hero" class="mobile-nav-link is-active" data-nav="home">Beranda</a>
+        <a href="#katalog-game" class="mobile-nav-link" data-nav="catalog">Pilihan Game</a>
+        <a href="#sorotan-meja" class="mobile-nav-link" data-nav="highlights">Keunggulan</a>
+        <a href="#alur-main" class="mobile-nav-link" data-nav="how">Cara Main</a>
+      </nav>
+      <div class="mobile-nav-group">
+        <span class="mobile-nav-label">Aksi Cepat</span>
+        <button type="button" id="mobile-nav-hub-btn" class="btn btn-brass btn-compact mobile-nav-btn">
+          Pilih Game
+        </button>
+        <div class="mobile-nav-duo">
+          <button type="button" id="mobile-nav-rules-btn" class="btn btn-wood-quiet btn-compact">
+            Aturan
+          </button>
+          <button type="button" id="mobile-nav-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">
+            Suara: Nyala
+          </button>
+        </div>
+      </div>
+      <div class="mobile-nav-group">
+        <span class="mobile-nav-label">Masuk Room Online</span>
+        <button type="button" id="mobile-nav-join-memory-btn" class="btn btn-wood-outline btn-compact mobile-nav-btn">
+          Room Meja Memori
+        </button>
+        <button type="button" id="mobile-nav-join-uno-btn" class="btn btn-wood-outline btn-compact mobile-nav-btn">
+          Room UNO Klasik &amp; No Mercy
+        </button>
+      </div>
+    </aside>
 
     <!-- Themed Transition Loading Overlay -->
     <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite" hidden>
@@ -351,22 +413,22 @@
                     <span class="tile-swatch is-uno-blue">+4</span>
                   </div>
                 </div>
-                <h3>UNO Klasik</h3>
+                <h3>UNO Klasik &amp; No Mercy</h3>
                 <p>
-                  Dek resmi 108 kartu bergaya meja kayu: adu cepat habiskan kartu dengan +4 Challenge atau Strict, teriak &amp; tangkap UNO!, mode Quick maupun 500 Poin, serta opsi Tumpuk (+2/+4).
+                  Pilih dek 108 kartu Klasik atau 174 kartu No Mercy: dukung Challenge +4, tumpuk kartu penalti (+2 s.d. +25), kartu 0 Pass &amp; 7 Swap, Color Roulette, serta batas eliminasi Mercy.
                 </p>
                 <dl class="secondary-specs">
                   <div>
-                    <dt>Dek Resmi</dt>
-                    <dd>108 Kartu</dd>
+                    <dt>Varian Dek</dt>
+                    <dd>108 / 174 Kartu</dd>
                   </div>
                   <div>
                     <dt>Mode</dt>
-                    <dd>Quick / 500 Poin</dd>
+                    <dd>Quick / Poin</dd>
                   </div>
                   <div>
                     <dt>Lawan</dt>
-                    <dd>Bot AI &amp; Online</dd>
+                    <dd>2-6 Bot &amp; Online</dd>
                   </div>
                 </dl>
                 <div class="card-action-row">
@@ -1366,38 +1428,56 @@
             </div>
           </div>
 
-          <div class="play-actions">
+          <div class="play-actions" id="mem-play-actions">
             <span id="online-conn-info" class="conn-dot-label" hidden>Langsung</span>
             <button
               type="button"
-              id="mem-play-chat-btn"
-              class="btn btn-wood-quiet btn-compact btn-chat-trigger is-topbar"
-              data-room-chat-trigger
+              id="mem-play-menu-toggle"
+              class="btn btn-wood-quiet btn-compact play-hamburger-btn"
               aria-expanded="false"
-              aria-controls="room-chat-drawer"
-              hidden
+              aria-controls="mem-play-menu-list"
+              aria-label="Menu permainan Meja Memori"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 14a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7H20M4 12H20M4 17H20" />
               </svg>
-              <span>Chat</span>
-              <span class="chat-unread-badge" data-room-chat-badge hidden>0</span>
+              <span class="play-hamburger-label">Menu</span>
             </button>
-            <button type="button" id="play-surrender-btn" class="btn btn-danger-quiet btn-compact">
-              Menyerah
-            </button>
-            <button type="button" id="play-restart-btn" class="btn btn-wood-quiet btn-compact">
-              Acak Ulang
-            </button>
-            <button type="button" id="play-menu-btn" class="btn btn-wood-quiet btn-compact">
-              Menu
-            </button>
-            <button type="button" id="play-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">
-              Suara
-            </button>
-            <button type="button" id="play-rules-btn" class="btn btn-wood-quiet btn-compact">
-              Aturan
-            </button>
+            <div id="mem-play-menu-list" class="play-actions-list">
+              <button
+                type="button"
+                id="mem-play-chat-btn"
+                class="btn btn-wood-quiet btn-compact btn-chat-trigger is-topbar"
+                data-room-chat-trigger
+                aria-expanded="false"
+                aria-controls="room-chat-drawer"
+                hidden
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 14a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+                </svg>
+                <span>Chat</span>
+                <span class="chat-unread-badge" data-room-chat-badge hidden>0</span>
+              </button>
+              <button type="button" id="mem-fullscreen-btn" class="btn btn-wood-quiet btn-compact play-fs-only-btn">
+                Layar Penuh
+              </button>
+              <button type="button" id="play-surrender-btn" class="btn btn-danger-quiet btn-compact">
+                Menyerah
+              </button>
+              <button type="button" id="play-restart-btn" class="btn btn-wood-quiet btn-compact">
+                Acak Ulang
+              </button>
+              <button type="button" id="play-menu-btn" class="btn btn-wood-quiet btn-compact">
+                Menu
+              </button>
+              <button type="button" id="play-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">
+                Suara
+              </button>
+              <button type="button" id="play-rules-btn" class="btn btn-wood-quiet btn-compact">
+                Aturan
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1605,19 +1685,37 @@
             <div id="seq-hud-multi" class="hud-multi-players" hidden></div>
           </div>
 
-          <div class="play-actions">
-            <button type="button" id="seq-surrender-btn" class="btn btn-danger-quiet btn-compact">
-              Menyerah
+          <div class="play-actions" id="seq-play-actions">
+            <button
+              type="button"
+              id="seq-play-menu-toggle"
+              class="btn btn-wood-quiet btn-compact play-hamburger-btn"
+              aria-expanded="false"
+              aria-controls="seq-play-menu-list"
+              aria-label="Menu permainan Urut Kilat"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7H20M4 12H20M4 17H20" />
+              </svg>
+              <span class="play-hamburger-label">Menu</span>
             </button>
-            <button type="button" id="seq-restart-btn" class="btn btn-wood-quiet btn-compact">
-              Ulangi
-            </button>
-            <button type="button" id="seq-menu-btn" class="btn btn-wood-quiet btn-compact">
-              Pengaturan
-            </button>
-            <button type="button" id="seq-catalog-btn" class="btn btn-wood-quiet btn-compact">
-              Katalog
-            </button>
+            <div id="seq-play-menu-list" class="play-actions-list">
+              <button type="button" id="seq-fullscreen-btn" class="btn btn-wood-quiet btn-compact play-fs-only-btn">
+                Layar Penuh
+              </button>
+              <button type="button" id="seq-surrender-btn" class="btn btn-danger-quiet btn-compact">
+                Menyerah
+              </button>
+              <button type="button" id="seq-restart-btn" class="btn btn-wood-quiet btn-compact">
+                Ulangi
+              </button>
+              <button type="button" id="seq-menu-btn" class="btn btn-wood-quiet btn-compact">
+                Pengaturan
+              </button>
+              <button type="button" id="seq-catalog-btn" class="btn btn-wood-quiet btn-compact">
+                Katalog
+              </button>
+            </div>
           </div>
         </div>
 
@@ -2274,13 +2372,46 @@
             <div id="uno-hud-players" class="hud-multi-players"></div>
           </div>
 
-          <div class="play-actions">
+          <div class="play-actions" id="uno-play-actions">
             <span id="uno-conn-info" class="conn-dot-label" hidden>Langsung</span>
-            <button type="button" id="uno-surrender-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
-            <button type="button" id="uno-restart-btn" class="btn btn-wood-quiet btn-compact">Main Ulang</button>
-            <button type="button" id="uno-menu-btn" class="btn btn-wood-quiet btn-compact">Menu</button>
-            <button type="button" id="uno-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">Suara</button>
-            <button type="button" id="uno-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
+            <button
+              type="button"
+              id="uno-play-menu-toggle"
+              class="btn btn-wood-quiet btn-compact play-hamburger-btn"
+              aria-expanded="false"
+              aria-controls="uno-play-menu-list"
+              aria-label="Menu permainan UNO"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7H20M4 12H20M4 17H20" />
+              </svg>
+              <span class="play-hamburger-label">Menu</span>
+            </button>
+            <div id="uno-play-menu-list" class="play-actions-list">
+              <button
+                type="button"
+                id="uno-play-chat-btn"
+                class="btn btn-wood-quiet btn-compact btn-chat-trigger is-topbar play-fs-only-btn"
+                data-room-chat-trigger
+                aria-expanded="false"
+                aria-controls="room-chat-drawer"
+                hidden
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 14a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+                </svg>
+                <span>Chat</span>
+                <span class="chat-unread-badge" data-room-chat-badge hidden>0</span>
+              </button>
+              <button type="button" id="uno-fullscreen-btn" class="btn btn-wood-quiet btn-compact play-fs-only-btn">
+                Layar Penuh
+              </button>
+              <button type="button" id="uno-surrender-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
+              <button type="button" id="uno-restart-btn" class="btn btn-wood-quiet btn-compact">Main Ulang</button>
+              <button type="button" id="uno-menu-btn" class="btn btn-wood-quiet btn-compact">Menu</button>
+              <button type="button" id="uno-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">Suara</button>
+              <button type="button" id="uno-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
+            </div>
           </div>
         </div>
 
@@ -2434,7 +2565,7 @@
         </div>
         <ul class="rules-list">
           <li><strong>Meja Memori (Intip &amp; Waktu Jawab):</strong> Kartu terbuka selama durasi intip awal, lalu tiap giliran memiliki batas waktu berpikir yang langsung direset penuh saat tebakan benar.</li>
-          <li><strong>UNO Klasik (108 Kartu Resmi):</strong> Habiskan seluruh kartu di tangan. Tersedia mode Quick (1 ronde) atau 500 Poin, aturan Wild +4 Challenge (bluff + tantangan) vs Strict, tombol UNO! saat tersisa 2 atau 1 kartu beserta jendela tangkap, dan opsi Tumpuk (+2/+4) yang bawaannya nonaktif.</li>
+          <li><strong>UNO Klasik &amp; No Mercy (2-6 Pemain):</strong> Pilih mode Klasik (108 kartu), No Mercy (174 kartu brutal dengan Tumpuk +2/+4/+6/+8/+10/+15/+25, 0 Pass, 7 Swap, Color Roulette, dan batas eliminasi Mercy), atau mode Kustom.</li>
           <li><strong>3 Skill Acak (dari 12 Skill):</strong> Setiap pemain mendapat 3 skill unik di awal ronde (Radar Pasang, Kilas Meja, Intip Sebaris, Magnet Jodoh, Buka Pasti, Poin Ganda 2x, Tameng Giliran, Tambah Waktu, Seri Instan, Acak Posisi, Curi Poin, dan Tekanan Waktu).</li>
           <li><strong>Main 2 hingga 4 Orang:</strong> Jawaban benar tetap jalan; salah atau waktu habis memindahkan giliran berurutan (P1, P2, P3, P4).</li>
           <li><strong>Urut Kilat:</strong> Hafalkan urutan ubin yang menyala dan ulangi persis. Di mode 2 sampai 4 orang, tiap pemain punya 2 nyawa.</li>
@@ -2749,6 +2880,6 @@
     </aside>
   </div>
 
-  <script type="module" src="/js/core/app.js?v=24"></script>
+  <script type="module" src="/js/core/app.js?v=25"></script>
 </body>
 </html>

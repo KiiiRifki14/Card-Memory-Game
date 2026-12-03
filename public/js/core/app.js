@@ -87,6 +87,17 @@ const el = {
   hubPlaySequenceBtn: document.getElementById('hub-play-sequence-btn'),
 
   // Global controls & modals
+  mobileMenuToggleBtn: document.getElementById('mobile-menu-toggle-btn'),
+  mobileNavBackdrop: document.getElementById('mobile-nav-backdrop'),
+  mobileNavDrawer: document.getElementById('mobile-nav-drawer'),
+  mobileNavCloseBtn: document.getElementById('mobile-nav-close-btn'),
+  mobileNavLinks: Array.from(document.querySelectorAll('.mobile-nav-link')),
+  mobileNavHubBtn: document.getElementById('mobile-nav-hub-btn'),
+  mobileNavRulesBtn: document.getElementById('mobile-nav-rules-btn'),
+  mobileNavSoundBtn: document.getElementById('mobile-nav-sound-btn'),
+  mobileNavJoinMemoryBtn: document.getElementById('mobile-nav-join-memory-btn'),
+  mobileNavJoinUnoBtn: document.getElementById('mobile-nav-join-uno-btn'),
+
   soundToggleBtn: document.getElementById('sound-toggle-btn'),
   playSoundBtn: document.getElementById('play-sound-btn'),
   rulesToggleBtn: document.getElementById('rules-toggle-btn'),
@@ -180,6 +191,9 @@ const el = {
   lobbyStartBtn: document.getElementById('lobby-start-btn'),
 
   // Meja Memori Play HUD
+  memPlayMenuToggle: document.getElementById('mem-play-menu-toggle'),
+  memPlayMenuList: document.getElementById('mem-play-menu-list'),
+  memFullscreenBtn: document.getElementById('mem-fullscreen-btn'),
   memPlayChatBtn: document.getElementById('mem-play-chat-btn'),
   hudSolo: document.getElementById('hud-solo'),
   soloScore: document.getElementById('solo-score'),
@@ -280,6 +294,9 @@ const el = {
   seqRestartBtn: document.getElementById('seq-restart-btn'),
   seqMenuBtn: document.getElementById('seq-menu-btn'),
   seqCatalogBtn: document.getElementById('seq-catalog-btn'),
+  seqPlayMenuToggle: document.getElementById('seq-play-menu-toggle'),
+  seqPlayMenuList: document.getElementById('seq-play-menu-list'),
+  seqFullscreenBtn: document.getElementById('seq-fullscreen-btn'),
 
   seqResultModal: document.getElementById('seq-result-modal'),
   seqResultTitle: document.getElementById('seq-result-title'),
@@ -383,6 +400,10 @@ const el = {
   unoPlayMeta: document.getElementById('uno-play-meta'),
   unoHudPlayers: document.getElementById('uno-hud-players'),
   unoConnInfo: document.getElementById('uno-conn-info'),
+  unoPlayMenuToggle: document.getElementById('uno-play-menu-toggle'),
+  unoPlayMenuList: document.getElementById('uno-play-menu-list'),
+  unoFullscreenBtn: document.getElementById('uno-fullscreen-btn'),
+  unoPlayChatBtn: document.getElementById('uno-play-chat-btn'),
   unoSurrenderBtn: document.getElementById('uno-surrender-btn'),
   unoRestartBtn: document.getElementById('uno-restart-btn'),
   unoMenuBtn: document.getElementById('uno-menu-btn'),
@@ -691,6 +712,18 @@ function setView(viewName) {
   document.body.classList.toggle('is-viewport-locked', isPlaying);
 
   el.mainTopbar.hidden = isPlaying;
+  if (isPlaying && typeof closeMobileNavDrawer === 'function') {
+    closeMobileNavDrawer({ restoreFocus: false });
+  }
+  if (typeof closeAllPlayMenus === 'function') {
+    closeAllPlayMenus();
+  }
+  if (!isPlaying && typeof releaseAutoFullscreenLandscape === 'function') {
+    releaseAutoFullscreenLandscape();
+  }
+  if (typeof syncPlayOrientation === 'function') {
+    syncPlayOrientation();
+  }
 
   el.viewLanding.hidden = !isLanding;
   el.viewHub.hidden = viewName !== 'hub';
@@ -744,12 +777,15 @@ function setView(viewName) {
 
   if ((isLanding || isDesk) && changed) {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  } else if (viewName === 'play' && changed) {
+  } else if (viewName === 'play') {
     requestAnimationFrame(() => board.forceResize());
-  } else if (viewName === 'seq_play' && changed) {
+    setTimeout(() => board.forceResize(), 110);
+  } else if (viewName === 'seq_play') {
     requestAnimationFrame(() => sequenceGame.forceResize());
-  } else if (viewName === 'uno_play' && changed) {
+    setTimeout(() => sequenceGame.forceResize(), 110);
+  } else if (viewName === 'uno_play') {
     requestAnimationFrame(() => unoCanvas.forceResize());
+    setTimeout(() => unoCanvas.forceResize(), 110);
   }
 }
 
@@ -938,6 +974,10 @@ function updateSoundLabels() {
   if (el.unoSoundBtn) {
     el.unoSoundBtn.textContent = sound.muted ? 'Suara: Mati' : 'Suara';
     el.unoSoundBtn.setAttribute('aria-pressed', String(sound.muted));
+  }
+  if (el.mobileNavSoundBtn) {
+    el.mobileNavSoundBtn.textContent = sound.muted ? 'Suara: Bisu' : 'Suara: Nyala';
+    el.mobileNavSoundBtn.setAttribute('aria-pressed', String(sound.muted));
   }
 }
 
@@ -1342,6 +1382,9 @@ function syncRoomChatUI() {
   }
   if (el.memPlayChatBtn) {
     el.memPlayChatBtn.hidden = !(appState.activeMode === 'online' && onlineClient.code);
+  }
+  if (el.unoPlayChatBtn) {
+    el.unoPlayChatBtn.hidden = !(appState.unoActiveMode === 'online' && unoOnlineClient.code);
   }
   if (el.unoInlineChatWrap) {
     el.unoInlineChatWrap.hidden = !(appState.unoActiveMode === 'online' && unoOnlineClient.code);
@@ -4187,6 +4230,223 @@ function init() {
   el.soundToggleBtn.addEventListener('click', toggleSound);
   el.playSoundBtn.addEventListener('click', toggleSound);
   el.unoSoundBtn.addEventListener('click', toggleSound);
+  if (el.mobileNavSoundBtn) el.mobileNavSoundBtn.addEventListener('click', toggleSound);
+
+  // Mobile Hamburger Nav Drawer + In-Game Play Hamburger Menus + Auto-Landscape Play
+  const isMobilePlayEnvironment = () => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isCoarse = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+    return vw < 980 || (isCoarse && Math.min(vw, vh) <= 540);
+  };
+
+  let requestedAutoFullscreen = false;
+  const syncFullscreenButtons = () => {
+    const isFs = Boolean(document.fullscreenElement);
+    const label = isFs ? 'Keluar Layar Penuh' : 'Layar Penuh';
+    [el.memFullscreenBtn, el.seqFullscreenBtn, el.unoFullscreenBtn].forEach((btn) => {
+      if (btn) btn.textContent = label;
+    });
+  };
+
+  const syncActivePlayCanvasSize = () => {
+    if (appState.view === 'play') {
+      requestAnimationFrame(() => board.forceResize());
+    } else if (appState.view === 'seq_play') {
+      requestAnimationFrame(() => sequenceGame.forceResize());
+    } else if (appState.view === 'uno_play') {
+      requestAnimationFrame(() => unoCanvas.forceResize());
+    }
+  };
+
+  function syncPlayOrientation() {
+    const isPlaying = appState.view === 'play' || appState.view === 'seq_play' || appState.view === 'uno_play';
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isMobile = isMobilePlayEnvironment();
+    const isPortrait = vh > vw * 1.05;
+    const forceLandscape = isPlaying && isMobile && isPortrait;
+    const mobileLandscape = isPlaying && isMobile && !isPortrait;
+
+    const prevForced = el.appShell.classList.contains('is-force-landscape');
+    const prevMobileLand = el.appShell.classList.contains('is-mobile-landscape-play');
+
+    el.appShell.classList.toggle('is-force-landscape', forceLandscape);
+    el.appShell.classList.toggle('is-mobile-landscape-play', mobileLandscape);
+    document.body.classList.toggle('is-force-landscape', forceLandscape);
+
+    syncFullscreenButtons();
+    if (isPlaying && (prevForced !== forceLandscape || prevMobileLand !== mobileLandscape)) {
+      syncActivePlayCanvasSize();
+      setTimeout(syncActivePlayCanvasSize, 90);
+    }
+  }
+
+  async function tryEnterFullscreenLandscape({ forcePrompt = false } = {}) {
+    if (!forcePrompt && !isMobilePlayEnvironment()) return;
+    const docEl = document.documentElement;
+    try {
+      if (!document.fullscreenElement && docEl.requestFullscreen) {
+        await docEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => docEl.requestFullscreen());
+        requestedAutoFullscreen = true;
+      }
+    } catch {
+      // Browser declined fullscreen; CSS 90deg landscape stage still engages cleanly
+    }
+    try {
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock('landscape');
+      }
+    } catch {
+      // Orientation lock unsupported (e.g. iOS Safari or desktop); fallback handles it
+    }
+    syncPlayOrientation();
+    syncActivePlayCanvasSize();
+  }
+
+  async function releaseAutoFullscreenLandscape() {
+    try {
+      if (typeof screen.orientation?.unlock === 'function') {
+        screen.orientation.unlock();
+      }
+    } catch {}
+    if (requestedAutoFullscreen && document.fullscreenElement && document.exitFullscreen) {
+      requestedAutoFullscreen = false;
+      try {
+        await document.exitFullscreen();
+      } catch {}
+    }
+    syncFullscreenButtons();
+  }
+
+  const togglePlayFullscreen = async () => {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      requestedAutoFullscreen = false;
+      try {
+        await document.exitFullscreen();
+      } catch {}
+      syncPlayOrientation();
+      syncActivePlayCanvasSize();
+      return;
+    }
+    await tryEnterFullscreenLandscape({ forcePrompt: true });
+  };
+
+  [el.memFullscreenBtn, el.seqFullscreenBtn, el.unoFullscreenBtn].forEach((btn) => {
+    btn?.addEventListener('click', () => {
+      closeAllPlayMenus();
+      togglePlayFullscreen();
+    });
+  });
+
+  window.addEventListener('resize', () => {
+    syncPlayOrientation();
+    if (appState.view === 'play' || appState.view === 'seq_play' || appState.view === 'uno_play') {
+      syncActivePlayCanvasSize();
+    }
+  });
+  window.addEventListener('orientationchange', () => {
+    syncPlayOrientation();
+    setTimeout(() => {
+      syncPlayOrientation();
+      syncActivePlayCanvasSize();
+    }, 140);
+  });
+  document.addEventListener('fullscreenchange', () => {
+    syncFullscreenButtons();
+    syncPlayOrientation();
+    setTimeout(syncActivePlayCanvasSize, 80);
+  });
+
+  function openMobileNavDrawer() {
+    if (!el.mobileNavDrawer || !el.mobileNavBackdrop) return;
+    el.mobileNavBackdrop.hidden = false;
+    el.mobileNavDrawer.hidden = false;
+    el.mobileMenuToggleBtn?.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => el.mobileNavCloseBtn?.focus());
+  }
+
+  function closeMobileNavDrawer({ restoreFocus = true } = {}) {
+    if (!el.mobileNavDrawer || el.mobileNavDrawer.hidden) return;
+    el.mobileNavDrawer.hidden = true;
+    if (el.mobileNavBackdrop) el.mobileNavBackdrop.hidden = true;
+    el.mobileMenuToggleBtn?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && el.mainTopbar && !el.mainTopbar.hidden) {
+      el.mobileMenuToggleBtn?.focus();
+    }
+  }
+
+  el.mobileMenuToggleBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (el.mobileNavDrawer?.hidden) openMobileNavDrawer();
+    else closeMobileNavDrawer();
+  });
+  el.mobileNavCloseBtn?.addEventListener('click', () => closeMobileNavDrawer());
+  el.mobileNavBackdrop?.addEventListener('click', () => closeMobileNavDrawer());
+
+  el.mobileNavLinks.forEach((link) => {
+    link.addEventListener('click', async (e) => {
+      const targetHref = link.getAttribute('href') || '';
+      closeMobileNavDrawer({ restoreFocus: false });
+      if (appState.view !== 'landing') {
+        e.preventDefault();
+        await returnToLanding(targetHref);
+      }
+    });
+  });
+
+  el.mobileNavHubBtn?.addEventListener('click', () => {
+    closeMobileNavDrawer({ restoreFocus: false });
+    openHub();
+  });
+  el.mobileNavRulesBtn?.addEventListener('click', () => {
+    closeMobileNavDrawer({ restoreFocus: false });
+    openRulesModal();
+  });
+  el.mobileNavJoinMemoryBtn?.addEventListener('click', () => {
+    closeMobileNavDrawer({ restoreFocus: false });
+    openMemoryJoinRoom();
+  });
+  el.mobileNavJoinUnoBtn?.addEventListener('click', () => {
+    closeMobileNavDrawer({ restoreFocus: false });
+    openUnoLobby('online_join');
+  });
+
+  const playMenuPairs = [
+    { toggle: el.memPlayMenuToggle, list: el.memPlayMenuList },
+    { toggle: el.seqPlayMenuToggle, list: el.seqPlayMenuList },
+    { toggle: el.unoPlayMenuToggle, list: el.unoPlayMenuList }
+  ].filter((p) => p.toggle && p.list);
+
+  function closeAllPlayMenus() {
+    playMenuPairs.forEach(({ toggle, list }) => {
+      list.classList.remove('is-open');
+      toggle.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  playMenuPairs.forEach(({ toggle, list }) => {
+    toggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !list.classList.contains('is-open');
+      closeAllPlayMenus();
+      if (willOpen) {
+        list.classList.add('is-open');
+        toggle.setAttribute('aria-expanded', 'true');
+      }
+    });
+    list.addEventListener('click', (e) => {
+      if (e.target.closest('button')) {
+        closeAllPlayMenus();
+      }
+    });
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.play-actions')) {
+      closeAllPlayMenus();
+    }
+  });
 
   el.rulesToggleBtn.addEventListener('click', openRulesModal);
   el.playRulesBtn.addEventListener('click', openRulesModal);
@@ -4438,6 +4698,7 @@ function init() {
   el.localSetupForm.addEventListener('submit', (e) => {
     e.preventDefault();
     hideAlert();
+    tryEnterFullscreenLandscape();
     const mode = appState.setupMode === 'local_multi' ? 'local_multi' : 'solo';
     appState.activeMode = mode;
     appState.lastLocalEventId = null;
@@ -4532,6 +4793,7 @@ function init() {
 
   el.lobbyStartBtn.addEventListener('click', async () => {
     hideAlert();
+    tryEnterFullscreenLandscape();
     el.lobbyStartBtn.disabled = true;
     try {
       await onlineClient.startGame({
@@ -4675,6 +4937,7 @@ function init() {
 
   el.seqSetupForm.addEventListener('submit', (e) => {
     e.preventDefault();
+    tryEnterFullscreenLandscape();
     startSequenceFromSetup();
   });
 
@@ -4834,6 +5097,7 @@ function init() {
   el.unoLocalForm.addEventListener('submit', (e) => {
     e.preventDefault();
     hideAlert();
+    tryEnterFullscreenLandscape();
     appState.unoActiveMode = 'solo';
     appState.unoLastEventId = 0;
     const cfg = getEffectiveUnoSetupValues();
@@ -5117,6 +5381,7 @@ function init() {
 
   el.unoLobbyStartBtn.addEventListener('click', async () => {
     hideAlert();
+    tryEnterFullscreenLandscape();
     el.unoLobbyStartBtn.disabled = true;
     try {
       await unoOnlineClient.startGame();
@@ -5360,9 +5625,17 @@ function init() {
     });
   }
 
-  // Keyboard Escape closes open chat drawer or informational/result modals (never mandatory UNO decision modals)
+  // Keyboard Escape closes open nav/play/chat drawers or informational/result modals (never mandatory UNO decision modals)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (el.mobileNavDrawer && !el.mobileNavDrawer.hidden) {
+        closeMobileNavDrawer();
+        return;
+      }
+      if (playMenuPairs.some(({ list }) => list.classList.contains('is-open'))) {
+        closeAllPlayMenus();
+        return;
+      }
       if (roomChatState.open) {
         setRoomChatOpen(false);
         return;

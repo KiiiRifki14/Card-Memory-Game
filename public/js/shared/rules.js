@@ -243,3 +243,23 @@ export function createShuffledDeck(cardCount, rng = Math.random) {
     matchedBy: null
   }));
 }
+
+export function getCanvasPointerPos(canvas, clientX, clientY, logicalW, logicalH) {
+  const rect = canvas.getBoundingClientRect();
+  const w = Math.max(1, Number(logicalW) || canvas.clientWidth || rect.width || 1);
+  const h = Math.max(1, Number(logicalH) || canvas.clientHeight || rect.height || 1);
+  const isForceRotated =
+    (typeof document !== 'undefined' && Boolean(document.body?.classList?.contains('is-force-landscape'))) ||
+    (w > h * 1.15 && rect.height > rect.width * 1.15);
+
+  if (isForceRotated) {
+    return {
+      x: ((clientY - rect.top) / Math.max(1, rect.height)) * w,
+      y: ((rect.right - clientX) / Math.max(1, rect.width)) * h
+    };
+  }
+  return {
+    x: ((clientX - rect.left) / Math.max(1, rect.width)) * w,
+    y: ((clientY - rect.top) / Math.max(1, rect.height)) * h
+  };
+}

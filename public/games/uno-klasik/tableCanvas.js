@@ -1,3 +1,4 @@
+import { getCanvasPointerPos } from '../../js/shared/rules.js';
 import {
   drawColorShapeGlyph,
   drawUnoCardBack,
@@ -152,9 +153,10 @@ export class UnoTableCanvas {
   _resize() {
     if (!this.canvas) return;
     const parent = this.canvas.parentElement;
-    const rect = parent ? parent.getBoundingClientRect() : this.canvas.getBoundingClientRect();
-    const nextW = Math.max(280, Math.floor(rect.width || 960));
-    const nextH = Math.max(280, Math.floor(rect.height || 540));
+    const rawW = parent ? parent.clientWidth || parent.getBoundingClientRect().width : this.canvas.clientWidth;
+    const rawH = parent ? parent.clientHeight || parent.getBoundingClientRect().height : this.canvas.clientHeight;
+    const nextW = Math.max(240, Math.floor(rawW || 960));
+    const nextH = Math.max(220, Math.floor(rawH || 540));
     const nextDpr = Math.min(2, window.devicePixelRatio || 1);
 
     this.width = nextW;
@@ -171,27 +173,43 @@ export class UnoTableCanvas {
   }
 
   _computeTableMetrics(state) {
-    const isMobile = this.width < 700;
-    const centerCardH = isMobile
-      ? Math.max(82, Math.min(112, this.height * 0.215))
-      : Math.max(106, Math.min(168, this.height * 0.25));
+    const isMobilePortrait = this.width < 620;
+    const isCompactLandscape = this.height <= 490 && !isMobilePortrait;
+    const isMobile = isMobilePortrait || isCompactLandscape;
+    const centerCardH = isCompactLandscape
+      ? Math.max(66, Math.min(96, Math.round(this.height * 0.27)))
+      : isMobilePortrait
+        ? Math.max(82, Math.min(112, this.height * 0.215))
+        : Math.max(106, Math.min(168, this.height * 0.25));
     const centerCardW = Math.round(centerCardH * 0.68);
     const centerX = this.width / 2;
-    const centerY = isMobile ? this.height * 0.41 : this.height * 0.45;
-    const gap = Math.max(18, centerCardW * 0.34);
+    const centerY = isCompactLandscape
+      ? this.height * 0.42
+      : isMobilePortrait
+        ? this.height * 0.41
+        : this.height * 0.45;
+    const gap = isCompactLandscape ? Math.max(12, centerCardW * 0.28) : Math.max(18, centerCardW * 0.34);
     const drawX = centerX - centerCardW - gap / 2;
     const discardX = centerX + gap / 2;
-    const pileY = centerY - centerCardH / 2 - 6;
-    const ringR = Math.max(centerCardH * 0.96, Math.min(this.width, this.height) * 0.22);
+    const pileY = centerY - centerCardH / 2 - (isCompactLandscape ? 4 : 6);
+    const ringR = isCompactLandscape
+      ? Math.max(centerCardH * 0.88, Math.min(this.width, this.height) * 0.23)
+      : Math.max(centerCardH * 0.96, Math.min(this.width, this.height) * 0.22);
 
-    const handCardH = isMobile
-      ? Math.max(90, Math.min(124, this.height * 0.245))
-      : Math.max(114, Math.min(172, this.height * 0.265));
+    const handCardH = isCompactLandscape
+      ? Math.max(70, Math.min(104, Math.round(this.height * 0.29)))
+      : isMobilePortrait
+        ? Math.max(90, Math.min(124, this.height * 0.245))
+        : Math.max(114, Math.min(172, this.height * 0.265));
     const handCardW = Math.round(handCardH * 0.68);
-    const handBottomInset = isMobile ? 22 : Math.max(30, Math.round(this.height * 0.055));
-    const topSeatY = Math.max(58, Math.round(this.height * 0.092));
-    const sideSeatX = Math.max(118, Math.round(this.width * 0.1));
-    const sideSeatY = this.height * 0.49;
+    const handBottomInset = isCompactLandscape ? 8 : isMobilePortrait ? 22 : Math.max(30, Math.round(this.height * 0.055));
+    const topSeatY = isCompactLandscape
+      ? Math.max(18, Math.round(this.height * 0.08))
+      : Math.max(58, Math.round(this.height * 0.092));
+    const sideSeatX = isCompactLandscape
+      ? Math.max(52, Math.round(this.width * 0.068))
+      : Math.max(118, Math.round(this.width * 0.1));
+    const sideSeatY = isCompactLandscape ? this.height * 0.54 : this.height * 0.49;
 
     const anchors = new Map();
     if (state?.players?.length) {
@@ -203,7 +221,9 @@ export class UnoTableCanvas {
       });
 
       const opponents = this._getRelativeOpponents(state);
-      if (isMobile) {
+      const topW = isCompactLandscape ? 168 : 260;
+      const sideW = isCompactLandscape ? 142 : 210;
+      if (isMobilePortrait) {
         const segW = (this.width - 12) / Math.max(1, opponents.length);
         opponents.forEach((opp, i) => {
           anchors.set(opp.player.id, {
@@ -215,30 +235,32 @@ export class UnoTableCanvas {
           });
         });
       } else if (opponents.length === 1) {
-        anchors.set(opponents[0].player.id, { x: centerX, y: topSeatY, maxW: 260, compact: false, slot: 'top' });
+        anchors.set(opponents[0].player.id, { x: centerX, y: topSeatY, maxW: topW, compact: isCompactLandscape, slot: 'top' });
       } else if (opponents.length === 2) {
-        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'left' });
-        anchors.set(opponents[1].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'right' });
+        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: sideW, compact: isCompactLandscape, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: sideW, compact: isCompactLandscape, slot: 'right' });
       } else if (opponents.length === 3) {
-        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'left' });
-        anchors.set(opponents[1].player.id, { x: centerX, y: topSeatY, maxW: 260, compact: false, slot: 'top' });
-        anchors.set(opponents[2].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'right' });
+        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: sideW, compact: isCompactLandscape, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: centerX, y: topSeatY, maxW: topW, compact: isCompactLandscape, slot: 'top' });
+        anchors.set(opponents[2].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: sideW, compact: isCompactLandscape, slot: 'right' });
       } else if (opponents.length === 4) {
-        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 196, compact: false, slot: 'left' });
-        anchors.set(opponents[1].player.id, { x: centerX - this.width * 0.19, y: topSeatY, maxW: 210, compact: false, slot: 'top_left' });
-        anchors.set(opponents[2].player.id, { x: centerX + this.width * 0.19, y: topSeatY, maxW: 210, compact: false, slot: 'top_right' });
-        anchors.set(opponents[3].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 196, compact: false, slot: 'right' });
+        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: sideW - 10, compact: isCompactLandscape, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: centerX - this.width * 0.19, y: topSeatY, maxW: topW - 20, compact: isCompactLandscape, slot: 'top_left' });
+        anchors.set(opponents[2].player.id, { x: centerX + this.width * 0.19, y: topSeatY, maxW: topW - 20, compact: isCompactLandscape, slot: 'top_right' });
+        anchors.set(opponents[3].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: sideW - 10, compact: isCompactLandscape, slot: 'right' });
       } else if (opponents.length >= 5) {
-        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 186, compact: false, slot: 'left' });
-        anchors.set(opponents[1].player.id, { x: centerX - this.width * 0.25, y: topSeatY, maxW: 186, compact: false, slot: 'top_left' });
-        anchors.set(opponents[2].player.id, { x: centerX, y: topSeatY, maxW: 186, compact: false, slot: 'top' });
-        anchors.set(opponents[3].player.id, { x: centerX + this.width * 0.25, y: topSeatY, maxW: 186, compact: false, slot: 'top_right' });
-        anchors.set(opponents[4].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 186, compact: false, slot: 'right' });
+        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: sideW - 14, compact: isCompactLandscape, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: centerX - this.width * 0.25, y: topSeatY, maxW: topW - 32, compact: isCompactLandscape, slot: 'top_left' });
+        anchors.set(opponents[2].player.id, { x: centerX, y: topSeatY, maxW: topW - 32, compact: isCompactLandscape, slot: 'top' });
+        anchors.set(opponents[3].player.id, { x: centerX + this.width * 0.25, y: topSeatY, maxW: topW - 32, compact: isCompactLandscape, slot: 'top_right' });
+        anchors.set(opponents[4].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: sideW - 14, compact: isCompactLandscape, slot: 'right' });
       }
     }
 
     return {
       isMobile,
+      isMobilePortrait,
+      isCompactLandscape,
       centerX,
       centerY,
       centerCardW,
@@ -1342,11 +1364,7 @@ export class UnoTableCanvas {
   }
 
   _canvasPoint(e) {
-    const rect = this.canvas.getBoundingClientRect();
-    return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top
-    };
+    return getCanvasPointerPos(this.canvas, e.clientX, e.clientY, this.width, this.height);
   }
 
   _insideBox(pt, box) {
@@ -1809,19 +1827,22 @@ export class UnoTableCanvas {
     let badgeFloatX = anchor.x;
     let badgeFloatY = anchor.y + 42;
 
-    const deskScale = Math.max(1, Math.min(1.36, this.height / 660));
+    const isCompactLand = this.height <= 490;
+    const deskScale = isCompactLand
+      ? Math.max(0.56, Math.min(0.8, this.height / 470))
+      : Math.max(1, Math.min(1.36, this.height / 660));
     if (isTopSlot) {
       // Clean horizontal row of real UNO card backs along top wooden rim
-      const narrowTop = anchor.maxW && anchor.maxW < 230;
+      const narrowTop = (anchor.maxW && anchor.maxW < 230) || isCompactLand;
       const cw = Math.round((narrowTop ? 44 : 56) * deskScale);
       const ch = Math.round((narrowTop ? 62 : 78) * deskScale);
-      const visCount = Math.min(narrowTop ? 7 : 10, displayCount);
-      const cardCenterY = Math.max(ch * 0.52 + 4, anchor.y - 6);
+      const visCount = Math.min(isCompactLand ? 6 : narrowTop ? 7 : 10, displayCount);
+      const cardCenterY = isCompactLand ? Math.max(ch * 0.45 + 2, anchor.y - 4) : Math.max(ch * 0.52 + 4, anchor.y - 6);
       if (visCount > 0) {
         const maxSpan = narrowTop
-          ? Math.min(anchor.maxW - 10, Math.round(210 * deskScale))
+          ? Math.min((anchor.maxW || 160) - 8, Math.round(210 * deskScale))
           : Math.min(this.width * 0.42, Math.round(370 * deskScale));
-        const step = visCount <= 1 ? 0 : Math.min(Math.round(32 * deskScale), Math.max(15, (maxSpan - cw) / (visCount - 1)));
+        const step = visCount <= 1 ? 0 : Math.min(Math.round(32 * deskScale), Math.max(11, (maxSpan - cw) / (visCount - 1)));
         const totalW = cw + step * Math.max(0, visCount - 1);
         const startX = anchor.x - totalW / 2 + shakeX;
         for (let i = 0; i < visCount; i += 1) {
@@ -1834,25 +1855,29 @@ export class UnoTableCanvas {
           ctx.restore();
         }
       }
-      pillW = narrowTop
-        ? Math.min(anchor.maxW, Math.max(148, 112 + tagName.length * 6))
-        : Math.min(264, Math.max(192, 136 + tagName.length * 7));
-      pillH = 38;
+      pillW = isCompactLand
+        ? Math.min(anchor.maxW || 168, Math.max(122, 84 + tagName.length * 5.2))
+        : narrowTop
+          ? Math.min(anchor.maxW, Math.max(148, 112 + tagName.length * 6))
+          : Math.min(264, Math.max(192, 136 + tagName.length * 7));
+      pillH = isCompactLand ? 30 : 38;
       pillX = anchor.x - pillW / 2 + shakeX;
-      pillY = Math.max(76, Math.round(cardCenterY + ch * 0.42));
+      pillY = isCompactLand
+        ? Math.max(24, Math.round(cardCenterY + ch * 0.34))
+        : Math.max(76, Math.round(cardCenterY + ch * 0.42));
       badgeFloatX = anchor.x + shakeX;
-      badgeFloatY = pillY + pillH + 15;
+      badgeFloatY = pillY + pillH + (isCompactLand ? 11 : 15);
     } else if (slot === 'left' || slot === 'right') {
       // Clean vertical column of rotated UNO card backs along left/right side
       const cw = Math.round(48 * deskScale);
       const ch = Math.round(68 * deskScale);
-      const visCount = Math.min(9, displayCount);
-      const maxSpan = Math.min(this.height * 0.42, Math.round(270 * deskScale));
-      const stepY = visCount <= 1 ? 0 : Math.min(Math.round(28 * deskScale), Math.max(15, (maxSpan - cw) / (visCount - 1)));
+      const visCount = Math.min(isCompactLand ? 5 : 9, displayCount);
+      const maxSpan = Math.min(this.height * (isCompactLand ? 0.28 : 0.42), Math.round(270 * deskScale));
+      const stepY = visCount <= 1 ? 0 : Math.min(Math.round(28 * deskScale), Math.max(9, (maxSpan - cw) / (visCount - 1)));
       const totalH = cw + stepY * Math.max(0, visCount - 1);
-      const startY = anchor.y - totalH / 2 + 12;
+      const startY = anchor.y - totalH / 2 + (isCompactLand ? 4 : 12);
       const isLeft = slot === 'left';
-      const cardX = (isLeft ? anchor.x + 12 : anchor.x - 12) + shakeX;
+      const cardX = (isLeft ? anchor.x + (isCompactLand ? 4 : 12) : anchor.x - (isCompactLand ? 4 : 12)) + shakeX;
 
       for (let i = 0; i < visCount; i += 1) {
         ctx.save();
@@ -1862,16 +1887,20 @@ export class UnoTableCanvas {
         ctx.restore();
       }
 
-      pillW = Math.min(204, Math.max(158, 112 + tagName.length * 6.5));
-      pillH = 44;
+      pillW = isCompactLand
+        ? Math.min(132, Math.max(106, 74 + tagName.length * 4.8))
+        : Math.min(204, Math.max(158, 112 + tagName.length * 6.5));
+      pillH = isCompactLand ? 29 : 44;
+      const edgePad = isCompactLand ? 8 : 66;
+      const offsetShift = isCompactLand ? 10 : 24;
       pillX = isLeft
-        ? Math.max(66, anchor.x - 24) + shakeX
-        : Math.min(this.width - 66 - pillW, anchor.x + 24 - pillW) + shakeX;
-      const stackTop = visCount > 0 ? startY : anchor.y - 22;
-      const stackBottom = visCount > 0 ? startY + totalH : anchor.y + 22;
-      pillY = Math.max(54, stackTop - pillH - 16);
+        ? Math.max(edgePad, anchor.x - offsetShift) + shakeX
+        : Math.min(this.width - edgePad - pillW, anchor.x + offsetShift - pillW) + shakeX;
+      const stackTop = visCount > 0 ? startY : anchor.y - 16;
+      const stackBottom = visCount > 0 ? startY + totalH : anchor.y + 16;
+      pillY = isCompactLand ? Math.max(58, stackTop - pillH - 6) : Math.max(54, stackTop - pillH - 16);
       badgeFloatX = pillX + pillW / 2;
-      badgeFloatY = Math.min(this.height - 150, stackBottom + 24);
+      badgeFloatY = Math.min(this.height - (isCompactLand ? 96 : 150), stackBottom + (isCompactLand ? 12 : 24));
     } else {
       // Mobile compact top strip: mini card row + profile pill
       const cw = 26;
@@ -1930,8 +1959,8 @@ export class UnoTableCanvas {
     ctx.stroke();
 
     // Circular profile avatar + live radial cooldown progress ring
-    const avR = compact ? 11.5 : 13.5;
-    const avCx = pillX + (compact ? 16 : 21);
+    const avR = compact ? 10 : 13.5;
+    const avCx = pillX + (compact ? 14 : 21);
     const avCy = pillY + pillH / 2;
 
     ctx.save();
@@ -1964,39 +1993,41 @@ export class UnoTableCanvas {
     }
 
     ctx.fillStyle = '#FFF9EC';
-    ctx.font = `800 ${compact ? 8.5 : 10}px "Baloo 2", sans-serif`;
+    ctx.font = `800 ${compact ? 8 : 10}px "Baloo 2", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const avText = hasCooldown && cooldownSec > 0 ? `${cooldownSec}` : `P${(seat.index || 0) + 1}`;
     ctx.fillText(avText, avCx, avCy + 0.5);
     ctx.restore();
 
-    const textStartX = avCx + avR + (compact ? 7 : 10);
+    const textStartX = avCx + avR + (compact ? 6 : 10);
     const textAreaW = Math.max(36, pillX + pillW - textStartX - 8);
+    const line1Y = pillY + (compact ? 3.5 : 5.5);
+    const line2Y = pillY + (compact ? 15.5 : 21);
 
     if (isTopSlot) {
       // Top profile pill: crisp Name on top + Card count / timer below
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = isOut ? '#BCA78C' : '#FFF7E4';
-      ctx.font = '800 12px "Nunito", sans-serif';
-      ctx.fillText(tagName, textStartX, pillY + 5, textAreaW);
+      ctx.font = `800 ${compact ? 10 : 12}px "Nunito", sans-serif`;
+      ctx.fillText(tagName, textStartX, line1Y, textAreaW);
 
-      ctx.font = '800 11px "Baloo 2", sans-serif';
+      ctx.font = `800 ${compact ? 9.5 : 11}px "Baloo 2", sans-serif`;
       ctx.fillStyle = nearMercy || isEliminated ? '#FF8B73' : isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
       const botMeta = hasCooldown ? `${countLabel} · ${cooldownSec}d` : countLabel;
-      ctx.fillText(botMeta, textStartX, pillY + 20, textAreaW);
+      ctx.fillText(botMeta, textStartX, line2Y, textAreaW);
     } else {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = isOut ? '#BCA78C' : '#FFF7E4';
-      ctx.font = `800 ${compact ? 10.5 : 12.5}px "Nunito", sans-serif`;
-      ctx.fillText(tagName, textStartX, pillY + (compact ? 5 : 6), textAreaW);
+      ctx.font = `800 ${compact ? 10 : 12.5}px "Nunito", sans-serif`;
+      ctx.fillText(tagName, textStartX, line1Y, textAreaW);
 
-      ctx.font = `800 ${compact ? 10 : 11.5}px "Baloo 2", sans-serif`;
+      ctx.font = `800 ${compact ? 9.5 : 11.5}px "Baloo 2", sans-serif`;
       ctx.fillStyle = nearMercy || isEliminated ? '#FF8B73' : isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
       const metaLine = hasCooldown ? `${displayCount} krt · ${cooldownSec}d` : countLabel;
-      ctx.fillText(metaLine, textStartX, pillY + (compact ? 20 : 22), textAreaW);
+      ctx.fillText(metaLine, textStartX, line2Y, textAreaW);
     }
 
     // UNO! or LUPA UNO! badge
@@ -2327,11 +2358,15 @@ export class UnoTableCanvas {
       return;
     }
 
-    const { isMobile, handCardW: cardW, handCardH: cardH, handBottomInset } = metrics;
+    const { isMobile, isCompactLandscape, handCardW: cardW, handCardH: cardH, handBottomInset } = metrics;
     const playableSet = new Set(isDealing ? [] : state.playableCardIds || []);
-    const marginX = isMobile ? 16 : Math.max(272, Math.round(this.width * 0.22));
+    const marginX = isCompactLandscape
+      ? Math.max(160, Math.round(this.width * 0.195))
+      : isMobile
+        ? 16
+        : Math.max(272, Math.round(this.width * 0.22));
     const availW = Math.max(160, this.width - marginX * 2);
-    const minStep = isMobile ? 5 : 14;
+    const minStep = isCompactLandscape ? 9 : isMobile ? 5 : 14;
 
     const maxVisible = Math.max(2, Math.floor((availW - cardW) / minStep) + 1);
     const needScroll = hand.length > maxVisible;
@@ -2697,19 +2732,19 @@ export class UnoTableCanvas {
       let tailDir = 'down';
       if (anchor.isViewer) {
         bx = metrics.isMobile ? metrics.centerX : Math.max(138, metrics.centerX - 110);
-        by = this.height - metrics.handCardH - (metrics.isMobile ? 46 : 56);
+        by = this.height - metrics.handCardH - (metrics.isCompactLandscape ? 32 : metrics.isMobile ? 46 : 56);
         tailDir = 'down';
       } else if (anchor.slot === 'top' || anchor.slot === 'top_left' || anchor.slot === 'top_right') {
         bx = anchor.x;
-        by = 114;
+        by = metrics.isCompactLandscape ? 64 : 114;
         tailDir = 'up';
       } else if (anchor.slot === 'left') {
-        bx = 148;
-        by = Math.max(88, Math.min(this.height - 150, anchor.y - 10));
+        bx = metrics.isCompactLandscape ? 94 : 148;
+        by = Math.max(metrics.isCompactLandscape ? 54 : 88, Math.min(this.height - (metrics.isCompactLandscape ? 94 : 150), anchor.y - 10));
         tailDir = 'left';
       } else if (anchor.slot === 'right') {
-        bx = this.width - 148;
-        by = Math.max(88, Math.min(this.height - 150, anchor.y - 10));
+        bx = this.width - (metrics.isCompactLandscape ? 94 : 148);
+        by = Math.max(metrics.isCompactLandscape ? 54 : 88, Math.min(this.height - (metrics.isCompactLandscape ? 94 : 150), anchor.y - 10));
         tailDir = 'right';
       } else {
         bx = Math.max(66, Math.min(this.width - 66, anchor.x));
@@ -2859,14 +2894,17 @@ export class UnoTableCanvas {
     const maxShow = metrics.isMobile ? 5 : 7;
     const shown = revealedSlice.slice(-maxShow);
     const extraCount = Math.max(0, revealedSlice.length - shown.length);
-    const cw = metrics.isMobile ? 36 : 46;
-    const ch = metrics.isMobile ? 52 : 66;
-    const gap = 7;
-    const cardsW = shown.length * cw + Math.max(0, shown.length - 1) * gap + (extraCount > 0 ? 36 : 0);
-    const boxW = Math.max(metrics.isMobile ? 245 : 330, cardsW + 32);
-    const boxH = ch + 38;
+    const cw = metrics.isCompactLandscape ? 30 : metrics.isMobile ? 36 : 46;
+    const ch = metrics.isCompactLandscape ? 42 : metrics.isMobile ? 52 : 66;
+    const gap = metrics.isCompactLandscape ? 5 : 7;
+    const cardsW = shown.length * cw + Math.max(0, shown.length - 1) * gap + (extraCount > 0 ? 32 : 0);
+    const boxW = Math.max(metrics.isCompactLandscape ? 210 : metrics.isMobile ? 245 : 330, cardsW + 28);
+    const boxH = ch + (metrics.isCompactLandscape ? 28 : 38);
     const bx = Math.max(12, Math.min(this.width - boxW - 12, metrics.centerX - boxW / 2));
-    const by = Math.max(84, metrics.centerY + metrics.centerCardH * 0.66);
+    const rawBy = metrics.isCompactLandscape
+      ? Math.min(this.height - metrics.handCardH - boxH - 12, metrics.centerY + metrics.centerCardH * 0.44)
+      : metrics.centerY + metrics.centerCardH * 0.66;
+    const by = Math.max(metrics.isCompactLandscape ? 42 : 84, rawBy);
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -3246,7 +3284,7 @@ export class UnoTableCanvas {
     const boxH = displaySubtitle ? (isMobile ? 54 : 64) : isMobile ? 40 : 46;
     const cy =
       b.placement === 'top'
-        ? Math.max(isMobile ? 128 : 136, metrics.pileY - boxH * 0.65 - 8)
+        ? Math.max(metrics.isCompactLandscape ? 64 : isMobile ? 128 : 136, metrics.pileY - boxH * 0.65 - 8)
         : metrics.centerY;
 
     ctx.translate(metrics.centerX, cy);

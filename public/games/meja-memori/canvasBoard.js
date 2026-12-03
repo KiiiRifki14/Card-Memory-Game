@@ -1,4 +1,4 @@
-import { PLAYER_PALETTES, computeOptimalGrid } from '../../js/shared/rules.js';
+import { PLAYER_PALETTES, computeOptimalGrid, getCanvasPointerPos } from '../../js/shared/rules.js';
 import { drawCardBack, drawCardFront, getSymbolMeta } from '../../js/shared/symbols.js';
 
 const PALETTE = {
@@ -210,11 +210,9 @@ export class CanvasBoard {
   _resize() {
     const parent = this.canvas.parentElement;
     if (!parent) return;
-    const rect = parent.getBoundingClientRect();
-    if (rect.width < 10 || rect.height < 10) return;
-
-    const width = Math.floor(rect.width);
-    const height = Math.floor(rect.height);
+    const width = Math.floor(parent.clientWidth || parent.getBoundingClientRect().width);
+    const height = Math.floor(parent.clientHeight || parent.getBoundingClientRect().height);
+    if (width < 10 || height < 10) return;
 
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (this.width !== width || this.height !== height) {
@@ -234,8 +232,9 @@ export class CanvasBoard {
   }
 
   _computeLayout() {
-    const padX = this.cardCount > 80 ? 10 : 16;
-    const padY = this.cardCount > 80 ? 10 : 16;
+    const isCompactViewport = this.height <= 440 || this.width <= 640;
+    const padX = this.cardCount > 80 || isCompactViewport ? 8 : 16;
+    const padY = this.cardCount > 80 || isCompactViewport ? 8 : 16;
     const availW = Math.max(120, this.width - padX * 2);
     const availH = Math.max(120, this.height - padY * 2);
 
@@ -266,9 +265,7 @@ export class CanvasBoard {
   }
 
   _hitTest(clientX, clientY) {
-    const rect = this.canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
+    const { x, y } = getCanvasPointerPos(this.canvas, clientX, clientY, this.width, this.height);
 
     for (let i = 0; i < this.cardRects.length; i += 1) {
       const c = this.cardRects[i];

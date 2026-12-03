@@ -1,4 +1,4 @@
-import { PLAYER_PALETTES, computeWinners, findNextActivePlayer } from '../../js/shared/rules.js';
+import { PLAYER_PALETTES, computeWinners, findNextActivePlayer, getCanvasPointerPos } from '../../js/shared/rules.js';
 import { drawSymbol } from '../../js/shared/symbols.js';
 import { sound } from '../../js/core/sound.js';
 
@@ -188,12 +188,13 @@ export class SequenceCanvasGame {
   _resize() {
     const parent = this.canvas.parentElement;
     if (!parent) return;
-    const rect = parent.getBoundingClientRect();
-    if (rect.width < 10 || rect.height < 10) return;
+    const width = Math.floor(parent.clientWidth || parent.getBoundingClientRect().width);
+    const height = Math.floor(parent.clientHeight || parent.getBoundingClientRect().height);
+    if (width < 10 || height < 10) return;
 
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.width = Math.floor(rect.width);
-    this.height = Math.floor(rect.height);
+    this.width = width;
+    this.height = height;
     this.canvas.width = Math.floor(this.width * this.dpr);
     this.canvas.height = Math.floor(this.height * this.dpr);
     this.canvas.style.width = `${this.width}px`;
@@ -203,6 +204,7 @@ export class SequenceCanvasGame {
 
   _computeLayout() {
     const isPortrait = this.height > this.width * 1.05;
+    const isCompactViewport = this.height <= 440;
     if (this.tileCount === 4) {
       this.cols = 2;
       this.rows = 2;
@@ -214,8 +216,8 @@ export class SequenceCanvasGame {
       this.rows = 3;
     }
 
-    const pad = Math.max(16, Math.min(this.width, this.height) * 0.05);
-    const gap = Math.max(12, Math.min(22, Math.min(this.width, this.height) * 0.03));
+    const pad = isCompactViewport ? Math.max(8, Math.min(this.width, this.height) * 0.035) : Math.max(16, Math.min(this.width, this.height) * 0.05);
+    const gap = isCompactViewport ? Math.max(8, Math.min(14, Math.min(this.width, this.height) * 0.025)) : Math.max(12, Math.min(22, Math.min(this.width, this.height) * 0.03));
     const availW = Math.max(140, this.width - pad * 2);
     const availH = Math.max(140, this.height - pad * 2);
 
@@ -242,9 +244,7 @@ export class SequenceCanvasGame {
   }
 
   _hitTest(clientX, clientY) {
-    const rect = this.canvas.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
+    const { x, y } = getCanvasPointerPos(this.canvas, clientX, clientY, this.width, this.height);
     for (let i = 0; i < this.tileRects.length; i += 1) {
       const t = this.tileRects[i];
       if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) {
