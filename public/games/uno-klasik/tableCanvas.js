@@ -1487,39 +1487,91 @@ export class UnoTableCanvas {
   _drawCenterTable(ctx, state, metrics, isViewerTurn, now) {
     const { centerX, centerY, centerCardW: cardW, centerCardH: cardH, drawX, discardX, pileY, ringR } = metrics;
 
-    // Rotating direction ring + Reverse flash burst
+    // Bold glossy curved swoosh direction arrows colored to match activeColor
     const flashT = Math.min(1, this.reverseFlash);
+    const dir = state.direction >= 0 ? 1 : -1;
+    const arrowPaletteMap = {
+      red: { main: '#F04438', hi: '#FF8D7E', glow: 'rgba(240, 68, 56, 0.56)', rim: 'rgba(255, 224, 218, 0.72)' },
+      yellow: { main: '#F7B724', hi: '#FFE47A', glow: 'rgba(247, 183, 36, 0.56)', rim: 'rgba(255, 248, 212, 0.78)' },
+      green: { main: '#2ED16F', hi: '#8AF7B5', glow: 'rgba(46, 209, 111, 0.52)', rim: 'rgba(224, 255, 236, 0.72)' },
+      blue: { main: '#3894FA', hi: '#8FC8FF', glow: 'rgba(56, 148, 250, 0.58)', rim: 'rgba(222, 240, 255, 0.76)' }
+    };
+    const ap = arrowPaletteMap[state.activeColor] || {
+      main: '#E8B84B',
+      hi: '#FFF0B8',
+      glow: 'rgba(232, 184, 75, 0.48)',
+      rim: 'rgba(255, 247, 228, 0.65)'
+    };
+
+    const orbitR = ringR * (metrics.isMobile ? 1.04 : 1.07);
+    const arcSpan = 1.88; // ~108 deg smooth curved ribbon
+    const maxHalfW = metrics.isMobile ? 5.2 : 7.4;
+    const wingHalfW = metrics.isMobile ? 12.5 : 17.5;
+    const tipArc = (metrics.isMobile ? 21 : 29) / Math.max(40, orbitR);
+    const steps = 26;
+
     ctx.save();
     ctx.translate(centerX, centerY);
+    if (flashT > 0) {
+      const pop = 1 + Math.sin(flashT * Math.PI) * 0.1;
+      ctx.scale(pop, pop);
+    }
     ctx.rotate(this.spinAngle);
-    ctx.strokeStyle = flashT > 0
-      ? `rgba(255, 214, 102, ${0.35 + flashT * 0.55})`
-      : 'rgba(245, 184, 61, 0.26)';
-    ctx.lineWidth = 2.5 + flashT * 3;
-    ctx.setLineDash([12, 11]);
-    ctx.beginPath();
-    ctx.arc(0, 0, ringR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
 
-    // Four directional arrowheads around the ring so direction is unmistakable
-    const dir = state.direction >= 0 ? 1 : -1;
-    const arrowCount = flashT > 0 ? 4 : 2;
-    for (let i = 0; i < arrowCount; i += 1) {
-      const baseA = (i * Math.PI * 2) / arrowCount;
+    for (let a = 0; a < 2; a += 1) {
       ctx.save();
-      ctx.rotate(baseA);
-      ctx.translate(ringR, 0);
-      ctx.rotate(dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-      const s = 1 + flashT * 0.35;
-      ctx.scale(s, s);
+      ctx.rotate(a * Math.PI);
+
+      // Build tapered curved swoosh ribbon + bold arrowhead pointing along `dir`
       ctx.beginPath();
-      ctx.moveTo(9, 0);
-      ctx.lineTo(-5, -6.5);
-      ctx.lineTo(-5, 6.5);
+      for (let i = 0; i <= steps; i += 1) {
+        const t = i / steps;
+        const ang = dir * (t * arcSpan);
+        const halfW = 0.6 + Math.pow(t, 1.35) * maxHalfW;
+        const rOut = orbitR + halfW;
+        const x = Math.cos(ang) * rOut;
+        const y = Math.sin(ang) * rOut;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+
+      const endAng = dir * arcSpan;
+      const tipAng = dir * (arcSpan + tipArc);
+      // Outer wing barb -> sharp arrow tip -> inner wing barb
+      ctx.lineTo(Math.cos(endAng) * (orbitR + wingHalfW), Math.sin(endAng) * (orbitR + wingHalfW));
+      ctx.lineTo(Math.cos(tipAng) * orbitR, Math.sin(tipAng) * orbitR);
+      ctx.lineTo(Math.cos(endAng) * (orbitR - wingHalfW), Math.sin(endAng) * (orbitR - wingHalfW));
+
+      // Trace back along inner edge to sharp tail point
+      for (let i = steps; i >= 0; i -= 1) {
+        const t = i / steps;
+        const ang = dir * (t * arcSpan);
+        const halfW = 0.6 + Math.pow(t, 1.35) * maxHalfW;
+        const rIn = orbitR - halfW;
+        ctx.lineTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
+      }
       ctx.closePath();
-      ctx.fillStyle = flashT > 0 ? '#FFE28A' : 'rgba(255, 212, 103, 0.78)';
+
+      const tailX = orbitR;
+      const tailY = 0;
+      const headX = Math.cos(tipAng) * orbitR;
+      const headY = Math.sin(tipAng) * orbitR;
+      const grad = ctx.createLinearGradient(tailX, tailY, headX, headY);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+      grad.addColorStop(0.28, ap.main);
+      grad.addColorStop(0.82, ap.main);
+      grad.addColorStop(1, flashT > 0 ? '#FFF7D4' : ap.hi);
+
+      ctx.shadowColor = flashT > 0 ? 'rgba(255, 232, 138, 0.85)' : ap.glow;
+      ctx.shadowBlur = 16 + flashT * 10;
+      ctx.fillStyle = grad;
       ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = flashT > 0 ? '#FFF8DD' : ap.rim;
+      ctx.lineWidth = metrics.isMobile ? 1.2 : 1.6;
+      ctx.stroke();
+
       ctx.restore();
     }
     ctx.restore();
@@ -1565,7 +1617,7 @@ export class UnoTableCanvas {
       ctx.restore();
     }
 
-    // Draw Pile caption pill (keep clear gap from Discard color pill on narrow mobile screens)
+    // Draw Pile caption pill centered cleanly under Draw Pile
     const drawLabel = autoStackDraw
       ? `Otomatis +${state.pendingDrawCount}...`
       : state.isStackingActive
@@ -1575,20 +1627,10 @@ export class UnoTableCanvas {
             ? `Dek ${drawCount} (${deckCount}x)`
             : `Dek (${drawCount}) · ${deckCount}x`
           : `Dek (${drawCount})`;
-    const colPillW = metrics.isMobile ? Math.max(cardW + 18, 104) : Math.max(cardW + 32, 122);
     const drawPillW = metrics.isMobile
       ? Math.max(cardW + 10, deckCount > 1 ? 94 : 78)
       : Math.max(cardW + (deckCount > 1 ? 22 : 10), deckCount > 1 ? 104 : 86);
-    const minPillGap = 8;
-    const rawDrawCenter = drawX + cardW / 2;
-    const rawColCenter = discardX + cardW / 2;
-    let drawPillX = rawDrawCenter - drawPillW / 2;
-    let colPillX = rawColCenter - colPillW / 2;
-    const overlap = drawPillX + drawPillW + minPillGap - colPillX;
-    if (overlap > 0) {
-      drawPillX -= overlap / 2;
-      colPillX += overlap / 2;
-    }
+    const drawPillX = drawX + cardW / 2 - drawPillW / 2;
     const drawPillY = pileY + cardH + (deckCount > 1 ? 12 : 7);
     ctx.save();
     drawRoundedRect(ctx, drawPillX, drawPillY, drawPillW, 22, 11);
@@ -1631,36 +1673,6 @@ export class UnoTableCanvas {
       });
       ctx.restore();
     });
-
-    // 3. Active Color + Direction Pill directly under Discard Pile
-    const colorInfo = getActiveColorDisplay(state.activeColor);
-    const dirArrow = state.direction >= 0 ? '↻' : '↺';
-    const dirLabel = state.direction >= 0 ? 'Searah' : 'Berlawanan';
-    const colPillY = drawPillY;
-
-    ctx.save();
-    if (flashT > 0) {
-      ctx.translate(colPillX + colPillW / 2, colPillY + 11);
-      const pop = 1 + Math.sin(flashT * Math.PI) * 0.14;
-      ctx.scale(pop, pop);
-      ctx.translate(-(colPillX + colPillW / 2), -(colPillY + 11));
-    }
-    drawRoundedRect(ctx, colPillX, colPillY, colPillW, 22, 11);
-    ctx.fillStyle = colorInfo.fill;
-    ctx.fill();
-    ctx.strokeStyle = flashT > 0 ? '#FFE28A' : '#FFF8EA';
-    ctx.lineWidth = flashT > 0 ? 2.4 : 1.6;
-    ctx.stroke();
-
-    if (colorInfo.color !== 'wild') {
-      drawColorShapeGlyph(ctx, colorInfo.color, colPillX + 13, colPillY + 11, 5.2, colorInfo.ink);
-    }
-    ctx.fillStyle = colorInfo.ink;
-    ctx.font = `800 ${metrics.isMobile ? 10.5 : 11}px "Nunito", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${colorInfo.label} · ${dirArrow} ${dirLabel}`, colPillX + colPillW / 2 + 5, colPillY + 11.5, colPillW - 24);
-    ctx.restore();
   }
 
   _drawViewerHand(ctx, state, rawHand, isViewerTurn, metrics, now) {
