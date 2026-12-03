@@ -344,6 +344,8 @@ const el = {
   unoCanvas: document.getElementById('uno-canvas'),
   unoCallout: document.getElementById('uno-callout'),
   unoCalloutText: document.getElementById('uno-callout-text'),
+  unoEmoteToggleBtn: document.getElementById('uno-emote-toggle-btn'),
+  unoEmotePicker: document.getElementById('uno-emote-picker'),
   unoLiveRegion: document.getElementById('uno-live-region'),
   unoTurnSpotlight: document.getElementById('uno-turn-spotlight'),
   unoStatusTitle: document.getElementById('uno-status-title'),
@@ -411,7 +413,7 @@ const appState = {
   unoOnlineSeats: 4,
   unoGameMode: 'quick', // 'quick' | 'points500'
   unoWildDraw4Rule: 'challenge', // 'challenge' | 'strict'
-  unoAllowStacking: false,
+  unoAllowStacking: true,
   unoFillWithBots: false,
   unoActiveMode: 'solo', // 'solo' | 'online'
   unoState: null,
@@ -638,6 +640,7 @@ function setView(viewName) {
     el.unoChallengeModal.hidden = true;
     el.unoResultModal.hidden = true;
     el.unoCallout.hidden = true;
+    closeUnoEmotePicker();
     stopUnoCountdown();
   }
 
@@ -1175,6 +1178,20 @@ let unoAutoDrawTimer = null;
 let unoAutoDrawStateKey = '';
 let unoColorPickTimer = null;
 let unoColorPicking = false;
+let unoLastEmoteSentAt = 0;
+let unoBotReplyEmoteTimer = null;
+
+function closeUnoEmotePicker() {
+  if (el.unoEmotePicker) el.unoEmotePicker.hidden = true;
+  if (el.unoEmoteToggleBtn) el.unoEmoteToggleBtn.setAttribute('aria-expanded', 'false');
+}
+
+function clearUnoBotEmoteTimer() {
+  if (unoBotReplyEmoteTimer) {
+    clearTimeout(unoBotReplyEmoteTimer);
+    unoBotReplyEmoteTimer = null;
+  }
+}
 
 function clearUnoAutoDraw() {
   if (unoAutoDrawTimer) {
@@ -1368,6 +1385,13 @@ const unoOnlineClient = new UnoOnlineClient({
     else if (status === 'connecting') el.unoConnInfo.textContent = 'Menghubungkan...';
   },
   onError: (msg) => showAlert(msg),
+  onEmote: (payload) => {
+    if (appState.view !== 'uno_play' || appState.unoActiveMode !== 'online') return;
+    if (!payload?.playerId || !payload?.emoteId) return;
+    if (payload.playerId === unoOnlineClient.playerId) return; // Already shown optimistically on sender
+    unoCanvas.showEmote(payload.playerId, payload.emoteId);
+    sound.playUnoEmote(payload.emoteId);
+  },
   onRoomState: (room) => {
     if (appState.unoActiveMode !== 'online') return;
     appState.unoState = room;
@@ -1384,7 +1408,7 @@ const unoOnlineClient = new UnoOnlineClient({
 function refreshUnoSetupDisplays() {
   const modeLabel = appState.unoGameMode === 'points500' ? 'Klasik 500 Poin' : 'Quick Match (1 Ronde)';
   const wd4Label = appState.unoWildDraw4Rule === 'strict' ? 'Strict (Ketat)' : 'Challenge (Boleh Bluff)';
-  const stackLabel = appState.unoAllowStacking ? 'Nyala (+2/+4)' : 'Mati (Klasik Murni)';
+  const stackLabel = appState.unoAllowStacking ? 'Nyala (+2 s/d +25 · 2 Dek)' : 'Mati (108 Kartu Klasik)';
 
   el.unoSeatCountGrid.querySelectorAll('.count-pill').forEach((btn) => {
     btn.classList.toggle('is-selected', Number(btn.dataset.seats) === appState.unoSeatCount);
@@ -1509,6 +1533,70 @@ function renderUnoLobby(room) {
       : 'Minimal 2 pemain atau aktifkan opsi Isi Kursi Kosong dengan Bot.';
 }
 
+function playUnoEventSfx(ev) {
+  if (!ev || !ev.type) return;
+  switch (ev.type) {
+    case 'uno_call':
+      sound.playUnoCall();
+      break;
+    case 'uno_catch':
+      sound.playUnoCatch();
+      break;
+    case 'skip':
+    case 'opener_skip':
+    case 'turn_timeout':
+      sound.playUnoSkip();
+      break;
+    case 'reverse':
+    case 'opener_reverse':
+      if (ev.actedAsSkip) {
+        sound.playUnoSkip();
+      } else {
+        sound.playUnoReverse();
+      }
+      break;
+    case 'draw2':
+    case 'opener_draw2':
+    case 'opener_draw2_stack':
+    case 'wild4':
+    case 'wild_plus':
+    case 'wild4_challenge_open':
+    case 'stack_draw2':
+    case 'stack_wild4':
+    case 'stack_wild_plus':
+    case 'stack_penalty':
+    case 'challenge_accept':
+    case 'challenge_fail':
+    case 'challenge_success': {
+      const amount =
+        ev.pendingDrawCount ||
+        ev.drawnCount ||
+        ev.count ||
+        ev.addedCount ||
+        (ev.type.includes('wild4') || ev.type === 'challenge_accept' ? 4 : ev.type === 'challenge_fail' ? 6 : 2);
+      sound.playUnoPlus(amount);
+      break;
+    }
+    case 'wild':
+    case 'color_chosen':
+      sound.playUnoWild();
+      break;
+    case 'play':
+    case 'draw_pass':
+    case 'draw_playable':
+    case 'choosing_color':
+      sound.playCardSlide();
+      break;
+    case 'round_over':
+    case 'game_over':
+    case 'game_over_surrender':
+      sound.playWin();
+      break;
+    default:
+      break;
+  }
+}
+
 function renderUnoPlay(state, viewerId) {
   const players = state.players || [];
   const viewerIdx = Math.max(0, players.findIndex((p) => p.id === viewerId));
@@ -1527,7 +1615,7 @@ function renderUnoPlay(state, viewerId) {
   const skippedTargetId =
     lastEv && ['skip', 'opener_skip', 'reverse', 'turn_timeout'].includes(lastEv.type)
       ? lastEv.skippedPlayerId || lastEv.actorId || null
-      : lastEv && ['draw2', 'opener_draw2', 'wild4', 'challenge_fail', 'challenge_accept'].includes(lastEv.type)
+      : lastEv && ['draw2', 'opener_draw2', 'wild4', 'wild_plus', 'challenge_fail', 'challenge_accept'].includes(lastEv.type)
         ? lastEv.victimId || lastEv.actorId || null
         : null;
 
@@ -1569,16 +1657,33 @@ function renderUnoPlay(state, viewerId) {
     stopUnoCountdown();
   }
 
-  // Event callout & screen reader aria-live announcements
+  // Event callout, SFX (both Solo & Online), & screen reader aria-live announcements
   if (state.lastEvent && state.lastEvent.id !== appState.unoLastEventId) {
     appState.unoLastEventId = state.lastEvent.id;
     const ev = state.lastEvent;
+    playUnoEventSfx(ev);
     let variant = '';
     if (['skip', 'opener_skip', 'turn_timeout'].includes(ev.type) || (ev.type === 'reverse' && ev.actedAsSkip)) {
       variant = 'skip';
     } else if (['reverse', 'opener_reverse'].includes(ev.type)) {
       variant = 'reverse';
-    } else if (['draw2', 'opener_draw2', 'wild4', 'stack_draw2', 'stack_wild4', 'stack_penalty', 'challenge_fail', 'challenge_accept', 'uno_catch'].includes(ev.type)) {
+    } else if (
+      [
+        'draw2',
+        'opener_draw2',
+        'opener_draw2_stack',
+        'wild4',
+        'wild_plus',
+        'wild4_challenge_open',
+        'stack_draw2',
+        'stack_wild4',
+        'stack_wild_plus',
+        'stack_penalty',
+        'challenge_fail',
+        'challenge_accept',
+        'uno_catch'
+      ].includes(ev.type)
+    ) {
       variant = 'penalty';
     } else if (['draw_pass', 'draw_playable'].includes(ev.type)) {
       variant = 'draw';
@@ -1591,6 +1696,22 @@ function renderUnoPlay(state, viewerId) {
     if (ev.message) {
       showUnoCallout(ev.message, { warn: isWarn, variant, durationMs: isWarn ? 3000 : 2500 });
       announceUnoLive(ev.message);
+    }
+
+    // Cheeky Bot reaction emote in Solo mode when hitting human with Skip/+2/+4/+6/+8/+10
+    if (
+      appState.unoActiveMode === 'solo' &&
+      ev.actorId &&
+      ev.actorId !== 'human' &&
+      ['skip', 'draw2', 'wild4', 'wild_plus', 'stack_draw2', 'stack_wild4', 'stack_wild_plus', 'uno_catch'].includes(
+        ev.type
+      ) &&
+      (ev.skippedPlayerId === 'human' || ev.victimId === 'human' || ev.targetId === 'human') &&
+      Math.random() < 0.6
+    ) {
+      const taunts = ['mock', 'laugh', 'smug'];
+      const chosen = taunts[Math.floor(Math.random() * taunts.length)];
+      unoCanvas.showEmote(ev.actorId, chosen);
     }
   }
 
@@ -1731,12 +1852,18 @@ function renderUnoPlay(state, viewerId) {
     const canChallenge =
       state.config?.wildDraw4Rule === 'challenge' &&
       (!state.config?.allowStacking || state.challengeEligible);
-    const canStack = Boolean(state.config?.allowStacking && hand.some((c) => c.value === 'wild4'));
+    const maxCap = state.maxStackPenalty || 25;
+    const stackablePlus = hand.find((c) => ['wild4', 'wild6', 'wild8', 'wild10'].includes(c.value));
+    const canStack = Boolean(state.config?.allowStacking && penaltyCount < maxCap && stackablePlus);
 
     el.unoChallengeDesc.textContent = `${offender?.name || 'Lawan'} melempar Wild +4 dan mengganti warna dari ${prevColor} menjadi ${nextColor}.`;
     el.unoChallengeAcceptBtn.textContent = `Terima (+${penaltyCount} Kartu)`;
     el.unoChallengeBluffBtn.hidden = !canChallenge;
     el.unoChallengeStackBtn.hidden = !canStack;
+    if (canStack) {
+      const plusMap = { wild4: '+4', wild6: '+6', wild8: '+8', wild10: '+10' };
+      el.unoChallengeStackBtn.textContent = `Tumpuk (${plusMap[stackablePlus.value] || '+4'})`;
+    }
 
     if (el.unoChallengeModal.hidden) {
       el.unoChallengeModal.hidden = false;
@@ -2613,6 +2740,8 @@ async function cleanupActiveSessions() {
   stopOnlineCountdown();
   stopUnoCountdown();
   clearUnoAutoDraw();
+  clearUnoBotEmoteTimer();
+  closeUnoEmotePicker();
   resetUnoColorPickUI();
   if (appState.activeMode === 'online' && onlineClient.code) {
     await onlineClient.leaveRoom();
@@ -3736,6 +3865,61 @@ function init() {
       allowStacking: appState.unoAllowStacking
     });
   });
+
+  if (el.unoEmoteToggleBtn && el.unoEmotePicker) {
+    el.unoEmoteToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = el.unoEmotePicker.hidden;
+      el.unoEmotePicker.hidden = !willOpen;
+      el.unoEmoteToggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    el.unoEmotePicker.addEventListener('click', (e) => {
+      const btn = e.target.closest('.uno-emote-item');
+      if (!btn) return;
+      const emoteId = btn.dataset.emote;
+      if (!emoteId) return;
+      closeUnoEmotePicker();
+
+      const now = Date.now();
+      if (now - unoLastEmoteSentAt < 1200) return;
+      unoLastEmoteSentAt = now;
+
+      const viewerId = appState.unoActiveMode === 'online' ? unoOnlineClient.playerId : 'human';
+      if (viewerId) {
+        unoCanvas.showEmote(viewerId, emoteId);
+        sound.playUnoEmote(emoteId);
+      }
+
+      if (appState.unoActiveMode === 'online') {
+        unoOnlineClient.sendEmote(emoteId).catch(() => {});
+      } else if (appState.unoState?.players?.length && Math.random() < 0.55) {
+        const bots = appState.unoState.players.filter((p) => p.isBot && !p.surrendered);
+        if (bots.length) {
+          const responder = bots[Math.floor(Math.random() * bots.length)];
+          const replies = ['mock', 'laugh', 'smug', 'angry', 'clap'];
+          const replyEmote = replies[Math.floor(Math.random() * replies.length)];
+          clearUnoBotEmoteTimer();
+          unoBotReplyEmoteTimer = setTimeout(() => {
+            unoBotReplyEmoteTimer = null;
+            if (appState.view !== 'uno_play' || appState.unoActiveMode !== 'solo') return;
+            unoCanvas.showEmote(responder.id, replyEmote);
+            sound.playUnoEmote(replyEmote);
+          }, 850);
+        }
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (
+        !el.unoEmotePicker.hidden &&
+        !e.target.closest('#uno-emote-picker') &&
+        !e.target.closest('#uno-emote-toggle-btn')
+      ) {
+        closeUnoEmotePicker();
+      }
+    });
+  }
 
   el.unoDrawBtn.addEventListener('click', () => {
     if (el.unoDrawBtn.disabled) return;

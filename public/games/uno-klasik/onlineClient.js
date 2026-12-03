@@ -2,10 +2,11 @@ const UNO_SESSION_STORAGE_KEY = 'uno-klasik-online-session';
 export const UNO_Klasik_GAME_ID = 'uno-klasik';
 
 export class UnoOnlineClient {
-  constructor({ onRoomState, onConnectionChange, onError } = {}) {
+  constructor({ onRoomState, onConnectionChange, onError, onEmote } = {}) {
     this.onRoomState = onRoomState;
     this.onConnectionChange = onConnectionChange;
     this.onError = onError;
+    this.onEmote = onEmote;
 
     this.code = null;
     this.playerId = null;
@@ -197,6 +198,15 @@ export class UnoOnlineClient {
       }
     });
 
+    es.addEventListener('emote', (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        this.onEmote?.(payload);
+      } catch {
+        // Ignore parse error
+      }
+    });
+
     es.addEventListener('error', (e) => {
       if (e.data) {
         try {
@@ -330,6 +340,14 @@ export class UnoOnlineClient {
     });
     if (data.room) this._applyRoom(data.room);
     return data.room;
+  }
+
+  async sendEmote(emoteId) {
+    if (!this.code || !this.playerId) return null;
+    return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/emote`, {
+      method: 'POST',
+      body: { playerId: this.playerId, emoteId }
+    });
   }
 
   async surrender() {

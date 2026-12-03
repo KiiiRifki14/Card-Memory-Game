@@ -1800,11 +1800,11 @@
 
             <div class="skill-toggle-row config-subcard is-skill-card">
               <div>
-                <strong class="block-label">Izinkan Tumpuk / Stacking (+2/+4)</strong>
-                <span class="block-hint">Bawaan Mati (UNO Klasik Murni). Jika nyala, korban bisa membalas +2 atau +4</span>
+                <strong class="block-label">Mode Tumpuk Ekstrem (+6, +8, +10 s/d +25)</strong>
+                <span class="block-hint">Jika nyala, memakai 2 Dek tebal (225 kartu) + kartu +6/+8/+10 yang bisa ditumpuk hingga +25. Matikan untuk 108 kartu klasik murni</span>
               </div>
-              <button type="button" id="uno-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
-                Tumpuk: Mati
+              <button type="button" id="uno-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch is-on" aria-pressed="true">
+                Tumpuk: Nyala
               </button>
             </div>
           </div>
@@ -1909,8 +1909,8 @@
 
             <div class="skill-toggle-row config-subcard is-skill-card">
               <div>
-                <strong class="block-label">Izinkan Tumpuk (+2/+4)</strong>
-                <span class="block-hint">Bawaan: Mati (UNO Klasik Murni)</span>
+                <strong class="block-label">Tumpuk Ekstrem (+6/+8/+10 s/d +25 &amp; 2 Dek)</strong>
+                <span class="block-hint">Memakai 2 dek kartu tebal + kartu Mega Plus hingga batas +25</span>
               </div>
               <button type="button" id="uno-lobby-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
                 Tumpuk: Mati
@@ -1964,7 +1964,7 @@
           </div>
         </div>
 
-        <div class="canvas-wrap">
+        <div class="canvas-wrap uno-canvas-wrap">
           <canvas
             id="uno-canvas"
             tabindex="0"
@@ -1974,6 +1974,49 @@
           <div id="uno-callout" class="table-callout" role="status" aria-live="polite" hidden>
             <span id="uno-callout-text"></span>
           </div>
+
+          <div class="uno-emote-wrap">
+            <div id="uno-emote-picker" class="uno-emote-picker" role="menu" aria-label="Pilih emote untuk lawan" hidden>
+              <button type="button" class="uno-emote-item" data-emote="mock" role="menuitem">
+                <span class="uno-emote-face" aria-hidden="true">😜</span>
+                <span>Wleee!</span>
+              </button>
+              <button type="button" class="uno-emote-item" data-emote="laugh" role="menuitem">
+                <span class="uno-emote-face" aria-hidden="true">😂</span>
+                <span>Hahaha!</span>
+              </button>
+              <button type="button" class="uno-emote-item" data-emote="smug" role="menuitem">
+                <span class="uno-emote-face" aria-hidden="true">😏</span>
+                <span>Santai~</span>
+              </button>
+              <button type="button" class="uno-emote-item" data-emote="sweat" role="menuitem">
+                <span class="uno-emote-face" aria-hidden="true">😅</span>
+                <span>Gawat!</span>
+              </button>
+              <button type="button" class="uno-emote-item" data-emote="angry" role="menuitem">
+                <span class="uno-emote-face" aria-hidden="true">😤</span>
+                <span>Awas Ya!</span>
+              </button>
+              <button type="button" class="uno-emote-item" data-emote="clap" role="menuitem">
+                <span class="uno-emote-face" aria-hidden="true">👏</span>
+                <span>GG!</span>
+              </button>
+            </div>
+            <button type="button" id="uno-emote-toggle-btn" class="uno-emote-toggle-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Kirim emote ke lawan">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5"></circle>
+                <path d="M8.5 14.5c1 1.6 2.2 2.3 3.5 2.3s2.5-.7 3.5-2.3"></path>
+                <circle cx="9" cy="10" r="1.1" fill="currentColor" stroke="none"></circle>
+                <circle cx="15" cy="10" r="1.1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </button>
+          </div>
+
+          <button type="button" id="uno-call-btn" class="uno-call-orb" disabled aria-label="Teriak UNO!">
+            <span class="uno-orb-gloss" aria-hidden="true"></span>
+            <span class="uno-orb-text">UNO!</span>
+          </button>
+
           <div id="uno-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
         </div>
 
@@ -1997,9 +2040,6 @@
             </button>
             <button type="button" id="uno-keep-drawn-btn" class="btn btn-wood-outline uno-act-btn" hidden>
               Simpan (Lewat)
-            </button>
-            <button type="button" id="uno-call-btn" class="btn uno-call-btn uno-act-btn" disabled>
-              UNO!
             </button>
             <button type="button" id="uno-catch-btn" class="btn uno-catch-btn uno-act-btn" hidden>
               Tangkap UNO!

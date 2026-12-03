@@ -325,6 +325,66 @@ class SoundEffects {
     osc.stop(start + duration + 0.02);
   }
 
+  _glide(startFreq, endFreq, duration, { type = 'triangle', gain = 0.09, delay = 0, filterFreq = 0 } = {}) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const start = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, startFreq), start);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+
+    amp.gain.setValueAtTime(0.0001, start);
+    amp.gain.exponentialRampToValueAtTime(gain, start + Math.min(0.018, duration * 0.25));
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+    if (filterFreq > 0) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(filterFreq, start);
+      osc.connect(filter);
+      filter.connect(amp);
+    } else {
+      osc.connect(amp);
+    }
+    amp.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + duration + 0.03);
+  }
+
+  _noiseBurst(duration, { gain = 0.045, delay = 0, freq = 1400, q = 1.2 } = {}) {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+
+    const start = ctx.currentTime + delay;
+    const sampleCount = Math.max(128, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.45));
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(freq, start);
+    filter.Q.setValueAtTime(q, start);
+
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(gain, start);
+    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+    src.connect(filter);
+    filter.connect(amp);
+    amp.connect(ctx.destination);
+    src.start(start);
+    src.stop(start + duration + 0.02);
+  }
+
   playFlip() {
     this._tone(340, 0.08, { type: 'triangle', gain: 0.05 });
   }
@@ -364,35 +424,122 @@ class SoundEffects {
   }
 
   playCardSlide() {
-    this._tone(290, 0.065, { type: 'triangle', gain: 0.055 });
+    this._noiseBurst(0.055, { gain: 0.055, freq: 1850, q: 1.4 });
+    this._glide(320, 210, 0.06, { type: 'triangle', gain: 0.055 });
+  }
+
+  playUnoSkip() {
+    // Punchy two-beat halt/block buzzer so SKIP is immediately unmistakable
+    this._glide(520, 310, 0.11, { type: 'sawtooth', gain: 0.085, delay: 0, filterFreq: 1400 });
+    this._glide(280, 145, 0.18, { type: 'sawtooth', gain: 0.095, delay: 0.095, filterFreq: 1100 });
+    this._noiseBurst(0.07, { gain: 0.05, delay: 0.09, freq: 950, q: 1.6 });
+  }
+
+  playUnoReverse() {
+    // Energetic bidirectional spin-swoosh for REVERSE
+    this._noiseBurst(0.14, { gain: 0.06, delay: 0, freq: 1650, q: 1.0 });
+    this._glide(280, 740, 0.14, { type: 'triangle', gain: 0.095, delay: 0 });
+    this._glide(720, 392, 0.15, { type: 'triangle', gain: 0.085, delay: 0.11 });
+    this._tone(587.33, 0.12, { type: 'sine', gain: 0.07, delay: 0.16 });
+  }
+
+  playUnoWild() {
+    // Crisp ascending rainbow arpeggio for Wild color change
+    const notes = [440, 554.37, 659.25, 880];
+    notes.forEach((freq, idx) => {
+      this._tone(freq, 0.13, { type: 'sine', gain: 0.075, delay: idx * 0.048 });
+    });
+  }
+
+  playUnoPlus(amount = 2) {
+    // Escalating bass thump + stacked staccato brass hits for +2, +4, +6, +8, +10 up to +25
+    const amt = Math.max(2, Number(amount) || 2);
+    const tier = amt >= 16 ? 4 : amt >= 10 ? 3 : amt >= 6 ? 2 : amt >= 4 ? 1 : 0;
+
+    // Deep impact thump
+    const bassStart = 155 + tier * 12;
+    const bassEnd = Math.max(46, 62 - tier * 4);
+    this._glide(bassStart, bassEnd, 0.22 + tier * 0.03, {
+      type: 'triangle',
+      gain: 0.12 + tier * 0.015,
+      delay: 0
+    });
+
+    // Rapid escalating staccato hits scaled to penalty size
+    const hitPatterns = [
+      [330, 392],
+      [330, 415.3, 493.88],
+      [349.23, 440, 523.25, 622.25],
+      [349.23, 440, 554.37, 659.25, 783.99],
+      [329.63, 440, 554.37, 659.25, 880, 1046.5]
+    ];
+    const hits = hitPatterns[tier];
+    const step = tier >= 3 ? 0.055 : 0.068;
+    hits.forEach((freq, idx) => {
+      this._glide(freq * 0.96, freq, 0.12, {
+        type: 'sawtooth',
+        gain: 0.068 + tier * 0.006,
+        delay: 0.035 + idx * step,
+        filterFreq: 1700 + tier * 300
+      });
+    });
+
+    if (tier >= 2) {
+      // Extra sizzling burst for Mega Plus (+6/+8/+10..+25)
+      this._noiseBurst(0.16, { gain: 0.06 + tier * 0.01, delay: 0.05, freq: 2100, q: 0.9 });
+    }
   }
 
   playActionCard(kind = 'skip') {
     if (kind === 'reverse') {
-      this._tone(392, 0.09, { type: 'triangle', gain: 0.065, delay: 0 });
-      this._tone(523.25, 0.12, { type: 'triangle', gain: 0.065, delay: 0.07 });
+      this.playUnoReverse();
     } else if (kind === 'wild') {
-      this._tone(440, 0.1, { type: 'sine', gain: 0.065, delay: 0 });
-      this._tone(554.37, 0.12, { type: 'sine', gain: 0.065, delay: 0.06 });
-      this._tone(659.25, 0.15, { type: 'sine', gain: 0.065, delay: 0.12 });
+      this.playUnoWild();
     } else {
-      this._tone(330, 0.12, { type: 'triangle', gain: 0.065 });
+      this.playUnoSkip();
     }
   }
 
-  playPenaltyDraw() {
-    this._tone(220, 0.11, { type: 'triangle', gain: 0.07, delay: 0 });
-    this._tone(185, 0.16, { type: 'triangle', gain: 0.065, delay: 0.09 });
+  playPenaltyDraw(amount = 2) {
+    this.playUnoPlus(amount);
   }
 
   playUnoCall() {
-    this._tone(587.33, 0.11, { type: 'sine', gain: 0.085, delay: 0 });
-    this._tone(783.99, 0.18, { type: 'sine', gain: 0.085, delay: 0.08 });
+    // Bright celebratory 4-note brass fanfare when anyone shouts UNO!
+    const melody = [523.25, 659.25, 783.99, 1046.5];
+    melody.forEach((freq, idx) => {
+      const d = idx * 0.065;
+      const dur = idx === melody.length - 1 ? 0.3 : 0.11;
+      this._tone(freq, dur, { type: 'triangle', gain: 0.1, delay: d });
+      this._tone(freq * 0.5, dur, { type: 'sawtooth', gain: 0.038, delay: d });
+    });
   }
 
   playUnoCatch() {
-    this._tone(493.88, 0.09, { type: 'triangle', gain: 0.08, delay: 0 });
-    this._tone(370, 0.14, { type: 'triangle', gain: 0.08, delay: 0.08 });
+    // Urgent double referee alert whistle when catching someone who forgot UNO
+    this._glide(920, 620, 0.12, { type: 'triangle', gain: 0.095, delay: 0 });
+    this._glide(960, 520, 0.18, { type: 'triangle', gain: 0.095, delay: 0.11 });
+  }
+
+  playUnoEmote(emoteId = 'mock') {
+    if (emoteId === 'laugh') {
+      this._glide(440, 620, 0.07, { type: 'sine', gain: 0.06, delay: 0 });
+      this._glide(480, 680, 0.07, { type: 'sine', gain: 0.06, delay: 0.075 });
+      this._glide(520, 740, 0.09, { type: 'sine', gain: 0.06, delay: 0.15 });
+    } else if (emoteId === 'angry') {
+      this._glide(210, 120, 0.16, { type: 'sawtooth', gain: 0.07, delay: 0, filterFreq: 800 });
+    } else if (emoteId === 'sweat') {
+      this._glide(640, 320, 0.16, { type: 'sine', gain: 0.065, delay: 0 });
+    } else if (emoteId === 'clap') {
+      this._noiseBurst(0.06, { gain: 0.065, delay: 0, freq: 1500, q: 0.9 });
+      this._noiseBurst(0.07, { gain: 0.065, delay: 0.09, freq: 1600, q: 0.9 });
+    } else if (emoteId === 'smug') {
+      this._glide(380, 540, 0.13, { type: 'triangle', gain: 0.065, delay: 0 });
+    } else {
+      // mock / cheeky boing
+      this._glide(390, 660, 0.09, { type: 'triangle', gain: 0.07, delay: 0 });
+      this._glide(660, 440, 0.1, { type: 'triangle', gain: 0.065, delay: 0.08 });
+    }
   }
 }
 

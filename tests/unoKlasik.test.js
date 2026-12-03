@@ -866,4 +866,156 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
     assert.equal(state.lastEvent.type, 'turn_timeout');
     assert.equal(state.lastEvent.skippedPlayerId, 'p1');
   });
+
+  it('17. validates and broadcasts player emotes over SSE without mutating game stateVersion', () => {
+    const unoManager = new UnoRoomManager();
+    try {
+      const host = unoManager.createRoom({ hostName: 'Kyra', maxPlayers: 2 });
+      const guest = unoManager.joinRoom({ code: host.room.code, guestName: 'Sahwa' });
+      const versionBefore = unoManager.rooms.get(host.room.code).state.stateVersion;
+
+      const received = [];
+      const ticket = unoManager.issueSseTicket({
+        code: host.room.code,
+        playerId: guest.playerId,
+        playerToken: guest.playerToken
+      });
+      unoManager.subscribeWithTicket(host.room.code, ticket.ticket, (eventName, payload) => {
+        received.push({ eventName, payload });
+      });
+
+      // Invalid emote rejected
+      assert.throws(
+        () =>
+          unoManager.sendEmote({
+            code: host.room.code,
+            playerId: host.playerId,
+            playerToken: host.playerToken,
+            emoteId: 'hack_script'
+          }),
+        { statusCode: 400 }
+      );
+
+      // Valid taunt emote broadcasts over SSE without changing stateVersion
+      const res = unoManager.sendEmote({
+        code: host.room.code,
+        playerId: host.playerId,
+        playerToken: host.playerToken,
+        emoteId: 'mock'
+      });
+      assert.equal(res.ok, true);
+      assert.equal(unoManager.rooms.get(host.room.code).state.stateVersion, versionBefore);
+      const emoteEvents = received.filter((r) => r.eventName === 'emote');
+      assert.equal(emoteEvents.length, 1);
+      assert.equal(emoteEvents[0].payload.playerId, host.playerId);
+      assert.equal(emoteEvents[0].payload.emoteId, 'mock');
+    } finally {
+      unoManager.dispose();
+    }
+  });
+
+  it('18. supports 2-deck Mega Plus (+6/+8/+10) stacking capped at +25 and clean penalty draw', () => {
+    const megaDeck = createUnoDeck({ deckCount: 2, includeMegaPlus: true });
+    assert.equal(megaDeck.length, 225);
+    assert.equal(new Set(megaDeck.map((c) => c.id)).size, 225);
+    assert.equal(megaDeck.filter((c) => c.value === 'wild6').length, 4);
+    assert.equal(megaDeck.filter((c) => c.value === 'wild8').length, 3);
+    assert.equal(megaDeck.filter((c) => c.value === 'wild10').length, 2);
+
+    // Round with allowStacking: true uses 2 decks (225 cards) and never opens on +4/+6/+8/+10
+    const roundMatch = createUnoMatch({
+      players: [{ id: 'p1', name: 'P1' }, { id: 'p2', name: 'P2' }, { id: 'p3', name: 'P3' }],
+      config: { allowStacking: true }
+    });
+    startUnoRound(roundMatch);
+    assert.equal(roundMatch.deckCount, 2);
+    const totalCards =
+      roundMatch.drawPile.length +
+      roundMatch.discardPile.length +
+      roundMatch.players.reduce((s, p) => s + p.hand.length, 0);
+    assert.equal(totalCards, 225);
+    assert.equal(['wild4', 'wild6', 'wild8', 'wild10'].includes(roundMatch.discardPile[0].value), false);
+
+    // Full chain +2 -> +4 -> +6 -> +8 -> +10 (capped at +25!) then victim takes +25
+    const st = makePlayingState(
+      [
+        {
+          id: 'p1',
+          hand: [
+            { id: 'c-d2', color: 'red', value: 'draw2' },
+            { id: 'c-w8', color: 'wild', value: 'wild8' },
+            { id: 'c-keep1', color: 'blue', value: '1' }
+          ]
+        },
+        {
+          id: 'p2',
+          hand: [
+            { id: 'c-w4', color: 'wild', value: 'wild4' },
+            { id: 'c-w10', color: 'wild', value: 'wild10' },
+            { id: 'c-keep2', color: 'green', value: '2' }
+          ]
+        },
+        {
+          id: 'p3',
+          hand: [
+            { id: 'c-w6', color: 'wild', value: 'wild6' },
+            { id: 'c-w10b', color: 'wild', value: 'wild10' },
+            { id: 'c-keep3', color: 'yellow', value: '3' }
+          ]
+        }
+      ],
+      {
+        config: { allowStacking: true, wildDraw4Rule: 'challenge' },
+        topCard: { id: 'top-r5', color: 'red', value: '5' },
+        activeColor: 'red',
+        currentPlayerIndex: 0
+      }
+    );
+    st.drawPile = createUnoDeck({ deckCount: 2, includeMegaPlus: true }).slice(0, 60);
+
+    // P1 plays +2 -> pendingDrawCount = 2
+    playCard(st, 'p1', 'c-d2');
+    assert.equal(st.isStackingActive, true);
+    assert.equal(st.pendingDrawCount, 2);
+    assert.equal(st.currentPlayerIndex, 1);
+
+    // P2 stacks +4 -> pendingDrawCount = 6
+    playCard(st, 'p2', 'c-w4');
+    chooseWildColor(st, 'p2', 'blue');
+    assert.equal(st.pendingDrawCount, 6);
+    assert.equal(st.currentPlayerIndex, 2);
+
+    // P3 stacks +6 -> pendingDrawCount = 12
+    playCard(st, 'p3', 'c-w6');
+    chooseWildColor(st, 'p3', 'green');
+    assert.equal(st.pendingDrawCount, 12);
+    assert.equal(st.currentPlayerIndex, 0);
+
+    // P1 stacks +8 -> pendingDrawCount = 20
+    playCard(st, 'p1', 'c-w8');
+    chooseWildColor(st, 'p1', 'yellow');
+    assert.equal(st.pendingDrawCount, 20);
+    assert.equal(st.currentPlayerIndex, 1);
+
+    // P2 stacks +10 -> capped at 25!
+    playCard(st, 'p2', 'c-w10');
+    chooseWildColor(st, 'p2', 'red');
+    assert.equal(st.pendingDrawCount, 25);
+    assert.equal(st.currentPlayerIndex, 2);
+
+    // At cap +25, P3 CANNOT stack another +10; playableCardIds must be empty
+    const viewP3 = sanitizeViewerState(st, 'p3');
+    assert.equal(viewP3.playableCardIds.length, 0);
+    assert.equal(viewP3.deckCount, 2);
+    assert.equal(viewP3.maxStackPenalty, 25);
+    assert.throws(() => playCard(st, 'p3', 'c-w10b'), { statusCode: 400 });
+
+    // P3 draws penalty -> receives exact +25 cards and turn advances to P1
+    const beforeLen = st.players[2].hand.length;
+    drawOneCard(st, 'p3');
+    assert.equal(st.players[2].hand.length, beforeLen + 25);
+    assert.equal(st.isStackingActive, false);
+    assert.equal(st.pendingDrawCount, 0);
+    assert.equal(st.currentPlayerIndex, 0);
+  });
 });

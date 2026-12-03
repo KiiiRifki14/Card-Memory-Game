@@ -40,12 +40,24 @@ function formatShortCard(card) {
     reverse: 'REVERSE',
     draw2: '+2',
     wild: 'WILD',
-    wild4: 'WILD +4'
+    wild4: 'WILD +4',
+    wild6: 'WILD +6',
+    wild8: 'WILD +8',
+    wild10: 'WILD +10'
   };
   const v = valMap[card.value] || String(card.value).toUpperCase();
   if (card.color === 'wild') return v;
   return `${colorMap[card.color] || ''} ${v}`.trim();
 }
+
+const UNO_EMOTE_CATALOG = {
+  mock: { face: '😜', text: 'Wleee!', bg: '#FFF8EA', border: '#E8A825', ink: '#2B1A0F' },
+  laugh: { face: '😂', text: 'Hahaha!', bg: '#FFF8EA', border: '#F5B83D', ink: '#2B1A0F' },
+  smug: { face: '😏', text: 'Santai~', bg: '#F2F7FC', border: '#225D94', ink: '#1B3B5A' },
+  sweat: { face: '😅', text: 'Gawat!', bg: '#F2F7FC', border: '#2E73B0', ink: '#1B3B5A' },
+  angry: { face: '😤', text: 'Awas Ya!', bg: '#FFF1EE', border: '#C8362B', ink: '#6E1C16' },
+  clap: { face: '👏', text: 'GG!', bg: '#EEF9F2', border: '#1E7A46', ink: '#144F2E' }
+};
 
 export class UnoTableCanvas {
   constructor(canvas, { onPlayCard, onDrawClick, onScrollHand, onShortcut, onDealTick } = {}) {
@@ -89,6 +101,7 @@ export class UnoTableCanvas {
     this.flights = [];
     this.ripples = [];
     this.seatEffects = new Map();
+    this.emoteBubbles = new Map();
     this.centerBanner = null;
     this.newlyDrawnCardId = null;
     this.newlyDrawnUntil = 0;
@@ -247,6 +260,7 @@ export class UnoTableCanvas {
       this.flights = [];
       this.ripples = [];
       this.seatEffects.clear();
+      this.emoteBubbles.clear();
       this.centerBanner = null;
       this.dealRevealCounts = null;
       this.dealEndsAt = 0;
@@ -334,10 +348,10 @@ export class UnoTableCanvas {
     if (!seat) return;
     const fromX = metrics.drawX + metrics.centerCardW / 2;
     const fromY = metrics.pileY + metrics.centerCardH / 2;
-    const clamped = Math.max(1, Math.min(6, count || 1));
+    const clamped = Math.max(1, Math.min(8, count || 1));
 
     for (let i = 0; i < clamped; i += 1) {
-      const spreadX = clamped > 1 ? (i - (clamped - 1) / 2) * 14 : 0;
+      const spreadX = clamped > 1 ? (i - (clamped - 1) / 2) * 12 : 0;
       this.flights.push({
         kind: 'draw',
         card: null,
@@ -348,7 +362,7 @@ export class UnoTableCanvas {
         toY: seat.y,
         cardW: metrics.centerCardW * (seat.isViewer ? 0.96 : 0.72),
         cardH: metrics.centerCardH * (seat.isViewer ? 0.96 : 0.72),
-        startTime: now + i * 80,
+        startTime: now + i * (clamped > 5 ? 58 : 80),
         duration: 360,
         startRot: -0.06,
         endRot: (i - (clamped - 1) / 2) * 0.08,
@@ -374,9 +388,35 @@ export class UnoTableCanvas {
     });
   }
 
-  _setCenterBanner(now, { icon, title, subtitle = '', accent = '#F5B83D', bg = 'rgba(34, 21, 13, 0.94)', duration = 1450 }) {
+  showEmote(playerId, emoteId) {
+    const spec = UNO_EMOTE_CATALOG[emoteId];
+    if (!spec || !playerId) return;
+    this.emoteBubbles.set(playerId, {
+      emoteId,
+      ...spec,
+      startTime: performance.now(),
+      duration: 2400
+    });
+    this._dirty = true;
+  }
+
+  _setCenterBanner(
+    now,
+    {
+      icon,
+      style = 'card',
+      targetPlayerId = null,
+      title,
+      subtitle = '',
+      accent = '#F5B83D',
+      bg = 'rgba(34, 21, 13, 0.94)',
+      duration = 1450
+    }
+  ) {
     this.centerBanner = {
       icon,
+      style,
+      targetPlayerId,
       title,
       subtitle,
       accent,
@@ -566,20 +606,20 @@ export class UnoTableCanvas {
             label: 'DI-SKIP!',
             bg: '#B8332A',
             border: '#FFD467',
-            duration: 1750
+            duration: 1850
           });
         }
         this._setCenterBanner(now, {
           icon: 'skip',
-          title: isViewerSkipped ? 'ANDA DI-SKIP!' : `${skippedName.toUpperCase()} DI-SKIP!`,
-          subtitle: isViewerSkipped
-            ? `Giliran Anda dilewati oleh ${ev.type === 'opener_skip' ? 'kartu pembuka' : actorName}`
-            : `Giliran ${skippedName} dilewati`,
+          style: 'skip_zoom',
+          targetPlayerId: skippedId,
+          title: 'SKIP!',
+          subtitle: isViewerSkipped ? 'ANDA DI-SKIP!' : `${skippedName.toUpperCase()} DI-SKIP!`,
           accent: '#FF7058',
-          bg: 'rgba(92, 24, 19, 0.94)',
-          duration: isViewerSkipped ? 1750 : 1450
+          bg: '#C8362B',
+          duration: isViewerSkipped ? 1850 : 1650
         });
-        this._spawnRipple(now, discardCx, discardCy, '#FF6B52', 24, 125, 620);
+        this._spawnRipple(now, discardCx, discardCy, '#FF6B52', 24, 135, 620);
         break;
       }
 
@@ -595,16 +635,18 @@ export class UnoTableCanvas {
               label: 'DI-SKIP!',
               bg: '#B8332A',
               border: '#FFD467',
-              duration: 1700
+              duration: 1750
             });
           }
           this._setCenterBanner(now, {
             icon: 'skip',
-            title: isViewerSkipped ? 'REVERSE = ANDA DI-SKIP!' : `REVERSE = ${skippedName.toUpperCase()} DI-SKIP!`,
-            subtitle: '2 pemain aktif: Reverse melewati giliran lawan',
+            style: 'skip_zoom',
+            targetPlayerId: skippedId,
+            title: 'SKIP!',
+            subtitle: isViewerSkipped ? 'REVERSE = ANDA DI-SKIP!' : `${skippedName.toUpperCase()} DI-SKIP!`,
             accent: '#FFD067',
-            bg: 'rgba(92, 24, 19, 0.94)',
-            duration: 1650
+            bg: '#C8362B',
+            duration: 1750
           });
         } else {
           const dirText = state.direction >= 0 ? 'SEARAH JARUM JAM' : 'BERLAWANAN ARAH';
@@ -638,7 +680,8 @@ export class UnoTableCanvas {
 
       case 'draw2':
       case 'opener_draw2':
-      case 'wild4': {
+      case 'wild4':
+      case 'wild_plus': {
         const count = ev.drawnCount || (ev.type === 'wild4' ? 4 : 2);
         const victimId = ev.victimId;
         const victimName = this._getPlayerName(state, victimId);
@@ -669,22 +712,29 @@ export class UnoTableCanvas {
       }
 
       case 'stack_draw2':
-      case 'stack_wild4': {
+      case 'stack_wild4':
+      case 'stack_wild_plus': {
         const total = ev.pendingDrawCount || state.pendingDrawCount || 2;
+        const maxCap = state.maxStackPenalty || 25;
+        const atCap = total >= maxCap;
         const victimId = state.currentPlayerId;
         const victimName = this._getPlayerName(state, victimId);
         const isViewerVictim = victimId === this.viewerId;
         this._setCenterBanner(now, {
           icon: 'penalty',
-          title: `TUMPUKAN +${total}!`,
-          subtitle: isViewerVictim
-            ? `Tumpuk lagi atau ambil +${total} kartu!`
-            : `Ancaman +${total} menuju ${victimName}`,
-          accent: '#FFD067',
-          bg: 'rgba(110, 28, 20, 0.95)',
-          duration: 1550
+          title: atCap ? `MAKSIMAL +${total}!` : total >= 10 ? `MEGA TUMPUK +${total}!` : `TUMPUKAN +${total}!`,
+          subtitle: atCap
+            ? isViewerVictim
+              ? `Batas +${maxCap} tercapai! Wajib ambil +${total} kartu!`
+              : `Batas +${maxCap} tercapai untuk ${victimName}!`
+            : isViewerVictim
+              ? `Tumpuk kartu plus lebih besar atau ambil +${total} kartu!`
+              : `Ancaman +${total} menuju ${victimName}`,
+          accent: atCap ? '#FF7058' : '#FFD067',
+          bg: atCap ? 'rgba(128, 22, 16, 0.97)' : 'rgba(110, 28, 20, 0.95)',
+          duration: total >= 10 ? 1850 : 1550
         });
-        this._spawnRipple(now, discardCx, discardCy, '#FFD067', 26, 132, 620);
+        this._spawnRipple(now, discardCx, discardCy, atCap ? '#FF5C46' : '#FFD067', 26, total >= 10 ? 160 : 132, 660);
         break;
       }
 
@@ -766,16 +816,19 @@ export class UnoTableCanvas {
           bg: '#F5B83D',
           border: '#FFF9EC',
           ink: '#2B1A0F',
-          duration: 1700
+          duration: 1850
         });
         this._setCenterBanner(now, {
           icon: 'uno',
-          title: `${name.toUpperCase()} TERIAK UNO!`,
-          subtitle: 'Sisa 1 kartu terakhir!',
-          accent: '#FFD067',
-          bg: 'rgba(54, 33, 14, 0.95)',
-          duration: 1450
+          style: 'uno_zoom',
+          targetPlayerId: targetId,
+          title: 'UNO!',
+          subtitle: name.toUpperCase(),
+          accent: '#FFD467',
+          bg: '#C8362B',
+          duration: 1850
         });
+        this._spawnRipple(now, metrics.centerX, metrics.centerY, '#FFD467', 34, 155, 660);
         break;
       }
 
@@ -822,12 +875,12 @@ export class UnoTableCanvas {
         }
         this._setCenterBanner(now, {
           icon: 'skip',
-          title: isViewerSkipped ? 'WAKTU HABIS! ANDA DI-SKIP!' : `WAKTU ${skippedName.toUpperCase()} HABIS!`,
-          subtitle: isViewerSkipped
-            ? 'Tidak mengeluarkan kartu tepat waktu, giliran dilewati'
-            : `${skippedName} kehabisan waktu dan gilirannya dilewati`,
+          style: 'skip_zoom',
+          targetPlayerId: skippedId,
+          title: 'WAKTU HABIS!',
+          subtitle: isViewerSkipped ? 'ANDA DI-SKIP!' : `${skippedName.toUpperCase()} DI-SKIP!`,
           accent: '#FF7058',
-          bg: 'rgba(102, 24, 18, 0.95)',
+          bg: '#C8362B',
           duration: 1850
         });
         break;
@@ -1088,6 +1141,16 @@ export class UnoTableCanvas {
       for (const [pid, eff] of this.seatEffects.entries()) {
         if (now >= eff.startTime && now - eff.startTime >= eff.duration) {
           this.seatEffects.delete(pid);
+        }
+      }
+      this._dirty = true;
+    }
+
+    // Update emote bubbles
+    if (this.emoteBubbles.size > 0) {
+      for (const [pid, em] of this.emoteBubbles.entries()) {
+        if (now - em.startTime >= em.duration) {
+          this.emoteBubbles.delete(pid);
         }
       }
       this._dirty = true;
@@ -1402,16 +1465,25 @@ export class UnoTableCanvas {
     }
     ctx.restore();
 
-    // 1. Draw Pile
+    // 1. Draw Pile (visibly thicker stacked deck when multi-deck / 200+ cards)
     this.drawHitBox = { x: drawX - 6, y: pileY - 6, w: cardW + 12, h: cardH + 34 };
-    const stackDepth = Math.min(3, Math.max(1, Math.ceil((state.drawPileCount || 0) / 25)));
+    const drawCount = state.drawPileCount || 0;
+    const deckCount = state.deckCount || (state.config?.allowStacking ? 2 : 1);
+    const stackDepth =
+      deckCount > 1
+        ? Math.min(7, Math.max(2, Math.ceil(drawCount / 32)))
+        : Math.min(3, Math.max(1, Math.ceil(drawCount / 25)));
+    const layerStep = deckCount > 1 ? 2.1 : 2.5;
     const drawScale = 1 + this.drawBump * 0.07;
 
     ctx.save();
     ctx.translate(drawX + cardW / 2, pileY + cardH / 2);
     ctx.scale(drawScale, drawScale);
     for (let s = stackDepth - 1; s >= 1; s -= 1) {
-      drawUnoCardBack(ctx, -cardW / 2 - s * 2.5, -cardH / 2 + s * 2.5, cardW, cardH, { dpr: this.dpr, shadow: false });
+      drawUnoCardBack(ctx, -cardW / 2 - s * layerStep, -cardH / 2 + s * layerStep, cardW, cardH, {
+        dpr: this.dpr,
+        shadow: s === stackDepth - 1
+      });
     }
     drawUnoCardBack(ctx, -cardW / 2, -cardH / 2, cardW, cardH, { dpr: this.dpr, shadow: true });
     ctx.restore();
@@ -1428,13 +1500,29 @@ export class UnoTableCanvas {
       ctx.restore();
     }
 
-    // Draw Pile caption pill
+    // Draw Pile caption pill (keep clear gap from Discard color pill on narrow mobile screens)
     const drawLabel = state.isStackingActive
       ? `Ambil +${state.pendingDrawCount}!`
-      : `Dek (${state.drawPileCount || 0})`;
-    const drawPillW = Math.max(cardW + 10, 86);
-    const drawPillX = drawX + cardW / 2 - drawPillW / 2;
-    const drawPillY = pileY + cardH + 7;
+      : deckCount > 1
+        ? metrics.isMobile
+          ? `Dek ${drawCount} (${deckCount}x)`
+          : `Dek (${drawCount}) · ${deckCount}x`
+        : `Dek (${drawCount})`;
+    const colPillW = metrics.isMobile ? Math.max(cardW + 18, 104) : Math.max(cardW + 32, 122);
+    const drawPillW = metrics.isMobile
+      ? Math.max(cardW + 10, deckCount > 1 ? 94 : 78)
+      : Math.max(cardW + (deckCount > 1 ? 22 : 10), deckCount > 1 ? 104 : 86);
+    const minPillGap = 8;
+    const rawDrawCenter = drawX + cardW / 2;
+    const rawColCenter = discardX + cardW / 2;
+    let drawPillX = rawDrawCenter - drawPillW / 2;
+    let colPillX = rawColCenter - colPillW / 2;
+    const overlap = drawPillX + drawPillW + minPillGap - colPillX;
+    if (overlap > 0) {
+      drawPillX -= overlap / 2;
+      colPillX += overlap / 2;
+    }
+    const drawPillY = pileY + cardH + (deckCount > 1 ? 12 : 7);
     ctx.save();
     drawRoundedRect(ctx, drawPillX, drawPillY, drawPillW, 22, 11);
     ctx.fillStyle = state.isStackingActive ? '#A83328' : '#2C1B10';
@@ -1443,10 +1531,10 @@ export class UnoTableCanvas {
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.fillStyle = '#FFF7E4';
-    ctx.font = '800 11px "Nunito", sans-serif';
+    ctx.font = `800 ${metrics.isMobile ? 10.5 : 11}px "Nunito", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(drawLabel, drawX + cardW / 2, drawPillY + 11.5);
+    ctx.fillText(drawLabel, drawPillX + drawPillW / 2, drawPillY + 11.5);
     ctx.restore();
 
     // 2. Discard Pile (hide topCard while its play-flight is still airborne so it lands organically!)
@@ -1481,9 +1569,7 @@ export class UnoTableCanvas {
     const colorInfo = getActiveColorDisplay(state.activeColor);
     const dirArrow = state.direction >= 0 ? '↻' : '↺';
     const dirLabel = state.direction >= 0 ? 'Searah' : 'Berlawanan';
-    const colPillW = Math.max(cardW + 32, 122);
-    const colPillX = discardX + cardW / 2 - colPillW / 2;
-    const colPillY = pileY + cardH + 7;
+    const colPillY = drawPillY;
 
     ctx.save();
     if (flashT > 0) {
@@ -1503,10 +1589,10 @@ export class UnoTableCanvas {
       drawColorShapeGlyph(ctx, colorInfo.color, colPillX + 13, colPillY + 11, 5.2, colorInfo.ink);
     }
     ctx.fillStyle = colorInfo.ink;
-    ctx.font = '800 11px "Nunito", sans-serif';
+    ctx.font = `800 ${metrics.isMobile ? 10.5 : 11}px "Nunito", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${colorInfo.label} · ${dirArrow} ${dirLabel}`, colPillX + colPillW / 2 + 5, colPillY + 11.5);
+    ctx.fillText(`${colorInfo.label} · ${dirArrow} ${dirLabel}`, colPillX + colPillW / 2 + 5, colPillY + 11.5, colPillW - 24);
     ctx.restore();
   }
 
@@ -1524,9 +1610,9 @@ export class UnoTableCanvas {
 
     const { isMobile, handCardW: cardW, handCardH: cardH } = metrics;
     const playableSet = new Set(isDealing ? [] : state.playableCardIds || []);
-    const marginX = isMobile ? 46 : 64;
+    const marginX = isMobile ? 16 : Math.max(206, Math.round(this.width * 0.14));
     const availW = Math.max(160, this.width - marginX * 2);
-    const minStep = isMobile ? 44 : 46;
+    const minStep = isMobile ? 5 : 14;
 
     const maxVisible = Math.max(2, Math.floor((availW - cardW) / minStep) + 1);
     const needScroll = hand.length > maxVisible;
@@ -1544,45 +1630,95 @@ export class UnoTableCanvas {
     const startX = (this.width - totalFanW) / 2;
     const baseY = this.height - cardH - (isMobile ? 12 : 16);
 
-    for (let i = 0; i < visibleCards.length; i += 1) {
-      const card = visibleCards[i];
+    const isCrowded = visibleCards.length > 1 && stepX < cardW * 0.72;
+    const isVeryCrowded = visibleCards.length > 1 && stepX < cardW * 0.48;
+
+    const items = visibleCards.map((card, i) => {
       const handIndex = startIdx + i;
       const isPlayable = isViewerTurn && playableSet.has(card.id);
       const isHovered = this.hoverHandIndex === handIndex;
       const isFocused = this.showFocusRing && this.selectedCardIndex === handIndex;
+      const isActiveFocus = isHovered || isFocused;
       const isNewlyDrawn = this.newlyDrawnCardId === card.id && now < this.newlyDrawnUntil;
+      const isDimmed = !isViewerTurn || !isPlayable;
 
-      const lift = isHovered || isFocused ? 18 : isNewlyDrawn ? 14 : isPlayable ? 9 : 0;
+      let lift = 0;
+      if (isPlayable) {
+        if (isActiveFocus) {
+          lift = isMobile ? 24 : isVeryCrowded ? 38 : isCrowded ? 28 : 18;
+        } else {
+          lift = isMobile ? (isCrowded ? 18 : 10) : isVeryCrowded ? 28 : isCrowded ? 19 : 9;
+        }
+      } else if (isNewlyDrawn && !isVeryCrowded) {
+        lift = 10;
+      } else if (isActiveFocus && isCrowded && !isViewerTurn) {
+        lift = 14;
+      }
+
       const cx = startX + i * stepX;
       const cy = baseY - lift;
 
-      this.lastHandCardPositions.set(card.id, { x: cx, y: cy, w: cardW, h: cardH });
+      // Layer 0: dimmed/base cards, Layer 1: popped-up playable cards when crowded, Layer 2: hovered/focused card on top
+      let layer = 0;
+      if (isCrowded && isPlayable) {
+        layer = 1;
+      }
+      if (isActiveFocus && (isPlayable || (isCrowded && !isViewerTurn))) {
+        layer = 2;
+      }
 
-      drawUnoCardFace(ctx, card, cx, cy, cardW, cardH, {
-        playable: isPlayable,
+      return {
+        i,
+        card,
+        handIndex,
+        isPlayable,
+        isActiveFocus,
+        isNewlyDrawn,
+        isDimmed,
+        lift,
+        cx,
+        cy,
+        layer
+      };
+    });
+
+    // Paint strictly in layer order (base -> playable pop-ups -> hovered/focused) so playable cards emerge clearly above dense stacks
+    const paintOrder = [
+      ...items.filter((it) => it.layer === 0),
+      ...items.filter((it) => it.layer === 1),
+      ...items.filter((it) => it.layer === 2)
+    ];
+
+    for (const it of paintOrder) {
+      this.lastHandCardPositions.set(it.card.id, { x: it.cx, y: it.cy, w: cardW, h: cardH });
+
+      drawUnoCardFace(ctx, it.card, it.cx, it.cy, cardW, cardH, {
+        playable: it.isPlayable,
         isViewerTurn,
-        selected: isHovered || isFocused || isNewlyDrawn,
+        selected: it.isPlayable && it.isActiveFocus,
+        dimmed: it.isDimmed,
         dpr: this.dpr
       });
 
-      if (isNewlyDrawn) {
+      if (it.isNewlyDrawn) {
         const pulse = 0.5 + 0.5 * Math.sin(this.pulseClock * 9);
         ctx.save();
-        drawRoundedRect(ctx, cx - 2, cy - 2, cardW + 4, cardH + 4, Math.max(8, cardW * 0.14));
+        drawRoundedRect(ctx, it.cx - 2, it.cy - 2, cardW + 4, cardH + 4, Math.max(8, cardW * 0.14));
         ctx.strokeStyle = `rgba(156, 210, 255, ${0.45 + pulse * 0.5})`;
         ctx.lineWidth = 3;
         ctx.stroke();
         ctx.restore();
       }
 
+      // Push full visual rect in exact paint order; _hitTestHand scans in reverse so topmost visible card always wins
       this.handHitBoxes.push({
-        handIndex,
-        card,
-        playable: isPlayable,
-        x: cx,
-        y: cy,
-        w: i === visibleCards.length - 1 ? cardW : Math.max(minStep, stepX),
-        h: cardH + lift
+        handIndex: it.handIndex,
+        card: it.card,
+        playable: it.isPlayable,
+        x: it.cx,
+        y: it.cy,
+        w: cardW,
+        h: cardH + it.lift
       });
     }
 
@@ -1601,7 +1737,7 @@ export class UnoTableCanvas {
       const tw = ctx.measureText(viewerEff.label).width;
       const bw = Math.max(104, tw + 26);
       const bh = 25;
-      ctx.translate(this.width / 2, baseY - 24);
+      ctx.translate(this.width / 2, baseY - (isVeryCrowded ? 52 : isCrowded ? 42 : 24));
       ctx.scale(pop, pop);
       drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 999);
       ctx.fillStyle = viewerEff.bg;
@@ -1621,7 +1757,7 @@ export class UnoTableCanvas {
       const btnY = baseY + cardH / 2 - btnSize / 2;
 
       if (startIdx > 0) {
-        const lx = 8;
+        const lx = Math.max(8, startX - btnSize - 10);
         this.scrollLeftBox = { x: lx, y: btnY, w: btnSize, h: btnSize };
         drawRoundedRect(ctx, lx, btnY, btnSize, btnSize, 12);
         ctx.fillStyle = '#3A2415';
@@ -1637,7 +1773,7 @@ export class UnoTableCanvas {
       }
 
       if (startIdx + visibleCount < hand.length) {
-        const rx = this.width - btnSize - 8;
+        const rx = Math.min(this.width - btnSize - 8, startX + totalFanW + 10);
         this.scrollRightBox = { x: rx, y: btnY, w: btnSize, h: btnSize };
         drawRoundedRect(ctx, rx, btnY, btnSize, btnSize, 12);
         ctx.fillStyle = '#3A2415';
@@ -1708,16 +1844,317 @@ export class UnoTableCanvas {
     }
   }
 
+  _drawEmoteBubbles(ctx, metrics, now) {
+    if (this.emoteBubbles.size === 0) return;
+
+    for (const [pid, em] of this.emoteBubbles.entries()) {
+      const anchor = metrics.anchors.get(pid);
+      if (!anchor) continue;
+      const elapsed = now - em.startTime;
+      if (elapsed < 0 || elapsed >= em.duration) continue;
+      const prog = elapsed / em.duration;
+      const enter = prog < 0.16 ? easeOutBack(prog / 0.16) : 1;
+      const alpha = prog > 0.8 ? Math.max(0, 1 - (prog - 0.8) / 0.2) : 1;
+      const wobble = this.reducedMotion ? 0 : Math.sin(elapsed * 0.014) * 0.055 * Math.max(0, 1 - prog);
+
+      let bx = anchor.x;
+      let by = anchor.y;
+      let tailDir = 'down';
+      if (anchor.isViewer) {
+        bx = metrics.isMobile ? metrics.centerX : Math.max(138, metrics.centerX - 110);
+        by = this.height - metrics.handCardH - (metrics.isMobile ? 46 : 56);
+        tailDir = 'down';
+      } else if (anchor.slot === 'top') {
+        bx = anchor.x;
+        by = 114;
+        tailDir = 'up';
+      } else if (anchor.slot === 'left') {
+        bx = 148;
+        by = Math.max(88, Math.min(this.height - 150, anchor.y - 10));
+        tailDir = 'left';
+      } else if (anchor.slot === 'right') {
+        bx = this.width - 148;
+        by = Math.max(88, Math.min(this.height - 150, anchor.y - 10));
+        tailDir = 'right';
+      } else {
+        bx = Math.max(66, Math.min(this.width - 66, anchor.x));
+        by = 90;
+        tailDir = 'up';
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '800 13px "Nunito", sans-serif';
+      const labelW = ctx.measureText(em.text).width;
+      const bw = Math.max(96, labelW + 50);
+      const bh = 38;
+      const clampedX = Math.max(bw / 2 + 10, Math.min(this.width - bw / 2 - 10, bx));
+
+      ctx.translate(clampedX, by - (1 - enter) * 10);
+      ctx.rotate(wobble);
+      ctx.scale(enter, enter);
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+
+      // Bubble tail
+      ctx.beginPath();
+      if (tailDir === 'down') {
+        ctx.moveTo(-7, bh / 2 - 2);
+        ctx.lineTo(0, bh / 2 + 9);
+        ctx.lineTo(7, bh / 2 - 2);
+      } else if (tailDir === 'up') {
+        ctx.moveTo(-7, -bh / 2 + 2);
+        ctx.lineTo(0, -bh / 2 - 9);
+        ctx.lineTo(7, -bh / 2 + 2);
+      } else if (tailDir === 'left') {
+        ctx.moveTo(-bw / 2 + 2, -6);
+        ctx.lineTo(-bw / 2 - 9, 0);
+        ctx.lineTo(-bw / 2 + 2, 6);
+      } else {
+        ctx.moveTo(bw / 2 - 2, -6);
+        ctx.lineTo(bw / 2 + 9, 0);
+        ctx.lineTo(bw / 2 - 2, 6);
+      }
+      ctx.closePath();
+      ctx.fillStyle = em.border;
+      ctx.fill();
+
+      drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 19);
+      ctx.fillStyle = em.bg;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = em.border;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.font = '20px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(em.face, -bw / 2 + 11, 1);
+
+      ctx.fillStyle = em.ink;
+      ctx.font = '800 13px "Nunito", sans-serif';
+      ctx.fillText(em.text, -bw / 2 + 38, 1);
+      ctx.restore();
+    }
+  }
+
+  _drawTargetPointerArrow(ctx, metrics, targetPlayerId, orbitRadius, color, elapsed) {
+    if (!targetPlayerId) return;
+    const anchor = metrics.anchors.get(targetPlayerId);
+    if (!anchor) return;
+    const dx = anchor.x - metrics.centerX;
+    const dy = anchor.y - metrics.centerY;
+    const angle = Math.atan2(dy, dx);
+    const bounce = this.reducedMotion ? 0 : Math.sin(elapsed * 0.018) * 5;
+
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.translate(orbitRadius + bounce, 0);
+
+    // Sleek small pointer triangle + stem pointing directly toward the player
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(-4, -10);
+    ctx.lineTo(-1, -4);
+    ctx.lineTo(-12, -4);
+    ctx.lineTo(-12, 4);
+    ctx.lineTo(-1, 4);
+    ctx.lineTo(-4, 10);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#FFF9EC';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _computeZoomShake(prog) {
+    if (this.reducedMotion) {
+      return { scale: 1, shakeX: 0, shakeY: 0, rot: 0 };
+    }
+    if (prog < 0.16) {
+      const t = prog / 0.16;
+      return { scale: 0.28 + easeOutBack(t) * 0.88, shakeX: 0, shakeY: 0, rot: 0 };
+    }
+    if (prog < 0.68) {
+      const sp = (prog - 0.16) / 0.52;
+      const decay = (1 - sp) ** 1.3;
+      return {
+        scale: 1.04 + Math.sin(sp * Math.PI * 6) * 0.11 * decay,
+        shakeX: Math.sin(sp * Math.PI * 10) * 9 * decay,
+        shakeY: Math.cos(sp * Math.PI * 8) * 5 * decay,
+        rot: Math.sin(sp * Math.PI * 9) * 0.085 * decay
+      };
+    }
+    if (prog > 0.78) {
+      const ep = (prog - 0.78) / 0.22;
+      return { scale: 1 - ep * 0.22, shakeX: 0, shakeY: 0, rot: 0 };
+    }
+    return { scale: 1, shakeX: 0, shakeY: 0, rot: 0 };
+  }
+
   _drawCenterBanner(ctx, metrics, now) {
     const b = this.centerBanner;
     if (!b || now < b.startTime) return;
     const elapsed = now - b.startTime;
     const prog = Math.max(0, Math.min(1, elapsed / b.duration));
+    const alpha = prog > 0.78 ? Math.max(0, 1 - (prog - 0.78) / 0.22) : 1;
+    const isMobile = metrics.isMobile;
+
+    // 1. Dramatic "UNO!" Zoom-Shake Stamp with Directional Pointer Arrow
+    if (b.style === 'uno_zoom') {
+      const zs = this._computeZoomShake(prog);
+      const orbitR = isMobile ? 74 : 98;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(metrics.centerX, metrics.centerY);
+
+      // Directional arrow toward the UNO caller (drawn unshaken around center)
+      this._drawTargetPointerArrow(ctx, metrics, b.targetPlayerId, orbitR, '#FFD467', elapsed);
+
+      // Apply Zoom Shake transform to the big UNO! display stamp
+      ctx.translate(zs.shakeX, zs.shakeY);
+      ctx.rotate(zs.rot);
+      ctx.scale(zs.scale, zs.scale);
+
+      // Glowing radial sunburst halo
+      const haloR = isMobile ? 64 : 88;
+      const halo = ctx.createRadialGradient(0, 0, 10, 0, 0, haloR);
+      halo.addColorStop(0, 'rgba(255, 214, 92, 0.75)');
+      halo.addColorStop(0.55, 'rgba(217, 40, 32, 0.45)');
+      halo.addColorStop(1, 'rgba(217, 40, 32, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Big tilted UNO! text
+      ctx.save();
+      ctx.rotate(-0.15);
+      const unoFont = isMobile ? '800 48px "Baloo 2", sans-serif' : '800 68px "Baloo 2", sans-serif';
+      ctx.font = unoFont;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = isMobile ? 9 : 12;
+      ctx.strokeStyle = '#3A180D';
+      ctx.strokeText('UNO!', 0, -4);
+
+      const textGrad = ctx.createLinearGradient(0, -34, 0, 26);
+      textGrad.addColorStop(0, '#FFF4B8');
+      textGrad.addColorStop(0.45, '#FFD048');
+      textGrad.addColorStop(1, '#F26B21');
+      ctx.fillStyle = textGrad;
+      ctx.fillText('UNO!', 0, -4);
+      ctx.restore();
+
+      // Player name pill right beneath UNO!
+      if (b.subtitle) {
+        ctx.font = isMobile ? '800 12px "Nunito", sans-serif' : '800 14px "Nunito", sans-serif';
+        const sw = ctx.measureText(b.subtitle).width;
+        const pw = Math.max(84, sw + 28);
+        const ph = isMobile ? 24 : 28;
+        const py = isMobile ? 26 : 36;
+        drawRoundedRect(ctx, -pw / 2, py, pw, ph, 999);
+        ctx.fillStyle = 'rgba(43, 24, 14, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = '#FFD467';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#FFF7E4';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.subtitle, 0, py + ph / 2 + 0.5);
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // 2. Dramatic Large SKIP Emblem + Zoom Shake + Directional Pointer Arrow
+    if (b.style === 'skip_zoom') {
+      const zs = this._computeZoomShake(prog);
+      const r = isMobile ? 34 : 46;
+      const orbitR = isMobile ? 68 : 88;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(metrics.centerX, metrics.centerY);
+
+      // Directional arrow toward the skipped player
+      this._drawTargetPointerArrow(ctx, metrics, b.targetPlayerId, orbitR, '#FF6B52', elapsed);
+
+      // Apply Zoom Shake transform to the large SKIP logo
+      ctx.translate(zs.shakeX, zs.shakeY);
+      ctx.rotate(zs.rot);
+      ctx.scale(zs.scale, zs.scale);
+
+      // Large vivid crimson SKIP medallion
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+      ctx.beginPath();
+      ctx.arc(0, -10, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#C8362B';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.lineWidth = isMobile ? 4 : 5;
+      ctx.strokeStyle = '#FFF8EA';
+      ctx.stroke();
+
+      // Inner prohibited ring + slash
+      const ir = r * 0.62;
+      ctx.beginPath();
+      ctx.arc(0, -10, ir, 0, Math.PI * 2);
+      ctx.lineWidth = isMobile ? 6 : 8;
+      ctx.strokeStyle = '#FFF8EA';
+      ctx.stroke();
+
+      ctx.beginPath();
+      const diag = ir * 0.72;
+      ctx.moveTo(-diag, -10 + diag);
+      ctx.lineTo(diag, -10 - diag);
+      ctx.lineWidth = isMobile ? 6 : 8;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#FFF8EA';
+      ctx.stroke();
+
+      // Bold label pill directly under the SKIP emblem
+      const pillText = b.subtitle || b.title;
+      ctx.font = isMobile ? '800 12px "Nunito", sans-serif' : '800 14px "Nunito", sans-serif';
+      const sw = ctx.measureText(pillText).width;
+      const pw = Math.max(110, sw + 28);
+      const ph = isMobile ? 26 : 30;
+      const py = r - 2;
+      drawRoundedRect(ctx, -pw / 2, py, pw, ph, 999);
+      ctx.fillStyle = 'rgba(92, 22, 18, 0.96)';
+      ctx.fill();
+      ctx.strokeStyle = '#FFD467';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.fillStyle = '#FFF9EC';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pillText, 0, py + ph / 2 + 0.5);
+
+      ctx.restore();
+      return;
+    }
+
+    // 3. Standard informative center stamp (Reverse, Penalty, Wild Color, Challenge)
     const enterT = Math.min(1, prog / 0.16);
     const scale = this.reducedMotion ? 1 : easeOutBack(enterT);
-    const alpha = prog > 0.78 ? Math.max(0, 1 - (prog - 0.78) / 0.22) : 1;
 
-    const isMobile = metrics.isMobile;
     const titleFont = isMobile ? '800 15px "Baloo 2", sans-serif' : '800 20px "Baloo 2", sans-serif';
     const subFont = isMobile ? '700 11px "Nunito", sans-serif' : '700 13px "Nunito", sans-serif';
 
@@ -1894,7 +2331,10 @@ export class UnoTableCanvas {
     // Draw airborne flying cards above piles & hand
     this._drawFlights(ctx, now);
 
-    // Draw unmistakable center event stamp (DI-SKIP!, BALIK ARAH!, KENA +2!, WARNA!, UNO!)
+    // Draw player emote speech bubbles
+    this._drawEmoteBubbles(ctx, metrics, now);
+
+    // Draw unmistakable center event stamp (UNO!, SKIP!, BALIK ARAH!, KENA +2!, WARNA!)
     this._drawCenterBanner(ctx, metrics, now);
 
     ctx.restore();

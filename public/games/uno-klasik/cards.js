@@ -196,6 +196,52 @@ function drawWildOvalQuadrants(ctx, cx, cy, rx, ry) {
   ctx.restore();
 }
 
+function drawWildMegaPlusEmblem(ctx, cx, cy, size, badgeText) {
+  const colors = ['#C8362B', '#E8A825', '#1E7A46', '#225D94'];
+  const fan = [
+    [-0.44, 0.16, -0.32],
+    [-0.16, -0.1, -0.11],
+    [0.16, -0.08, 0.11],
+    [0.44, 0.16, 0.32]
+  ];
+  const cw = size * 0.46;
+  const ch = size * 0.66;
+  for (let i = 0; i < fan.length; i += 1) {
+    const [ox, oy, rot] = fan[i];
+    ctx.save();
+    ctx.translate(cx + size * ox, cy + size * oy);
+    ctx.rotate(rot);
+    drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.09);
+    ctx.fillStyle = colors[i];
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.3, size * 0.065);
+    ctx.strokeStyle = '#FFF9EC';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Bold center ember-gold medallion showing +6 / +8 / +10 cleanly
+  const badgeR = size * 0.56;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy + size * 0.02, badgeR, 0, Math.PI * 2);
+  ctx.fillStyle = badgeText === '+10' ? '#A81F17' : badgeText === '+8' ? '#C8362B' : '#B55012';
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, size * 0.09);
+  ctx.strokeStyle = '#FFD067';
+  ctx.stroke();
+
+  const fontSize = Math.round(size * (badgeText.length >= 3 ? 0.54 : 0.66));
+  ctx.font = `900 ${fontSize}px "Baloo 2", "Trebuchet MS", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(26, 12, 6, 0.55)';
+  ctx.fillText(badgeText, cx + 1.2, cy + size * 0.04 + 1.5);
+  ctx.fillStyle = '#FFF9EC';
+  ctx.fillText(badgeText, cx, cy + size * 0.04);
+  ctx.restore();
+}
+
 function getCornerLabel(value) {
   switch (value) {
     case 'skip':
@@ -208,6 +254,12 @@ function getCornerLabel(value) {
       return 'W';
     case 'wild4':
       return '+4';
+    case 'wild6':
+      return '+6';
+    case 'wild8':
+      return '+8';
+    case 'wild10':
+      return '+10';
     default:
       return String(value);
   }
@@ -281,6 +333,8 @@ function renderCardSprite(card, w, h, dpr) {
     drawDrawTwoEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.36, pal.fill, '#FFF8EA');
   } else if (card.value === 'wild4') {
     drawWildFourEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.42);
+  } else if (card.value === 'wild6' || card.value === 'wild8' || card.value === 'wild10') {
+    drawWildMegaPlusEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.44, getCornerLabel(card.value));
   } else if (card.value !== 'wild') {
     const fontSize = Math.round(h * 0.38);
     ctx.save();
@@ -306,10 +360,11 @@ function renderCardSprite(card, w, h, dpr) {
 
   // Corner indices + accessibility shape dot
   const cornerLabel = getCornerLabel(card.value);
-  const cornerSize = Math.max(9, Math.round(w * 0.19));
+  const cornerSize = Math.max(9, Math.round(w * (cornerLabel.length >= 3 ? 0.165 : 0.19)));
   const cOffX = ix + Math.max(4, w * 0.065);
   const cOffY = iy + Math.max(4, h * 0.055);
-  const cornerInk = pal.ink;
+  const cornerInk =
+    card.value === 'wild6' || card.value === 'wild8' || card.value === 'wild10' ? '#FFD067' : pal.ink;
 
   ctx.save();
   ctx.fillStyle = cornerInk;
@@ -403,7 +458,15 @@ function getCachedSprite(key, builder) {
   return sprite;
 }
 
-export function drawUnoCardFace(ctx, card, x, y, w, h, { playable = true, isViewerTurn = false, selected = false, dpr = 1 } = {}) {
+export function drawUnoCardFace(
+  ctx,
+  card,
+  x,
+  y,
+  w,
+  h,
+  { playable = true, isViewerTurn = false, selected = false, dimmed = false, dpr = 1 } = {}
+) {
   const key = `f_${card.color}_${card.value}_${Math.round(w)}_${Math.round(h)}_${dpr}`;
   const sprite = getCachedSprite(key, () => renderCardSprite(card, w, h, dpr));
 
@@ -415,14 +478,15 @@ export function drawUnoCardFace(ctx, card, x, y, w, h, { playable = true, isView
 
   ctx.drawImage(sprite, x, y, w, h);
 
-  // Unplayable card on your own turn is clearly dimmed so playable cards pop
-  if (isViewerTurn && !playable) {
+  // Dim cards whenever it is not your turn or the card cannot be played
+  const shouldDim = dimmed || (isViewerTurn && !playable);
+  if (shouldDim) {
     drawRoundedRect(ctx, x, y, w, h, Math.max(6, Math.min(14, w * 0.13)));
-    ctx.fillStyle = 'rgba(26, 17, 10, 0.44)';
+    ctx.fillStyle = 'rgba(22, 14, 8, 0.48)';
     ctx.fill();
   }
 
-  if (selected || (isViewerTurn && playable)) {
+  if ((selected && !shouldDim) || (isViewerTurn && playable)) {
     drawRoundedRect(ctx, x - 1, y - 1, w + 2, h + 2, Math.max(7, Math.min(15, w * 0.14)));
     ctx.lineWidth = selected ? 3.2 : 2;
     ctx.strokeStyle = selected ? '#FFD067' : 'rgba(255, 224, 130, 0.72)';

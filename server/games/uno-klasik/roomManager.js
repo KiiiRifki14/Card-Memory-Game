@@ -26,6 +26,7 @@ import {
 } from '../../../public/games/uno-klasik/engine.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ALLOWED_EMOTE_IDS = new Set(['mock', 'laugh', 'smug', 'sweat', 'angry', 'clap']);
 
 export { UnoRuleError as UnoRoomError };
 
@@ -925,6 +926,40 @@ export class UnoRoomManager {
     this._syncTimers(room);
     this._broadcast(room);
     return { ok: true };
+  }
+
+  sendEmote({ code, playerId, playerToken, emoteId }) {
+    const room = this._getRoom(code);
+    const idx = this._requireAuth(room, playerId, playerToken);
+    const player = room.state.players[idx];
+    const cleanEmote = typeof emoteId === 'string' ? emoteId.trim().toLowerCase() : '';
+    if (!ALLOWED_EMOTE_IDS.has(cleanEmote)) {
+      throw new UnoRuleError('Emote tidak dikenal.', 400, 'INVALID_EMOTE');
+    }
+    if (!room.emoteCooldowns) room.emoteCooldowns = new Map();
+    const now = Date.now();
+    const lastAt = room.emoteCooldowns.get(player.id) || 0;
+    if (now - lastAt < 1200) {
+      return { ok: true, throttled: true };
+    }
+    room.emoteCooldowns.set(player.id, now);
+    room.emoteSeq = (room.emoteSeq || 0) + 1;
+    const payload = {
+      id: `${now}_${room.emoteSeq}`,
+      playerId: player.id,
+      playerName: player.name,
+      emoteId: cleanEmote,
+      at: now
+    };
+    for (const [listener] of room.listeners.entries()) {
+      try {
+        listener('emote', payload);
+      } catch {
+        // Ignore broken listener
+      }
+    }
+    room.updatedAt = now;
+    return { ok: true, emote: payload };
   }
 
   cleanupStaleRooms(maxAgeMs = 2 * 60 * 60 * 1000) {

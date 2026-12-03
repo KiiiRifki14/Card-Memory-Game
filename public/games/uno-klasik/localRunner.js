@@ -15,7 +15,6 @@ import {
   surrenderPlayer,
   timeoutPlayerTurn
 } from './engine.js';
-import { sound } from '../../js/core/sound.js';
 
 export class UnoLocalRunner {
   constructor({ onStateChange, onError, autoPenaltyDelayMs = 2000, botDelayMs = 1150, turnTimeoutMs = 20_000 } = {}) {
@@ -34,7 +33,6 @@ export class UnoLocalRunner {
     this.humanTurnTimer = null;
     this.humanTurnKey = '';
     this.turnEndsAt = 0;
-    this.lastSoundEventId = 0;
   }
 
   _clearTimers() {
@@ -58,46 +56,6 @@ export class UnoLocalRunner {
     this.turnEndsAt = 0;
   }
 
-  _playEventSfx(ev) {
-    if (!ev || ev.id === this.lastSoundEventId) return;
-    this.lastSoundEventId = ev.id;
-    switch (ev.type) {
-      case 'uno_call':
-        sound.playUnoCall();
-        break;
-      case 'uno_catch':
-        sound.playUnoCatch();
-        break;
-      case 'round_over':
-      case 'game_over':
-      case 'game_over_surrender':
-        sound.playWin();
-        break;
-      case 'draw2':
-      case 'wild4':
-      case 'stack_draw2':
-      case 'stack_wild4':
-      case 'stack_penalty':
-      case 'challenge_fail':
-      case 'challenge_success':
-        sound.playPenaltyDraw();
-        break;
-      case 'skip':
-      case 'reverse':
-      case 'wild':
-      case 'turn_timeout':
-        sound.playActionCard(ev.type === 'turn_timeout' ? 'skip' : ev.type);
-        break;
-      case 'play':
-      case 'draw_playable':
-      case 'draw_pass':
-        sound.playCardSlide();
-        break;
-      default:
-        break;
-    }
-  }
-
   _buildViewState() {
     if (!this.state) return null;
     const view = sanitizeViewerState(this.state, this.humanId);
@@ -116,7 +74,6 @@ export class UnoLocalRunner {
   _emitAndSchedule() {
     if (!this.state) return;
     this._scheduleNext();
-    this._playEventSfx(this.state.lastEvent);
     this.onStateChange?.(this._buildViewState());
   }
 
@@ -225,8 +182,10 @@ export class UnoLocalRunner {
       'draw2',
       'opener_draw2',
       'wild4',
+      'wild_plus',
       'stack_draw2',
       'stack_wild4',
+      'stack_wild_plus',
       'stack_penalty',
       'uno_catch',
       'challenge_success',

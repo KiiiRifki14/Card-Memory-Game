@@ -311,6 +311,19 @@ export async function handleUnoRoutes({
     return true;
   }
 
+  if (method === 'POST' && action === 'emote') {
+    const body = await readJsonBody(req);
+    const { playerId, playerToken } = getAuthFromRequest(req, body);
+    const result = unoRoomManager.sendEmote({
+      code,
+      playerId,
+      playerToken,
+      emoteId: body.emoteId
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
   if (method === 'POST' && action === 'surrender') {
     const body = await readJsonBody(req);
     const { playerId, playerToken } = getAuthFromRequest(req, body);

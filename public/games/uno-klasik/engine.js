@@ -3,7 +3,9 @@ export const UNO_GAME_NAME = 'UNO Klasik';
 export const UNO_COLORS = Object.freeze(['red', 'yellow', 'green', 'blue']);
 export const UNO_NUMBER_VALUES = Object.freeze(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 export const UNO_ACTION_VALUES = Object.freeze(['skip', 'reverse', 'draw2']);
-export const UNO_WILD_VALUES = Object.freeze(['wild', 'wild4']);
+export const UNO_WILD_VALUES = Object.freeze(['wild', 'wild4', 'wild6', 'wild8', 'wild10']);
+export const UNO_MEGA_PLUS_VALUES = Object.freeze(['wild6', 'wild8', 'wild10']);
+export const UNO_MAX_STACK_PENALTY = 25;
 export const UNO_POINT_TARGET = 500;
 
 export const UNO_COLOR_LABELS = Object.freeze({
@@ -37,25 +39,41 @@ export function normalizeUnoConfig(rawConfig = {}) {
   return { wildDraw4Rule, gameMode, allowStacking };
 }
 
-export function createUnoDeck() {
+export function createUnoDeck({ deckCount = 1, includeMegaPlus = false } = {}) {
+  const copies = Math.max(1, Math.min(3, Math.floor(Number(deckCount) || 1)));
   const deck = [];
-  for (const color of UNO_COLORS) {
-    deck.push({ id: `${color}-0-1`, color, value: '0' });
-    for (let n = 1; n <= 9; n += 1) {
-      const val = String(n);
-      deck.push({ id: `${color}-${val}-1`, color, value: val });
-      deck.push({ id: `${color}-${val}-2`, color, value: val });
+  for (let d = 1; d <= copies; d += 1) {
+    const prefix = copies === 1 ? '' : `d${d}-`;
+    for (const color of UNO_COLORS) {
+      deck.push({ id: `${prefix}${color}-0-1`, color, value: '0' });
+      for (let n = 1; n <= 9; n += 1) {
+        const val = String(n);
+        deck.push({ id: `${prefix}${color}-${val}-1`, color, value: val });
+        deck.push({ id: `${prefix}${color}-${val}-2`, color, value: val });
+      }
+      for (const action of UNO_ACTION_VALUES) {
+        deck.push({ id: `${prefix}${color}-${action}-1`, color, value: action });
+        deck.push({ id: `${prefix}${color}-${action}-2`, color, value: action });
+      }
     }
-    for (const action of UNO_ACTION_VALUES) {
-      deck.push({ id: `${color}-${action}-1`, color, value: action });
-      deck.push({ id: `${color}-${action}-2`, color, value: action });
+    for (let i = 1; i <= 4; i += 1) {
+      deck.push({ id: `${prefix}wild-${i}`, color: 'wild', value: 'wild' });
+    }
+    for (let i = 1; i <= 4; i += 1) {
+      deck.push({ id: `${prefix}wild4-${i}`, color: 'wild', value: 'wild4' });
     }
   }
-  for (let i = 1; i <= 4; i += 1) {
-    deck.push({ id: `wild-${i}`, color: 'wild', value: 'wild' });
-  }
-  for (let i = 1; i <= 4; i += 1) {
-    deck.push({ id: `wild4-${i}`, color: 'wild', value: 'wild4' });
+
+  if (includeMegaPlus) {
+    for (let i = 1; i <= 4; i += 1) {
+      deck.push({ id: `mega-wild6-${i}`, color: 'wild', value: 'wild6' });
+    }
+    for (let i = 1; i <= 3; i += 1) {
+      deck.push({ id: `mega-wild8-${i}`, color: 'wild', value: 'wild8' });
+    }
+    for (let i = 1; i <= 2; i += 1) {
+      deck.push({ id: `mega-wild10-${i}`, color: 'wild', value: 'wild10' });
+    }
   }
   return deck;
 }
@@ -125,15 +143,28 @@ export function calculateHandPoints(hand) {
   return sum;
 }
 
+export function getDrawCardAmount(card) {
+  if (!card) return 0;
+  switch (card.value) {
+    case 'draw2':
+      return 2;
+    case 'wild4':
+      return 4;
+    case 'wild6':
+      return 6;
+    case 'wild8':
+      return 8;
+    case 'wild10':
+      return 10;
+    default:
+      return 0;
+  }
+}
+
 export function canStackCard(card, topCard) {
-  if (!card || !topCard) return false;
-  if (topCard.value === 'draw2') {
-    return card.value === 'draw2' || card.value === 'wild4';
-  }
-  if (topCard.value === 'wild4') {
-    return card.value === 'wild4';
-  }
-  return false;
+  const cardAmt = getDrawCardAmount(card);
+  const topAmt = getDrawCardAmount(topCard);
+  return cardAmt > 0 && topAmt > 0 && cardAmt >= topAmt;
 }
 
 export function getTopDiscardCard(state) {
@@ -148,6 +179,7 @@ export function isCardPlayable(card, hand, state) {
 
   if (state.isStackingActive) {
     if (!state.config?.allowStacking) return false;
+    if ((state.pendingDrawCount || 0) >= UNO_MAX_STACK_PENALTY) return false;
     return canStackCard(card, topCard);
   }
 
@@ -176,6 +208,12 @@ export function formatCardLabel(card) {
       return 'Wild Ganti Warna';
     case 'wild4':
       return 'Wild +4';
+    case 'wild6':
+      return 'Wild +6';
+    case 'wild8':
+      return 'Wild +8';
+    case 'wild10':
+      return 'Wild +10';
     default:
       return `${colorLabel} ${card.value}`;
   }
@@ -250,19 +288,14 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
   const winner = state.players[winnerIdx];
   let penaltyApplied = null;
 
-  // Bagian 7.A: Last card +2/+4 in 500-point mode forces victim to draw before tallying points
+  // Bagian 7.A: Last card +2/+4/+6/+8/+10 in 500-point mode forces victim to draw before tallying points
+  const lastPlusAmt = getDrawCardAmount(lastCard);
   if (
     state.config.gameMode === 'points500' &&
-    lastCard &&
-    (lastCard.value === 'draw2' || lastCard.value === 'wild4') &&
+    lastPlusAmt > 0 &&
     getActivePlayerCount(state.players) >= 2
   ) {
-    const drawCount =
-      extraPenaltyBeforeScore > 0
-        ? extraPenaltyBeforeScore
-        : lastCard.value === 'draw2'
-          ? 2
-          : 4;
+    const drawCount = extraPenaltyBeforeScore > 0 ? extraPenaltyBeforeScore : lastPlusAmt;
     const victimIdx = getNextPlayerIndex(state.players, winnerIdx, state.direction, 1);
     const victim = state.players[victimIdx];
     if (victim && victim.id !== winner.id) {
@@ -449,7 +482,12 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
     p.hasCalledUno = false;
   }
 
-  let deck = shuffleDeck(createUnoDeck(), rng);
+  const useMultiDeck = Boolean(state.config?.allowStacking);
+  state.deckCount = useMultiDeck ? 2 : 1;
+  let deck = shuffleDeck(
+    createUnoDeck({ deckCount: state.deckCount, includeMegaPlus: useMultiDeck }),
+    rng
+  );
 
   // Deal 7 cards only to active (!surrendered) players
   for (let c = 0; c < 7; c += 1) {
@@ -462,10 +500,10 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
     }
   }
 
-  // Pick opening card; Wild Draw Four may never open a round
+  // Pick opening card; Wild Draw Four / Mega Plus may never open a round
   let opener = deck.pop();
   let safety = 0;
-  while (opener && opener.value === 'wild4' && safety < 20) {
+  while (opener && getDrawCardAmount(opener) >= 4 && safety < 25) {
     deck.unshift(opener);
     deck = shuffleDeck(deck, rng);
     opener = deck.pop();
@@ -620,9 +658,10 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
 
   // Bagian 10.B.4: Check win BEFORE color choice or Challenge
   if (player.hand.length === 0) {
+    const plusAmt = getDrawCardAmount(card);
     const extraPenalty =
-      state.isStackingActive && (card.value === 'draw2' || card.value === 'wild4')
-        ? state.pendingDrawCount + (card.value === 'draw2' ? 2 : 4)
+      state.isStackingActive && plusAmt > 0
+        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
         : 0;
     return finishRoundWin(state, pIdx, card, { extraPenaltyBeforeScore: extraPenalty }, rng);
   }
@@ -695,7 +734,7 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
     const victim = state.players[victimIdx];
     if (state.config.allowStacking) {
       state.isStackingActive = true;
-      state.pendingDrawCount += 2;
+      state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 2);
       state.challengeEligible = false;
       state.currentPlayerIndex = victimIdx;
       recordEvent(
@@ -703,7 +742,7 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
         'stack_draw2',
         player.id,
         `${player.name} menaikkan tumpukan +2! Total penalti: +${state.pendingDrawCount} ke ${victim.name}.`,
-        { cardValue: 'draw2', pendingDrawCount: state.pendingDrawCount }
+        { cardValue: 'draw2', pendingDrawCount: state.pendingDrawCount, addedCount: 2 }
       );
     } else if (deferAutoPenalty && state.unoVulnerablePlayerId === player.id) {
       // Bagian 6.3: Wait 1.5-3s before auto-drawing penalty so human victim/others can Catch UNO!
@@ -790,7 +829,7 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
     if (state.config.allowStacking) {
       const isFirstPenaltyAttack = !meta.wasStackingBefore;
       state.isStackingActive = true;
-      state.pendingDrawCount += 4;
+      state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 4);
 
       if (isFirstPenaltyAttack && state.config.wildDraw4Rule === 'challenge') {
         state.challengeEligible = true;
@@ -807,7 +846,7 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
           'wild4_challenge_open',
           player.id,
           `${player.name} melempar Wild +4 (${UNO_COLOR_LABELS[color]}): ${victim.name} dapat Terima, Tantang, atau Tumpuk!`,
-          { color, victimId: victim.id }
+          { color, victimId: victim.id, pendingDrawCount: state.pendingDrawCount, addedCount: 4 }
         );
       } else {
         state.challengeEligible = false;
@@ -818,7 +857,7 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
           'stack_wild4',
           player.id,
           `${player.name} menumpuk Wild +4 (${UNO_COLOR_LABELS[color]})! Total penalti: +${state.pendingDrawCount} ke ${victim.name}.`,
-          { color, victimId: victim.id, pendingDrawCount: state.pendingDrawCount }
+          { color, victimId: victim.id, pendingDrawCount: state.pendingDrawCount, addedCount: 4 }
         );
       }
     } else if (state.config.wildDraw4Rule === 'challenge') {
@@ -863,6 +902,36 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
         player.id,
         `${player.name} memainkan Wild +4 (${UNO_COLOR_LABELS[color]}): ${victim.name} ambil 4 kartu dan dilewati!`,
         { color, victimId: victim.id, drawnCount: 4 }
+      );
+    }
+  } else if (effectCard && getDrawCardAmount(effectCard) >= 6) {
+    const amt = getDrawCardAmount(effectCard);
+    const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    const victim = state.players[victimIdx];
+
+    if (state.config.allowStacking) {
+      state.isStackingActive = true;
+      state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt);
+      state.challengeEligible = false;
+      state.status = 'PLAYING';
+      state.currentPlayerIndex = victimIdx;
+      recordEvent(
+        state,
+        'stack_wild_plus',
+        player.id,
+        `${player.name} melempar Wild +${amt} (${UNO_COLOR_LABELS[color]})! Total tumpukan: +${state.pendingDrawCount} ke ${victim.name}!`,
+        { color, victimId: victim.id, cardValue: effectCard.value, addedCount: amt, pendingDrawCount: state.pendingDrawCount }
+      );
+    } else {
+      const drawn = drawCardsFromPile(state, victim, amt, rng);
+      state.status = 'PLAYING';
+      state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
+      recordEvent(
+        state,
+        'wild_plus',
+        player.id,
+        `${player.name} memainkan Wild +${amt} (${UNO_COLOR_LABELS[color]}): ${victim.name} ambil ${drawn.length} kartu dan dilewati!`,
+        { color, victimId: victim.id, cardValue: effectCard.value, drawnCount: drawn.length }
       );
     }
   } else {
@@ -1106,24 +1175,28 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
 
   if (action === 'stack') {
     if (!state.config.allowStacking) {
-      throw new UnoRuleError('Aturan Tumpuk (+2/+4) sedang tidak aktif.', 400, 'STACKING_DISABLED');
+      throw new UnoRuleError('Aturan Tumpuk (+2 s/d +25) sedang tidak aktif.', 400, 'STACKING_DISABLED');
+    }
+    if ((state.pendingDrawCount || 0) >= UNO_MAX_STACK_PENALTY) {
+      throw new UnoRuleError(`Tumpukan penalti sudah mencapai batas maksimal +${UNO_MAX_STACK_PENALTY}.`, 400, 'STACK_CAP_REACHED');
     }
 
-    const wild4Index = cardId
-      ? victim.hand.findIndex((c) => c.id === cardId && c.value === 'wild4')
-      : victim.hand.findIndex((c) => c.value === 'wild4');
-    if (wild4Index === -1) {
-      throw new UnoRuleError('Anda tidak memiliki kartu Wild +4 untuk menumpuk.', 400, 'NO_STACK_CARD');
+    const stackIndex = cardId
+      ? victim.hand.findIndex((c) => c.id === cardId && getDrawCardAmount(c) >= 4)
+      : victim.hand.findIndex((c) => getDrawCardAmount(c) >= 4);
+    if (stackIndex === -1) {
+      throw new UnoRuleError('Anda tidak memiliki kartu Wild +4/+6/+8/+10 untuk menumpuk.', 400, 'NO_STACK_CARD');
     }
 
-    const stackedCard = victim.hand.splice(wild4Index, 1)[0];
+    const stackedCard = victim.hand.splice(stackIndex, 1)[0];
+    const amt = getDrawCardAmount(stackedCard);
     state.discardPile.push(stackedCard);
     state.pendingChallenge = null;
     state.challengeEligible = false;
 
     // Last-card win check BEFORE choosing color
     if (victim.hand.length === 0) {
-      const totalPenalty = state.pendingDrawCount + 4;
+      const totalPenalty = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt);
       return finishRoundWin(state, victimIdx, stackedCard, { extraPenaltyBeforeScore: totalPenalty }, rng);
     }
 
@@ -1143,8 +1216,8 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
       state,
       'choosing_color',
       victim.id,
-      `${victim.name} membalas tumpukan dengan Wild +4 dan memilih warna baru!`,
-      { stacked: true }
+      `${victim.name} membalas tumpukan dengan Wild +${amt} dan memilih warna baru!`,
+      { stacked: true, addedCount: amt }
     );
     bumpVersion(state);
     return state;
@@ -1420,12 +1493,14 @@ export function timeoutPlayerTurn(state, playerId, rng = Math.random, { deferAut
   }
 
   if (state.status === 'CHALLENGE_WD4') {
+    const penCount = state.isStackingActive ? state.pendingDrawCount || 4 : 4;
     respondToWild4(state, player.id, 'accept', {}, rng);
     if (state.lastEvent) {
       state.lastEvent.type = 'turn_timeout';
       state.lastEvent.skippedPlayerId = player.id;
       state.lastEvent.victimId = player.id;
-      state.lastEvent.message = `Waktu ${player.name} habis! Penalti +4 diterima dan giliran di-skip.`;
+      state.lastEvent.drawnCount = penCount;
+      state.lastEvent.message = `Waktu ${player.name} habis! Penalti +${penCount} diterima dan giliran di-skip.`;
     }
     return state;
   }
@@ -1464,8 +1539,13 @@ export function decideBotAction(state, botId, rng = Math.random) {
   }
 
   if (state.status === 'CHALLENGE_WD4') {
-    if (state.config.allowStacking && hand.some((c) => c.value === 'wild4')) {
-      return { type: 'challengeResponse', action: 'stack' };
+    if (state.config.allowStacking && (state.pendingDrawCount || 0) < UNO_MAX_STACK_PENALTY) {
+      const stackable = hand
+        .filter((c) => getDrawCardAmount(c) >= 4)
+        .sort((a, b) => getDrawCardAmount(a) - getDrawCardAmount(b));
+      if (stackable.length > 0) {
+        return { type: 'challengeResponse', action: 'stack', cardId: stackable[0].id };
+      }
     }
     const canChallenge =
       state.config.wildDraw4Rule === 'challenge' &&
@@ -1489,10 +1569,10 @@ export function decideBotAction(state, botId, rng = Math.random) {
     return { type: 'draw' };
   }
 
-  // Stacking mode: prefer +2 over +4 to save Wild +4
+  // Stacking mode: prefer lowest valid plus card (+2 before +4 before +6/+8/+10)
   if (state.isStackingActive) {
-    const draw2 = playable.find((c) => c.value === 'draw2');
-    const chosen = draw2 || playable[0];
+    const sorted = [...playable].sort((a, b) => getDrawCardAmount(a) - getDrawCardAmount(b));
+    const chosen = sorted[0];
     return {
       type: 'play',
       cardId: chosen.id,
@@ -1516,7 +1596,10 @@ export function decideBotAction(state, botId, rng = Math.random) {
       }
     }
     if (!chosen) {
-      chosen = playable.find((c) => c.value === 'wild4') || colored[0] || playable[0];
+      const plusWilds = playable
+        .filter((c) => getDrawCardAmount(c) >= 4)
+        .sort((a, b) => getDrawCardAmount(b) - getDrawCardAmount(a));
+      chosen = plusWilds[0] || colored[0] || playable[0];
     }
   } else if (colored.length > 0) {
     const colorCounts = { red: 0, yellow: 0, green: 0, blue: 0 };
@@ -1584,6 +1667,8 @@ export function sanitizeViewerState(state, viewerId = null) {
         }
       : null,
     drawPileCount: state.drawPile.length,
+    deckCount: state.deckCount || (state.config?.allowStacking ? 2 : 1),
+    maxStackPenalty: UNO_MAX_STACK_PENALTY,
     discardPileCount: state.discardPile.length,
     topCard: topCard ? { id: topCard.id, color: topCard.color, value: topCard.value } : null,
     recentDiscards,
