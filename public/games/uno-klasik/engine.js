@@ -3,9 +3,9 @@ export const UNO_GAME_NAME = 'UNO Klasik';
 export const UNO_COLORS = Object.freeze(['red', 'yellow', 'green', 'blue']);
 export const UNO_NUMBER_VALUES = Object.freeze(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 export const UNO_ACTION_VALUES = Object.freeze(['skip', 'reverse', 'draw2']);
-export const UNO_WILD_VALUES = Object.freeze(['wild', 'wild4', 'wild6', 'wild8', 'wild10']);
-export const UNO_MEGA_PLUS_VALUES = Object.freeze(['wild6', 'wild8', 'wild10']);
-export const UNO_MAX_STACK_PENALTY = 25;
+export const UNO_WILD_VALUES = Object.freeze(['wild', 'wild4', 'wild6', 'wild8', 'wild10', 'wild25']);
+export const UNO_MEGA_PLUS_VALUES = Object.freeze(['wild6', 'wild8', 'wild10', 'wild25']);
+export const UNO_MAX_STACK_PENALTY = 100;
 export const UNO_POINT_TARGET = 500;
 export const UNO_MIN_INITIAL_HAND = 5;
 export const UNO_MAX_INITIAL_HAND = 20;
@@ -91,6 +91,9 @@ export function createUnoDeck({ deckCount = 1, includeMegaPlus = false } = {}) {
     }
     for (let i = 1; i <= 2; i += 1) {
       deck.push({ id: `mega-wild10-${i}`, color: 'wild', value: 'wild10' });
+    }
+    for (let i = 1; i <= 2; i += 1) {
+      deck.push({ id: `mega-wild25-${i}`, color: 'wild', value: 'wild25' });
     }
   }
   return deck;
@@ -187,6 +190,8 @@ export function getDrawCardAmount(card) {
       return 8;
     case 'wild10':
       return 10;
+    case 'wild25':
+      return 25;
     default:
       return 0;
   }
@@ -245,6 +250,8 @@ export function formatCardLabel(card) {
       return 'Wild +8';
     case 'wild10':
       return 'Wild +10';
+    case 'wild25':
+      return 'Wild +25';
     default:
       return `${colorLabel} ${card.value}`;
   }
@@ -427,6 +434,7 @@ export function createUnoMatch({ players = [], config = {}, dealerIndex = null }
     surrendered: false,
     finished: false,
     finishRank: null,
+    ready: Boolean(p.ready),
     connected: p.connected !== undefined ? Boolean(p.connected) : true,
     consecutiveTimeouts: 0
   }));
@@ -1870,6 +1878,7 @@ export function sanitizeViewerState(state, viewerId = null) {
         surrendered: Boolean(p.surrendered),
         finished: Boolean(p.finished),
         finishRank: p.finishRank || null,
+        ready: Boolean(p.ready),
         connected: Boolean(p.connected)
       };
       if (viewerId && p.id === viewerId) {

@@ -195,6 +195,9 @@ export class UnoRoomManager {
     const nextAnyHuman = room.state.players.find((p) => !p.isBot && room.tokens.has(p.id));
     const replacement = nextActiveHuman || nextAnyHuman || null;
     room.hostPlayerId = replacement ? replacement.id : null;
+    if (replacement) {
+      replacement.ready = true;
+    }
   }
 
   _hasAnyHumans(room) {
@@ -495,6 +498,7 @@ export class UnoRoomManager {
           id: hostId,
           name: sanitizeName(hostName, 'Pemain 1'),
           isBot: false,
+          ready: true,
           connected: false
         }
       ],
@@ -584,6 +588,7 @@ export class UnoRoomManager {
       surrendered: false,
       finished: false,
       finishRank: null,
+      ready: false,
       connected: false,
       consecutiveTimeouts: 0
     });
@@ -745,6 +750,71 @@ export class UnoRoomManager {
     return this.serializeForViewer(room, playerId);
   }
 
+  setReady({ code, playerId, playerToken, ready } = {}) {
+    const room = this._getRoom(code);
+    const idx = this._requireAuth(room, playerId, playerToken);
+    if (room.state.status !== 'LOBBY') {
+      throw new UnoRuleError('Status siap hanya dapat diubah saat berada di ruang tunggu.', 409, 'INVALID_STATE');
+    }
+    const player = room.state.players[idx];
+    if (player.id === room.hostPlayerId) {
+      player.ready = true;
+    } else {
+      player.ready = ready === undefined ? !player.ready : Boolean(ready);
+    }
+    room.state.stateVersion += 1;
+    room.updatedAt = Date.now();
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  kickPlayer({ code, playerId, playerToken, targetPlayerId } = {}) {
+    const room = this._getRoom(code);
+    this._requireHost(room, playerId, playerToken);
+    if (room.state.status !== 'LOBBY') {
+      throw new UnoRuleError('Pemain hanya dapat dikeluarkan (kick) saat berada di ruang tunggu.', 409, 'INVALID_STATE');
+    }
+    const targetId = typeof targetPlayerId === 'string' ? targetPlayerId.trim() : '';
+    if (!targetId) {
+      throw new UnoRuleError('Pilih pemain yang ingin dikeluarkan.', 400, 'INVALID_TARGET');
+    }
+    if (targetId === room.hostPlayerId) {
+      throw new UnoRuleError('Host tidak dapat mengeluarkan dirinya sendiri.', 400, 'CANNOT_KICK_HOST');
+    }
+    const targetIdx = room.state.players.findIndex((p) => p.id === targetId);
+    if (targetIdx === -1) {
+      throw new UnoRuleError('Pemain tidak ditemukan di ruang tunggu.', 404, 'TARGET_NOT_FOUND');
+    }
+
+    const [removed] = room.state.players.splice(targetIdx, 1);
+    room.tokens.delete(targetId);
+
+    // Notify and close any active SSE connections belonging to the kicked player
+    for (const [listener, meta] of [...room.listeners.entries()]) {
+      if (meta.playerId === targetId) {
+        room.listeners.delete(listener);
+        try {
+          listener('kicked', {
+            code: room.code,
+            playerId: targetId,
+            message: 'Anda telah dikeluarkan dari room oleh Host.'
+          });
+        } catch {
+          // Ignore write errors on closing stream
+        }
+      }
+    }
+
+    room.state.stateVersion += 1;
+    room.updatedAt = Date.now();
+    this._broadcast(room);
+    return {
+      room: this.serializeForViewer(room, playerId),
+      kickedPlayerId: removed.id,
+      kickedPlayerName: removed.name
+    };
+  }
+
   startGame({ code, playerId, playerToken } = {}) {
     const room = this._getRoom(code);
     this._requireHost(room, playerId, playerToken);
@@ -768,6 +838,7 @@ export class UnoRoomManager {
           surrendered: false,
           finished: false,
           finishRank: null,
+          ready: true,
           connected: true,
           consecutiveTimeouts: 0
         });
@@ -779,6 +850,17 @@ export class UnoRoomManager {
       throw new UnoRuleError(
         'Minimal 2 pemain untuk mulai. Tunggu teman bergabung atau aktifkan opsi Isi Kursi Kosong dengan Bot.',
         400
+      );
+    }
+
+    const unreadyGuest = room.state.players.find(
+      (p) => !p.isBot && p.id !== room.hostPlayerId && !p.ready
+    );
+    if (unreadyGuest) {
+      throw new UnoRuleError(
+        `Menunggu ${unreadyGuest.name} menekan tombol Siap sebelum memulai.`,
+        409,
+        'PLAYERS_NOT_READY'
       );
     }
 

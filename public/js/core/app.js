@@ -327,12 +327,15 @@ const el = {
   unoSwitchToCreateBtn: document.getElementById('uno-switch-to-create-btn'),
 
   unoLobbyCode: document.getElementById('uno-lobby-code'),
+  unoLobbySeatPill: document.getElementById('uno-lobby-seat-pill'),
+  unoLobbyRulePill: document.getElementById('uno-lobby-rule-pill'),
   unoCopyCodeBtn: document.getElementById('uno-copy-code-btn'),
   unoCopyLinkBtn: document.getElementById('uno-copy-link-btn'),
   unoLobbyMaxPlayers: document.getElementById('uno-lobby-max-players'),
   unoLobbyPlayers: document.getElementById('uno-lobby-players'),
   unoLobbyLeaveBtn: document.getElementById('uno-lobby-leave-btn'),
   unoLobbyWaitNote: document.getElementById('uno-lobby-wait-note'),
+  unoLobbyReadyBtn: document.getElementById('uno-lobby-ready-btn'),
   unoLobbyStartBtn: document.getElementById('uno-lobby-start-btn'),
   unoLobbyHandGrid: document.getElementById('uno-lobby-hand-grid'),
   unoLobbyHandSlider: document.getElementById('uno-lobby-hand-slider'),
@@ -1412,6 +1415,16 @@ const unoOnlineClient = new UnoOnlineClient({
     unoCanvas.showEmote(payload.playerId, payload.emoteId);
     sound.playUnoEmote(payload.emoteId);
   },
+  onKicked: (payload) => {
+    if (appState.unoActiveMode !== 'online') return;
+    clearUnoAutoDraw();
+    stopUnoCountdown();
+    appState.unoState = null;
+    appState.unoActiveMode = 'solo';
+    setView('uno_setup');
+    switchUnoSetupMode('online_join');
+    showAlert(payload?.message || 'Anda telah dikeluarkan dari room oleh Host.');
+  },
   onRoomState: (room) => {
     if (appState.unoActiveMode !== 'online') return;
     appState.unoState = room;
@@ -1531,6 +1544,17 @@ function renderUnoLobby(room) {
   const lobbyHand = normalizeUnoInitialHand(room.config?.initialHandSize ?? 7);
   const lobbyFinish = room.config?.finishMode === 'last_loser' ? 'last_loser' : 'first_win';
   const lobbyTurn = normalizeUnoTurnSec(room.config?.turnSeconds ?? 20);
+  const lobbyModeShort = room.config?.gameMode === 'points500' ? '500 Poin' : 'Quick Match';
+  const lobbyStack = Boolean(room.config?.allowStacking);
+
+  if (el.unoLobbySeatPill) {
+    el.unoLobbySeatPill.textContent = `${room.players.length} / ${room.maxPlayers} Pemain`;
+  }
+  if (el.unoLobbyRulePill) {
+    el.unoLobbyRulePill.textContent = `${lobbyHand} Kartu · ${
+      lobbyFinish === 'last_loser' ? 'Sisa 1 Kalah' : '1 Pemenang'
+    } · ${lobbyModeShort} · ${formatUnoTurnLabel(lobbyTurn)} · Tumpuk ${lobbyStack ? 'Nyala' : 'Mati'}`;
+  }
 
   el.unoLobbyHandGrid.querySelectorAll('.count-pill').forEach((btn) => {
     btn.classList.toggle('is-selected', Number(btn.dataset.hand) === lobbyHand);
@@ -1576,16 +1600,28 @@ function renderUnoLobby(room) {
     const p = room.players[i];
     const pClass = `is-p${i + 1}`;
     if (p) {
-      const roleTag = p.id === room.hostPlayerId ? 'Host' : p.isBot ? 'Bot AI' : 'Tamu';
+      const isSeatHost = p.id === room.hostPlayerId;
+      const roleTag = isSeatHost ? 'Host' : p.isBot ? 'Bot AI' : 'Tamu';
       const selfTag = p.id === room.viewerPlayerId && p.name.trim().toLowerCase() !== 'anda' ? ' (Anda)' : '';
-      const conn = p.connected ? 'Terhubung' : 'Siap';
+      const isSeatReady = isSeatHost || p.isBot || Boolean(p.ready);
+      const readyBadge = isSeatHost
+        ? '<span class="seat-ready-chip is-host">Host</span>'
+        : isSeatReady
+          ? '<span class="seat-ready-chip is-ready">Siap</span>'
+          : '<span class="seat-ready-chip is-waiting">Belum Siap</span>';
+      const kickBtn =
+        isHost && !isSeatHost
+          ? `<button type="button" class="seat-kick-btn" data-kick-id="${escapeHtml(p.id)}" title="Keluarkan ${escapeHtml(p.name)} dari room">Kick</button>`
+          : '';
+      const dotClass = p.connected || p.isBot ? 'is-online' : 'is-ready';
       slots.push(`
         <div class="lobby-seat is-filled ${pClass}">
           <span class="seat-badge">P${i + 1}</span>
           <div class="seat-meta">
             <strong>${escapeHtml(p.name)}${selfTag}</strong>
-            <span>${roleTag} · ${conn}</span>
+            <span><i class="seat-dot ${dotClass}" aria-hidden="true"></i>${roleTag} ${readyBadge}</span>
           </div>
+          ${kickBtn}
         </div>
       `);
     } else {
@@ -1602,13 +1638,32 @@ function renderUnoLobby(room) {
   }
   el.unoLobbyPlayers.innerHTML = slots.join('');
 
-  const canStart = isHost && (room.players.length >= 2 || botsOn);
+  const viewerSeat = room.players.find((p) => p.id === room.viewerPlayerId);
+  const unreadyGuests = room.players.filter((p) => !p.isBot && p.id !== room.hostPlayerId && !p.ready);
+  const allGuestsReady = unreadyGuests.length === 0;
+  const hasEnoughSeats = room.players.length >= 2 || botsOn;
+  const canStart = isHost && hasEnoughSeats && allGuestsReady;
+
+  el.unoLobbyStartBtn.hidden = !isHost;
   el.unoLobbyStartBtn.disabled = !canStart;
+
+  if (el.unoLobbyReadyBtn) {
+    el.unoLobbyReadyBtn.hidden = isHost || !viewerSeat;
+    const isViewerReady = Boolean(viewerSeat?.ready);
+    el.unoLobbyReadyBtn.classList.toggle('is-ready-active', isViewerReady);
+    el.unoLobbyReadyBtn.setAttribute('aria-pressed', String(isViewerReady));
+    el.unoLobbyReadyBtn.textContent = isViewerReady ? 'Sudah Siap (Batal)' : 'Siap Bermain';
+  }
+
   el.unoLobbyWaitNote.textContent = !isHost
-    ? 'Menunggu Host memulai pertandingan UNO...'
-    : canStart
-      ? 'Room siap dimulai!'
-      : 'Minimal 2 pemain atau aktifkan opsi Isi Kursi Kosong dengan Bot.';
+    ? viewerSeat?.ready
+      ? 'Anda sudah siap! Menunggu Host memulai...'
+      : 'Klik "Siap Bermain" agar Host dapat memulai.'
+    : !hasEnoughSeats
+      ? 'Minimal 2 pemain atau aktifkan opsi Isi Kursi Kosong dengan Bot.'
+      : !allGuestsReady
+        ? `Menunggu ${unreadyGuests.length} pemain menekan tombol Siap...`
+        : 'Semua pemain siap! Room siap dimulai!';
 }
 
 function playUnoEventSfx(ev) {
@@ -1960,8 +2015,8 @@ function renderUnoPlay(state, viewerId) {
     const canChallenge =
       state.config?.wildDraw4Rule === 'challenge' &&
       (!state.config?.allowStacking || state.challengeEligible);
-    const maxCap = state.maxStackPenalty || 25;
-    const stackablePlus = hand.find((c) => ['wild4', 'wild6', 'wild8', 'wild10'].includes(c.value));
+    const maxCap = state.maxStackPenalty || 100;
+    const stackablePlus = hand.find((c) => ['wild4', 'wild6', 'wild8', 'wild10', 'wild25'].includes(c.value));
     const canStack = Boolean(state.config?.allowStacking && penaltyCount < maxCap && stackablePlus);
 
     el.unoChallengeDesc.textContent = `${offender?.name || 'Lawan'} melempar Wild +4 dan mengganti warna dari ${prevColor} menjadi ${nextColor}.`;
@@ -1969,7 +2024,7 @@ function renderUnoPlay(state, viewerId) {
     el.unoChallengeBluffBtn.hidden = !canChallenge;
     el.unoChallengeStackBtn.hidden = !canStack;
     if (canStack) {
-      const plusMap = { wild4: '+4', wild6: '+6', wild8: '+8', wild10: '+10' };
+      const plusMap = { wild4: '+4', wild6: '+6', wild8: '+8', wild10: '+10', wild25: '+25' };
       el.unoChallengeStackBtn.textContent = `Tumpuk (${plusMap[stackablePlus.value] || '+4'})`;
     }
 
@@ -4041,6 +4096,35 @@ function init() {
       await unoOnlineClient.updateConfig({ fillWithBots: !appState.unoState?.fillWithBots });
     } catch (err) {
       showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyReadyBtn?.addEventListener('click', async () => {
+    const viewerSeat = appState.unoState?.players?.find((p) => p.id === appState.unoState?.viewerPlayerId);
+    if (!viewerSeat) return;
+    hideAlert();
+    el.unoLobbyReadyBtn.disabled = true;
+    try {
+      await unoOnlineClient.setReady(!viewerSeat.ready);
+    } catch (err) {
+      showAlert(err.message);
+    } finally {
+      el.unoLobbyReadyBtn.disabled = false;
+    }
+  });
+
+  el.unoLobbyPlayers.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.seat-kick-btn');
+    if (!btn || btn.disabled) return;
+    const targetId = btn.dataset.kickId;
+    if (!targetId) return;
+    hideAlert();
+    btn.disabled = true;
+    try {
+      await unoOnlineClient.kickPlayer(targetId);
+    } catch (err) {
+      showAlert(err.message);
+      btn.disabled = false;
     }
   });
 

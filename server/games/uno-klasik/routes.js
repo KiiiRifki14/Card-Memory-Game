@@ -84,6 +84,9 @@ export async function handleUnoRoutes({
 
     const listener = (eventName, payload) => {
       writeSse(eventName, payload);
+      if (eventName === 'kicked' && !res.writableEnded) {
+        res.end();
+      }
     };
 
     let subscription;
@@ -189,6 +192,32 @@ export async function handleUnoRoutes({
       fillWithBots: body.fillWithBots
     });
     sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'ready') {
+    const body = await readJsonBody(req);
+    const { playerId, playerToken } = getAuthFromRequest(req, body);
+    const room = unoRoomManager.setReady({
+      code,
+      playerId,
+      playerToken,
+      ready: body.ready
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
+  if (method === 'POST' && action === 'kick') {
+    const body = await readJsonBody(req);
+    const { playerId, playerToken } = getAuthFromRequest(req, body);
+    const result = unoRoomManager.kickPlayer({
+      code,
+      playerId,
+      playerToken,
+      targetPlayerId: body.targetPlayerId
+    });
+    sendJson(res, 200, result);
     return true;
   }
 

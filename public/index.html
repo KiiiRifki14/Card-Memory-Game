@@ -1885,8 +1885,8 @@
 
             <div class="skill-toggle-row config-subcard is-skill-card is-span-2">
               <div>
-                <strong class="block-label">Mode Tumpuk Ekstrem (+6, +8, +10 s/d +25)</strong>
-                <span class="block-hint">2 Dek (225 kartu) + kartu +6/+8/+10 hingga +25. Matikan untuk 108 kartu klasik</span>
+                <strong class="block-label">Mode Tumpuk Ekstrem (+6, +8, +10, +25)</strong>
+                <span class="block-hint">2 Dek + kartu +6, +8, +10, dan +25 bisa ditumpuk. Matikan untuk 108 kartu klasik</span>
               </div>
               <button type="button" id="uno-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch is-on" aria-pressed="true">
                 Tumpuk: Nyala
@@ -1931,11 +1931,38 @@
            VIEW 7: UNO ONLINE LOBBY
            ============================================================ -->
       <section id="view-uno-lobby" class="desk-shell is-uno-desk" aria-labelledby="uno-lobby-heading" hidden>
+        <div class="game-lobby-header uno-lobby-banner">
+          <div class="uno-lobby-banner-left">
+            <svg class="uno-lobby-fan-icon" width="52" height="38" viewBox="0 0 52 38" fill="none" aria-hidden="true">
+              <g transform="rotate(-14 17 22)">
+                <rect x="6" y="4" width="22" height="30" rx="4" fill="#C8362B" stroke="#FFF7E4" stroke-width="2" />
+                <ellipse cx="17" cy="19" rx="7" ry="10" transform="rotate(20 17 19)" fill="#FFF7E4" fill-opacity="0.22" />
+              </g>
+              <g transform="rotate(2 26 19)">
+                <rect x="15" y="3" width="22" height="30" rx="4" fill="#E8A825" stroke="#FFF7E4" stroke-width="2" />
+                <text x="26" y="22" text-anchor="middle" fill="#2B1A0F" font-size="8.5" font-weight="900" font-family="Nunito, sans-serif">UNO</text>
+              </g>
+              <g transform="rotate(15 35 22)">
+                <rect x="24" y="4" width="22" height="30" rx="4" fill="#216E45" stroke="#FFF7E4" stroke-width="2" />
+                <text x="35" y="22" text-anchor="middle" fill="#FFF7E4" font-size="10" font-weight="900" font-family="Nunito, sans-serif">+4</text>
+              </g>
+            </svg>
+            <div class="game-lobby-title">
+              <span class="eyebrow">Room Online UNO Klasik</span>
+              <h2 id="uno-lobby-heading">Ruang Tunggu Pertandingan</h2>
+            </div>
+          </div>
+          <div class="uno-lobby-banner-pills">
+            <span id="uno-lobby-seat-pill" class="uno-lobby-pill is-gold">1 / 4 Pemain</span>
+            <span id="uno-lobby-rule-pill" class="uno-lobby-pill">7 Kartu · Quick Match</span>
+          </div>
+        </div>
+
         <div class="workspace-grid">
           <div class="pane pane-wood">
             <div class="lobby-top">
               <div>
-                <h2 id="uno-lobby-heading">Ruang Tunggu UNO Online</h2>
+                <h3 class="uno-lobby-subhead">Daftar Pemain &amp; Kode</h3>
                 <span class="online-card-note">Kartu tangan terenkripsi per sesi. Bagikan kode ke teman Anda.</span>
               </div>
               <div class="lobby-code-box">
@@ -1963,6 +1990,9 @@
               <button type="button" id="uno-lobby-leave-btn" class="btn btn-wood-outline">Keluar Room</button>
               <div class="lobby-start-wrap">
                 <span id="uno-lobby-wait-note" class="wait-note">Menunggu pemain...</span>
+                <button type="button" id="uno-lobby-ready-btn" class="btn btn-forest" hidden>
+                  Siap Bermain
+                </button>
                 <button type="button" id="uno-lobby-start-btn" class="btn btn-brass" disabled>
                   Mulai UNO
                 </button>
@@ -2040,7 +2070,7 @@
             <div class="skill-toggle-row config-subcard is-skill-card">
               <div>
                 <strong class="block-label">Tumpuk Ekstrem</strong>
-                <span class="block-hint">2 Dek + hingga +25</span>
+                <span class="block-hint">2 Dek + kartu +6/+8/+10/+25</span>
               </div>
               <button type="button" id="uno-lobby-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
                 Tumpuk: Mati

@@ -3114,6 +3114,209 @@ input:disabled {
   gap: 10px;
 }
 
+.uno-lobby-banner {
+  gap: 12px;
+}
+
+.uno-lobby-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.uno-lobby-fan-icon {
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 8px rgba(15, 7, 2, 0.38));
+}
+
+.uno-lobby-banner-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.uno-lobby-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #F4E6CF;
+  background: rgba(25, 14, 7, 0.55);
+  border: 1px solid rgba(251, 241, 222, 0.22);
+}
+
+.uno-lobby-pill.is-gold {
+  color: #2B1A0F;
+  background: linear-gradient(180deg, #FFE082 0%, #F2B532 100%);
+  border-color: rgba(133, 83, 12, 0.45);
+  font-weight: 800;
+}
+
+.uno-lobby-subhead {
+  margin: 0 0 2px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--ink-on-dark);
+}
+
+.lobby-seat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(28, 16, 8, 0.52);
+  border: 1.5px solid var(--wood-rim);
+  min-width: 0;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.lobby-seat.is-filled {
+  background: linear-gradient(180deg, rgba(64, 38, 20, 0.92) 0%, rgba(44, 26, 13, 0.95) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 194, 0.1);
+}
+
+.lobby-seat.is-empty {
+  opacity: 0.72;
+  border-style: dashed;
+  background: rgba(24, 14, 7, 0.34);
+}
+
+.seat-badge {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #FFF9EC;
+  background: #6D4C34;
+  border: 1px solid rgba(255, 244, 224, 0.24);
+}
+
+.lobby-seat.is-filled.is-p1 .seat-badge {
+  background: linear-gradient(180deg, #D84B3C 0%, #A92D22 100%);
+}
+
+.lobby-seat.is-filled.is-p2 .seat-badge {
+  background: linear-gradient(180deg, #3A80C9 0%, #245A96 100%);
+}
+
+.lobby-seat.is-filled.is-p3 .seat-badge {
+  background: linear-gradient(180deg, #2D8A56 0%, #1D5E3A 100%);
+}
+
+.lobby-seat.is-filled.is-p4 .seat-badge {
+  background: linear-gradient(180deg, #E2A22B 0%, #B37714 100%);
+  color: #2B1A0F;
+}
+
+.seat-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.seat-meta strong {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: #FFF7E6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seat-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  color: var(--ink-on-dark-muted);
+}
+
+.seat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #9A846B;
+  flex-shrink: 0;
+}
+
+.seat-dot.is-online {
+  background: #52D273;
+  box-shadow: 0 0 6px rgba(82, 210, 115, 0.65);
+}
+
+.seat-dot.is-ready {
+  background: #F5B83D;
+}
+
+.seat-ready-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.seat-ready-chip.is-ready {
+  background: rgba(66, 198, 108, 0.22);
+  color: #8CF0A8;
+  border: 1px solid rgba(82, 210, 115, 0.45);
+}
+
+.seat-ready-chip.is-waiting {
+  background: rgba(245, 184, 61, 0.16);
+  color: #F7D37C;
+  border: 1px solid rgba(245, 184, 61, 0.34);
+}
+
+.seat-ready-chip.is-host {
+  background: rgba(255, 224, 130, 0.22);
+  color: #FFE082;
+  border: 1px solid rgba(255, 224, 130, 0.4);
+}
+
+.seat-kick-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 108, 92, 0.55);
+  background: rgba(168, 42, 32, 0.28);
+  color: #FFC6BE;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.seat-kick-btn:hover:not(:disabled) {
+  background: rgba(196, 48, 36, 0.78);
+  border-color: #FF8C7D;
+  color: #FFF7F5;
+}
+
+.seat-kick-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#uno-lobby-ready-btn.is-ready-active {
+  background: linear-gradient(180deg, #338B5A 0%, #20623E 100%);
+  border-color: #6CE09A;
+  color: #FFF9EC;
+}
+
 /* Clean bordered slots (NO colored border-left stripes per craft-floor!) */
 .player-slot {
   padding: 12px 14px;

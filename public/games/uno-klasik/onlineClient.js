@@ -2,11 +2,12 @@ const UNO_SESSION_STORAGE_KEY = 'uno-klasik-online-session';
 export const UNO_Klasik_GAME_ID = 'uno-klasik';
 
 export class UnoOnlineClient {
-  constructor({ onRoomState, onConnectionChange, onError, onEmote } = {}) {
+  constructor({ onRoomState, onConnectionChange, onError, onEmote, onKicked } = {}) {
     this.onRoomState = onRoomState;
     this.onConnectionChange = onConnectionChange;
     this.onError = onError;
     this.onEmote = onEmote;
+    this.onKicked = onKicked;
 
     this.code = null;
     this.playerId = null;
@@ -227,6 +228,18 @@ export class UnoOnlineClient {
       }
     });
 
+    es.addEventListener('kicked', (e) => {
+      let payload = { message: 'Anda telah dikeluarkan dari room oleh Host.' };
+      try {
+        payload = JSON.parse(e.data);
+      } catch {
+        // Keep default message
+      }
+      this.disconnect();
+      this.clearSession();
+      this.onKicked?.(payload);
+    });
+
     es.addEventListener('error', (e) => {
       if (e.data) {
         try {
@@ -278,6 +291,24 @@ export class UnoOnlineClient {
         turnSeconds,
         fillWithBots
       }
+    });
+    if (data.room) this._applyRoom(data.room);
+    return data.room;
+  }
+
+  async setReady(ready) {
+    const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/ready`, {
+      method: 'POST',
+      body: { playerId: this.playerId, ready }
+    });
+    if (data.room) this._applyRoom(data.room);
+    return data.room;
+  }
+
+  async kickPlayer(targetPlayerId) {
+    const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/kick`, {
+      method: 'POST',
+      body: { playerId: this.playerId, targetPlayerId }
     });
     if (data.room) this._applyRoom(data.room);
     return data.room;

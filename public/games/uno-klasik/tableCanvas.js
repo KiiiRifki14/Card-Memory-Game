@@ -43,7 +43,8 @@ function formatShortCard(card) {
     wild4: 'WILD +4',
     wild6: 'WILD +6',
     wild8: 'WILD +8',
-    wild10: 'WILD +10'
+    wild10: 'WILD +10',
+    wild25: 'WILD +25'
   };
   const v = valMap[card.value] || String(card.value).toUpperCase();
   if (card.color === 'wild') return v;
@@ -717,7 +718,7 @@ export class UnoTableCanvas {
       case 'stack_wild4':
       case 'stack_wild_plus': {
         const total = ev.pendingDrawCount || state.pendingDrawCount || 2;
-        const maxCap = state.maxStackPenalty || 25;
+        const maxCap = state.maxStackPenalty || 100;
         const atCap = total >= maxCap;
         const victimId = state.currentPlayerId;
         const victimName = this._getPlayerName(state, victimId);

@@ -536,6 +536,14 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
       assert.equal(joinRes.status, 200);
       const guest = await joinRes.json();
 
+      // Mark guest ready before starting
+      const readyRes = await fetch(`${base}/api/uno/rooms/${host.room.code}/ready`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Player-Token': guest.playerToken },
+        body: JSON.stringify({ playerId: guest.playerId, ready: true })
+      });
+      assert.equal(readyRes.status, 200);
+
       // Start game
       const startRes = await fetch(`${base}/api/uno/rooms/${host.room.code}/start`, {
         method: 'POST',
@@ -655,6 +663,11 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ guestName: 'Guest' })
       })).json();
+      await fetch(`${base}/api/uno/rooms/${host.room.code}/ready`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Player-Token': guest.playerToken },
+        body: JSON.stringify({ playerId: guest.playerId, ready: true })
+      });
       await fetch(`${base}/api/uno/rooms/${host.room.code}/start`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Player-Token': host.playerToken },
@@ -714,6 +727,8 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
       const p1 = unoManager.createRoom({ hostName: 'HostA', maxPlayers: 3, gameMode: 'points500', allowStacking: false });
       const p2 = unoManager.joinRoom({ code: p1.room.code, guestName: 'GuestB' });
       const p3 = unoManager.joinRoom({ code: p1.room.code, guestName: 'GuestC' });
+      unoManager.setReady({ code: p1.room.code, playerId: p2.playerId, playerToken: p2.playerToken, ready: true });
+      unoManager.setReady({ code: p1.room.code, playerId: p3.playerId, playerToken: p3.playerToken, ready: true });
 
       unoManager.startGame({ code: p1.room.code, playerId: p1.playerId, playerToken: p1.playerToken });
       const room = unoManager.rooms.get(p1.room.code);
@@ -742,6 +757,8 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
       const r2Host = unoManager.createRoom({ hostName: 'H1', maxPlayers: 3, wildDraw4Rule: 'challenge' });
       const r2P2 = unoManager.joinRoom({ code: r2Host.room.code, guestName: 'H2' });
       const r2P3 = unoManager.joinRoom({ code: r2Host.room.code, guestName: 'H3' });
+      unoManager.setReady({ code: r2Host.room.code, playerId: r2P2.playerId, playerToken: r2P2.playerToken, ready: true });
+      unoManager.setReady({ code: r2Host.room.code, playerId: r2P3.playerId, playerToken: r2P3.playerToken, ready: true });
       unoManager.startGame({ code: r2Host.room.code, playerId: r2Host.playerId, playerToken: r2Host.playerToken });
       const room2 = unoManager.rooms.get(r2Host.room.code);
       room2.state.status = 'PLAYING';
@@ -914,29 +931,32 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
     }
   });
 
-  it('18. supports 2-deck Mega Plus (+6/+8/+10) stacking capped at +25 and clean penalty draw', () => {
+  it('18. supports 2-deck Mega Plus (+6/+8/+10/+25) stacking and clean penalty draw', () => {
     const megaDeck = createUnoDeck({ deckCount: 2, includeMegaPlus: true });
-    assert.equal(megaDeck.length, 225);
-    assert.equal(new Set(megaDeck.map((c) => c.id)).size, 225);
+    assert.equal(megaDeck.length, 227);
+    assert.equal(new Set(megaDeck.map((c) => c.id)).size, 227);
     assert.equal(megaDeck.filter((c) => c.value === 'wild6').length, 4);
     assert.equal(megaDeck.filter((c) => c.value === 'wild8').length, 3);
     assert.equal(megaDeck.filter((c) => c.value === 'wild10').length, 2);
+    assert.equal(megaDeck.filter((c) => c.value === 'wild25').length, 2);
 
-    // Round with allowStacking: true uses 2 decks (225 cards) and never opens on +4/+6/+8/+10
+    // Round with allowStacking: true uses 2 decks (227 cards) and never opens on +4/+6/+8/+10/+25
     const roundMatch = createUnoMatch({
       players: [{ id: 'p1', name: 'P1' }, { id: 'p2', name: 'P2' }, { id: 'p3', name: 'P3' }],
       config: { allowStacking: true }
     });
     startUnoRound(roundMatch);
     assert.equal(roundMatch.deckCount, 2);
-    const totalCards =
-      roundMatch.drawPile.length +
-      roundMatch.discardPile.length +
-      roundMatch.players.reduce((s, p) => s + p.hand.length, 0);
-    assert.equal(totalCards, 225);
-    assert.equal(['wild4', 'wild6', 'wild8', 'wild10'].includes(roundMatch.discardPile[0].value), false);
+    const allRoundCards = [
+      ...roundMatch.drawPile,
+      ...roundMatch.discardPile,
+      ...roundMatch.players.flatMap((p) => p.hand)
+    ];
+    assert.equal(allRoundCards.length, 227);
+    assert.equal(allRoundCards.filter((c) => c.value === 'wild25').length, 2);
+    assert.equal(['wild4', 'wild6', 'wild8', 'wild10', 'wild25'].includes(roundMatch.discardPile[0].value), false);
 
-    // Full chain +2 -> +4 -> +6 -> +8 -> +10 (capped at +25!) then victim takes +25
+    // Full chain +2 -> +4 -> +6 -> +8 -> +10 -> +25 (total +55!) then victim takes +55
     const st = makePlayingState(
       [
         {
@@ -959,7 +979,7 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
           id: 'p3',
           hand: [
             { id: 'c-w6', color: 'wild', value: 'wild6' },
-            { id: 'c-w10b', color: 'wild', value: 'wild10' },
+            { id: 'c-w25', color: 'wild', value: 'wild25' },
             { id: 'c-keep3', color: 'yellow', value: '3' }
           ]
         }
@@ -971,7 +991,7 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
         currentPlayerIndex: 0
       }
     );
-    st.drawPile = createUnoDeck({ deckCount: 2, includeMegaPlus: true }).slice(0, 60);
+    st.drawPile = createUnoDeck({ deckCount: 2, includeMegaPlus: true }).slice(0, 70);
 
     // P1 plays +2 -> pendingDrawCount = 2
     playCard(st, 'p1', 'c-d2');
@@ -997,26 +1017,29 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
     assert.equal(st.pendingDrawCount, 20);
     assert.equal(st.currentPlayerIndex, 1);
 
-    // P2 stacks +10 -> capped at 25!
+    // P2 stacks +10 -> pendingDrawCount = 30 (no artificial 25 cap!)
     playCard(st, 'p2', 'c-w10');
     chooseWildColor(st, 'p2', 'red');
-    assert.equal(st.pendingDrawCount, 25);
+    assert.equal(st.pendingDrawCount, 30);
     assert.equal(st.currentPlayerIndex, 2);
 
-    // At cap +25, P3 CANNOT stack another +10; playableCardIds must be empty
+    // P3 stacks Wild +25 -> pendingDrawCount = 55!
     const viewP3 = sanitizeViewerState(st, 'p3');
-    assert.equal(viewP3.playableCardIds.length, 0);
+    assert.deepEqual(viewP3.playableCardIds, ['c-w25']);
     assert.equal(viewP3.deckCount, 2);
-    assert.equal(viewP3.maxStackPenalty, 25);
-    assert.throws(() => playCard(st, 'p3', 'c-w10b'), { statusCode: 400 });
+    assert.equal(viewP3.maxStackPenalty, 100);
+    playCard(st, 'p3', 'c-w25');
+    chooseWildColor(st, 'p3', 'blue');
+    assert.equal(st.pendingDrawCount, 55);
+    assert.equal(st.currentPlayerIndex, 0);
 
-    // P3 draws penalty -> receives exact +25 cards and turn advances to P1
-    const beforeLen = st.players[2].hand.length;
-    drawOneCard(st, 'p3');
-    assert.equal(st.players[2].hand.length, beforeLen + 25);
+    // P1 draws penalty -> receives exact +55 cards and turn advances to P2
+    const beforeLen = st.players[0].hand.length;
+    drawOneCard(st, 'p1');
+    assert.equal(st.players[0].hand.length, beforeLen + 55);
     assert.equal(st.isStackingActive, false);
     assert.equal(st.pendingDrawCount, 0);
-    assert.equal(st.currentPlayerIndex, 0);
+    assert.equal(st.currentPlayerIndex, 1);
   });
 
   it('19. blocks UNO pre-call when holding 2 unplayable cards under +2 stack, allows when stackable', () => {
@@ -1090,13 +1113,14 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
     assert.equal(matchMax.config.turnSeconds, 0);
     assert.equal(matchMax.config.finishMode, 'last_loser');
 
-    startUnoRound(matchMax, Math.random);
+    startUnoRound(matchMax, () => 0.25);
+    const totalHands = matchMax.players.reduce((sum, p) => sum + p.hand.length, 0);
     for (const p of matchMax.players) {
       assert.equal(p.hand.length, 20);
     }
     // 4 x 20 = 80 cards > 56 -> auto-scaled to 2 standard decks (216 cards)
     assert.equal(matchMax.deckCount, 2);
-    assert.equal(matchMax.drawPile.length + matchMax.discardPile.length + 80, 216);
+    assert.equal(matchMax.drawPile.length + matchMax.discardPile.length + totalHands, 216);
 
     const matchMin = createUnoMatch({
       players: [
@@ -1227,6 +1251,97 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
         assert.equal(p.cardCount, 20);
       }
       assert.equal(started.turnDurationMs, 0);
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it('23. enforces lobby Ready toggle before startGame and supports Host Kick with SSE notification & token revocation', () => {
+    const manager = new UnoRoomManager({ turnTimeoutMs: 20_000 });
+    try {
+      const host = manager.createRoom({ hostName: 'HostA', maxPlayers: 4 });
+      const guest1 = manager.joinRoom({ code: host.room.code, guestName: 'Tamu1' });
+      const guest2 = manager.joinRoom({ code: host.room.code, guestName: 'Tamu2' });
+
+      // Guests start unready; Host cannot start yet
+      assert.equal(guest1.room.players[0].ready, true);
+      assert.equal(guest1.room.players[1].ready, false);
+      assert.throws(
+        () => manager.startGame({ code: host.room.code, playerId: host.playerId, playerToken: host.playerToken }),
+        { statusCode: 409, code: 'PLAYERS_NOT_READY' }
+      );
+
+      // Non-host cannot kick
+      assert.throws(
+        () =>
+          manager.kickPlayer({
+            code: host.room.code,
+            playerId: guest1.playerId,
+            playerToken: guest1.playerToken,
+            targetPlayerId: guest2.playerId
+          }),
+        { statusCode: 403 }
+      );
+
+      // Host cannot kick self
+      assert.throws(
+        () =>
+          manager.kickPlayer({
+            code: host.room.code,
+            playerId: host.playerId,
+            playerToken: host.playerToken,
+            targetPlayerId: host.playerId
+          }),
+        { statusCode: 400 }
+      );
+
+      // Subscribe guest2 listener and verify kick notifies SSE & revokes token
+      const kickedEvents = [];
+      const ticket = manager.issueSseTicket({
+        code: host.room.code,
+        playerId: guest2.playerId,
+        playerToken: guest2.playerToken
+      });
+      manager.subscribeWithTicket(host.room.code, ticket.ticket, (evName, payload) => {
+        if (evName === 'kicked') kickedEvents.push(payload);
+      });
+
+      const kickRes = manager.kickPlayer({
+        code: host.room.code,
+        playerId: host.playerId,
+        playerToken: host.playerToken,
+        targetPlayerId: guest2.playerId
+      });
+      assert.equal(kickRes.kickedPlayerId, guest2.playerId);
+      assert.equal(kickRes.room.players.length, 2);
+      assert.equal(kickedEvents.length, 1);
+      assert.throws(
+        () =>
+          manager.setReady({
+            code: host.room.code,
+            playerId: guest2.playerId,
+            playerToken: guest2.playerToken,
+            ready: true
+          }),
+        { statusCode: 403 }
+      );
+
+      // Guest1 toggles Ready -> Host can now start!
+      const readyRoom = manager.setReady({
+        code: host.room.code,
+        playerId: guest1.playerId,
+        playerToken: guest1.playerToken,
+        ready: true
+      });
+      assert.equal(readyRoom.players[1].ready, true);
+
+      const started = manager.startGame({
+        code: host.room.code,
+        playerId: host.playerId,
+        playerToken: host.playerToken
+      });
+      assert.equal(['PLAYING', 'CHOOSING_COLOR'].includes(started.status), true);
+      assert.equal(started.players.length, 2);
     } finally {
       manager.dispose();
     }

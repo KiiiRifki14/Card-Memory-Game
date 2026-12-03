@@ -260,6 +260,8 @@ function getCornerLabel(value) {
       return '+8';
     case 'wild10':
       return '+10';
+    case 'wild25':
+      return '+25';
     default:
       return String(value);
   }
@@ -333,7 +335,7 @@ function renderCardSprite(card, w, h, dpr) {
     drawDrawTwoEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.36, pal.fill, '#FFF8EA');
   } else if (card.value === 'wild4') {
     drawWildFourEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.42);
-  } else if (card.value === 'wild6' || card.value === 'wild8' || card.value === 'wild10') {
+  } else if (card.value === 'wild6' || card.value === 'wild8' || card.value === 'wild10' || card.value === 'wild25') {
     drawWildMegaPlusEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.44, getCornerLabel(card.value));
   } else if (card.value !== 'wild') {
     const fontSize = Math.round(h * 0.38);
@@ -364,7 +366,9 @@ function renderCardSprite(card, w, h, dpr) {
   const cOffX = ix + Math.max(4, w * 0.065);
   const cOffY = iy + Math.max(4, h * 0.055);
   const cornerInk =
-    card.value === 'wild6' || card.value === 'wild8' || card.value === 'wild10' ? '#FFD067' : pal.ink;
+    card.value === 'wild6' || card.value === 'wild8' || card.value === 'wild10' || card.value === 'wild25'
+      ? '#FFD067'
+      : pal.ink;
 
   ctx.save();
   ctx.fillStyle = cornerInk;
