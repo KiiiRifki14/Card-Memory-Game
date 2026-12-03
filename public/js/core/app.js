@@ -648,7 +648,10 @@ function setView(viewName) {
     el.surrenderModal.hidden = true;
   }
 
-  sound.setBgmDucked(viewName === 'seq_play');
+  sound.setBgmDucked(isPlaying);
+  if (viewName === 'uno_play') {
+    sound.preloadUnoVoices();
+  }
 
   if ((isLanding || isDesk) && changed) {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1564,8 +1567,6 @@ function playUnoEventSfx(ev) {
     case 'stack_draw2':
     case 'stack_wild4':
     case 'stack_wild_plus':
-    case 'stack_penalty':
-    case 'challenge_accept':
     case 'challenge_fail':
     case 'challenge_success': {
       const amount =
@@ -1573,8 +1574,14 @@ function playUnoEventSfx(ev) {
         ev.drawnCount ||
         ev.count ||
         ev.addedCount ||
-        (ev.type.includes('wild4') || ev.type === 'challenge_accept' ? 4 : ev.type === 'challenge_fail' ? 6 : 2);
-      sound.playUnoPlus(amount);
+        (ev.type.includes('wild4') ? 4 : ev.type === 'challenge_fail' ? 6 : 2);
+      sound.playUnoPlus(amount, { speak: true });
+      break;
+    }
+    case 'stack_penalty':
+    case 'challenge_accept': {
+      const amount = ev.drawnCount || ev.count || ev.pendingDrawCount || 4;
+      sound.playUnoPlus(amount, { speak: false });
       break;
     }
     case 'wild':

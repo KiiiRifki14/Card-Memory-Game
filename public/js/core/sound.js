@@ -13,9 +13,48 @@ const CHORD_PROGRESSION = [
   { bass: 65.41, pad: [130.81, 164.81, 196.0, 246.94, 293.66], melody: [392.0, 440.0, 329.63, 293.66] }
 ];
 
-const BGM_BASE_VOLUME = 0.28;
-const BGM_DUCKED_VOLUME = 0.06;
+const BGM_BASE_VOLUME = 0.24;
+const BGM_DUCKED_VOLUME = 0.075;
+const BGM_VOICE_DIP_VOLUME = 0.022;
 const BEAT_MS = 820; // ~73 BPM chill tempo
+
+const UNO_VOICE_FILES = Object.freeze({
+  uno: 'assets/Audio/uno/uno.mp3',
+  skip: 'assets/Audio/uno/skip.mp3',
+  reverse: 'assets/Audio/uno/reverse.mp3',
+  wild: 'assets/Audio/uno/wild.mp3',
+  caught: 'assets/Audio/uno/caught.mp3',
+  plus2: 'assets/Audio/uno/plus2.mp3',
+  plus4: 'assets/Audio/uno/plus4.mp3',
+  plus6: 'assets/Audio/uno/plus6.mp3',
+  plus8: 'assets/Audio/uno/plus8.mp3',
+  plus10: 'assets/Audio/uno/plus10.mp3',
+  plus12: 'assets/Audio/uno/plus12.mp3',
+  plus14: 'assets/Audio/uno/plus14.mp3',
+  plus16: 'assets/Audio/uno/plus16.mp3',
+  plus18: 'assets/Audio/uno/plus18.mp3',
+  plus20: 'assets/Audio/uno/plus20.mp3',
+  plus22: 'assets/Audio/uno/plus22.mp3',
+  plus24: 'assets/Audio/uno/plus24.mp3',
+  plus25: 'assets/Audio/uno/plus25.mp3'
+});
+
+const UNO_PLUS_VOICE_AMOUNTS = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 25];
+
+function resolveUnoPlusVoiceKey(amount) {
+  const num = Math.max(2, Math.min(25, Math.round(Number(amount) || 2)));
+  if (UNO_VOICE_FILES[`plus${num}`]) return `plus${num}`;
+  let best = 2;
+  let bestDiff = Infinity;
+  for (const candidate of UNO_PLUS_VOICE_AMOUNTS) {
+    const diff = Math.abs(candidate - num);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = candidate;
+    }
+  }
+  return `plus${best}`;
+}
 
 class SoundEffects {
   constructor() {
@@ -28,9 +67,15 @@ class SoundEffects {
     this.bgmAudioFailed = false;
     this.bgmRunning = false;
     this.bgmDucked = false;
+    this.bgmVoiceDipActive = false;
+    this.bgmVoiceDipTimer = null;
     this.bgmTimer = null;
     this.bgmStep = 0;
     this.autoStartBound = false;
+    this.voiceBuffers = new Map();
+    this.voiceLoading = new Map();
+    this.activeVoiceSource = null;
+    this.activeVoiceAudio = null;
 
     try {
       this.muted = localStorage.getItem(STORAGE_KEY) === 'true';
@@ -39,9 +84,40 @@ class SoundEffects {
     }
   }
 
+  _currentBgmVolume() {
+    if (this.muted) return 0;
+    if (this.bgmVoiceDipActive) return BGM_VOICE_DIP_VOLUME;
+    return this.bgmDucked ? BGM_DUCKED_VOLUME : BGM_BASE_VOLUME;
+  }
+
+  _applyBgmVolume(timeConstant = 0.22) {
+    const target = this._currentBgmVolume();
+    if (this.bgmAudio && !this.bgmAudioFailed) {
+      this.bgmAudio.volume = target;
+    }
+    if (!this.ctx || !this.bgmMaster || !this.bgmRunning || this.muted) return;
+    const now = this.ctx.currentTime;
+    this.bgmMaster.gain.cancelScheduledValues(now);
+    this.bgmMaster.gain.setTargetAtTime(Math.max(0.0001, target), now, timeConstant);
+  }
+
+  _dipBgmForVoice(durationMs = 1050) {
+    if (this.muted) return;
+    this.bgmVoiceDipActive = true;
+    this._applyBgmVolume(0.06);
+    if (this.bgmVoiceDipTimer) {
+      clearTimeout(this.bgmVoiceDipTimer);
+    }
+    this.bgmVoiceDipTimer = setTimeout(() => {
+      this.bgmVoiceDipTimer = null;
+      this.bgmVoiceDipActive = false;
+      this._applyBgmVolume(0.28);
+    }, Math.max(450, durationMs));
+  }
+
   _playCurrentBgmTrack() {
     if (!this.bgmAudio || this.bgmAudioFailed || !this.bgmRunning || this.muted) return;
-    this.bgmAudio.volume = this.bgmDucked ? BGM_DUCKED_VOLUME : BGM_BASE_VOLUME;
+    this.bgmAudio.volume = this._currentBgmVolume();
     const playPromise = this.bgmAudio.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
@@ -137,14 +213,110 @@ class SoundEffects {
 
   setBgmDucked(ducked) {
     this.bgmDucked = Boolean(ducked);
-    const target = this.bgmDucked ? BGM_DUCKED_VOLUME : BGM_BASE_VOLUME;
-    if (this.bgmAudio && !this.bgmAudioFailed) {
-      this.bgmAudio.volume = this.muted ? 0 : target;
+    this._applyBgmVolume(0.24);
+  }
+
+  async _loadVoiceBuffer(key) {
+    const url = UNO_VOICE_FILES[key];
+    if (!url || typeof fetch === 'undefined') return null;
+    if (this.voiceBuffers.has(key)) return this.voiceBuffers.get(key);
+    if (this.voiceLoading.has(key)) return this.voiceLoading.get(key);
+
+    const ctx = this._ensureContext();
+    if (!ctx) return null;
+
+    const task = fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((buf) => ctx.decodeAudioData(buf))
+      .then((decoded) => {
+        this.voiceBuffers.set(key, decoded);
+        this.voiceLoading.delete(key);
+        return decoded;
+      })
+      .catch(() => {
+        this.voiceLoading.delete(key);
+        return null;
+      });
+
+    this.voiceLoading.set(key, task);
+    return task;
+  }
+
+  preloadUnoVoices() {
+    if (this.muted) return;
+    const priority = ['uno', 'skip', 'reverse', 'wild', 'caught', 'plus2', 'plus4', 'plus6', 'plus8', 'plus10', 'plus25'];
+    for (const key of priority) {
+      this._loadVoiceBuffer(key);
     }
-    if (!this.ctx || !this.bgmMaster || !this.bgmRunning || this.muted) return;
-    const now = this.ctx.currentTime;
-    this.bgmMaster.gain.cancelScheduledValues(now);
-    this.bgmMaster.gain.setTargetAtTime(target, now, 0.25);
+  }
+
+  _stopActiveVoice() {
+    if (this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {
+        // Already ended
+      }
+      this.activeVoiceSource = null;
+    }
+    if (this.activeVoiceAudio) {
+      try {
+        this.activeVoiceAudio.pause();
+        this.activeVoiceAudio.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      this.activeVoiceAudio = null;
+    }
+  }
+
+  _playVoiceFallback(url, volume = 0.98) {
+    if (this.muted || typeof Audio === 'undefined') return;
+    this._stopActiveVoice();
+    const audio = new Audio(url);
+    audio.volume = Math.min(1, Math.max(0.1, volume));
+    this.activeVoiceAudio = audio;
+    this._dipBgmForVoice(1050);
+    const p = audio.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {});
+    }
+  }
+
+  playUnoVoice(key, { gain = 1.18 } = {}) {
+    if (this.muted) return;
+    const url = UNO_VOICE_FILES[key];
+    if (!url) return;
+
+    const ctx = this._ensureContext();
+    const cached = this.voiceBuffers.get(key);
+    if (ctx && cached) {
+      this._stopActiveVoice();
+      const src = ctx.createBufferSource();
+      src.buffer = cached;
+      const amp = ctx.createGain();
+      amp.gain.setValueAtTime(gain, ctx.currentTime);
+      src.connect(amp);
+      amp.connect(ctx.destination);
+      this.activeVoiceSource = src;
+      src.onended = () => {
+        if (this.activeVoiceSource === src) {
+          this.activeVoiceSource = null;
+        }
+      };
+      this._dipBgmForVoice(Math.max(700, Math.round(cached.duration * 1000) + 180));
+      src.start(ctx.currentTime);
+      return;
+    }
+
+    // Play immediately via HTMLAudio while also warming the Web Audio buffer for next time
+    this._playVoiceFallback(url, 1.0);
+    if (ctx) {
+      this._loadVoiceBuffer(key);
+    }
   }
 
   startBgm() {
@@ -294,6 +466,12 @@ class SoundEffects {
       // Ignore storage errors
     }
     if (this.muted) {
+      this._stopActiveVoice();
+      if (this.bgmVoiceDipTimer) {
+        clearTimeout(this.bgmVoiceDipTimer);
+        this.bgmVoiceDipTimer = null;
+      }
+      this.bgmVoiceDipActive = false;
       this.stopBgm();
     } else {
       this.startBgm();
@@ -429,64 +607,56 @@ class SoundEffects {
   }
 
   playUnoSkip() {
-    // Punchy two-beat halt/block buzzer so SKIP is immediately unmistakable
-    this._glide(520, 310, 0.11, { type: 'sawtooth', gain: 0.085, delay: 0, filterFreq: 1400 });
-    this._glide(280, 145, 0.18, { type: 'sawtooth', gain: 0.095, delay: 0.095, filterFreq: 1100 });
-    this._noiseBurst(0.07, { gain: 0.05, delay: 0.09, freq: 950, q: 1.6 });
+    // Spoken "SKIP!" callout + subtle punchy block stinger underneath
+    this.playUnoVoice('skip', { gain: 1.2 });
+    this._glide(480, 260, 0.1, { type: 'triangle', gain: 0.055, delay: 0 });
+    this._noiseBurst(0.06, { gain: 0.035, delay: 0.02, freq: 950, q: 1.5 });
   }
 
   playUnoReverse() {
-    // Energetic bidirectional spin-swoosh for REVERSE
-    this._noiseBurst(0.14, { gain: 0.06, delay: 0, freq: 1650, q: 1.0 });
-    this._glide(280, 740, 0.14, { type: 'triangle', gain: 0.095, delay: 0 });
-    this._glide(720, 392, 0.15, { type: 'triangle', gain: 0.085, delay: 0.11 });
-    this._tone(587.33, 0.12, { type: 'sine', gain: 0.07, delay: 0.16 });
+    // Spoken "REVERSE!" callout + energetic spin-swoosh stinger underneath
+    this.playUnoVoice('reverse', { gain: 1.2 });
+    this._noiseBurst(0.14, { gain: 0.045, delay: 0, freq: 1650, q: 1.0 });
+    this._glide(280, 700, 0.13, { type: 'triangle', gain: 0.06, delay: 0 });
+    this._glide(680, 390, 0.13, { type: 'triangle', gain: 0.05, delay: 0.1 });
   }
 
   playUnoWild() {
-    // Crisp ascending rainbow arpeggio for Wild color change
+    // Spoken "WILD!" callout + crisp ascending shimmer underneath
+    this.playUnoVoice('wild', { gain: 1.15 });
     const notes = [440, 554.37, 659.25, 880];
     notes.forEach((freq, idx) => {
-      this._tone(freq, 0.13, { type: 'sine', gain: 0.075, delay: idx * 0.048 });
+      this._tone(freq, 0.11, { type: 'sine', gain: 0.045, delay: idx * 0.045 });
     });
   }
 
-  playUnoPlus(amount = 2) {
-    // Escalating bass thump + stacked staccato brass hits for +2, +4, +6, +8, +10 up to +25
+  playUnoPlus(amount = 2, { speak = true } = {}) {
+    // Spoken "PLUS TWO!" .. "PLUS TWENTY FIVE!" + escalating bass impact underneath
     const amt = Math.max(2, Number(amount) || 2);
     const tier = amt >= 16 ? 4 : amt >= 10 ? 3 : amt >= 6 ? 2 : amt >= 4 ? 1 : 0;
 
-    // Deep impact thump
+    if (speak) {
+      this.playUnoVoice(resolveUnoPlusVoiceKey(amt), { gain: 1.22 + tier * 0.03 });
+    }
+
+    // Deep impact thump underneath the announcer callout
     const bassStart = 155 + tier * 12;
     const bassEnd = Math.max(46, 62 - tier * 4);
     this._glide(bassStart, bassEnd, 0.22 + tier * 0.03, {
       type: 'triangle',
-      gain: 0.12 + tier * 0.015,
+      gain: (speak ? 0.095 : 0.12) + tier * 0.012,
       delay: 0
     });
 
-    // Rapid escalating staccato hits scaled to penalty size
-    const hitPatterns = [
-      [330, 392],
-      [330, 415.3, 493.88],
-      [349.23, 440, 523.25, 622.25],
-      [349.23, 440, 554.37, 659.25, 783.99],
-      [329.63, 440, 554.37, 659.25, 880, 1046.5]
-    ];
-    const hits = hitPatterns[tier];
-    const step = tier >= 3 ? 0.055 : 0.068;
-    hits.forEach((freq, idx) => {
-      this._glide(freq * 0.96, freq, 0.12, {
-        type: 'sawtooth',
-        gain: 0.068 + tier * 0.006,
-        delay: 0.035 + idx * step,
-        filterFreq: 1700 + tier * 300
-      });
-    });
-
-    if (tier >= 2) {
-      // Extra sizzling burst for Mega Plus (+6/+8/+10..+25)
-      this._noiseBurst(0.16, { gain: 0.06 + tier * 0.01, delay: 0.05, freq: 2100, q: 0.9 });
+    if (!speak) {
+      // Rapid card-draw riffle burst when victim collects penalty cards
+      const burstCount = Math.min(6, Math.max(2, Math.ceil(amt / 3)));
+      for (let i = 0; i < burstCount; i += 1) {
+        this._noiseBurst(0.05, { gain: 0.045, delay: 0.04 + i * 0.055, freq: 1700 + i * 110, q: 1.3 });
+      }
+    } else if (tier >= 2) {
+      // Extra power accent for Mega Plus (+6/+8/+10..+25)
+      this._noiseBurst(0.14, { gain: 0.045 + tier * 0.008, delay: 0.04, freq: 2050, q: 0.9 });
     }
   }
 
@@ -501,24 +671,24 @@ class SoundEffects {
   }
 
   playPenaltyDraw(amount = 2) {
-    this.playUnoPlus(amount);
+    this.playUnoPlus(amount, { speak: false });
   }
 
   playUnoCall() {
-    // Bright celebratory 4-note brass fanfare when anyone shouts UNO!
+    // Spoken "UNO!" shout + bright celebratory brass fanfare underneath
+    this.playUnoVoice('uno', { gain: 1.28 });
     const melody = [523.25, 659.25, 783.99, 1046.5];
     melody.forEach((freq, idx) => {
-      const d = idx * 0.065;
-      const dur = idx === melody.length - 1 ? 0.3 : 0.11;
-      this._tone(freq, dur, { type: 'triangle', gain: 0.1, delay: d });
-      this._tone(freq * 0.5, dur, { type: 'sawtooth', gain: 0.038, delay: d });
+      const d = idx * 0.06;
+      const dur = idx === melody.length - 1 ? 0.26 : 0.1;
+      this._tone(freq, dur, { type: 'triangle', gain: 0.065, delay: d });
     });
   }
 
   playUnoCatch() {
-    // Urgent double referee alert whistle when catching someone who forgot UNO
-    this._glide(920, 620, 0.12, { type: 'triangle', gain: 0.095, delay: 0 });
-    this._glide(960, 520, 0.18, { type: 'triangle', gain: 0.095, delay: 0.11 });
+    // Spoken "Caught! Plus two!" + sharp referee alert whistle
+    this.playUnoVoice('caught', { gain: 1.2 });
+    this._glide(920, 620, 0.1, { type: 'triangle', gain: 0.06, delay: 0 });
   }
 
   playUnoEmote(emoteId = 'mock') {
