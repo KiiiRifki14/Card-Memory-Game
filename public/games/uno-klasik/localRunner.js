@@ -233,26 +233,47 @@ export class UnoLocalRunner {
 
     if (this.botTimer) return;
     const extraUnoWait = this.state.unoVulnerablePlayerId ? Math.max(this.botDelayMs, this.autoPenaltyDelayMs) : 0;
-    const lastType = this.state.lastEvent?.type || '';
+    const lastEv = this.state.lastEvent || {};
+    const lastType = lastEv.type || '';
     const dramaticTypes = new Set([
       'skip',
+      'skip_everyone',
       'opener_skip',
       'reverse',
       'opener_reverse',
       'draw2',
+      'draw4',
       'opener_draw2',
       'wild4',
       'wild_plus',
       'stack_draw2',
+      'stack_draw4',
       'stack_wild4',
+      'stack_wild_reverse4',
       'stack_wild_plus',
       'stack_penalty',
+      'discard_all',
+      'mercy_eliminated',
       'player_finished',
       'uno_catch',
       'challenge_success',
       'challenge_fail'
     ]);
-    const dramaticPad = dramaticTypes.has(lastType) ? Math.round(this.botDelayMs * 0.65) : 0;
+    let dramaticPad = 0;
+    if (this.botDelayMs >= 300) {
+      if (lastType === 'wild_roulette_resolved' || lastType === 'wild_gali_resolved') {
+        const revealedLen = Array.isArray(lastEv.revealedCards)
+          ? lastEv.revealedCards.length
+          : lastEv.drawnCount || 1;
+        dramaticPad = Math.min(4600, 1200 + Math.min(revealedLen, 8) * 420);
+      } else if (lastType === 'seven_swap' || lastType === 'zero_pass') {
+        dramaticPad = 1850;
+      } else if (dramaticTypes.has(lastType)) {
+        const drawnCount = Number(lastEv.drawnCount) || 0;
+        const drawExtra = drawnCount > 1 ? Math.min(1400, drawnCount * 140) : 0;
+        dramaticPad = Math.round(this.botDelayMs * 0.65) + drawExtra;
+      }
+    }
     const dealPad = (this.state.eventSeq || 0) <= 1 && this.botDelayMs >= 500 ? 1300 : 0;
     const delayMs = Math.max(
       extraUnoWait,

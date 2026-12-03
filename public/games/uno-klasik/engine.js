@@ -55,8 +55,7 @@ export const NO_MERCY_DECK_COUNTS = Object.freeze({
     wild10: 4,
     wild15: 2,
     wild25: 1,
-    wild_roulette: 8,
-    wild_gali: 4
+    wild_roulette: 8
   })
 });
 
@@ -1213,50 +1212,25 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
         const plusAmt = getDrawCardAmount(card);
         const applyStackCap = !state.config.mercyLimit;
 
-        if (card.value === 'wild_roulette') {
-          const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
-          const victim = state.players[victimIdx];
-          state.activeColor = state.activeColor || 'red';
-          state.status = 'CHOOSING_COLOR';
-          state.pendingEffectCardId = card.id;
-          state.currentPlayerIndex = victimIdx;
-          state._pendingWild4Meta = { kind: 'wild_roulette', offenderId: player.id, victimId: victim.id };
-          state.colorChoiceContext = {
-            kind: 'wild_roulette',
-            chooserId: victim.id,
-            offenderId: player.id,
-            victimId: victim.id
-          };
-          recordEvent(
-            state,
-            'player_finished',
-            player.id,
-            `${player.name} habis kartu (Juara ${player.finishRank})! ${victim.name} memilih warna Roulette.`,
-            { finishedPlayerId: player.id, finishRank: player.finishRank, remainingCount: otherPlayingCount, cardValue: card.value }
-          );
-          bumpVersion(state);
-          return state;
-        }
-
-        if (card.value === 'wild_gali') {
+        if (card.value === 'wild_roulette' || card.value === 'wild_gali') {
           const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
           const victim = state.players[victimIdx];
           const targetColor = state.activeColor || 'red';
-          const galiRes = drawUntilTargetColor(state, victim, targetColor, rng);
+          const rouletteRes = drawUntilTargetColor(state, victim, targetColor, rng);
           state.lastRevealDraw = {
-            kind: 'wild_gali',
+            kind: 'wild_roulette',
             actorId: player.id,
             victimId: victim.id,
             targetColor,
-            cards: galiRes.revealedCards,
-            eliminated: galiRes.eliminated
+            cards: rouletteRes.revealedCards,
+            eliminated: rouletteRes.eliminated
           };
-          if (galiRes.eliminated) {
+          if (rouletteRes.eliminated) {
             return resolvePostElimination(
               state,
               victimIdx,
               rng,
-              `${player.name} Juara ${player.finishRank}! ${victim.name} menggali warna ${UNO_COLOR_LABELS[targetColor]} hingga batas Mercy dan tersingkir!`
+              `${player.name} Juara ${player.finishRank}! ${victim.name} menggali Roulette warna ${UNO_COLOR_LABELS[targetColor]} hingga batas Mercy dan tersingkir!`
             );
           }
           state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
@@ -1265,8 +1239,16 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
             state,
             'player_finished',
             player.id,
-            `${player.name} Juara ${player.finishRank}! ${victim.name} menggali ${galiRes.revealedCards.length} kartu.`,
-            { finishedPlayerId: player.id, finishRank: player.finishRank, remainingCount: otherPlayingCount, cardValue: card.value }
+            `${player.name} Juara ${player.finishRank}! ${victim.name} menggali ${rouletteRes.revealedCards.length} kartu Roulette (${UNO_COLOR_LABELS[targetColor]}).`,
+            {
+              finishedPlayerId: player.id,
+              finishRank: player.finishRank,
+              remainingCount: otherPlayingCount,
+              cardValue: card.value,
+              victimId: victim.id,
+              drawnCount: rouletteRes.revealedCards.length,
+              revealedCards: rouletteRes.revealedCards
+            }
           );
           bumpVersion(state);
           return state;
@@ -1392,10 +1374,10 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
     const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const victim = state.players[victimIdx];
 
-    if (card.value === 'wild_roulette') {
+    if (card.value === 'wild_roulette' || card.value === 'wild_gali') {
       state.status = 'CHOOSING_COLOR';
       state.pendingEffectCardId = card.id;
-      state.currentPlayerIndex = victimIdx; // Victim chooses color!
+      state.currentPlayerIndex = pIdx; // Actor chooses color; victim digs until that color!
       state._pendingWild4Meta = {
         kind: 'wild_roulette',
         offenderId: player.id,
@@ -1403,31 +1385,6 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       };
       state.colorChoiceContext = {
         kind: 'wild_roulette',
-        chooserId: victim.id,
-        offenderId: player.id,
-        victimId: victim.id
-      };
-      recordEvent(
-        state,
-        'choosing_color',
-        player.id,
-        `${player.name} melempar Wild Color Roulette! ${victim.name} memilih warna target.`
-      );
-      bumpVersion(state);
-      return state;
-    }
-
-    if (card.value === 'wild_gali') {
-      state.status = 'CHOOSING_COLOR';
-      state.pendingEffectCardId = card.id;
-      state.currentPlayerIndex = pIdx; // Actor chooses color!
-      state._pendingWild4Meta = {
-        kind: 'wild_gali',
-        offenderId: player.id,
-        victimId: victim.id
-      };
-      state.colorChoiceContext = {
-        kind: 'wild_gali',
         chooserId: player.id,
         offenderId: player.id,
         victimId: victim.id
@@ -1436,7 +1393,8 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
         state,
         'choosing_color',
         player.id,
-        `${player.name} memainkan Wild Gali dan memilih warna target untuk ${victim.name}.`
+        `${player.name} melempar Wild Color Roulette dan memilih warna target untuk ${victim.name}!`,
+        { cardValue: 'wild_roulette', victimId: victim.id }
       );
       bumpVersion(state);
       return state;
@@ -1589,6 +1547,7 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
   } else if (state.config.enable07Rules && card.value === '0') {
     // 0 Pass: rotate all playing hands simultaneously in state.direction
     const cycle = getPlayingPlayerIndicesInOrder(state.players, pIdx, state.direction);
+    const cycleIds = cycle.map((idx) => state.players[idx].id);
     if (cycle.length >= 2) {
       const snapshotHands = cycle.map((idx) => state.players[idx].hand);
       for (let k = 0; k < cycle.length; k += 1) {
@@ -1610,12 +1569,14 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       'zero_pass',
       player.id,
       `${player.name} memainkan 0 Pass! Seluruh tangan pemain berputar ${state.direction === 1 ? 'searah' : 'berlawanan arah'}.`,
-      { cardValue: '0', color: card.color, direction: state.direction }
+      { cardValue: '0', color: card.color, direction: state.direction, cycleIds }
     );
   } else if (state.config.enable07Rules && card.value === '7') {
     // 7 Swap: swap hand with next active player in current direction
     const targetIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const target = state.players[targetIdx];
+    const actorCountBefore = player.hand.length;
+    const targetCountBefore = target ? target.hand.length : 0;
     if (target && targetIdx !== pIdx) {
       const myHand = player.hand;
       player.hand = target.hand;
@@ -1633,7 +1594,14 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       'seven_swap',
       player.id,
       `${player.name} memainkan 7 Swap dan bertukar tangan dengan ${target ? target.name : 'lawan'}!`,
-      { cardValue: '7', color: card.color, targetId: target?.id || null }
+      {
+        cardValue: '7',
+        color: card.color,
+        targetId: target?.id || null,
+        targetName: target?.name || null,
+        actorCountBefore,
+        targetCountBefore
+      }
     );
   } else {
     state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
@@ -1687,44 +1655,7 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
     return state;
   }
 
-  if (meta.kind === 'wild_roulette') {
-    // Player picking color IS the victim
-    const res = drawUntilTargetColor(state, player, color, rng);
-    state.lastRevealDraw = {
-      kind: 'wild_roulette',
-      offenderId: meta.offenderId || null,
-      victimId: player.id,
-      targetColor: color,
-      cards: res.revealedCards,
-      eliminated: res.eliminated
-    };
-    if (res.eliminated) {
-      return resolvePostElimination(
-        state,
-        pIdx,
-        rng,
-        `${player.name} membuka ${res.revealedCards.length} kartu Roulette (${UNO_COLOR_LABELS[color]}) hingga batas Mercy dan tersingkir!`
-      );
-    }
-    state.status = 'PLAYING';
-    state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
-    recordEvent(
-      state,
-      'wild_roulette_resolved',
-      player.id,
-      `${player.name} memilih ${UNO_COLOR_LABELS[color]} di Roulette dan menarik ${res.revealedCards.length} kartu!`,
-      {
-        color,
-        victimId: player.id,
-        drawnCount: res.revealedCards.length,
-        revealedCards: res.revealedCards
-      }
-    );
-    bumpVersion(state);
-    return state;
-  }
-
-  if (meta.kind === 'wild_gali') {
+  if (meta.kind === 'wild_roulette' || meta.kind === 'wild_gali') {
     const victimIdx = state.players.findIndex((p) => p.id === meta.victimId);
     const victim = victimIdx !== -1 && isPlayerPlaying(state.players[victimIdx])
       ? state.players[victimIdx]
@@ -1734,17 +1665,17 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
     if (deferAutoPenalty && isUnoVulnerable(state, player.id)) {
       state.status = 'PLAYING';
       state.pendingAutoPenalty = {
-        kind: 'wild_gali',
+        kind: 'wild_roulette',
         offenderId: player.id,
         victimId: victim.id,
         targetColor: color,
-        cardValue: 'wild_gali'
+        cardValue: 'wild_roulette'
       };
       recordEvent(
         state,
-        'wild_gali_pending',
+        'wild_roulette_pending',
         player.id,
-        `${player.name} memilih warna ${UNO_COLOR_LABELS[color]} untuk Wild Gali ke ${victim.name} (lupa teriak UNO!).`,
+        `${player.name} memilih warna ${UNO_COLOR_LABELS[color]} untuk Color Roulette ke ${victim.name} (lupa teriak UNO!).`,
         { color, victimId: victim.id, pendingPenalty: true }
       );
       bumpVersion(state);
@@ -1753,7 +1684,7 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
 
     const res = drawUntilTargetColor(state, victim, color, rng);
     state.lastRevealDraw = {
-      kind: 'wild_gali',
+      kind: 'wild_roulette',
       offenderId: player.id,
       victimId: victim.id,
       targetColor: color,
@@ -1765,16 +1696,16 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
         state,
         resolvedVictimIdx,
         rng,
-        `${victim.name} menggali warna ${UNO_COLOR_LABELS[color]} sebanyak ${res.revealedCards.length} kartu hingga batas Mercy dan tersingkir!`
+        `${victim.name} menggali Roulette warna ${UNO_COLOR_LABELS[color]} sebanyak ${res.revealedCards.length} kartu hingga batas Mercy dan tersingkir!`
       );
     }
     state.status = 'PLAYING';
     state.currentPlayerIndex = getNextPlayerIndex(state.players, resolvedVictimIdx, state.direction, 1);
     recordEvent(
       state,
-      'wild_gali_resolved',
+      'wild_roulette_resolved',
       player.id,
-      `${player.name} memicu Wild Gali (${UNO_COLOR_LABELS[color]}): ${victim.name} menggali ${res.revealedCards.length} kartu dan dilewati!`,
+      `${player.name} memicu Color Roulette (${UNO_COLOR_LABELS[color]}): ${victim.name} menggali ${res.revealedCards.length} kartu hingga warna ${UNO_COLOR_LABELS[color]} dan dilewati!`,
       {
         color,
         victimId: victim.id,
@@ -2002,11 +1933,11 @@ export function executePendingAutoPenalty(state, rng = Math.random) {
   const offender = offenderIdx !== -1 ? state.players[offenderIdx] : null;
 
   if (victim && isPlayerPlaying(victim)) {
-    if (pending.kind === 'wild_gali') {
+    if (pending.kind === 'wild_roulette' || pending.kind === 'wild_gali') {
       const color = pending.targetColor || state.activeColor || 'red';
       const res = drawUntilTargetColor(state, victim, color, rng);
       state.lastRevealDraw = {
-        kind: 'wild_gali',
+        kind: 'wild_roulette',
         offenderId: pending.offenderId,
         victimId: victim.id,
         targetColor: color,
@@ -2018,15 +1949,15 @@ export function executePendingAutoPenalty(state, rng = Math.random) {
           state,
           victimIdx,
           rng,
-          `${victim.name} menggali warna ${UNO_COLOR_LABELS[color]} hingga batas Mercy dan tersingkir!`
+          `${victim.name} menggali Roulette warna ${UNO_COLOR_LABELS[color]} hingga batas Mercy dan tersingkir!`
         );
       }
       state.currentPlayerIndex = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
       recordEvent(
         state,
-        'wild_gali_resolved',
+        'wild_roulette_resolved',
         pending.offenderId,
-        `${victim.name} menggali ${res.revealedCards.length} kartu (${UNO_COLOR_LABELS[color]}) dan dilewati!`,
+        `${victim.name} menggali ${res.revealedCards.length} kartu Roulette (${UNO_COLOR_LABELS[color]}) dan dilewati!`,
         {
           color,
           victimId: victim.id,

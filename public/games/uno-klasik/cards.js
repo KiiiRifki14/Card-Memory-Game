@@ -82,36 +82,37 @@ function drawSkipEmblem(ctx, cx, cy, size, strokeColor) {
 
 function drawReverseEmblem(ctx, cx, cy, size, fillColor) {
   ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.42);
   ctx.fillStyle = fillColor;
-  ctx.strokeStyle = fillColor;
-  ctx.lineWidth = Math.max(2.2, size * 0.16);
+  ctx.strokeStyle = 'rgba(255, 248, 234, 0.45)';
+  ctx.lineWidth = Math.max(1, size * 0.04);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Upper right-pointing arrow
-  const s = size * 0.66;
-  ctx.beginPath();
-  ctx.moveTo(cx - s * 0.72, cy - s * 0.24);
-  ctx.lineTo(cx + s * 0.22, cy - s * 0.24);
-  ctx.lineTo(cx + s * 0.22, cy - s * 0.6);
-  ctx.lineTo(cx + s * 0.84, cy - s * 0.12);
-  ctx.lineTo(cx + s * 0.22, cy + s * 0.34);
-  ctx.lineTo(cx + s * 0.22, cy - s * 0.02);
-  ctx.lineTo(cx - s * 0.72, cy - s * 0.02);
-  ctx.closePath();
-  ctx.fill();
+  // Sleek interlocking curved tabletop reverse ribbons (2 symmetrical arcs)
+  const rOut = size * 0.62;
+  const rIn = size * 0.36;
+  const rMid = (rOut + rIn) / 2;
+  const headSpread = size * 0.23;
 
-  // Lower left-pointing arrow
-  ctx.beginPath();
-  ctx.moveTo(cx + s * 0.72, cy + s * 0.36);
-  ctx.lineTo(cx - s * 0.22, cy + s * 0.36);
-  ctx.lineTo(cx - s * 0.22, cy + s * 0.72);
-  ctx.lineTo(cx - s * 0.84, cy + s * 0.24);
-  ctx.lineTo(cx - s * 0.22, cy - s * 0.22);
-  ctx.lineTo(cx - s * 0.22, cy + s * 0.14);
-  ctx.lineTo(cx + s * 0.72, cy + s * 0.14);
-  ctx.closePath();
-  ctx.fill();
+  for (let k = 0; k < 2; k += 1) {
+    ctx.save();
+    ctx.rotate(k * Math.PI);
+    const aStart = -0.25;
+    const aEnd = Math.PI * 0.66;
+    const aTip = Math.PI * 0.88;
+
+    ctx.beginPath();
+    ctx.arc(0, 0, rOut, aStart, aEnd, false);
+    ctx.lineTo(Math.cos(aEnd) * (rMid + headSpread), Math.sin(aEnd) * (rMid + headSpread));
+    ctx.lineTo(Math.cos(aTip) * rMid, Math.sin(aTip) * rMid);
+    ctx.lineTo(Math.cos(aEnd) * Math.max(2, rMid - headSpread), Math.sin(aEnd) * Math.max(2, rMid - headSpread));
+    ctx.arc(0, 0, rIn, aEnd, aStart, true);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -463,7 +464,75 @@ function getCornerLabel(value) {
   }
 }
 
-function renderCardSprite(card, w, h, dpr) {
+function drawSevenSwapIcon(ctx, cx, cy, size, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  const hw = size * 0.72;
+  const ah = size * 0.34;
+  const barH = Math.max(1.4, size * 0.17);
+  // Top arrow pointing right (->)
+  const ty = cy - size * 0.24;
+  ctx.beginPath();
+  ctx.moveTo(cx - hw, ty - barH / 2);
+  ctx.lineTo(cx + hw * 0.24, ty - barH / 2);
+  ctx.lineTo(cx + hw * 0.24, ty - ah);
+  ctx.lineTo(cx + hw, ty);
+  ctx.lineTo(cx + hw * 0.24, ty + ah);
+  ctx.lineTo(cx + hw * 0.24, ty + barH / 2);
+  ctx.lineTo(cx - hw, ty + barH / 2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bottom arrow pointing left (<-)
+  const by = cy + size * 0.24;
+  ctx.beginPath();
+  ctx.moveTo(cx + hw, by - barH / 2);
+  ctx.lineTo(cx - hw * 0.24, by - barH / 2);
+  ctx.lineTo(cx - hw * 0.24, by - ah);
+  ctx.lineTo(cx - hw, by);
+  ctx.lineTo(cx - hw * 0.24, by + ah);
+  ctx.lineTo(cx - hw * 0.24, by + barH / 2);
+  ctx.lineTo(cx + hw, by + barH / 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawZeroPassIcon(ctx, cx, cy, size, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  const r = size * 0.56;
+  ctx.lineWidth = Math.max(1.5, size * 0.18);
+  ctx.lineCap = 'round';
+
+  // Two opposing curved cycle arcs with arrowheads
+  for (let i = 0; i < 2; i += 1) {
+    const startA = i * Math.PI - 0.55;
+    const endA = startA + Math.PI * 0.72;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, startA, endA);
+    ctx.stroke();
+
+    const tipX = cx + Math.cos(endA) * r;
+    const tipY = cy + Math.sin(endA) * r;
+    const tangent = endA + Math.PI / 2;
+    const head = Math.max(2.6, size * 0.28);
+    ctx.save();
+    ctx.translate(tipX, tipY);
+    ctx.rotate(tangent);
+    ctx.beginPath();
+    ctx.moveTo(head * 0.55, 0);
+    ctx.lineTo(-head * 0.65, -head * 0.62);
+    ctx.lineTo(-head * 0.65, head * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function renderCardSprite(card, w, h, dpr, { enable07Rules = false } = {}) {
   const pw = Math.max(8, Math.round(w * dpr));
   const ph = Math.max(12, Math.round(h * dpr));
   const off = document.createElement('canvas');
@@ -552,7 +621,9 @@ function renderCardSprite(card, w, h, dpr) {
   ) {
     drawWildMegaPlusEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.44, getCornerLabel(card.value));
   } else if (card.value !== 'wild') {
-    const fontSize = Math.round(h * 0.38);
+    const isSpecial07 = enable07Rules && (card.value === '7' || card.value === '0');
+    const fontSize = Math.round(h * (isSpecial07 ? 0.33 : 0.38));
+    const numY = isSpecial07 ? cy - h * 0.065 : cy + 0.5;
     ctx.save();
     ctx.font = `800 ${fontSize}px "Baloo 2", "Trebuchet MS", sans-serif`;
     ctx.textAlign = 'center';
@@ -560,16 +631,36 @@ function renderCardSprite(card, w, h, dpr) {
 
     // Subtle drop offset in cream/dark for punchy legibility
     ctx.fillStyle = 'rgba(43, 26, 15, 0.22)';
-    ctx.fillText(card.value, cx + 1.4, cy + 2.2);
+    ctx.fillText(card.value, cx + 1.4, numY + 1.8);
 
     ctx.fillStyle = centerColor;
-    ctx.fillText(card.value, cx, cy + 0.5);
+    ctx.fillText(card.value, cx, numY);
 
     // Classic underline on 6 and 9
     if (card.value === '6' || card.value === '9') {
       const barW = fontSize * 0.42;
-      const barY = cy + fontSize * 0.34;
+      const barY = numY + fontSize * 0.34;
       ctx.fillRect(cx - barW / 2, barY, barW, Math.max(2, fontSize * 0.08));
+    }
+
+    // Clear 0-Pass / 7-Swap badge inside oval when 0/7 rule is active
+    if (isSpecial07) {
+      const badgeW = Math.max(18, w * 0.34);
+      const badgeH = Math.max(12, h * 0.145);
+      const badgeY = cy + h * 0.175;
+      drawRoundedRect(ctx, cx - badgeW / 2, badgeY - badgeH / 2, badgeW, badgeH, badgeH / 2);
+      ctx.fillStyle = card.color === 'yellow' ? '#2B1A0F' : pal.dark;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, w * 0.018);
+      ctx.strokeStyle = '#FFD067';
+      ctx.stroke();
+
+      const iconSize = badgeH * 0.56;
+      if (card.value === '7') {
+        drawSevenSwapIcon(ctx, cx, badgeY, iconSize, '#FFD067');
+      } else {
+        drawZeroPassIcon(ctx, cx, badgeY, iconSize, '#FFD067');
+      }
     }
     ctx.restore();
   }
@@ -591,6 +682,19 @@ function renderCardSprite(card, w, h, dpr) {
   ctx.textBaseline = 'top';
   ctx.fillText(cornerLabel, cOffX, cOffY);
 
+  // Corner mini swap/pass cue on 7 and 0 so fanned hand cards show their power immediately
+  const isCorner07 = enable07Rules && (card.value === '7' || card.value === '0') && w >= 44;
+  if (isCorner07) {
+    const miniCx = cOffX + cornerSize * 0.34;
+    const miniCy = cOffY + cornerSize * 1.18;
+    const miniSize = Math.max(4.5, cornerSize * 0.42);
+    if (card.value === '7') {
+      drawSevenSwapIcon(ctx, miniCx, miniCy, miniSize, cornerInk);
+    } else {
+      drawZeroPassIcon(ctx, miniCx, miniCy, miniSize, cornerInk);
+    }
+  }
+
   if (card.color !== 'wild' && w >= 46) {
     drawColorShapeGlyph(ctx, card.color, ix + iw - cornerSize * 0.55, cOffY + cornerSize * 0.45, cornerSize * 0.34, cornerInk);
   }
@@ -599,6 +703,16 @@ function renderCardSprite(card, w, h, dpr) {
   ctx.rotate(Math.PI);
   ctx.fillStyle = cornerInk;
   ctx.fillText(cornerLabel, cOffX, cOffY);
+  if (isCorner07) {
+    const miniCx = cOffX + cornerSize * 0.34;
+    const miniCy = cOffY + cornerSize * 1.18;
+    const miniSize = Math.max(4.5, cornerSize * 0.42);
+    if (card.value === '7') {
+      drawSevenSwapIcon(ctx, miniCx, miniCy, miniSize, cornerInk);
+    } else {
+      drawZeroPassIcon(ctx, miniCx, miniCy, miniSize, cornerInk);
+    }
+  }
   ctx.restore();
 
   return off;
@@ -683,10 +797,10 @@ export function drawUnoCardFace(
   y,
   w,
   h,
-  { playable = true, isViewerTurn = false, selected = false, dimmed = false, dpr = 1 } = {}
+  { playable = true, isViewerTurn = false, selected = false, dimmed = false, enable07Rules = false, dpr = 1 } = {}
 ) {
-  const key = `f_${card.color}_${card.value}_${Math.round(w)}_${Math.round(h)}_${dpr}`;
-  const sprite = getCachedSprite(key, () => renderCardSprite(card, w, h, dpr));
+  const key = `f_${card.color}_${card.value}_${enable07Rules ? 1 : 0}_${Math.round(w)}_${Math.round(h)}_${dpr}`;
+  const sprite = getCachedSprite(key, () => renderCardSprite(card, w, h, dpr, { enable07Rules }));
   const r = Math.max(6, Math.min(14, w * 0.13));
 
   ctx.save();

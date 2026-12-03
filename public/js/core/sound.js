@@ -649,15 +649,109 @@ class SoundEffects {
     });
 
     if (!speak) {
-      // Rapid card-draw riffle burst when victim collects penalty cards
-      const burstCount = Math.min(6, Math.max(2, Math.ceil(amt / 3)));
+      // Slower tactile card-draw riffle matching the slower draw flight cadence
+      const burstCount = Math.min(8, Math.max(2, Math.ceil(amt / 2)));
       for (let i = 0; i < burstCount; i += 1) {
-        this._noiseBurst(0.05, { gain: 0.045, delay: 0.04 + i * 0.055, freq: 1700 + i * 110, q: 1.3 });
+        this._noiseBurst(0.06, { gain: 0.048, delay: 0.06 + i * 0.135, freq: 1650 + i * 95, q: 1.3 });
       }
     } else if (tier >= 2) {
-      // Extra power accent for Mega Plus (+6/+8/+10..+25)
+      // Extra power accent for Mega Plus (+6/+8/+10/+15/+25)
       this._noiseBurst(0.14, { gain: 0.045 + tier * 0.008, delay: 0.04, freq: 2050, q: 0.9 });
     }
+  }
+
+  playUnoCardDraw(count = 1) {
+    const n = Math.min(6, Math.max(1, Number(count) || 1));
+    for (let i = 0; i < n; i += 1) {
+      const d = i * 0.14;
+      this._noiseBurst(0.065, { gain: 0.055, delay: d, freq: 1750 + i * 90, q: 1.35 });
+      this._glide(310 + i * 18, 220, 0.075, { type: 'triangle', gain: 0.045, delay: d });
+    }
+  }
+
+  playUnoSkipEveryone() {
+    // Spoken "SKIP!" + rapid triple descending shield blocks for full-table skip
+    this.playUnoVoice('skip', { gain: 1.24 });
+    [0, 0.095, 0.19].forEach((d, idx) => {
+      this._glide(560 - idx * 65, 250 - idx * 25, 0.11, { type: 'triangle', gain: 0.065, delay: d });
+      this._noiseBurst(0.055, { gain: 0.04, delay: d + 0.015, freq: 1100 + idx * 220, q: 1.4 });
+    });
+    this._tone(740, 0.16, { type: 'sine', gain: 0.05, delay: 0.25 });
+  }
+
+  playUnoDiscardAll(count = 2) {
+    // Satisfying multi-card fan cascade + bright sweep chord
+    const burstCount = Math.min(7, Math.max(2, Number(count) || 2));
+    for (let i = 0; i < burstCount; i += 1) {
+      const d = i * 0.055;
+      this._noiseBurst(0.055, { gain: 0.055, delay: d, freq: 1500 + i * 165, q: 1.25 });
+      this._glide(300 + i * 48, 420 + i * 55, 0.065, { type: 'triangle', gain: 0.04, delay: d });
+    }
+    const chordDelay = burstCount * 0.05;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      this._tone(freq, 0.18, { type: 'sine', gain: 0.052, delay: chordDelay + idx * 0.035 });
+    });
+  }
+
+  playUnoReverseDraw4(total = 4) {
+    // Energetic reverse spin-swoosh layered with +4 / stack total voiceover & thump
+    this._noiseBurst(0.15, { gain: 0.05, delay: 0, freq: 1750, q: 1.0 });
+    this._glide(260, 720, 0.12, { type: 'triangle', gain: 0.065, delay: 0 });
+    this._glide(700, 340, 0.13, { type: 'triangle', gain: 0.055, delay: 0.09 });
+    this.playUnoPlus(total, { speak: true });
+  }
+
+  playUnoRouletteStart() {
+    // Crisp roulette spin clicks + shimmer when Roulette activates
+    [0, 0.07, 0.15, 0.24].forEach((d, idx) => {
+      this._tone(580 + idx * 85, 0.045, { type: 'triangle', gain: 0.055, delay: d });
+      this._noiseBurst(0.03, { gain: 0.032, delay: d, freq: 2200 + idx * 140, q: 1.8 });
+    });
+    this._glide(380, 660, 0.18, { type: 'sine', gain: 0.045, delay: 0.12 });
+  }
+
+  playUnoRouletteTick(stepIndex = 0) {
+    // Rising mechanical tick + card snap for each revealed card in the slow dig
+    const pitch = Math.min(920, 480 + stepIndex * 42);
+    this._noiseBurst(0.045, { gain: 0.052, delay: 0, freq: 1950 + Math.min(stepIndex, 8) * 110, q: 1.5 });
+    this._tone(pitch, 0.055, { type: 'triangle', gain: 0.062, delay: 0 });
+  }
+
+  playUnoRouletteHit(count = 1) {
+    // Dramatic match bell + low bass punch when target color finally appears
+    this._tone(783.99, 0.16, { type: 'sine', gain: 0.075, delay: 0 });
+    this._tone(1174.66, 0.26, { type: 'sine', gain: 0.07, delay: 0.06 });
+    this._glide(175, 68, 0.22, { type: 'triangle', gain: 0.095, delay: 0.02 });
+    if (count >= 4) {
+      this._noiseBurst(0.11, { gain: 0.045, delay: 0.05, freq: 1650, q: 1.0 });
+    }
+  }
+
+  playUnoSwap7() {
+    // Unmistakable dual crossing whoosh + bright crystalline swap chime
+    this._noiseBurst(0.16, { gain: 0.052, delay: 0, freq: 1550, q: 1.1 });
+    this._glide(250, 760, 0.22, { type: 'triangle', gain: 0.072, delay: 0 });
+    this._glide(780, 270, 0.22, { type: 'triangle', gain: 0.068, delay: 0.07 });
+    this._tone(587.33, 0.14, { type: 'sine', gain: 0.065, delay: 0.2 });
+    this._tone(880, 0.22, { type: 'sine', gain: 0.07, delay: 0.29 });
+  }
+
+  playUnoPass0() {
+    // Full-table sweeping circular whirl + 5-note rotation arpeggio
+    this._noiseBurst(0.24, { gain: 0.05, delay: 0, freq: 1350, q: 0.9 });
+    this._glide(220, 620, 0.22, { type: 'sine', gain: 0.06, delay: 0 });
+    this._glide(620, 310, 0.24, { type: 'sine', gain: 0.055, delay: 0.2 });
+    [392, 493.88, 587.33, 783.99, 587.33].forEach((freq, idx) => {
+      this._tone(freq, 0.13, { type: 'triangle', gain: 0.058, delay: 0.05 + idx * 0.075 });
+    });
+  }
+
+  playUnoMercyEliminated() {
+    // Dramatic No Mercy KO gong/buzzer + deep impact drop
+    this._glide(235, 86, 0.34, { type: 'sawtooth', gain: 0.08, delay: 0, filterFreq: 760 });
+    this._glide(125, 42, 0.42, { type: 'triangle', gain: 0.125, delay: 0.02 });
+    this._noiseBurst(0.18, { gain: 0.065, delay: 0.02, freq: 880, q: 0.8 });
+    this._tone(164.81, 0.32, { type: 'triangle', gain: 0.07, delay: 0.16 });
   }
 
   playActionCard(kind = 'skip') {

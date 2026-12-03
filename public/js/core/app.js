@@ -1837,6 +1837,12 @@ const unoCanvas = new UnoTableCanvas(el.unoCanvas, {
   },
   onDealTick: () => {
     sound.playCardSlide();
+  },
+  onRevealTick: (stepIdx) => {
+    sound.playUnoRouletteTick(stepIdx);
+  },
+  onRevealHit: (count) => {
+    sound.playUnoRouletteHit(count);
   }
 });
 
@@ -2008,7 +2014,7 @@ function refreshUnoSetupDisplays() {
   const modeShort = isPointsMode ? `${cfg.pointTarget} Poin` : 'Quick Match';
   const variantTitle = getUnoVariantTitle(cfg.variant);
   const wd4Label = cfg.wildDraw4Rule === 'strict' ? 'Strict (Ketat)' : 'Challenge (Boleh Bluff)';
-  const deckLabelMap = { classic: '108 Kartu Klasik', extreme: '227 Kartu Ekstrem', no_mercy: '178 Kartu No Mercy' };
+  const deckLabelMap = { classic: '108 Kartu Klasik', extreme: '227 Kartu Ekstrem', no_mercy: '174 Kartu No Mercy' };
   const stackLabel =
     cfg.variant === 'no_mercy'
       ? `Tumpuk Nyala · Mercy ${cfg.mercyLimit}`
@@ -2027,7 +2033,7 @@ function refreshUnoSetupDisplays() {
   if (el.unoVariantHint) {
     el.unoVariantHint.textContent =
       cfg.variant === 'no_mercy'
-        ? '178 Kartu · 0/7 · Stacking · Mercy'
+        ? '174 Kartu · 0/7 · Stacking · Mercy'
         : cfg.variant === 'custom'
           ? 'Atur Dek, Stacking, 0/7 & Mercy'
           : '108 Kartu Resmi Mattel';
@@ -2357,21 +2363,31 @@ function playUnoEventSfx(ev) {
       sound.playUnoCatch();
       break;
     case 'skip':
-    case 'skip_everyone':
     case 'opener_skip':
     case 'turn_timeout':
       sound.playUnoSkip();
       break;
+    case 'skip_everyone':
+      sound.playUnoSkipEveryone();
+      break;
     case 'reverse':
     case 'opener_reverse':
-    case 'zero_pass':
-    case 'seven_swap':
       if (ev.actedAsSkip) {
         sound.playUnoSkip();
       } else {
         sound.playUnoReverse();
       }
       break;
+    case 'zero_pass':
+      sound.playUnoPass0();
+      break;
+    case 'seven_swap':
+      sound.playUnoSwap7();
+      break;
+    case 'stack_wild_reverse4': {
+      sound.playUnoReverseDraw4(ev.addedCount || 4);
+      break;
+    }
     case 'draw2':
     case 'draw4':
     case 'opener_draw2':
@@ -2382,40 +2398,66 @@ function playUnoEventSfx(ev) {
     case 'stack_draw2':
     case 'stack_draw4':
     case 'stack_wild4':
-    case 'stack_wild_reverse4':
     case 'stack_wild_plus':
     case 'challenge_fail':
     case 'challenge_success': {
-      const amount =
-        ev.pendingDrawCount ||
-        ev.drawnCount ||
-        ev.count ||
+      const cardAmount =
         ev.addedCount ||
-        (ev.type.includes('wild4') || ev.type.includes('draw4') ? 4 : ev.type === 'challenge_fail' ? 6 : 2);
-      sound.playUnoPlus(amount, { speak: true });
+        (ev.cardValue === 'wild25'
+          ? 25
+          : ev.cardValue === 'wild15'
+            ? 15
+            : ev.cardValue === 'wild10'
+              ? 10
+              : ev.cardValue === 'wild8'
+                ? 8
+                : ev.cardValue === 'wild6'
+                  ? 6
+                  : ev.cardValue === 'wild4' || ev.cardValue === 'draw4' || ev.cardValue === 'wild_reverse4'
+                    ? 4
+                    : ev.cardValue === 'draw2'
+                      ? 2
+                      : ev.type.includes('wild4') || ev.type.includes('draw4')
+                        ? 4
+                        : ev.type === 'challenge_fail'
+                          ? 6
+                          : ev.drawnCount || ev.count || 2);
+      sound.playUnoPlus(cardAmount, { speak: true });
       break;
     }
     case 'stack_penalty':
-    case 'challenge_accept':
-    case 'wild_roulette_resolved':
-    case 'wild_gali_resolved': {
+    case 'challenge_accept': {
       const amount = ev.drawnCount || ev.count || ev.pendingDrawCount || 4;
       sound.playUnoPlus(amount, { speak: false });
       break;
     }
+    case 'wild_roulette_resolved':
+    case 'wild_gali_resolved':
+      sound.playUnoRouletteStart();
+      break;
     case 'mercy_eliminated':
-      sound.playSurrender();
+      sound.playUnoMercyEliminated();
       break;
     case 'wild':
     case 'color_chosen':
       sound.playUnoWild();
       break;
-    case 'play':
     case 'discard_all':
+      sound.playUnoDiscardAll((ev.discardedExtra || 0) + 1);
+      break;
     case 'draw_pass':
     case 'draw_keep_turn':
     case 'draw_playable':
+      sound.playUnoCardDraw(1);
+      break;
     case 'choosing_color':
+      if (ev.cardValue === 'wild_roulette') {
+        sound.playUnoRouletteStart();
+      } else {
+        sound.playCardSlide();
+      }
+      break;
+    case 'play':
       sound.playCardSlide();
       break;
     case 'round_over':
@@ -2587,7 +2629,14 @@ function renderUnoPlay(state, viewerId) {
     const hideRoutineCallout = ['play', 'choosing_color', 'draw_pass', 'draw_keep_turn', 'draw_playable', 'keep_drawn'].includes(ev.type);
     if (ev.message) {
       if (!hideRoutineCallout) {
-        showUnoCallout(ev.message, { warn: isWarn, variant, durationMs: isWarn ? 3000 : 2500 });
+        let calloutMsg = ev.message;
+        if (ev.type === 'wild_roulette_resolved' || ev.type === 'wild_gali_resolved') {
+          const victim = players.find((p) => p.id === ev.victimId);
+          const victimLabel = victim ? (victim.id === viewerId ? 'Anda' : victim.name) : 'Lawan';
+          const colorLabel = UNO_COLOR_LABELS[ev.color || state.activeColor] || 'target';
+          calloutMsg = `${victimLabel} menggali Color Roulette mencari warna ${colorLabel}...`;
+        }
+        showUnoCallout(calloutMsg, { warn: isWarn, variant, durationMs: isWarn ? 3000 : 2500 });
       }
       announceUnoLive(ev.message);
     }
@@ -2713,11 +2762,9 @@ function renderUnoPlay(state, viewerId) {
   if (showColorModal && el.unoColorPrompt) {
     const ctxKind = state.colorChoiceContext?.kind;
     el.unoColorPrompt.textContent =
-      ctxKind === 'wild_roulette'
-        ? 'Wild Color Roulette! Pilih Warna Targetmu'
-        : ctxKind === 'wild_gali'
-          ? 'Wild Gali! Pilih Warna yang Harus Digali Lawan'
-          : 'Pilih Warna Kartu Wild';
+      ctxKind === 'wild_roulette' || ctxKind === 'wild_gali'
+        ? 'Wild Color Roulette! Pilih Warna yang Harus Digali Lawan'
+        : 'Pilih Warna Kartu Wild';
   }
   if (showColorModal && el.unoColorModal.hidden) {
     if (roomChatState.open) setRoomChatOpen(false);
@@ -3808,11 +3855,50 @@ function closeRulesModal() {
 
 function openSurrenderModal(target = 'memory') {
   appState.surrenderTarget = target;
+  if (el.surrenderConfirmBtn) {
+    el.surrenderConfirmBtn.textContent = 'Ya, Menyerah';
+  }
+
+  if (target === 'uno_restart') {
+    if (appState.unoActiveMode === 'online') return;
+    const state = appState.unoState;
+    if (!state || state.status === 'GAME_OVER') {
+      restartUnoSoloMatch();
+      return;
+    }
+    el.surrenderTitle.textContent = 'Yakin mau main ulang?';
+    el.surrenderDesc.textContent =
+      'Permainan UNO yang sedang berjalan akan direset dan ronde baru dimulai dari awal.';
+    if (el.surrenderConfirmBtn) {
+      el.surrenderConfirmBtn.textContent = 'Ya, Main Ulang';
+    }
+    el.surrenderModal.hidden = false;
+    return;
+  }
+
+  if (target === 'uno_exit') {
+    const state = appState.unoState;
+    const isFinished = !state || state.status === 'GAME_OVER';
+    if (isFinished) {
+      returnToUnoSetup();
+      return;
+    }
+    el.surrenderTitle.textContent = 'Yakin mau keluar ke Menu?';
+    el.surrenderDesc.textContent =
+      appState.unoActiveMode === 'online'
+        ? 'Anda akan keluar dari room UNO saat ini dan kembali ke menu pengaturan.'
+        : 'Permainan UNO yang sedang berjalan akan dihentikan dan Anda akan kembali ke menu.';
+    if (el.surrenderConfirmBtn) {
+      el.surrenderConfirmBtn.textContent = 'Ya, Keluar';
+    }
+    el.surrenderModal.hidden = false;
+    return;
+  }
 
   if (target === 'uno') {
     const state = appState.unoState;
     if (!state || state.status === 'ROUND_OVER' || state.status === 'GAME_OVER') return;
-    el.surrenderTitle.textContent = 'Menyerah dari UNO Klasik?';
+    el.surrenderTitle.textContent = 'Menyerah dari UNO?';
     el.surrenderDesc.textContent =
       appState.unoActiveMode === 'online'
         ? 'Kartu Anda akan dikocok kembali ke dek dan pemain tersisa melanjutkan permainan (atau menang bila tersisa 1 orang).'
@@ -4480,6 +4566,14 @@ function init() {
   el.surrenderConfirmBtn.addEventListener('click', async () => {
     closeSurrenderModal();
     hideAlert();
+    if (appState.surrenderTarget === 'uno_restart') {
+      restartUnoSoloMatch();
+      return;
+    }
+    if (appState.surrenderTarget === 'uno_exit') {
+      await returnToUnoSetup();
+      return;
+    }
     if (appState.surrenderTarget === 'uno') {
       if (appState.unoActiveMode === 'online') {
         try {
@@ -5032,12 +5126,7 @@ function init() {
     }
   });
 
-  el.unoLobbyLeaveBtn.addEventListener('click', returnToUnoSetup);
-  el.unoMenuBtn.addEventListener('click', returnToUnoSetup);
-  el.unoResultMenuBtn.addEventListener('click', returnToUnoSetup);
-  el.unoSurrenderBtn.addEventListener('click', () => openSurrenderModal('uno'));
-
-  el.unoRestartBtn.addEventListener('click', () => {
+  function restartUnoSoloMatch() {
     if (appState.unoActiveMode === 'online') return;
     appState.unoLastEventId = 0;
     const cfg = getEffectiveUnoSetupValues();
@@ -5055,7 +5144,14 @@ function init() {
       mercyLimit: cfg.mercyLimit,
       enable07Rules: cfg.enable07Rules
     });
-  });
+  }
+
+  el.unoLobbyLeaveBtn.addEventListener('click', returnToUnoSetup);
+  el.unoMenuBtn.addEventListener('click', () => openSurrenderModal('uno_exit'));
+  el.unoResultMenuBtn.addEventListener('click', returnToUnoSetup);
+  el.unoSurrenderBtn.addEventListener('click', () => openSurrenderModal('uno'));
+
+  el.unoRestartBtn.addEventListener('click', () => openSurrenderModal('uno_restart'));
 
   if (el.unoEmoteToggleBtn && el.unoEmotePicker) {
     el.unoEmoteToggleBtn.addEventListener('click', (e) => {

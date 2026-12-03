@@ -81,10 +81,10 @@ function makeCards(count, prefix = 'filler', color = 'blue', value = '3') {
 }
 
 describe('UNO No Mercy & Custom Variants Engine', () => {
-  it('1. generates exact 178-card No Mercy deck with unique IDs and expected card counts', () => {
+  it('1. generates exact 174-card No Mercy deck with unique IDs and expected card counts', () => {
     const deck = createNoMercyDeck();
-    assert.equal(deck.length, 178);
-    assert.equal(new Set(deck.map((c) => c.id)).size, 178);
+    assert.equal(deck.length, 174);
+    assert.equal(new Set(deck.map((c) => c.id)).size, 174);
     assert.ok(UNO_VARIANTS.includes('no_mercy'));
     assert.ok(UNO_DECK_TYPES.includes('no_mercy'));
     assert.equal(UNO_MERCY_DEFAULT, 25);
@@ -108,7 +108,7 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
     }
 
     const wilds = deck.filter((c) => c.color === 'wild');
-    assert.equal(wilds.length, 30);
+    assert.equal(wilds.length, 26);
     assert.equal(wilds.filter((c) => c.value === 'wild_reverse4').length, 4);
     assert.equal(wilds.filter((c) => c.value === 'wild6').length, 4);
     assert.equal(wilds.filter((c) => c.value === 'wild8').length, 3);
@@ -116,7 +116,7 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
     assert.equal(wilds.filter((c) => c.value === 'wild15').length, 2);
     assert.equal(wilds.filter((c) => c.value === 'wild25').length, 1);
     assert.equal(wilds.filter((c) => c.value === 'wild_roulette').length, 8);
-    assert.equal(wilds.filter((c) => c.value === 'wild_gali').length, 4);
+    assert.equal(wilds.filter((c) => c.value === 'wild_gali').length, 0);
   });
 
   it('2. normalizes variant presets cleanly (classic, no_mercy, custom) and supports 2 to 6 players', () => {
@@ -351,6 +351,7 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
     assert.equal(state0.players[1].hasCalledUno, false);
     assert.ok(state0.unoVulnerablePlayerIds.includes('p1'));
     assert.ok(state0.unoVulnerablePlayerIds.includes('p2'));
+    assert.deepEqual(state0.lastEvent.cycleIds, ['p1', 'p2', 'p3']);
 
     // 7 Swap with next active player (skipping eliminated player)
     const state7 = makeNoMercyState([
@@ -361,6 +362,9 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
     playCard(state7, 'p1', 'p1-s7');
     assert.deepEqual(state7.players[0].hand.map((c) => c.id), ['p3-g9']);
     assert.deepEqual(state7.players[2].hand.map((c) => c.id), ['p1-y1', 'p1-y2']);
+    assert.equal(state7.lastEvent.targetId, 'p3');
+    assert.equal(state7.lastEvent.actorCountBefore, 2);
+    assert.equal(state7.lastEvent.targetCountBefore, 1);
 
     // Playing 7 as last card wins immediately without swapping
     const stateLast7 = makeNoMercyState([
@@ -373,8 +377,8 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
     assert.equal(stateLast7.players[0].hand.length, 0);
   });
 
-  it('8. handles Wild Color Roulette and Wild Gali including Wild bypass, deck exhaustion stop, and Mercy stop', () => {
-    // Wild Color Roulette: P1 plays roulette -> P2 (victim) chooses green, draws Wild (kept) -> blue -> green (stops)
+  it('8. handles Wild Color Roulette (actor chooses color, victim digs ignoring hand) including Wild bypass and Mercy stop', () => {
+    // Wild Color Roulette: P1 plays roulette & chooses green -> P2 (victim) draws Wild (kept) -> blue -> green (stops)
     const rouletteState = makeNoMercyState(
       [
         { id: 'p1', hand: [{ id: 'p1-rlt', color: 'wild', value: 'wild_roulette' }, { id: 'p1-b1', color: 'blue', value: '1' }] },
@@ -392,18 +396,19 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
     playCard(rouletteState, 'p1', 'p1-rlt');
     assert.equal(rouletteState.status, 'CHOOSING_COLOR');
     assert.equal(rouletteState.colorChoiceContext?.kind, 'wild_roulette');
-    assert.equal(rouletteState.colorChoiceContext?.chooserId, 'p2');
-    assert.equal(rouletteState.currentPlayerIndex, 1);
+    assert.equal(rouletteState.colorChoiceContext?.chooserId, 'p1');
+    assert.equal(rouletteState.colorChoiceContext?.victimId, 'p2');
+    assert.equal(rouletteState.currentPlayerIndex, 0);
 
-    chooseWildColor(rouletteState, 'p2', 'green');
+    chooseWildColor(rouletteState, 'p1', 'green');
     assert.equal(rouletteState.activeColor, 'green');
     assert.equal(rouletteState.players[1].hand.length, 4);
     assert.equal(rouletteState.currentPlayerIndex, 2);
 
-    // Wild Gali: P1 chooses red even though P2 ALREADY holds a red card; P2 still draws until deck gives red
-    const galiState = makeNoMercyState(
+    // Victim ALREADY holds a red card; still must dig until deck gives red
+    const digExistingState = makeNoMercyState(
       [
-        { id: 'p1', hand: [{ id: 'p1-gali', color: 'wild', value: 'wild_gali' }, { id: 'p1-b1', color: 'blue', value: '1' }] },
+        { id: 'p1', hand: [{ id: 'p1-rlt', color: 'wild', value: 'wild_roulette' }, { id: 'p1-b1', color: 'blue', value: '1' }] },
         { id: 'p2', hand: [{ id: 'p2-red-existing', color: 'red', value: '7' }] },
         { id: 'p3', hand: [{ id: 'p3-r1', color: 'red', value: '1' }] }
       ],
@@ -414,16 +419,16 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
         ]
       }
     );
-    playCard(galiState, 'p1', 'p1-gali');
-    chooseWildColor(galiState, 'p1', 'red');
-    assert.equal(galiState.activeColor, 'red');
-    assert.equal(galiState.players[1].hand.length, 3);
-    assert.equal(galiState.currentPlayerIndex, 2);
+    playCard(digExistingState, 'p1', 'p1-rlt');
+    chooseWildColor(digExistingState, 'p1', 'red');
+    assert.equal(digExistingState.activeColor, 'red');
+    assert.equal(digExistingState.players[1].hand.length, 3);
+    assert.equal(digExistingState.currentPlayerIndex, 2);
 
-    // Wild Gali Mercy limit stop mid-dig: mercyLimit 15, P2 starts at 13, draws 2 non-red -> eliminated at 15 and stops!
-    const galiMercy = makeNoMercyState(
+    // Roulette Mercy limit stop mid-dig: mercyLimit 15, P2 starts at 13, draws 2 non-red -> eliminated at 15 and stops!
+    const rouletteMercy = makeNoMercyState(
       [
-        { id: 'p1', hand: [{ id: 'p1-gali', color: 'wild', value: 'wild_gali' }, { id: 'p1-b1', color: 'blue', value: '1' }] },
+        { id: 'p1', hand: [{ id: 'p1-rlt', color: 'wild', value: 'wild_roulette' }, { id: 'p1-b1', color: 'blue', value: '1' }] },
         { id: 'p2', hand: makeCards(13, 'p2-m') },
         { id: 'p3', hand: makeCards(3, 'p3-m') }
       ],
@@ -437,13 +442,13 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
         ]
       }
     );
-    playCard(galiMercy, 'p1', 'p1-gali');
-    chooseWildColor(galiMercy, 'p1', 'red');
-    assert.equal(galiMercy.players[1].eliminated, true);
-    assert.ok(galiMercy.mercyEliminatedIds.includes('p2'));
-    assert.equal(galiMercy.players[1].hand.length, 0);
-    assert.equal(galiMercy.asidePile.length, 15);
-    assert.equal(galiMercy.drawPile.length, 2);
+    playCard(rouletteMercy, 'p1', 'p1-rlt');
+    chooseWildColor(rouletteMercy, 'p1', 'red');
+    assert.equal(rouletteMercy.players[1].eliminated, true);
+    assert.ok(rouletteMercy.mercyEliminatedIds.includes('p2'));
+    assert.equal(rouletteMercy.players[1].hand.length, 0);
+    assert.equal(rouletteMercy.asidePile.length, 15);
+    assert.equal(rouletteMercy.drawPile.length, 2);
   });
 
   it('9. eliminates players at mercyLimit (25 default, configurable 50), reshuffles asidePile, and awards +250 Mercy bonus toward 1000 points', () => {
@@ -528,18 +533,18 @@ describe('UNO No Mercy & Custom Variants Engine', () => {
     assert.equal(lhState.loserId, 'p3');
     assert.equal(lhState.players[0].score, 53);
 
-    // Bot AI chooses dominant color when CHOOSING_COLOR (Roulette victim)
+    // Bot AI chooses dominant color when CHOOSING_COLOR (Roulette actor)
     const botState = makeNoMercyState([
-      { id: 'p1', hand: [{ id: 'p1-rlt', color: 'wild', value: 'wild_roulette' }, { id: 'p1-b1', color: 'blue', value: '1' }] },
-      { id: 'b2', isBot: true, hand: [{ id: 'b2-g1', color: 'green', value: '1' }, { id: 'b2-g2', color: 'green', value: '2' }] }
+      { id: 'b1', isBot: true, hand: [{ id: 'b1-rlt', color: 'wild', value: 'wild_roulette' }, { id: 'b1-g1', color: 'green', value: '1' }, { id: 'b1-g2', color: 'green', value: '2' }] },
+      { id: 'p2', hand: [{ id: 'p2-b1', color: 'blue', value: '1' }] }
     ]);
-    playCard(botState, 'p1', 'p1-rlt');
-    const action = decideBotAction(botState, 'b2');
+    playCard(botState, 'b1', 'b1-rlt');
+    const action = decideBotAction(botState, 'b1');
     assert.equal(action.type, 'color');
     assert.equal(action.color, 'green');
 
     // sanitizeViewerState exposes mercyLimit, variant, unoVulnerablePlayerIds
-    const viewer = sanitizeViewerState(botState, 'p1');
+    const viewer = sanitizeViewerState(botState, 'p2');
     assert.equal(viewer.config.variant, 'no_mercy');
     assert.equal(viewer.config.mercyLimit, 25);
     assert.ok(Array.isArray(viewer.unoVulnerablePlayerIds));

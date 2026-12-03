@@ -357,9 +357,25 @@ export class UnoRoomManager {
       room.botTimerKey = turnKey;
 
       const waitForUnoWindow = state.unoVulnerablePlayerId && state.unoVulnerablePlayerId !== actor.id;
+      const lastEv = state.lastEvent || {};
+      const lastType = lastEv.type || '';
+      let animationPad = 0;
+      if (this.botDelayMs >= 300) {
+        if (lastType === 'wild_roulette_resolved' || lastType === 'wild_gali_resolved') {
+          const revealedLen = Array.isArray(lastEv.revealedCards)
+            ? lastEv.revealedCards.length
+            : lastEv.drawnCount || 1;
+          animationPad = Math.min(4600, 1200 + Math.min(revealedLen, 8) * 420);
+        } else if (lastType === 'seven_swap' || lastType === 'zero_pass') {
+          animationPad = 1850;
+        } else if (['draw2', 'draw4', 'wild4', 'wild_plus', 'stack_penalty', 'challenge_fail'].includes(lastType)) {
+          const drawnCount = Number(lastEv.drawnCount) || 0;
+          animationPad = Math.min(1400, drawnCount * 140);
+        }
+      }
       const delayMs = waitForUnoWindow
-        ? Math.max(this.botDelayMs, this.autoPenaltyDelayMs)
-        : Math.max(15, this.botDelayMs);
+        ? Math.max(this.botDelayMs + animationPad, this.autoPenaltyDelayMs)
+        : Math.max(15, this.botDelayMs + animationPad);
 
       const timer = setTimeout(() => {
         this.timers.delete(timer);
