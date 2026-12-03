@@ -9,6 +9,7 @@ import {
   keepDrawnCard,
   playCard,
   playDrawnCard,
+  releasePendingUnoHold,
   respondToWild4,
   sanitizeViewerState,
   startUnoRound,
@@ -42,6 +43,7 @@ export class UnoLocalRunner {
     this.botTimer = null;
     this.botCatchTimer = null;
     this.autoPenaltyTimer = null;
+    this.unoHoldTimer = null;
     this.humanTurnTimer = null;
     this.humanTurnKey = '';
     this.turnEndsAt = 0;
@@ -53,6 +55,7 @@ export class UnoLocalRunner {
     this.botTimer = null;
     this.botCatchTimer = null;
     this.autoPenaltyTimer = null;
+    this.unoHoldTimer = null;
     this.humanTurnTimer = null;
     this.humanTurnKey = '';
     this.turnEndsAt = 0;
@@ -75,8 +78,10 @@ export class UnoLocalRunner {
     const isHumanTurn =
       activePhases.has(this.state.status) &&
       !this.state.pendingAutoPenalty &&
+      !this.state.pendingUnoHold &&
       this.state.players[this.state.currentPlayerIndex]?.id === this.humanId &&
-      !this.state.players[this.state.currentPlayerIndex]?.finished;
+      !this.state.players[this.state.currentPlayerIndex]?.finished &&
+      !this.state.players[this.state.currentPlayerIndex]?.eliminated;
 
     const effectiveTurnMs =
       this.state.config && Number.isFinite(this.state.config.turnSeconds)
@@ -102,7 +107,7 @@ export class UnoLocalRunner {
       return;
     }
 
-    // Deferred classic/strict penalty catch window (2000ms for ALL victims: human & bot)
+    // Deferred classic/strict/gali penalty catch window (2000ms for ALL victims: human & bot)
     if (this.state.pendingAutoPenalty) {
       this._clearHumanTurnTimer();
       if (!this.autoPenaltyTimer) {
@@ -112,7 +117,7 @@ export class UnoLocalRunner {
           this.autoPenaltyTimer = null;
           if (!this.state || !this.state.pendingAutoPenalty) return;
 
-          executePendingAutoPenalty(this.state);
+          executePendingAutoPenalty(this.state, this.rng);
           this._emitAndSchedule();
         }, this.autoPenaltyDelayMs);
         this.autoPenaltyTimer = timer;
@@ -121,16 +126,46 @@ export class UnoLocalRunner {
       return;
     }
 
-    // Schedule Bot catch if Human forgot UNO
-    if (this.state.unoVulnerablePlayerId === this.humanId) {
+    // Hold self-continuation (Skip Everyone / A=2 Skip/Reverse) briefly so Catch UNO works
+    if (this.state.pendingUnoHold) {
+      this._clearHumanTurnTimer();
+      if (!this.unoHoldTimer) {
+        const timer = setTimeout(() => {
+          this.timers.delete(timer);
+          if (this.unoHoldTimer !== timer) return;
+          this.unoHoldTimer = null;
+          if (!this.state || !this.state.pendingUnoHold) return;
+
+          releasePendingUnoHold(this.state);
+          this._emitAndSchedule();
+        }, this.autoPenaltyDelayMs);
+        this.unoHoldTimer = timer;
+        this.timers.add(timer);
+      }
+    } else if (this.unoHoldTimer) {
+      clearTimeout(this.unoHoldTimer);
+      this.timers.delete(this.unoHoldTimer);
+      this.unoHoldTimer = null;
+    }
+
+    // Schedule Bot catch if any opponent (typically Human) forgot UNO
+    const humanVuln = Array.isArray(this.state.unoVulnerablePlayerIds)
+      ? this.state.unoVulnerablePlayerIds.includes(this.humanId)
+      : this.state.unoVulnerablePlayerId === this.humanId;
+    if (humanVuln) {
       if (!this.botCatchTimer) {
         const delay = 2000 + Math.floor(Math.random() * 650);
         const timer = setTimeout(() => {
           this.timers.delete(timer);
           if (this.botCatchTimer !== timer) return;
           this.botCatchTimer = null;
-          if (!this.state || this.state.unoVulnerablePlayerId !== this.humanId) return;
-          const catcher = this.state.players.find((p) => p.isBot && !p.surrendered && !p.finished);
+          const stillVuln = Array.isArray(this.state?.unoVulnerablePlayerIds)
+            ? this.state.unoVulnerablePlayerIds.includes(this.humanId)
+            : this.state?.unoVulnerablePlayerId === this.humanId;
+          if (!this.state || !stillVuln) return;
+          const catcher = this.state.players.find(
+            (p) => p.isBot && !p.surrendered && !p.finished && !p.eliminated
+          );
           if (!catcher) return;
           try {
             catchUno(this.state, catcher.id, this.humanId, this.rng);
@@ -148,19 +183,23 @@ export class UnoLocalRunner {
       this.botCatchTimer = null;
     }
 
+    if (this.state.pendingUnoHold) {
+      return;
+    }
+
     const actor = this.state.players[this.state.currentPlayerIndex];
     const effectiveTurnMs =
       this.state.config && Number.isFinite(this.state.config.turnSeconds)
         ? this.state.config.turnSeconds * 1000
         : this.turnTimeoutMs;
-    if (!actor || !actor.isBot || actor.surrendered || actor.finished) {
+    if (!actor || !actor.isBot || actor.surrendered || actor.finished || actor.eliminated) {
       if (this.botTimer) {
         clearTimeout(this.botTimer);
         this.timers.delete(this.botTimer);
         this.botTimer = null;
       }
       // Schedule per-turn countdown timer for the human player
-      if (actor && !actor.isBot && !actor.surrendered && !actor.finished && effectiveTurnMs > 0) {
+      if (actor && !actor.isBot && !actor.surrendered && !actor.finished && !actor.eliminated && effectiveTurnMs > 0) {
         const turnKey = `${this.state.roundNumber}:${this.state.status}:${this.state.currentPlayerIndex}:${actor.id}`;
         if (this.humanTurnKey !== turnKey || !this.humanTurnTimer) {
           this._clearHumanTurnTimer();
@@ -264,12 +303,16 @@ export class UnoLocalRunner {
   start({
     playerName = 'Anda',
     seatCount = 4,
+    variant = 'classic',
+    deckType = 'classic',
     gameMode = 'quick',
     wildDraw4Rule = 'challenge',
     allowStacking = false,
     initialHandSize = 7,
     finishMode = 'first_win',
     turnSeconds = 20,
+    mercyLimit = 0,
+    enable07Rules = false,
     preserveWins = false
   } = {}) {
     this._clearTimers();
@@ -281,7 +324,7 @@ export class UnoLocalRunner {
         : []
     );
 
-    const count = Math.max(2, Math.min(4, Number(seatCount) || 4));
+    const count = Math.max(2, Math.min(6, Number(seatCount) || 4));
     const safeFinishMode = count < 3 && finishMode === 'last_loser' ? 'first_win' : finishMode;
     const players = [{ id: this.humanId, name: playerName || 'Anda', isBot: false, wins: prevWinsById.get(this.humanId) || 0 }];
     for (let i = 1; i < count; i += 1) {
@@ -291,7 +334,18 @@ export class UnoLocalRunner {
 
     this.state = createUnoMatch({
       players,
-      config: { gameMode, wildDraw4Rule, allowStacking, initialHandSize, finishMode: safeFinishMode, turnSeconds }
+      config: {
+        variant,
+        deckType,
+        gameMode,
+        wildDraw4Rule,
+        allowStacking,
+        initialHandSize,
+        finishMode: safeFinishMode,
+        turnSeconds,
+        mercyLimit,
+        enable07Rules
+      }
     });
     startUnoRound(this.state, this.rng, { rotateDealer: false });
     this._emitAndSchedule();

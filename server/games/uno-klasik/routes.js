@@ -31,12 +31,16 @@ export async function handleUnoRoutes({
     const result = unoRoomManager.createRoom({
       hostName: body.hostName,
       maxPlayers: body.maxPlayers,
+      variant: body.variant,
+      deckType: body.deckType,
       gameMode: body.gameMode,
       wildDraw4Rule: body.wildDraw4Rule,
       allowStacking: body.allowStacking,
       initialHandSize: body.initialHandSize,
       finishMode: body.finishMode,
       turnSeconds: body.turnSeconds,
+      mercyLimit: body.mercyLimit,
+      enable07Rules: body.enable07Rules,
       fillWithBots: body.fillWithBots
     });
     sendJson(res, 201, result);
@@ -183,12 +187,16 @@ export async function handleUnoRoutes({
       playerId,
       playerToken,
       maxPlayers: body.maxPlayers,
+      variant: body.variant,
+      deckType: body.deckType,
       gameMode: body.gameMode,
       wildDraw4Rule: body.wildDraw4Rule,
       allowStacking: body.allowStacking,
       initialHandSize: body.initialHandSize,
       finishMode: body.finishMode,
       turnSeconds: body.turnSeconds,
+      mercyLimit: body.mercyLimit,
+      enable07Rules: body.enable07Rules,
       fillWithBots: body.fillWithBots
     });
     sendJson(res, 200, { room });

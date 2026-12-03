@@ -145,6 +145,87 @@ function drawDrawTwoEmblem(ctx, cx, cy, size, fillColor, rimColor) {
   ctx.restore();
 }
 
+function drawDrawFourColoredEmblem(ctx, cx, cy, size, fillColor, rimColor) {
+  const offsets = [
+    [-0.3, 0.14, -0.14],
+    [-0.1, -0.05, -0.04],
+    [0.1, 0.1, 0.06],
+    [0.3, -0.1, 0.15]
+  ];
+  const cw = size * 0.46;
+  const ch = size * 0.66;
+  for (let i = 0; i < 4; i += 1) {
+    const [ox, oy, rot] = offsets[i];
+    ctx.save();
+    ctx.translate(cx + size * ox, cy + size * oy);
+    ctx.rotate(rot);
+    drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.09);
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.4, size * 0.07);
+    ctx.strokeStyle = rimColor;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawSkipEveryoneEmblem(ctx, cx, cy, size, strokeColor) {
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = Math.max(2.2, size * 0.17);
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.74, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = Math.max(2.0, size * 0.14);
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.48, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const d = size * 0.52;
+  ctx.lineWidth = Math.max(2.4, size * 0.19);
+  ctx.beginPath();
+  ctx.moveTo(cx - d, cy - d);
+  ctx.lineTo(cx + d, cy + d);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDiscardAllEmblem(ctx, cx, cy, size, fillColor, rimColor) {
+  const offsets = [
+    [-0.24, -0.14, -0.16],
+    [0.02, -0.18, 0],
+    [0.26, -0.1, 0.16]
+  ];
+  const cw = size * 0.44;
+  const ch = size * 0.62;
+  for (let i = 0; i < offsets.length; i += 1) {
+    const [ox, oy, rot] = offsets[i];
+    ctx.save();
+    ctx.translate(cx + size * ox, cy + size * oy);
+    ctx.rotate(rot);
+    drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.09);
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.4, size * 0.07);
+    ctx.strokeStyle = rimColor;
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Downward sweep arrow indicating discard all
+  ctx.save();
+  ctx.strokeStyle = fillColor;
+  ctx.lineWidth = Math.max(2.4, size * 0.16);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - size * 0.34, cy + size * 0.24);
+  ctx.lineTo(cx, cy + size * 0.54);
+  ctx.lineTo(cx + size * 0.34, cy + size * 0.24);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawWildFourEmblem(ctx, cx, cy, size) {
   const colors = ['#C8362B', '#225D94', '#E8A825', '#1E7A46'];
   const offsets = [
@@ -220,18 +301,25 @@ function drawWildMegaPlusEmblem(ctx, cx, cy, size, badgeText) {
     ctx.restore();
   }
 
-  // Bold center ember-gold medallion showing +6 / +8 / +10 cleanly
+  // Bold center ember-gold medallion showing +6 / +8 / +10 / +15 / +25 cleanly
   const badgeR = size * 0.56;
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy + size * 0.02, badgeR, 0, Math.PI * 2);
-  ctx.fillStyle = badgeText === '+10' ? '#A81F17' : badgeText === '+8' ? '#C8362B' : '#B55012';
+  ctx.fillStyle =
+    badgeText === '+25' || badgeText === '+15'
+      ? '#8B1410'
+      : badgeText === '+10'
+        ? '#A81F17'
+        : badgeText === '+8'
+          ? '#C8362B'
+          : '#B55012';
   ctx.fill();
   ctx.lineWidth = Math.max(2, size * 0.09);
   ctx.strokeStyle = '#FFD067';
   ctx.stroke();
 
-  const fontSize = Math.round(size * (badgeText.length >= 3 ? 0.54 : 0.66));
+  const fontSize = Math.round(size * (badgeText.length >= 3 ? 0.52 : 0.66));
   ctx.font = `900 ${fontSize}px "Baloo 2", "Trebuchet MS", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -242,26 +330,134 @@ function drawWildMegaPlusEmblem(ctx, cx, cy, size, badgeText) {
   ctx.restore();
 }
 
+function drawWildReverseFourEmblem(ctx, cx, cy, size) {
+  drawWildFourEmblem(ctx, cx, cy, size * 0.84);
+  ctx.save();
+  ctx.strokeStyle = '#FFD067';
+  ctx.lineWidth = Math.max(2.2, size * 0.13);
+  ctx.lineCap = 'round';
+  const r = size * 0.72;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, -Math.PI * 0.82, -Math.PI * 0.18);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI * 0.18, Math.PI * 0.82);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawWildRouletteEmblem(ctx, cx, cy, size) {
+  const quads = [
+    { start: Math.PI, end: Math.PI * 1.5, fill: '#C8362B' },
+    { start: Math.PI * 1.5, end: Math.PI * 2, fill: '#225D94' },
+    { start: 0, end: Math.PI * 0.5, fill: '#1E7A46' },
+    { start: Math.PI * 0.5, end: Math.PI, fill: '#E8A825' }
+  ];
+  const r = size * 0.74;
+  ctx.save();
+  for (const q of quads) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, q.start, q.end);
+    ctx.closePath();
+    ctx.fillStyle = q.fill;
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.lineWidth = Math.max(2, size * 0.09);
+  ctx.strokeStyle = '#FFD067';
+  ctx.stroke();
+
+  // Center spindle + pointer needle
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.24, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFF8EA';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r * 1.04);
+  ctx.lineTo(cx - r * 0.18, cy - r * 0.64);
+  ctx.lineTo(cx + r * 0.18, cy - r * 0.64);
+  ctx.closePath();
+  ctx.fillStyle = '#FFD067';
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawWildGaliEmblem(ctx, cx, cy, size) {
+  const cw = size * 0.64;
+  const ch = size * 0.84;
+  // Back dark deck silhouette
+  ctx.save();
+  ctx.translate(cx - size * 0.16, cy - size * 0.06);
+  ctx.rotate(-0.14);
+  drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.1);
+  ctx.fillStyle = '#3D2412';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, size * 0.075);
+  ctx.strokeStyle = '#FFD067';
+  ctx.stroke();
+  ctx.restore();
+
+  // Front pulled glowing card with 4-color stripe
+  ctx.save();
+  ctx.translate(cx + size * 0.18, cy + size * 0.06);
+  ctx.rotate(0.12);
+  drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.1);
+  ctx.fillStyle = '#FFF8EA';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.6, size * 0.08);
+  ctx.strokeStyle = '#2B1A0F';
+  ctx.stroke();
+
+  const sw = cw * 0.28;
+  const sh = ch * 0.28;
+  const cols = ['#C8362B', '#E8A825', '#1E7A46', '#225D94'];
+  cols.forEach((col, idx) => {
+    const gx = idx % 2 === 0 ? -sw * 0.65 : sw * 0.65;
+    const gy = idx < 2 ? -sh * 0.65 : sh * 0.65;
+    drawRoundedRect(ctx, gx - sw * 0.45, gy - sh * 0.45, sw * 0.9, sh * 0.9, size * 0.04);
+    ctx.fillStyle = col;
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
 function getCornerLabel(value) {
   switch (value) {
     case 'skip':
       return 'SKP';
+    case 'skip_everyone':
+      return 'SKP!';
     case 'reverse':
       return 'REV';
+    case 'discard_all':
+      return 'ALL';
     case 'draw2':
       return '+2';
+    case 'draw4':
+      return '+4';
     case 'wild':
       return 'W';
     case 'wild4':
       return '+4';
+    case 'wild_reverse4':
+      return 'R+4';
     case 'wild6':
       return '+6';
     case 'wild8':
       return '+8';
     case 'wild10':
       return '+10';
+    case 'wild15':
+      return '+15';
     case 'wild25':
       return '+25';
+    case 'wild_roulette':
+      return 'RLT';
+    case 'wild_gali':
+      return 'GALI';
     default:
       return String(value);
   }
@@ -329,13 +525,31 @@ function renderCardSprite(card, w, h, dpr) {
   const centerColor = card.color === 'yellow' ? '#2B1A0F' : pal.fill;
   if (card.value === 'skip') {
     drawSkipEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.34, centerColor);
+  } else if (card.value === 'skip_everyone') {
+    drawSkipEveryoneEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.34, centerColor);
   } else if (card.value === 'reverse') {
     drawReverseEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.38, centerColor);
+  } else if (card.value === 'discard_all') {
+    drawDiscardAllEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.38, pal.fill, '#FFF8EA');
   } else if (card.value === 'draw2') {
     drawDrawTwoEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.36, pal.fill, '#FFF8EA');
+  } else if (card.value === 'draw4') {
+    drawDrawFourColoredEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.4, pal.fill, '#FFF8EA');
   } else if (card.value === 'wild4') {
     drawWildFourEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.42);
-  } else if (card.value === 'wild6' || card.value === 'wild8' || card.value === 'wild10' || card.value === 'wild25') {
+  } else if (card.value === 'wild_reverse4') {
+    drawWildReverseFourEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.42);
+  } else if (card.value === 'wild_roulette') {
+    drawWildRouletteEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.42);
+  } else if (card.value === 'wild_gali') {
+    drawWildGaliEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.42);
+  } else if (
+    card.value === 'wild6' ||
+    card.value === 'wild8' ||
+    card.value === 'wild10' ||
+    card.value === 'wild15' ||
+    card.value === 'wild25'
+  ) {
     drawWildMegaPlusEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.44, getCornerLabel(card.value));
   } else if (card.value !== 'wild') {
     const fontSize = Math.round(h * 0.38);
@@ -362,11 +576,11 @@ function renderCardSprite(card, w, h, dpr) {
 
   // Corner indices + accessibility shape dot
   const cornerLabel = getCornerLabel(card.value);
-  const cornerSize = Math.max(9, Math.round(w * (cornerLabel.length >= 3 ? 0.165 : 0.19)));
+  const cornerSize = Math.max(8, Math.round(w * (cornerLabel.length >= 4 ? 0.145 : cornerLabel.length >= 3 ? 0.165 : 0.19)));
   const cOffX = ix + Math.max(4, w * 0.065);
   const cOffY = iy + Math.max(4, h * 0.055);
   const cornerInk =
-    card.value === 'wild6' || card.value === 'wild8' || card.value === 'wild10' || card.value === 'wild25'
+    ['wild_reverse4', 'wild6', 'wild8', 'wild10', 'wild15', 'wild25', 'wild_roulette', 'wild_gali'].includes(card.value)
       ? '#FFD067'
       : pal.ink;
 

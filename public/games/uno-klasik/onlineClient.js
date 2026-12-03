@@ -102,12 +102,16 @@ export class UnoOnlineClient {
   async createRoom({
     hostName,
     maxPlayers = 4,
+    variant = 'classic',
+    deckType = 'classic',
     gameMode = 'quick',
     wildDraw4Rule = 'challenge',
     allowStacking = false,
     initialHandSize = 7,
     finishMode = 'first_win',
     turnSeconds = 20,
+    mercyLimit = 0,
+    enable07Rules = false,
     fillWithBots = false
   }) {
     const data = await this._request('/api/uno/rooms', {
@@ -116,12 +120,16 @@ export class UnoOnlineClient {
       body: {
         hostName,
         maxPlayers,
+        variant,
+        deckType,
         gameMode,
         wildDraw4Rule,
         allowStacking,
         initialHandSize,
         finishMode,
         turnSeconds,
+        mercyLimit,
+        enable07Rules,
         fillWithBots
       }
     });
@@ -280,12 +288,16 @@ export class UnoOnlineClient {
 
   async updateConfig({
     maxPlayers,
+    variant,
+    deckType,
     gameMode,
     wildDraw4Rule,
     allowStacking,
     initialHandSize,
     finishMode,
     turnSeconds,
+    mercyLimit,
+    enable07Rules,
     fillWithBots
   }) {
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/config`, {
@@ -293,12 +305,16 @@ export class UnoOnlineClient {
       body: {
         playerId: this.playerId,
         maxPlayers,
+        variant,
+        deckType,
         gameMode,
         wildDraw4Rule,
         allowStacking,
         initialHandSize,
         finishMode,
         turnSeconds,
+        mercyLimit,
+        enable07Rules,
         fillWithBots
       }
     });

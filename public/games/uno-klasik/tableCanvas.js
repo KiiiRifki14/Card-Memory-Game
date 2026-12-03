@@ -108,6 +108,7 @@ export class UnoTableCanvas {
     this.seatEffects = new Map();
     this.emoteBubbles = new Map();
     this.centerBanner = null;
+    this.revealStrip = null;
     this.newlyDrawnCardId = null;
     this.newlyDrawnUntil = 0;
     this.dealRevealCounts = null;
@@ -213,10 +214,21 @@ export class UnoTableCanvas {
       } else if (opponents.length === 2) {
         anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'left' });
         anchors.set(opponents[1].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'right' });
-      } else if (opponents.length >= 3) {
+      } else if (opponents.length === 3) {
         anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'left' });
         anchors.set(opponents[1].player.id, { x: centerX, y: topSeatY, maxW: 260, compact: false, slot: 'top' });
         anchors.set(opponents[2].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 210, compact: false, slot: 'right' });
+      } else if (opponents.length === 4) {
+        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 196, compact: false, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: centerX - this.width * 0.19, y: topSeatY, maxW: 210, compact: false, slot: 'top_left' });
+        anchors.set(opponents[2].player.id, { x: centerX + this.width * 0.19, y: topSeatY, maxW: 210, compact: false, slot: 'top_right' });
+        anchors.set(opponents[3].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 196, compact: false, slot: 'right' });
+      } else if (opponents.length >= 5) {
+        anchors.set(opponents[0].player.id, { x: sideSeatX, y: sideSeatY, maxW: 186, compact: false, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: centerX - this.width * 0.25, y: topSeatY, maxW: 186, compact: false, slot: 'top_left' });
+        anchors.set(opponents[2].player.id, { x: centerX, y: topSeatY, maxW: 186, compact: false, slot: 'top' });
+        anchors.set(opponents[3].player.id, { x: centerX + this.width * 0.25, y: topSeatY, maxW: 186, compact: false, slot: 'top_right' });
+        anchors.set(opponents[4].player.id, { x: this.width - sideSeatX, y: sideSeatY, maxW: 186, compact: false, slot: 'right' });
       }
     }
 
@@ -289,6 +301,7 @@ export class UnoTableCanvas {
       this.seatEffects.clear();
       this.emoteBubbles.clear();
       this.centerBanner = null;
+      this.revealStrip = null;
       this.dealRevealCounts = null;
       this.dealEndsAt = 0;
       this.lastProcessedEventId = 0;
@@ -310,6 +323,7 @@ export class UnoTableCanvas {
           this.ripples = [];
           this.seatEffects.clear();
           this.centerBanner = null;
+          this.revealStrip = null;
           const dealDelay = this._startDealingAnimation(state);
           this._triggerEventAnimations(ev, prevState, state, dealDelay);
         } else {
@@ -525,12 +539,13 @@ export class UnoTableCanvas {
         const startTime = now + dealIndex * stepMs;
         lastCardStart = startTime;
 
+        const isTopSlot = anchor.slot === 'top' || anchor.slot === 'top_left' || anchor.slot === 'top_right';
         const targetRot =
           anchor.slot === 'left'
             ? Math.PI / 2
             : anchor.slot === 'right'
               ? -Math.PI / 2
-              : anchor.slot === 'top'
+              : isTopSlot
                 ? Math.PI
                 : 0;
 
@@ -539,8 +554,8 @@ export class UnoTableCanvas {
         const spreadX =
           anchor.isViewer
             ? offsetNorm * Math.min(46, metrics.handCardW * 0.56)
-            : anchor.slot === 'top' || anchor.slot === 'mobile_top'
-              ? offsetNorm * (metrics.isMobile ? 4 : 24)
+            : isTopSlot || anchor.slot === 'mobile_top'
+              ? offsetNorm * (metrics.isMobile ? 4 : 20)
               : 0;
         const spreadY = anchor.slot === 'left' || anchor.slot === 'right' ? offsetNorm * 22 : 0;
 
@@ -613,10 +628,17 @@ export class UnoTableCanvas {
     const playEventTypes = new Set([
       'play',
       'skip',
+      'skip_everyone',
       'reverse',
       'draw2',
+      'draw4',
       'draw2_pending',
+      'draw4_pending',
       'stack_draw2',
+      'stack_draw4',
+      'discard_all',
+      'zero_pass',
+      'seven_swap',
       'choosing_color',
       'round_over',
       'game_over'
@@ -664,6 +686,98 @@ export class UnoTableCanvas {
           duration: isViewerSkipped ? 1850 : 1650
         });
         this._spawnRipple(now, discardCx, discardCy, '#FF6B52', 24, 135, 620);
+        break;
+      }
+
+      case 'skip_everyone': {
+        const isSelf = ev.actorId === this.viewerId;
+        this._setSeatEffect(now, ev.actorId, {
+          kind: 'uno',
+          label: 'SKIP SEMUA!',
+          bg: '#2A7A4B',
+          border: '#FFD467',
+          duration: 1650
+        });
+        this._setCenterBanner(now, {
+          icon: 'skip',
+          style: 'skip_zoom',
+          targetPlayerId: ev.actorId,
+          title: 'SKIP SEMUA!',
+          subtitle: isSelf ? 'SEMUA LAWAN DILEWATI! ANDA JALAN LAGI' : `${actorName.toUpperCase()} JALAN LAGI!`,
+          accent: '#FFD067',
+          bg: '#9E241C',
+          duration: 1650
+        });
+        this._spawnRipple(now, discardCx, discardCy, '#FF6B52', 24, 165, 680);
+        break;
+      }
+
+      case 'discard_all': {
+        const colInfo = getActiveColorDisplay(ev.color || state.activeColor);
+        const totalDropped = (ev.discardedExtra || 0) + 1;
+        this._setSeatEffect(now, ev.actorId, {
+          kind: 'uno',
+          label: `BUANG ${totalDropped} KARTU!`,
+          bg: colInfo.fill,
+          border: '#FFD467',
+          ink: colInfo.ink,
+          duration: 1650
+        });
+        this._setCenterBanner(now, {
+          icon: 'wild',
+          title: `BUANG SEMUA (${colInfo.label.toUpperCase()})!`,
+          subtitle: `${actorName} membuang ${totalDropped} kartu sekaligus`,
+          accent: '#FFD067',
+          bg: 'rgba(34, 22, 14, 0.95)',
+          duration: 1550
+        });
+        this._spawnRipple(now, discardCx, discardCy, colInfo.fill, 24, 155, 640);
+        break;
+      }
+
+      case 'zero_pass': {
+        this._setCenterBanner(now, {
+          icon: 'reverse',
+          title: '0 PASS! OPER TANGAN!',
+          subtitle: ev.direction >= 0 ? 'Semua kartu tangan bergeser searah jarum jam' : 'Semua kartu tangan bergeser berlawanan arah',
+          accent: '#FFD067',
+          bg: 'rgba(30, 56, 78, 0.96)',
+          duration: 1800
+        });
+        this._spawnRipple(now, metrics.centerX, metrics.centerY, '#9CD2FF', metrics.ringR * 0.55, metrics.ringR * 1.45, 760);
+        break;
+      }
+
+      case 'seven_swap': {
+        const targetId = ev.targetId;
+        const targetName = this._getPlayerName(state, targetId);
+        if (ev.actorId) {
+          this._setSeatEffect(now, ev.actorId, {
+            kind: 'uno',
+            label: 'TUKAR TANGAN!',
+            bg: '#2A4F6E',
+            border: '#FFD467',
+            duration: 1700
+          });
+        }
+        if (targetId) {
+          this._setSeatEffect(now, targetId, {
+            kind: 'uno',
+            label: 'TERTUKAR!',
+            bg: '#2A4F6E',
+            border: '#FFD467',
+            duration: 1700
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'reverse',
+          title: '7 SWAP! TUKAR TANGAN!',
+          subtitle: `${actorName} bertukar seluruh kartu dengan ${targetName}`,
+          accent: '#9CD2FF',
+          bg: 'rgba(28, 48, 68, 0.96)',
+          duration: 1750
+        });
+        this._spawnRipple(now, discardCx, discardCy, '#9CD2FF', 24, 145, 640);
         break;
       }
 
@@ -727,10 +841,11 @@ export class UnoTableCanvas {
       }
 
       case 'draw2':
+      case 'draw4':
       case 'opener_draw2':
       case 'wild4':
       case 'wild_plus': {
-        const count = ev.drawnCount || (ev.type === 'wild4' ? 4 : 2);
+        const count = ev.drawnCount || (ev.type === 'wild4' || ev.type === 'draw4' ? 4 : 2);
         const victimId = ev.victimId;
         const victimName = this._getPlayerName(state, victimId);
         const isViewerVictim = victimId === this.viewerId;
@@ -760,17 +875,30 @@ export class UnoTableCanvas {
       }
 
       case 'stack_draw2':
+      case 'stack_draw4':
       case 'stack_wild4':
+      case 'stack_wild_reverse4':
       case 'stack_wild_plus': {
         const total = ev.pendingDrawCount || state.pendingDrawCount || 2;
-        const maxCap = state.maxStackPenalty || 100;
-        const atCap = total >= maxCap;
-        const victimId = state.currentPlayerId;
+        const maxCap = state.maxStackPenalty || 0;
+        const atCap = maxCap > 0 && total >= maxCap;
+        const victimId = ev.victimId || state.currentPlayerId;
         const victimName = this._getPlayerName(state, victimId);
         const isViewerVictim = victimId === this.viewerId;
+        if (ev.type === 'stack_wild_reverse4') {
+          const dir = state.direction >= 0 ? 1 : -1;
+          this.reverseFlash = 1.1;
+          this.spinBoost = dir * 6.0;
+        }
         this._setCenterBanner(now, {
           icon: 'penalty',
-          title: atCap ? `MAKSIMAL +${total}!` : total >= 10 ? `MEGA TUMPUK +${total}!` : `TUMPUKAN +${total}!`,
+          title: atCap
+            ? `MAKSIMAL +${total}!`
+            : ev.type === 'stack_wild_reverse4'
+              ? `REVERSE +4 · TOTAL +${total}!`
+              : total >= 10
+                ? `MEGA TUMPUK +${total}!`
+                : `TUMPUKAN +${total}!`,
           subtitle: atCap
             ? isViewerVictim
               ? `Batas +${maxCap} tercapai! Wajib ambil +${total} kartu!`
@@ -783,6 +911,74 @@ export class UnoTableCanvas {
           duration: total >= 10 ? 1850 : 1550
         });
         this._spawnRipple(now, discardCx, discardCy, atCap ? '#FF5C46' : '#FFD067', 26, total >= 10 ? 160 : 132, 660);
+        break;
+      }
+
+      case 'wild_roulette_resolved':
+      case 'wild_gali_resolved': {
+        const isGali = ev.type === 'wild_gali_resolved';
+        const victimId = ev.victimId;
+        const victimName = this._getPlayerName(state, victimId);
+        const colInfo = getActiveColorDisplay(ev.color || state.activeColor);
+        const revealed = Array.isArray(ev.revealedCards)
+          ? ev.revealedCards
+          : state.lastRevealDraw?.cards || [];
+        const count = ev.drawnCount || revealed.length || 1;
+        if (victimId) {
+          this._spawnDrawFlights(now, victimId, count, metrics);
+          this._setSeatEffect(now, victimId, {
+            kind: 'penalty',
+            label: `${isGali ? 'GALI' : 'ROULETTE'} +${count}`,
+            bg: '#B8332A',
+            border: '#FFD467',
+            duration: 2100
+          });
+        }
+        if (revealed.length > 0) {
+          this.revealStrip = {
+            title: `${isGali ? 'WILD GALI' : 'COLOR ROULETTE'} (${colInfo.label.toUpperCase()}) · ${victimName} +${count}`,
+            targetColor: colInfo.fill,
+            cards: revealed,
+            startTime: now,
+            duration: 2900
+          };
+        }
+        this._setCenterBanner(now, {
+          icon: 'wild',
+          title: isGali ? `WILD GALI · +${count}!` : `ROULETTE · +${count}!`,
+          subtitle: `${victimName} menarik ${count} kartu hingga warna ${colInfo.label}`,
+          accent: '#FFD067',
+          bg: 'rgba(104, 24, 18, 0.95)',
+          duration: 1850
+        });
+        this._spawnRipple(now, discardCx, discardCy, colInfo.fill, 24, 145, 680);
+        break;
+      }
+
+      case 'mercy_eliminated': {
+        const victimId = ev.victimId || ev.actorId;
+        const victimName = this._getPlayerName(state, victimId);
+        const isSelf = victimId === this.viewerId;
+        if (victimId) {
+          this._setSeatEffect(now, victimId, {
+            kind: 'penalty',
+            label: 'TERSINGKIR!',
+            bg: '#7A1612',
+            border: '#FFD467',
+            duration: 2400
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'penalty',
+          title: 'NO MERCY! TERSINGKIR!',
+          subtitle: isSelf
+            ? `Kartu Anda mencapai batas ${ev.mercyLimit || state.mercyLimit}!`
+            : `${victimName} mencapai batas ${ev.mercyLimit || state.mercyLimit} kartu dan tersingkir!`,
+          accent: '#FF7058',
+          bg: 'rgba(122, 18, 14, 0.97)',
+          duration: 2250
+        });
+        this._spawnRipple(now, metrics.centerX, metrics.centerY, '#FF5C46', 30, 175, 720);
         break;
       }
 
@@ -1029,7 +1225,25 @@ export class UnoTableCanvas {
     const hand = this._getViewerHand();
     if (!hand.length) {
       const viewerSeat = state.players?.find((p) => p.id === this.viewerId);
-      if (viewerSeat?.finished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
+      if (viewerSeat?.eliminated && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
+        const bw = Math.min(this.width - 48, 410);
+        const bh = 48;
+        const bx = (this.width - bw) / 2;
+        const by = this.height - bh - 24;
+        ctx.save();
+        drawRoundedRect(ctx, bx, by, bw, bh, 16);
+        ctx.fillStyle = 'rgba(110, 24, 18, 0.94)';
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#FF755D';
+        ctx.stroke();
+        ctx.fillStyle = '#FFF7E4';
+        ctx.font = '800 14px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`ANDA TERSINGKIR (NO MERCY) · MENONTON SISA PEMAIN`, bx + bw / 2, by + bh / 2 + 1, bw - 24);
+        ctx.restore();
+      } else if (viewerSeat?.finished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
         const bw = Math.min(this.width - 48, 390);
         const bh = 48;
         const bx = (this.width - bw) / 2;
@@ -1279,6 +1493,13 @@ export class UnoTableCanvas {
       this._dirty = true;
     }
 
+    if (this.revealStrip) {
+      if (now >= this.revealStrip.startTime && now - this.revealStrip.startTime >= this.revealStrip.duration) {
+        this.revealStrip = null;
+      }
+      this._dirty = true;
+    }
+
     if (this.newlyDrawnCardId && now < this.newlyDrawnUntil) {
       this._dirty = true;
     } else if (this.newlyDrawnCardId) {
@@ -1318,15 +1539,18 @@ export class UnoTableCanvas {
   _drawOpponentSeat(ctx, seat, anchor, { isActiveTurn = false, isVulnerable = false }, now) {
     const p = seat.player;
     const isSurrendered = Boolean(p.surrendered);
+    const isEliminated = Boolean(p.eliminated);
     const isFinished = Boolean(p.finished);
+    const isOut = isSurrendered || isEliminated || isFinished;
     const slot = anchor.slot || (anchor.compact ? 'mobile_top' : 'top');
+    const isTopSlot = slot === 'top' || slot === 'top_left' || slot === 'top_right';
     const compact = slot === 'mobile_top';
     const rawEffect = this.seatEffects.get(p.id);
     const effect = rawEffect && now >= rawEffect.startTime ? rawEffect : null;
 
     // Progressive card count while round-start dealing animation is running
     const isDealing = Boolean(this.dealRevealCounts);
-    const displayCount = isSurrendered || isFinished
+    const displayCount = isOut
       ? 0
       : isDealing
         ? Math.min(p.cardCount || 0, this.dealRevealCounts.get(p.id) || 0)
@@ -1341,22 +1565,26 @@ export class UnoTableCanvas {
       }
     }
 
-    const isAlert = Boolean(effect && (effect.kind === 'skip' || effect.kind === 'penalty'));
+    const mercyLimit = this.state?.mercyLimit || 0;
+    const nearMercy = mercyLimit > 0 && !isOut && displayCount >= mercyLimit - 5;
+    const isAlert = Boolean((effect && (effect.kind === 'skip' || effect.kind === 'penalty')) || nearMercy);
     const dots = '.'.repeat(1 + (Math.floor(this.pulseClock * 2.5) % 3));
-    const tagName = p.name.length > 13 ? `${p.name.slice(0, 12)}...` : p.name;
-    let countLabel = `${displayCount} kartu`;
+    const tagName = p.name.length > 12 ? `${p.name.slice(0, 11)}...` : p.name;
+    const countUnit = mercyLimit > 0 ? `${displayCount}/${mercyLimit}` : `${displayCount} kartu`;
+    let countLabel = countUnit;
     if (isSurrendered) countLabel = 'Menyerah';
+    else if (isEliminated) countLabel = 'Tersingkir';
     else if (isFinished) countLabel = `Juara ${p.finishRank || 1}`;
     else if (!p.connected && !p.isBot) countLabel = `${displayCount} krt · Off`;
-    else if (isActiveTurn && !isDealing) countLabel = compact ? `${displayCount} krt · Jalan${dots}` : `${displayCount} kartu · Jalan${dots}`;
+    else if (isActiveTurn && !isDealing) countLabel = compact ? `${displayCount} krt · Jalan${dots}` : `${countUnit} · Jalan${dots}`;
 
     ctx.save();
 
-    const pColors = ['#C6422C', '#2D6FA8', '#22794B', '#9C5B1A'];
-    const pAccent = pColors[(seat.index || 0) % 4];
+    const pColors = ['#C6422C', '#2D6FA8', '#22794B', '#9C5B1A', '#1C7C7B', '#843B76'];
+    const pAccent = pColors[(seat.index || 0) % pColors.length];
     const hasCooldown =
       isActiveTurn &&
-      !isSurrendered &&
+      !isOut &&
       !isDealing &&
       this.turnCooldownSeatId === p.id &&
       this.turnCooldownEndsAt > now &&
@@ -1372,14 +1600,15 @@ export class UnoTableCanvas {
     let badgeFloatX = anchor.x;
     let badgeFloatY = anchor.y + 42;
 
-    if (slot === 'top') {
+    if (isTopSlot) {
       // Clean horizontal row of real UNO card backs along top wooden rim
-      const cw = 44;
-      const ch = 62;
-      const visCount = Math.min(10, displayCount);
+      const narrowTop = anchor.maxW && anchor.maxW < 230;
+      const cw = narrowTop ? 36 : 44;
+      const ch = narrowTop ? 52 : 62;
+      const visCount = Math.min(narrowTop ? 7 : 10, displayCount);
       if (visCount > 0) {
-        const maxSpan = Math.min(this.width * 0.38, 310);
-        const step = visCount <= 1 ? 0 : Math.min(28, Math.max(15, (maxSpan - cw) / (visCount - 1)));
+        const maxSpan = narrowTop ? Math.min(anchor.maxW - 12, 185) : Math.min(this.width * 0.38, 310);
+        const step = visCount <= 1 ? 0 : Math.min(26, Math.max(13, (maxSpan - cw) / (visCount - 1)));
         const totalW = cw + step * Math.max(0, visCount - 1);
         const startX = anchor.x - totalW / 2 + shakeX;
         const cardCenterY = Math.max(36, anchor.y - 12);
@@ -1393,10 +1622,12 @@ export class UnoTableCanvas {
           ctx.restore();
         }
       }
-      pillW = Math.min(256, Math.max(186, 132 + tagName.length * 7));
+      pillW = narrowTop
+        ? Math.min(anchor.maxW, Math.max(144, 108 + tagName.length * 6))
+        : Math.min(256, Math.max(186, 132 + tagName.length * 7));
       pillH = 38;
       pillX = anchor.x - pillW / 2 + shakeX;
-      pillY = Math.max(72, anchor.y + 22);
+      pillY = Math.max(70, anchor.y + 20);
       badgeFloatX = anchor.x + shakeX;
       badgeFloatY = pillY + pillH + 15;
     } else if (slot === 'left' || slot === 'right') {
@@ -1464,16 +1695,18 @@ export class UnoTableCanvas {
     drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 13);
     ctx.fillStyle = isSurrendered
       ? 'rgba(42, 27, 17, 0.78)'
-      : isFinished
-        ? 'rgba(27, 82, 52, 0.92)'
-        : isAlert
-          ? 'rgba(116, 30, 24, 0.94)'
-          : isActiveTurn && !isDealing
-            ? '#3B2414'
-            : 'rgba(24, 15, 9, 0.88)';
+      : isEliminated
+        ? 'rgba(64, 20, 18, 0.85)'
+        : isFinished
+          ? 'rgba(27, 82, 52, 0.92)'
+          : isAlert
+            ? 'rgba(116, 30, 24, 0.94)'
+            : isActiveTurn && !isDealing
+              ? '#3B2414'
+              : 'rgba(24, 15, 9, 0.88)';
     ctx.fill();
-    ctx.lineWidth = (isActiveTurn && !isDealing) || effect || isFinished ? 2.2 : 1.4;
-    ctx.strokeStyle = isAlert
+    ctx.lineWidth = (isActiveTurn && !isDealing) || effect || isFinished || isEliminated ? 2.2 : 1.4;
+    ctx.strokeStyle = isAlert || isEliminated
       ? '#FF755D'
       : isFinished
         ? '#FFD067'
@@ -1492,14 +1725,14 @@ export class UnoTableCanvas {
     ctx.save();
     ctx.beginPath();
     ctx.arc(avCx, avCy, avR, 0, Math.PI * 2);
-    ctx.fillStyle = isSurrendered ? '#4D3C2E' : pAccent;
+    ctx.fillStyle = isSurrendered || isEliminated ? '#4D3C2E' : pAccent;
     ctx.fill();
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = 'rgba(255, 247, 228, 0.5)';
     ctx.stroke();
 
     // Cooldown ring wrapping avatar edge when active turn has countdown
-    if (isActiveTurn && !isSurrendered && !isDealing) {
+    if (isActiveTurn && !isOut && !isDealing) {
       const ringR = avR + 2.5;
       ctx.beginPath();
       ctx.arc(avCx, avCy, ringR, 0, Math.PI * 2);
@@ -1529,33 +1762,33 @@ export class UnoTableCanvas {
     const textStartX = avCx + avR + (compact ? 7 : 10);
     const textAreaW = Math.max(36, pillX + pillW - textStartX - 8);
 
-    if (slot === 'top') {
+    if (isTopSlot) {
       // Top profile pill: crisp Name on top + Card count / timer below
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = isSurrendered ? '#BCA78C' : '#FFF7E4';
+      ctx.fillStyle = isOut ? '#BCA78C' : '#FFF7E4';
       ctx.font = '800 12px "Nunito", sans-serif';
       ctx.fillText(tagName, textStartX, pillY + 5, textAreaW);
 
       ctx.font = '800 11px "Baloo 2", sans-serif';
-      ctx.fillStyle = isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
+      ctx.fillStyle = nearMercy || isEliminated ? '#FF8B73' : isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
       const botMeta = hasCooldown ? `${countLabel} · ${cooldownSec}d` : countLabel;
       ctx.fillText(botMeta, textStartX, pillY + 20, textAreaW);
     } else {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = isSurrendered ? '#BCA78C' : '#FFF7E4';
+      ctx.fillStyle = isOut ? '#BCA78C' : '#FFF7E4';
       ctx.font = `800 ${compact ? 10.5 : 12.5}px "Nunito", sans-serif`;
       ctx.fillText(tagName, textStartX, pillY + (compact ? 5 : 6), textAreaW);
 
       ctx.font = `800 ${compact ? 10 : 11.5}px "Baloo 2", sans-serif`;
-      ctx.fillStyle = isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
+      ctx.fillStyle = nearMercy || isEliminated ? '#FF8B73' : isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
       const metaLine = hasCooldown ? `${displayCount} krt · ${cooldownSec}d` : countLabel;
       ctx.fillText(metaLine, textStartX, pillY + (compact ? 20 : 22), textAreaW);
     }
 
     // UNO! or LUPA UNO! badge
-    if (!isSurrendered && !isDealing && p.cardCount === 1) {
+    if (!isOut && !isDealing && p.cardCount === 1) {
       const badgeText = isVulnerable ? 'LUPA UNO!' : p.hasCalledUno ? 'UNO!' : '';
       if (badgeText) {
         const bwBadge = isVulnerable ? 64 : 42;
@@ -1841,7 +2074,25 @@ export class UnoTableCanvas {
 
     if (!hand.length) {
       const viewerSeat = state.players?.find((p) => p.id === this.viewerId);
-      if (viewerSeat?.finished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
+      if (viewerSeat?.eliminated && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
+        const bw = Math.min(this.width - 48, 410);
+        const bh = 48;
+        const bx = (this.width - bw) / 2;
+        const by = this.height - bh - 24;
+        ctx.save();
+        drawRoundedRect(ctx, bx, by, bw, bh, 16);
+        ctx.fillStyle = 'rgba(110, 24, 18, 0.94)';
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#FF755D';
+        ctx.stroke();
+        ctx.fillStyle = '#FFF7E4';
+        ctx.font = '800 14px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`ANDA TERSINGKIR (NO MERCY) · MENONTON SISA PEMAIN`, bx + bw / 2, by + bh / 2 + 1, bw - 24);
+        ctx.restore();
+      } else if (viewerSeat?.finished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
         const bw = Math.min(this.width - 48, 390);
         const bh = 48;
         const bx = (this.width - bw) / 2;
@@ -2118,7 +2369,7 @@ export class UnoTableCanvas {
         bx = metrics.isMobile ? metrics.centerX : Math.max(138, metrics.centerX - 110);
         by = this.height - metrics.handCardH - (metrics.isMobile ? 46 : 56);
         tailDir = 'down';
-      } else if (anchor.slot === 'top') {
+      } else if (anchor.slot === 'top' || anchor.slot === 'top_left' || anchor.slot === 'top_right') {
         bx = anchor.x;
         by = 114;
         tailDir = 'up';
@@ -2260,6 +2511,61 @@ export class UnoTableCanvas {
       return { scale: 1 - ep * 0.22, shakeX: 0, shakeY: 0, rot: 0 };
     }
     return { scale: 1, shakeX: 0, shakeY: 0, rot: 0 };
+  }
+
+  _drawRevealStrip(ctx, metrics, now) {
+    const strip = this.revealStrip;
+    if (!strip || !Array.isArray(strip.cards) || strip.cards.length === 0) return;
+    if (now < strip.startTime) return;
+    const elapsed = now - strip.startTime;
+    const prog = Math.max(0, Math.min(1, elapsed / strip.duration));
+    const alpha = prog > 0.8 ? Math.max(0, 1 - (prog - 0.8) / 0.2) : 1;
+
+    const maxShow = metrics.isMobile ? 5 : 7;
+    const shown = strip.cards.slice(-maxShow);
+    const extraCount = Math.max(0, strip.cards.length - shown.length);
+    const cw = metrics.isMobile ? 34 : 42;
+    const ch = metrics.isMobile ? 48 : 60;
+    const gap = 6;
+    const cardsW = shown.length * cw + Math.max(0, shown.length - 1) * gap + (extraCount > 0 ? 36 : 0);
+    const boxW = Math.max(metrics.isMobile ? 220 : 280, cardsW + 28);
+    const boxH = ch + 34;
+    const bx = Math.max(12, Math.min(this.width - boxW - 12, metrics.centerX - boxW / 2));
+    const by = Math.max(82, metrics.centerY + metrics.centerCardH * 0.68);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    drawRoundedRect(ctx, bx, by, boxW, boxH, 16);
+    ctx.fillStyle = 'rgba(22, 13, 8, 0.94)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = strip.targetColor || '#FFD067';
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFD067';
+    ctx.font = `800 ${metrics.isMobile ? 10 : 11.5}px "Nunito", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(strip.title, bx + boxW / 2, by + 7, boxW - 20);
+
+    let sx = bx + (boxW - cardsW) / 2;
+    const sy = by + 25;
+    if (extraCount > 0) {
+      ctx.fillStyle = '#FFF7E4';
+      ctx.font = '800 12px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`+${extraCount}`, sx + 14, sy + ch / 2);
+      sx += 36;
+    }
+    for (let i = 0; i < shown.length; i += 1) {
+      drawUnoCardFace(ctx, shown[i], sx + i * (cw + gap), sy, cw, ch, {
+        playable: i === shown.length - 1,
+        isViewerTurn: false,
+        dpr: this.dpr
+      });
+    }
+    ctx.restore();
   }
 
   _drawCenterBanner(ctx, metrics, now) {
@@ -2678,8 +2984,14 @@ export class UnoTableCanvas {
       viewerPlayer &&
       state.currentPlayerId === viewerPlayer.id &&
       !viewerPlayer.surrendered &&
+      !viewerPlayer.eliminated &&
       !viewerPlayer.finished;
     const opponents = this._getRelativeOpponents(state);
+    const vulnIds = Array.isArray(state.unoVulnerablePlayerIds)
+      ? state.unoVulnerablePlayerIds
+      : state.unoVulnerablePlayerId
+        ? [state.unoVulnerablePlayerId]
+        : [];
 
     // Draw opponent seats
     opponents.forEach((opp) => {
@@ -2690,8 +3002,12 @@ export class UnoTableCanvas {
         opp,
         anchor,
         {
-          isActiveTurn: state.currentPlayerId === opp.player.id && !opp.player.surrendered && !opp.player.finished,
-          isVulnerable: state.unoVulnerablePlayerId === opp.player.id
+          isActiveTurn:
+            state.currentPlayerId === opp.player.id &&
+            !opp.player.surrendered &&
+            !opp.player.eliminated &&
+            !opp.player.finished,
+          isVulnerable: vulnIds.includes(opp.player.id)
         },
         now
       );
@@ -2711,6 +3027,9 @@ export class UnoTableCanvas {
 
     // Draw player emote speech bubbles
     this._drawEmoteBubbles(ctx, metrics, now);
+
+    // Draw public card-reveal strip (Wild Roulette / Wild Gali)
+    this._drawRevealStrip(ctx, metrics, now);
 
     // Draw unmistakable center event stamp (UNO!, SKIP!, BALIK ARAH!, KENA +2!, WARNA!)
     this._drawCenterBanner(ctx, metrics, now);

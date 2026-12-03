@@ -295,9 +295,11 @@ const el = {
   unoLocalForm: document.getElementById('uno-local-form'),
   unoSeatCountGrid: document.getElementById('uno-seat-count-grid'),
   unoInputP1Name: document.getElementById('uno-input-p1-name'),
+  unoSummaryVariant: document.getElementById('uno-summary-variant'),
   unoSummaryHand: document.getElementById('uno-summary-hand'),
   unoSummaryFinish: document.getElementById('uno-summary-finish'),
   unoSummaryMode: document.getElementById('uno-summary-mode'),
+  unoSummaryWd4Row: document.getElementById('uno-summary-wd4-row'),
   unoSummaryWd4: document.getElementById('uno-summary-wd4'),
   unoSummaryStack: document.getElementById('uno-summary-stack'),
 
@@ -310,15 +312,29 @@ const el = {
   unoCreateRoomBtn: document.getElementById('uno-create-room-btn'),
   unoSwitchToJoinBtn: document.getElementById('uno-switch-to-join-btn'),
 
+  unoVariantHint: document.getElementById('uno-variant-hint'),
+  unoVariantGrid: document.getElementById('uno-variant-grid'),
   unoHandGrid: document.getElementById('uno-hand-grid'),
   unoHandSlider: document.getElementById('uno-hand-slider'),
   unoHandNumber: document.getElementById('uno-hand-number'),
   unoHandSummary: document.getElementById('uno-hand-summary'),
+  unoDeckCard: document.getElementById('uno-deck-card'),
+  unoDeckGrid: document.getElementById('uno-deck-grid'),
+  unoMercyCard: document.getElementById('uno-mercy-card'),
+  unoMercyGrid: document.getElementById('uno-mercy-grid'),
+  unoMercySlider: document.getElementById('uno-mercy-slider'),
+  unoMercyNumber: document.getElementById('uno-mercy-number'),
+  unoMercySummary: document.getElementById('uno-mercy-summary'),
   unoFinishGrid: document.getElementById('uno-finish-grid'),
   unoModeGrid: document.getElementById('uno-mode-grid'),
+  unoModePointsLabel: document.getElementById('uno-mode-points-label'),
   unoTurnGrid: document.getElementById('uno-turn-grid'),
+  unoWd4Card: document.getElementById('uno-wd4-card'),
   unoWd4Grid: document.getElementById('uno-wd4-grid'),
+  unoStackCard: document.getElementById('uno-stack-card'),
   unoStackToggle: document.getElementById('uno-stack-toggle'),
+  uno07Card: document.getElementById('uno-07-card'),
+  uno07Toggle: document.getElementById('uno-07-toggle'),
 
   unoJoinStage: document.getElementById('uno-join-stage'),
   unoJoinForm: document.getElementById('uno-join-form'),
@@ -338,17 +354,32 @@ const el = {
   unoLobbyWaitNote: document.getElementById('uno-lobby-wait-note'),
   unoLobbyReadyBtn: document.getElementById('uno-lobby-ready-btn'),
   unoLobbyStartBtn: document.getElementById('uno-lobby-start-btn'),
+  unoLobbyVariantHint: document.getElementById('uno-lobby-variant-hint'),
+  unoLobbyVariantGrid: document.getElementById('uno-lobby-variant-grid'),
   unoLobbyHandGrid: document.getElementById('uno-lobby-hand-grid'),
   unoLobbyHandSlider: document.getElementById('uno-lobby-hand-slider'),
   unoLobbyHandNumber: document.getElementById('uno-lobby-hand-number'),
   unoLobbyHandSummary: document.getElementById('uno-lobby-hand-summary'),
+  unoLobbyDeckCard: document.getElementById('uno-lobby-deck-card'),
+  unoLobbyDeckGrid: document.getElementById('uno-lobby-deck-grid'),
+  unoLobbyMercyCard: document.getElementById('uno-lobby-mercy-card'),
+  unoLobbyMercyGrid: document.getElementById('uno-lobby-mercy-grid'),
+  unoLobbyMercySlider: document.getElementById('uno-lobby-mercy-slider'),
+  unoLobbyMercyNumber: document.getElementById('uno-lobby-mercy-number'),
+  unoLobbyMercySummary: document.getElementById('uno-lobby-mercy-summary'),
   unoLobbyFinishGrid: document.getElementById('uno-lobby-finish-grid'),
   unoLobbyModeGrid: document.getElementById('uno-lobby-mode-grid'),
+  unoLobbyPointsBtn: document.getElementById('uno-lobby-points-btn'),
   unoLobbyTurnGrid: document.getElementById('uno-lobby-turn-grid'),
+  unoLobbyWd4Card: document.getElementById('uno-lobby-wd4-card'),
   unoLobbyWd4Grid: document.getElementById('uno-lobby-wd4-grid'),
+  unoLobbyStackCard: document.getElementById('uno-lobby-stack-card'),
   unoLobbyStackToggle: document.getElementById('uno-lobby-stack-toggle'),
+  unoLobby07Card: document.getElementById('uno-lobby-07-card'),
+  unoLobby07Toggle: document.getElementById('uno-lobby-07-toggle'),
   unoLobbyBotsToggle: document.getElementById('uno-lobby-bots-toggle'),
 
+  unoPlayTitle: document.querySelector('#view-uno-play .play-title'),
   unoPlayMeta: document.getElementById('uno-play-meta'),
   unoHudPlayers: document.getElementById('uno-hud-players'),
   unoConnInfo: document.getElementById('uno-conn-info'),
@@ -373,6 +404,7 @@ const el = {
   unoViewerAvatarBadge: document.getElementById('uno-viewer-avatar-badge'),
   unoViewerTimerBadge: document.getElementById('uno-viewer-timer-badge'),
   unoViewerName: document.getElementById('uno-viewer-name'),
+  unoViewerMercyChip: document.getElementById('uno-viewer-mercy-chip'),
   unoViewerWinChip: document.getElementById('uno-viewer-win-chip'),
   unoDrawBtn: document.getElementById('uno-draw-btn'),
   unoPlayDrawnBtn: document.getElementById('uno-play-drawn-btn'),
@@ -381,6 +413,7 @@ const el = {
   unoCatchBtn: document.getElementById('uno-catch-btn'),
 
   unoColorModal: document.getElementById('uno-color-modal'),
+  unoColorPrompt: document.getElementById('uno-color-prompt'),
   unoChallengeModal: document.getElementById('uno-challenge-modal'),
   unoChallengeDesc: document.getElementById('uno-challenge-desc'),
   unoChallengeAcceptBtn: document.getElementById('uno-challenge-accept-btn'),
@@ -447,16 +480,20 @@ const appState = {
   seqTileCount: 6,
   seqSpeedMode: 'normal',
 
-  // UNO Klasik state
+  // UNO Klasik & No Mercy state
   unoSetupMode: 'solo', // 'solo' | 'online_create' | 'online_join'
-  unoSeatCount: 4,
-  unoOnlineSeats: 4,
+  unoVariant: 'classic', // 'classic' | 'no_mercy' | 'custom'
+  unoDeckType: 'classic', // 'classic' | 'extreme' | 'no_mercy'
+  unoSeatCount: 4, // 2..6
+  unoOnlineSeats: 4, // 2..6
   unoInitialHandSize: 7, // 5..20
+  unoMercyLimit: 25, // 0 (off) or 15..100
+  unoEnable07Rules: false,
   unoFinishMode: 'first_win', // 'first_win' | 'last_loser'
   unoTurnSeconds: 20, // 0 (bebas) | 10..60
-  unoGameMode: 'quick', // 'quick' | 'points500'
+  unoGameMode: 'quick', // 'quick' | 'points500' | 'points1000'
   unoWildDraw4Rule: 'challenge', // 'challenge' | 'strict'
-  unoAllowStacking: true,
+  unoAllowStacking: false,
   unoFillWithBots: false,
   unoActiveMode: 'solo', // 'solo' | 'online'
   unoState: null,
@@ -1864,6 +1901,42 @@ function normalizeUnoInitialHand(val) {
   return Math.max(5, Math.min(20, Math.round(num)));
 }
 
+function normalizeUnoSeats(val, fallback = 4) {
+  const num = Number(val);
+  if (!Number.isInteger(num) || num < 2 || num > 6) return fallback;
+  return num;
+}
+
+function syncUnoSeatPills(gridEl, count, disabled = false, minAllowed = 2) {
+  if (!gridEl) return;
+  const normalized = normalizeUnoSeats(count);
+  gridEl.querySelectorAll('.count-pill').forEach((btn) => {
+    const val = Number(btn.dataset.players || btn.dataset.seats);
+    btn.classList.toggle('is-selected', val === normalized);
+    btn.disabled = disabled || val < minAllowed;
+  });
+}
+
+function normalizeUnoMercy(val, allowZero = true) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 25;
+  if (num <= 0) return allowZero ? 0 : 25;
+  return Math.max(15, Math.min(100, Math.round(num)));
+}
+
+function formatUnoMercyLabel(limit) {
+  if (!limit || limit <= 0) return 'Mati';
+  if (limit === 25) return '25 Kartu (Resmi)';
+  if (limit === 50) return '50 Kartu (Varian)';
+  return `${limit} Kartu (Varian)`;
+}
+
+function getUnoVariantTitle(variant) {
+  if (variant === 'no_mercy') return 'UNO No Mercy';
+  if (variant === 'custom') return 'UNO Kustom';
+  return 'UNO Klasik';
+}
+
 function normalizeUnoTurnSec(val) {
   const num = Number(val);
   if (!Number.isFinite(num)) return 20;
@@ -1875,9 +1948,54 @@ function formatUnoTurnLabel(sec) {
   return sec <= 0 ? 'Bebas' : `${sec}d`;
 }
 
-function refreshUnoSetupDisplays() {
+function getEffectiveUnoSetupValues() {
   const handSize = normalizeUnoInitialHand(appState.unoInitialHandSize);
   const turnSec = normalizeUnoTurnSec(appState.unoTurnSeconds);
+  const variant = appState.unoVariant || 'classic';
+
+  let deckType = appState.unoDeckType || 'classic';
+  let allowStacking = Boolean(appState.unoAllowStacking);
+  let mercyLimit = normalizeUnoMercy(appState.unoMercyLimit, true);
+  let enable07Rules = Boolean(appState.unoEnable07Rules);
+  let wildDraw4Rule = appState.unoWildDraw4Rule === 'strict' ? 'strict' : 'challenge';
+
+  if (variant === 'classic') {
+    deckType = 'classic';
+    allowStacking = false;
+    mercyLimit = 0;
+    enable07Rules = false;
+  } else if (variant === 'no_mercy') {
+    deckType = 'no_mercy';
+    allowStacking = true;
+    mercyLimit = normalizeUnoMercy(appState.unoMercyLimit, false);
+    enable07Rules = true;
+    wildDraw4Rule = 'none';
+  } else {
+    if (deckType === 'no_mercy') {
+      wildDraw4Rule = 'none';
+    }
+  }
+
+  const uses1000Target = variant === 'no_mercy' || deckType === 'no_mercy' || mercyLimit > 0;
+  const isPoints = appState.unoGameMode === 'points500' || appState.unoGameMode === 'points1000';
+  const gameMode = isPoints ? (uses1000Target ? 'points1000' : 'points500') : 'quick';
+
+  return {
+    variant,
+    deckType,
+    handSize,
+    turnSec,
+    allowStacking,
+    mercyLimit,
+    enable07Rules,
+    wildDraw4Rule,
+    gameMode,
+    pointTarget: uses1000Target ? 1000 : 500
+  };
+}
+
+function refreshUnoSetupDisplays() {
+  const cfg = getUnoVariantTitle ? getEffectiveUnoSetupValues() : null;
   const effectiveSeats =
     appState.unoSetupMode === 'online_create' ? appState.unoOnlineSeats : appState.unoSeatCount;
   const allowLastLoser = effectiveSeats >= 3;
@@ -1886,22 +2004,79 @@ function refreshUnoSetupDisplays() {
   }
 
   const finishLabel = appState.unoFinishMode === 'last_loser' ? 'Sampai Sisa 1 Kalah' : '1 Pemenang Cepat';
-  const modeShort = appState.unoGameMode === 'points500' ? '500 Poin' : 'Quick Match';
-  const wd4Label = appState.unoWildDraw4Rule === 'strict' ? 'Strict (Ketat)' : 'Challenge (Boleh Bluff)';
-  const stackLabel = appState.unoAllowStacking ? 'Nyala (+2 s/d +25 · 2 Dek)' : 'Mati (108 Kartu Klasik)';
+  const isPointsMode = cfg.gameMode !== 'quick';
+  const modeShort = isPointsMode ? `${cfg.pointTarget} Poin` : 'Quick Match';
+  const variantTitle = getUnoVariantTitle(cfg.variant);
+  const wd4Label = cfg.wildDraw4Rule === 'strict' ? 'Strict (Ketat)' : 'Challenge (Boleh Bluff)';
+  const deckLabelMap = { classic: '108 Kartu Klasik', extreme: '227 Kartu Ekstrem', no_mercy: '178 Kartu No Mercy' };
+  const stackLabel =
+    cfg.variant === 'no_mercy'
+      ? `Tumpuk Nyala · Mercy ${cfg.mercyLimit}`
+      : cfg.variant === 'classic'
+        ? 'Mati (108 Kartu Klasik)'
+        : `${deckLabelMap[cfg.deckType]} · ${cfg.allowStacking ? 'Tumpuk Nyala' : 'Tumpuk Mati'}${
+            cfg.mercyLimit > 0 ? ` · Mercy ${cfg.mercyLimit}` : ''
+          }`;
 
-  el.unoSeatCountGrid.querySelectorAll('.count-pill').forEach((btn) => {
-    btn.classList.toggle('is-selected', Number(btn.dataset.seats) === appState.unoSeatCount);
+  syncUnoSeatPills(el.unoSeatCountGrid, appState.unoSeatCount, false);
+  syncUnoSeatPills(el.unoOnlineSeatsGrid, appState.unoOnlineSeats, false);
+
+  el.unoVariantGrid?.querySelectorAll('.uno-variant-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.variant === cfg.variant);
   });
-  syncPlayerCountPills(el.unoOnlineSeatsGrid, appState.unoOnlineSeats, false);
+  if (el.unoVariantHint) {
+    el.unoVariantHint.textContent =
+      cfg.variant === 'no_mercy'
+        ? '178 Kartu · 0/7 · Stacking · Mercy'
+        : cfg.variant === 'custom'
+          ? 'Atur Dek, Stacking, 0/7 & Mercy'
+          : '108 Kartu Resmi Mattel';
+  }
 
   el.unoHandGrid.querySelectorAll('.count-pill').forEach((btn) => {
-    btn.classList.toggle('is-selected', Number(btn.dataset.hand) === handSize);
+    btn.classList.toggle('is-selected', Number(btn.dataset.hand) === cfg.handSize);
   });
-  el.unoHandSlider.value = String(handSize);
-  el.unoHandNumber.value = String(handSize);
+  el.unoHandSlider.value = String(cfg.handSize);
+  el.unoHandNumber.value = String(cfg.handSize);
   el.unoHandSummary.textContent =
-    handSize === 7 ? '7 kartu (Standar)' : handSize >= 18 ? `${handSize} kartu (Maraton)` : `${handSize} kartu / pemain`;
+    cfg.handSize === 7 ? '7 kartu (Standar)' : cfg.handSize >= 18 ? `${cfg.handSize} kartu (Maraton)` : `${cfg.handSize} kartu / pemain`;
+
+  // Conditional custom & No Mercy cards
+  if (el.unoDeckCard) el.unoDeckCard.hidden = cfg.variant !== 'custom';
+  if (el.unoDeckGrid) {
+    el.unoDeckGrid.querySelectorAll('.count-pill').forEach((btn) => {
+      btn.classList.toggle('is-selected', btn.dataset.deck === cfg.deckType);
+    });
+  }
+
+  const showMercy = cfg.variant === 'no_mercy' || cfg.variant === 'custom';
+  if (el.unoMercyCard) el.unoMercyCard.hidden = !showMercy;
+  if (el.unoMercyGrid) {
+    el.unoMercyGrid.querySelectorAll('.count-pill').forEach((btn) => {
+      const mVal = Number(btn.dataset.mercy);
+      if (mVal === 0) btn.hidden = cfg.variant === 'no_mercy';
+      btn.classList.toggle('is-selected', mVal === cfg.mercyLimit);
+    });
+  }
+  const mercySliderVal = cfg.mercyLimit > 0 ? cfg.mercyLimit : 25;
+  if (el.unoMercySlider) {
+    el.unoMercySlider.value = String(mercySliderVal);
+    el.unoMercySlider.disabled = cfg.mercyLimit <= 0;
+  }
+  if (el.unoMercyNumber) {
+    el.unoMercyNumber.value = String(mercySliderVal);
+    el.unoMercyNumber.disabled = cfg.mercyLimit <= 0;
+  }
+  if (el.unoMercySummary) el.unoMercySummary.textContent = formatUnoMercyLabel(cfg.mercyLimit);
+
+  if (el.unoWd4Card) el.unoWd4Card.hidden = cfg.deckType === 'no_mercy';
+  if (el.unoSummaryWd4Row) el.unoSummaryWd4Row.hidden = cfg.deckType === 'no_mercy';
+  if (el.unoStackCard) el.unoStackCard.hidden = cfg.variant !== 'custom';
+  if (el.uno07Card) el.uno07Card.hidden = cfg.variant !== 'custom';
+
+  if (el.unoModePointsLabel) {
+    el.unoModePointsLabel.textContent = `${cfg.pointTarget} Poin`;
+  }
 
   el.unoFinishGrid.querySelectorAll('.count-pill').forEach((btn) => {
     const isLastLoserBtn = btn.dataset.finish === 'last_loser';
@@ -1914,31 +2089,40 @@ function refreshUnoSetupDisplays() {
     }
   });
   el.unoModeGrid.querySelectorAll('.count-pill').forEach((btn) => {
-    btn.classList.toggle('is-selected', btn.dataset.gamemode === appState.unoGameMode);
+    const gm = btn.dataset.gamemode;
+    const active = gm === 'quick' ? cfg.gameMode === 'quick' : cfg.gameMode !== 'quick';
+    btn.classList.toggle('is-selected', active);
   });
   el.unoTurnGrid.querySelectorAll('.count-pill').forEach((btn) => {
-    btn.classList.toggle('is-selected', Number(btn.dataset.turn) === turnSec);
+    btn.classList.toggle('is-selected', Number(btn.dataset.turn) === cfg.turnSec);
   });
   el.unoWd4Grid.querySelectorAll('.count-pill').forEach((btn) => {
-    btn.classList.toggle('is-selected', btn.dataset.wd4 === appState.unoWildDraw4Rule);
+    btn.classList.toggle('is-selected', btn.dataset.wd4 === cfg.wildDraw4Rule);
   });
 
-  el.unoStackToggle.classList.toggle('is-on', appState.unoAllowStacking);
-  el.unoStackToggle.setAttribute('aria-pressed', String(appState.unoAllowStacking));
-  el.unoStackToggle.textContent = appState.unoAllowStacking ? 'Tumpuk: Nyala' : 'Tumpuk: Mati';
+  el.unoStackToggle.classList.toggle('is-on', cfg.allowStacking);
+  el.unoStackToggle.setAttribute('aria-pressed', String(cfg.allowStacking));
+  el.unoStackToggle.textContent = cfg.allowStacking ? 'Tumpuk: Nyala' : 'Tumpuk: Mati';
+
+  if (el.uno07Toggle) {
+    el.uno07Toggle.classList.toggle('is-on', cfg.enable07Rules);
+    el.uno07Toggle.setAttribute('aria-pressed', String(cfg.enable07Rules));
+    el.uno07Toggle.textContent = cfg.enable07Rules ? '0/7 Rule: Nyala' : '0/7 Rule: Mati';
+  }
 
   el.unoBotsToggle.classList.toggle('is-on', appState.unoFillWithBots);
   el.unoBotsToggle.setAttribute('aria-pressed', String(appState.unoFillWithBots));
   el.unoBotsToggle.textContent = appState.unoFillWithBots ? 'Bot: Aktif' : 'Bot: Mati';
 
-  el.unoSummaryHand.textContent = `${handSize} Kartu / Pemain`;
+  if (el.unoSummaryVariant) el.unoSummaryVariant.textContent = variantTitle;
+  el.unoSummaryHand.textContent = `${cfg.handSize} Kartu / Pemain`;
   el.unoSummaryFinish.textContent = finishLabel;
-  el.unoSummaryMode.textContent = `${modeShort} · ${formatUnoTurnLabel(turnSec)}`;
+  el.unoSummaryMode.textContent = `${modeShort} · ${formatUnoTurnLabel(cfg.turnSec)}`;
   el.unoSummaryWd4.textContent = wd4Label;
   el.unoSummaryStack.textContent = stackLabel;
-  el.unoCreateSummary.textContent = `${handSize} Kartu · ${
+  el.unoCreateSummary.textContent = `${variantTitle} · ${cfg.handSize} Kartu · ${
     appState.unoFinishMode === 'last_loser' ? 'Sisa 1 Kalah' : '1 Pemenang'
-  } · ${modeShort} · ${formatUnoTurnLabel(turnSec)} · Tumpuk ${appState.unoAllowStacking ? 'Nyala' : 'Mati'}`;
+  } · ${modeShort} · ${formatUnoTurnLabel(cfg.turnSec)}`;
 }
 
 function switchUnoSetupMode(rawMode) {
@@ -1974,21 +2158,38 @@ function renderUnoLobby(room) {
   const isHost = room.hostPlayerId === room.viewerPlayerId;
   el.unoLobbyCode.textContent = room.code || '------';
 
-  syncPlayerCountPills(el.unoLobbyMaxPlayers, room.maxPlayers, !isHost, Math.max(2, room.players.length));
+  syncUnoSeatPills(el.unoLobbyMaxPlayers, room.maxPlayers, !isHost, Math.max(2, room.players.length));
 
-  const lobbyHand = normalizeUnoInitialHand(room.config?.initialHandSize ?? 7);
-  const lobbyFinish = room.config?.finishMode === 'last_loser' ? 'last_loser' : 'first_win';
-  const lobbyTurn = normalizeUnoTurnSec(room.config?.turnSeconds ?? 20);
-  const lobbyModeShort = room.config?.gameMode === 'points500' ? '500 Poin' : 'Quick Match';
-  const lobbyStack = Boolean(room.config?.allowStacking);
+  const lobbyCfg = room.config || {};
+  const lobbyVariant = lobbyCfg.variant || 'classic';
+  const lobbyDeck = lobbyCfg.deckType || 'classic';
+  const lobbyHand = normalizeUnoInitialHand(lobbyCfg.initialHandSize ?? 7);
+  const lobbyMercy = normalizeUnoMercy(lobbyCfg.mercyLimit ?? 0, true);
+  const lobby07 = Boolean(lobbyCfg.enable07Rules);
+  const lobbyFinish = lobbyCfg.finishMode === 'last_loser' ? 'last_loser' : 'first_win';
+  const lobbyTurn = normalizeUnoTurnSec(lobbyCfg.turnSeconds ?? 20);
+  const pointTarget = lobbyCfg.pointTarget || (lobbyCfg.gameMode === 'points1000' ? 1000 : 500);
+  const isPoints = lobbyCfg.gameMode === 'points500' || lobbyCfg.gameMode === 'points1000';
+  const lobbyModeShort = isPoints ? `${pointTarget} Poin` : 'Quick Match';
+  const lobbyStack = Boolean(lobbyCfg.allowStacking);
+  const variantTitle = getUnoVariantTitle(lobbyVariant);
 
   if (el.unoLobbySeatPill) {
     el.unoLobbySeatPill.textContent = `${room.players.length} / ${room.maxPlayers} Pemain`;
   }
   if (el.unoLobbyRulePill) {
-    el.unoLobbyRulePill.textContent = `${lobbyHand} Kartu · ${
+    const mercyTag = lobbyMercy > 0 ? ` · Mercy ${lobbyMercy}` : '';
+    el.unoLobbyRulePill.textContent = `${variantTitle} · ${lobbyHand} Kartu · ${
       lobbyFinish === 'last_loser' ? 'Sisa 1 Kalah' : '1 Pemenang'
-    } · ${lobbyModeShort} · ${formatUnoTurnLabel(lobbyTurn)} · Tumpuk ${lobbyStack ? 'Nyala' : 'Mati'}`;
+    } · ${lobbyModeShort} · ${formatUnoTurnLabel(lobbyTurn)}${mercyTag}`;
+  }
+
+  el.unoLobbyVariantGrid?.querySelectorAll('.uno-variant-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.variant === lobbyVariant);
+    btn.disabled = !isHost;
+  });
+  if (el.unoLobbyVariantHint) {
+    el.unoLobbyVariantHint.textContent = variantTitle;
   }
 
   el.unoLobbyHandGrid.querySelectorAll('.count-pill').forEach((btn) => {
@@ -2000,6 +2201,36 @@ function renderUnoLobby(room) {
   el.unoLobbyHandNumber.value = String(lobbyHand);
   el.unoLobbyHandNumber.disabled = !isHost;
   el.unoLobbyHandSummary.textContent = `${lobbyHand} kartu / pemain`;
+
+  if (el.unoLobbyDeckCard) el.unoLobbyDeckCard.hidden = lobbyVariant !== 'custom';
+  el.unoLobbyDeckGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.deck === lobbyDeck);
+    btn.disabled = !isHost;
+  });
+
+  const showLobbyMercy = lobbyVariant === 'no_mercy' || lobbyVariant === 'custom';
+  if (el.unoLobbyMercyCard) el.unoLobbyMercyCard.hidden = !showLobbyMercy;
+  el.unoLobbyMercyGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    const mVal = Number(btn.dataset.mercy);
+    if (mVal === 0) btn.hidden = lobbyVariant === 'no_mercy';
+    btn.classList.toggle('is-selected', mVal === lobbyMercy);
+    btn.disabled = !isHost;
+  });
+  const lobbyMercyVal = lobbyMercy > 0 ? lobbyMercy : 25;
+  if (el.unoLobbyMercySlider) {
+    el.unoLobbyMercySlider.value = String(lobbyMercyVal);
+    el.unoLobbyMercySlider.disabled = !isHost || lobbyMercy <= 0;
+  }
+  if (el.unoLobbyMercyNumber) {
+    el.unoLobbyMercyNumber.value = String(lobbyMercyVal);
+    el.unoLobbyMercyNumber.disabled = !isHost || lobbyMercy <= 0;
+  }
+  if (el.unoLobbyMercySummary) el.unoLobbyMercySummary.textContent = formatUnoMercyLabel(lobbyMercy);
+
+  if (el.unoLobbyWd4Card) el.unoLobbyWd4Card.hidden = lobbyDeck === 'no_mercy';
+  if (el.unoLobbyStackCard) el.unoLobbyStackCard.hidden = lobbyVariant !== 'custom';
+  if (el.unoLobby07Card) el.unoLobby07Card.hidden = lobbyVariant !== 'custom';
+  if (el.unoLobbyPointsBtn) el.unoLobbyPointsBtn.textContent = `${pointTarget} Poin`;
 
   const allowLobbyLastLoser = room.maxPlayers >= 3;
   el.unoLobbyFinishGrid.querySelectorAll('.count-pill').forEach((btn) => {
@@ -2013,7 +2244,9 @@ function renderUnoLobby(room) {
     }
   });
   el.unoLobbyModeGrid.querySelectorAll('.count-pill').forEach((btn) => {
-    btn.classList.toggle('is-selected', btn.dataset.gamemode === room.config?.gameMode);
+    const gm = btn.dataset.gamemode;
+    const active = gm === 'quick' ? !isPoints : isPoints;
+    btn.classList.toggle('is-selected', active);
     btn.disabled = !isHost;
   });
   el.unoLobbyTurnGrid.querySelectorAll('.count-pill').forEach((btn) => {
@@ -2021,15 +2254,21 @@ function renderUnoLobby(room) {
     btn.disabled = !isHost;
   });
   el.unoLobbyWd4Grid.querySelectorAll('.count-pill').forEach((btn) => {
-    btn.classList.toggle('is-selected', btn.dataset.wd4 === room.config?.wildDraw4Rule);
+    btn.classList.toggle('is-selected', btn.dataset.wd4 === lobbyCfg.wildDraw4Rule);
     btn.disabled = !isHost;
   });
 
-  const stackingOn = Boolean(room.config?.allowStacking);
-  el.unoLobbyStackToggle.classList.toggle('is-on', stackingOn);
-  el.unoLobbyStackToggle.setAttribute('aria-pressed', String(stackingOn));
-  el.unoLobbyStackToggle.textContent = stackingOn ? 'Tumpuk: Nyala' : 'Tumpuk: Mati';
+  el.unoLobbyStackToggle.classList.toggle('is-on', lobbyStack);
+  el.unoLobbyStackToggle.setAttribute('aria-pressed', String(lobbyStack));
+  el.unoLobbyStackToggle.textContent = lobbyStack ? 'Tumpuk: Nyala' : 'Tumpuk: Mati';
   el.unoLobbyStackToggle.disabled = !isHost;
+
+  if (el.unoLobby07Toggle) {
+    el.unoLobby07Toggle.classList.toggle('is-on', lobby07);
+    el.unoLobby07Toggle.setAttribute('aria-pressed', String(lobby07));
+    el.unoLobby07Toggle.textContent = lobby07 ? '0/7 Rule: Nyala' : '0/7 Rule: Mati';
+    el.unoLobby07Toggle.disabled = !isHost;
+  }
 
   const botsOn = Boolean(room.fillWithBots);
   el.unoLobbyBotsToggle.classList.toggle('is-on', botsOn);
@@ -2040,7 +2279,7 @@ function renderUnoLobby(room) {
   const slots = [];
   for (let i = 0; i < room.maxPlayers; i += 1) {
     const p = room.players[i];
-    const pClass = `is-p${i + 1}`;
+    const pClass = `is-p${(i % 6) + 1}`;
     if (p) {
       const isSeatHost = p.id === room.hostPlayerId;
       const selfTag = p.id === room.viewerPlayerId && p.name.trim().toLowerCase() !== 'anda' ? ' (Anda)' : '';
@@ -2048,7 +2287,7 @@ function renderUnoLobby(room) {
       const statusText = isSeatHost ? 'Host · Siap' : p.isBot ? 'Bot AI' : isSeatReady ? 'Siap' : 'Belum Siap';
       const statusChipClass = isSeatHost ? 'is-host' : isSeatReady ? 'is-ready' : 'is-waiting';
       const winsBadge =
-        room.config?.gameMode !== 'points500' && (p.wins || 0) > 0
+        !isPoints && (p.wins || 0) > 0
           ? `<span class="uno-wins-chip" title="Total menang di room ini">&#9733; ${p.wins}x</span>`
           : '';
       const kickBtn =
@@ -2118,12 +2357,15 @@ function playUnoEventSfx(ev) {
       sound.playUnoCatch();
       break;
     case 'skip':
+    case 'skip_everyone':
     case 'opener_skip':
     case 'turn_timeout':
       sound.playUnoSkip();
       break;
     case 'reverse':
     case 'opener_reverse':
+    case 'zero_pass':
+    case 'seven_swap':
       if (ev.actedAsSkip) {
         sound.playUnoSkip();
       } else {
@@ -2131,13 +2373,16 @@ function playUnoEventSfx(ev) {
       }
       break;
     case 'draw2':
+    case 'draw4':
     case 'opener_draw2':
     case 'opener_draw2_stack':
     case 'wild4':
     case 'wild_plus':
     case 'wild4_challenge_open':
     case 'stack_draw2':
+    case 'stack_draw4':
     case 'stack_wild4':
+    case 'stack_wild_reverse4':
     case 'stack_wild_plus':
     case 'challenge_fail':
     case 'challenge_success': {
@@ -2146,21 +2391,27 @@ function playUnoEventSfx(ev) {
         ev.drawnCount ||
         ev.count ||
         ev.addedCount ||
-        (ev.type.includes('wild4') ? 4 : ev.type === 'challenge_fail' ? 6 : 2);
+        (ev.type.includes('wild4') || ev.type.includes('draw4') ? 4 : ev.type === 'challenge_fail' ? 6 : 2);
       sound.playUnoPlus(amount, { speak: true });
       break;
     }
     case 'stack_penalty':
-    case 'challenge_accept': {
+    case 'challenge_accept':
+    case 'wild_roulette_resolved':
+    case 'wild_gali_resolved': {
       const amount = ev.drawnCount || ev.count || ev.pendingDrawCount || 4;
       sound.playUnoPlus(amount, { speak: false });
       break;
     }
+    case 'mercy_eliminated':
+      sound.playSurrender();
+      break;
     case 'wild':
     case 'color_chosen':
       sound.playUnoWild();
       break;
     case 'play':
+    case 'discard_all':
     case 'draw_pass':
     case 'draw_keep_turn':
     case 'draw_playable':
@@ -2181,58 +2432,74 @@ function renderUnoPlay(state, viewerId) {
   const players = state.players || [];
   const viewerIdx = Math.max(0, players.findIndex((p) => p.id === viewerId));
   const viewer = players[viewerIdx] || players[0];
-  const isViewerFinished = Boolean(viewer?.finished);
-  const isViewerTurn = Boolean(viewer && state.currentPlayerId === viewer.id && !viewer.surrendered && !isViewerFinished);
+  const isViewerOut = Boolean(viewer?.surrendered || viewer?.eliminated || viewer?.finished);
+  const isViewerTurn = Boolean(viewer && state.currentPlayerId === viewer.id && !isViewerOut);
 
+  const cfg = state.config || {};
+  const variantTitle = getUnoVariantTitle(cfg.variant);
+  const pointTarget = state.pointTarget || cfg.pointTarget || (cfg.gameMode === 'points1000' ? 1000 : 500);
+  const isPoints = cfg.gameMode === 'points500' || cfg.gameMode === 'points1000';
   const modeTag = appState.unoActiveMode === 'online' ? `Online · ${state.code}` : 'Solo vs Bot';
-  const scoreTag = state.config?.gameMode === 'points500' ? `Ronde ${state.roundNumber} · 500 Poin` : 'Quick Match';
-  const finishTag = state.config?.finishMode === 'last_loser' ? ' · Sisa 1 Kalah' : '';
-  el.unoPlayMeta.textContent = `${modeTag} | ${scoreTag}${finishTag}`;
+  const scoreTag = isPoints ? `Ronde ${state.roundNumber} · ${pointTarget} Poin` : 'Quick Match';
+  const finishTag = cfg.finishMode === 'last_loser' ? ' · Sisa 1 Kalah' : '';
+  const mercyTag = cfg.mercyLimit > 0 ? ` · Mercy ${cfg.mercyLimit}` : '';
+  if (el.unoPlayTitle) el.unoPlayTitle.textContent = variantTitle;
+  el.unoPlayMeta.textContent = `${modeTag} | ${scoreTag}${finishTag}${mercyTag}`;
   el.unoConnInfo.hidden = appState.unoActiveMode !== 'online';
   el.unoRestartBtn.hidden = appState.unoActiveMode === 'online';
   el.unoSurrenderBtn.hidden =
-    state.status === 'ROUND_OVER' || state.status === 'GAME_OVER' || viewer?.surrendered || isViewerFinished;
+    state.status === 'ROUND_OVER' || state.status === 'GAME_OVER' || isViewerOut;
 
   // Player score/count pills in topbar
   const lastEv = state.lastEvent;
   const skippedTargetId =
     lastEv && ['skip', 'opener_skip', 'reverse', 'turn_timeout'].includes(lastEv.type)
       ? lastEv.skippedPlayerId || lastEv.actorId || null
-      : lastEv && ['draw2', 'opener_draw2', 'wild4', 'wild_plus', 'challenge_fail', 'challenge_accept'].includes(lastEv.type)
+      : lastEv && ['draw2', 'draw4', 'opener_draw2', 'wild4', 'wild_plus', 'challenge_fail', 'challenge_accept'].includes(lastEv.type)
         ? lastEv.victimId || lastEv.actorId || null
         : null;
 
+  const vulnIds = Array.isArray(state.unoVulnerablePlayerIds)
+    ? state.unoVulnerablePlayerIds
+    : state.unoVulnerablePlayerId
+      ? [state.unoVulnerablePlayerId]
+      : [];
+
   el.unoHudPlayers.innerHTML = players
     .map((p, idx) => {
-      const pClass = `is-p${(idx % 4) + 1}`;
+      const pClass = `is-p${(idx % 6) + 1}`;
+      const pOut = Boolean(p.surrendered || p.eliminated || p.finished);
       const isActive =
-        !p.surrendered &&
-        !p.finished &&
+        !pOut &&
         p.id === state.currentPlayerId &&
         ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status);
-      const surClass = p.surrendered ? ' is-surrendered' : '';
+      const surClass = p.surrendered || p.eliminated ? ' is-surrendered' : '';
       const activeClass = isActive ? ' is-active' : '';
       const nameText = p.id === viewerId && p.name.trim().toLowerCase() !== 'anda' ? `${p.name} (Anda)` : p.name;
       const rightStat = p.finished
         ? `<strong class="score-num">#${p.finishRank || 1}</strong><span class="pairs-num">selesai</span>`
-        : state.config?.gameMode === 'points500'
-          ? `<strong class="score-num">${p.score}</strong><span class="pairs-num">(${p.cardCount} krt)</span>`
-          : `<strong class="score-num">${p.cardCount}</strong><span class="pairs-num">kartu</span>`;
+        : p.eliminated
+          ? `<strong class="score-num">KO</strong><span class="pairs-num">Mercy</span>`
+          : isPoints
+            ? `<strong class="score-num">${p.score}</strong><span class="pairs-num">(${p.cardCount} krt)</span>`
+            : `<strong class="score-num">${p.cardCount}</strong><span class="pairs-num">kartu</span>`;
       const quickWinTag =
-        state.config?.gameMode !== 'points500' && (p.wins || 0) > 0
+        !isPoints && (p.wins || 0) > 0
           ? `<span class="uno-wins-chip is-compact" title="Menang ${p.wins} kali di room ini">&#9733;${p.wins}</span>`
           : '';
       const extraTag = p.surrendered
         ? '<span class="surrender-tag">Keluar</span>'
-        : p.finished
-          ? `<span class="rank-tag is-rank-${Math.min(3, p.finishRank || 1)}">Juara ${p.finishRank || 1}</span>`
-          : state.unoVulnerablePlayerId === p.id
-            ? '<span class="surrender-tag">Lupa UNO</span>'
-            : skippedTargetId === p.id && !isActive
-              ? '<span class="skip-tag">Di-Skip</span>'
-              : isActive
-                ? '<span class="turn-live-tag">Jalan</span>'
-                : '';
+        : p.eliminated
+          ? '<span class="surrender-tag">Tersingkir</span>'
+          : p.finished
+            ? `<span class="rank-tag is-rank-${Math.min(3, p.finishRank || 1)}">Juara ${p.finishRank || 1}</span>`
+            : vulnIds.includes(p.id)
+              ? '<span class="surrender-tag">Lupa UNO</span>'
+              : skippedTargetId === p.id && !isActive
+                ? '<span class="skip-tag">Di-Skip</span>'
+                : isActive
+                  ? '<span class="turn-live-tag">Jalan</span>'
+                  : '';
       return `
         <div class="score-pill ${pClass}${activeClass}${surClass}">
           <span class="player-badge">P${idx + 1}</span>
@@ -2247,12 +2514,22 @@ function renderUnoPlay(state, viewerId) {
 
   // Viewer profile card & active cooldown ring (only fills on your turn)
   if (el.unoViewerProfile && viewer) {
-    el.unoViewerProfile.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-p4');
-    el.unoViewerProfile.classList.add(`is-p${(viewerIdx % 4) + 1}`);
+    el.unoViewerProfile.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-p4', 'is-p5', 'is-p6');
+    el.unoViewerProfile.classList.add(`is-p${(viewerIdx % 6) + 1}`);
     if (el.unoViewerAvatarBadge) el.unoViewerAvatarBadge.textContent = `P${viewerIdx + 1}`;
     if (el.unoViewerName) el.unoViewerName.textContent = viewer.name || 'Anda';
+    if (el.unoViewerMercyChip) {
+      const mLim = state.mercyLimit || cfg.mercyLimit || 0;
+      const showMercyChip = mLim > 0 && !viewer.surrendered && !viewer.eliminated && !viewer.finished;
+      el.unoViewerMercyChip.hidden = !showMercyChip;
+      if (showMercyChip) {
+        const curCnt = viewer.hand?.length ?? viewer.cardCount ?? 0;
+        el.unoViewerMercyChip.textContent = `${curCnt}/${mLim}`;
+        el.unoViewerMercyChip.classList.toggle('is-danger', curCnt >= mLim - 5);
+      }
+    }
     if (el.unoViewerWinChip) {
-      const showWins = state.config?.gameMode !== 'points500' && (viewer.wins || 0) > 0;
+      const showWins = !isPoints && (viewer.wins || 0) > 0;
       el.unoViewerWinChip.hidden = !showWins;
       if (showWins) el.unoViewerWinChip.textContent = `★ ${viewer.wins}x`;
     }
@@ -2278,17 +2555,23 @@ function renderUnoPlay(state, viewerId) {
     } else if (
       [
         'draw2',
+        'draw4',
         'opener_draw2',
         'opener_draw2_stack',
         'wild4',
         'wild_plus',
         'wild4_challenge_open',
         'stack_draw2',
+        'stack_draw4',
         'stack_wild4',
+        'stack_wild_reverse4',
         'stack_wild_plus',
         'stack_penalty',
         'challenge_fail',
         'challenge_accept',
+        'wild_roulette_resolved',
+        'wild_gali_resolved',
+        'mercy_eliminated',
         'uno_catch'
       ].includes(ev.type)
     ) {
@@ -2297,7 +2580,7 @@ function renderUnoPlay(state, viewerId) {
       variant = 'draw';
     } else if (['uno_call', 'challenge_success', 'player_finished'].includes(ev.type)) {
       variant = 'uno';
-    } else if (['wild', 'color_chosen'].includes(ev.type)) {
+    } else if (['wild', 'color_chosen', 'discard_all', 'zero_pass', 'seven_swap'].includes(ev.type)) {
       variant = 'wild';
     }
     const isWarn = variant === 'penalty' || variant === 'skip' || ['turn_timeout', 'timeout_surrender'].includes(ev.type);
@@ -2309,14 +2592,26 @@ function renderUnoPlay(state, viewerId) {
       announceUnoLive(ev.message);
     }
 
-    // Cheeky Bot reaction emote in Solo mode when hitting human with Skip/+2/+4/+6/+8/+10
+    // Cheeky Bot reaction emote in Solo mode when hitting human with Skip/+2/+4/+6..+25/Roulette/Gali
     if (
       appState.unoActiveMode === 'solo' &&
       ev.actorId &&
       ev.actorId !== 'human' &&
-      ['skip', 'draw2', 'wild4', 'wild_plus', 'stack_draw2', 'stack_wild4', 'stack_wild_plus', 'uno_catch'].includes(
-        ev.type
-      ) &&
+      [
+        'skip',
+        'skip_everyone',
+        'draw2',
+        'draw4',
+        'wild4',
+        'wild_plus',
+        'stack_draw2',
+        'stack_draw4',
+        'stack_wild4',
+        'stack_wild_reverse4',
+        'stack_wild_plus',
+        'wild_gali_resolved',
+        'uno_catch'
+      ].includes(ev.type) &&
       (ev.skippedPlayerId === 'human' || ev.victimId === 'human' || ev.targetId === 'human') &&
       Math.random() < 0.6
     ) {
@@ -2330,6 +2625,7 @@ function renderUnoPlay(state, viewerId) {
     isViewerTurn &&
     state.status === 'PLAYING' &&
     !state.pendingPenaltyActive &&
+    !state.pendingUnoHold &&
     Array.isArray(state.playableCardIds) &&
     state.playableCardIds.length === 0;
 
@@ -2395,12 +2691,12 @@ function renderUnoPlay(state, viewerId) {
     Boolean(viewer) &&
     hand.length === 1 &&
     !viewer.hasCalledUno &&
-    state.unoVulnerablePlayerId === viewer.id;
+    vulnIds.includes(viewer.id);
   el.unoCallBtn.disabled = !(canPreCallUno || canPostCallUno);
 
-  const vulnId = state.unoVulnerablePlayerId;
-  const vulnPlayer = vulnId && vulnId !== viewerId ? players.find((p) => p.id === vulnId) : null;
-  if (vulnPlayer && !viewer?.surrendered && !isViewerFinished) {
+  const catchableId = vulnIds.find((id) => id !== viewerId) || null;
+  const vulnPlayer = catchableId ? players.find((p) => p.id === catchableId) : null;
+  if (vulnPlayer && !isViewerOut) {
     el.unoCatchBtn.hidden = false;
     el.unoCatchBtn.disabled = false;
     el.unoCatchBtn.textContent = `Tangkap UNO! (${vulnPlayer.name})`;
@@ -2414,6 +2710,15 @@ function renderUnoPlay(state, viewerId) {
 
   // Color Picker Modal (mandatory turn modal)
   const showColorModal = isViewerTurn && state.status === 'CHOOSING_COLOR';
+  if (showColorModal && el.unoColorPrompt) {
+    const ctxKind = state.colorChoiceContext?.kind;
+    el.unoColorPrompt.textContent =
+      ctxKind === 'wild_roulette'
+        ? 'Wild Color Roulette! Pilih Warna Targetmu'
+        : ctxKind === 'wild_gali'
+          ? 'Wild Gali! Pilih Warna yang Harus Digali Lawan'
+          : 'Pilih Warna Kartu Wild';
+  }
   if (showColorModal && el.unoColorModal.hidden) {
     if (roomChatState.open) setRoomChatOpen(false);
     resetUnoColorPickUI();
@@ -2478,14 +2783,19 @@ function openUnoResultModal(state, viewerId) {
   const isGameOver = state.status === 'GAME_OVER';
   const isHost = appState.unoActiveMode === 'solo' || state.hostPlayerId === viewerId;
   const isLastLoser = state.config?.finishMode === 'last_loser';
+  const variantTitle = getUnoVariantTitle(state.config?.variant);
+  const pointTarget = state.pointTarget || state.config?.pointTarget || (state.config?.gameMode === 'points1000' ? 1000 : 500);
+  const isPointsMode = state.config?.gameMode === 'points500' || state.config?.gameMode === 'points1000';
+  const isQuickMode = !isPointsMode;
   const winner = state.players.find((p) => p.id === (isGameOver ? state.winnerId : state.roundWinnerId));
   const loser = state.loserId ? state.players.find((p) => p.id === state.loserId) : null;
   const viewerSeat = state.players.find((p) => p.id === viewerId);
   const isSelfWin = winner && winner.id === viewerId;
   const isSelfLoser = Boolean(isLastLoser && loser && loser.id === viewerId);
 
-  const modeBadgeBase =
-    state.config?.gameMode === 'points500' ? `Mode 500 Poin · Ronde ${state.roundNumber}` : 'Quick Match';
+  const modeBadgeBase = isPointsMode
+    ? `${variantTitle} · ${pointTarget} Poin · Ronde ${state.roundNumber}`
+    : `${variantTitle} · Quick Match`;
   el.unoResultModeBadge.textContent = isLastLoser ? `${modeBadgeBase} · Sisa 1 Kalah` : modeBadgeBase;
 
   el.unoResultTitle.textContent = isGameOver
@@ -2502,18 +2812,21 @@ function openUnoResultModal(state, viewerId) {
       ? `Anda Menang Ronde ${state.roundNumber}!`
       : `${winner?.name || 'Pemain'} Menang Ronde ${state.roundNumber}`;
 
-  const isQuickMode = state.config?.gameMode !== 'points500';
   const bySurrender = state.lastEvent?.type === 'game_over_surrender';
   const bd = state.lastRoundBreakdown;
+  const mercyNote =
+    bd && bd.mercyBonus > 0
+      ? ` (termasuk +${bd.mercyBonus} bonus ${bd.mercyEliminatedCount} pemain tersingkir Mercy)`
+      : '';
   el.unoResultSubtitle.textContent = isGameOver
-    ? !isQuickMode
+    ? isPointsMode
       ? `Skor akhir mencapai ${winner?.score || 0} poin.`
       : isLastLoser && loser
         ? `${winner?.name || 'Pemain'} finis pertama (menang ${winner?.wins || 1}x), sedangkan ${loser.name} menjadi pemain terakhir yang kalah.`
         : bySurrender
           ? `${winner?.name || 'Pemain'} menang karena lawan keluar atau menyerah · Total menang di room: ${winner?.wins || 1}x.`
           : `Seluruh kartu di tangan pemenang telah habis · Total menang di room: ${winner?.wins || 1}x.`
-    : `Ronde ini menambah +${bd?.roundPoints || 0} poin dari sisa kartu lawan. Target kemenangan: 500 poin.`;
+    : `Ronde ini menambah +${bd?.roundPoints || 0} poin${mercyNote}. Target kemenangan: ${pointTarget} poin.`;
 
   const ranked = state.players
     .map((p, idx) => ({ ...p, originalIndex: idx }))
@@ -2523,6 +2836,7 @@ function openUnoResultModal(state, viewerId) {
         if (b.id === winner.id) return 1;
       }
       if (Boolean(a.surrendered) !== Boolean(b.surrendered)) return a.surrendered ? 1 : -1;
+      if (Boolean(a.eliminated) !== Boolean(b.eliminated)) return a.eliminated ? 1 : -1;
       if (isLastLoser) {
         const ra = a.finishRank || 99;
         const rb = b.finishRank || 99;
@@ -2545,8 +2859,8 @@ function openUnoResultModal(state, viewerId) {
             .map(
               (row) => `
             <tr>
-              <td><strong>${escapeHtml(row.name)}</strong></td>
-              <td>${row.cardsLeft}</td>
+              <td><strong>${escapeHtml(row.name)}</strong>${row.eliminated ? ' <small>(Mercy)</small>' : ''}</td>
+              <td>${row.eliminated ? 'KO' : row.cardsLeft}</td>
               <td>${row.handPoints}</td>
               <td><strong>${row.totalScore}</strong></td>
             </tr>
@@ -2564,11 +2878,13 @@ function openUnoResultModal(state, viewerId) {
       winSet,
       (p) => {
         if (p.surrendered) return 'Keluar / Menyerah';
+        if (p.eliminated) return 'Tersingkir (No Mercy)';
         if (isLastLoser) {
           if (state.loserId && p.id === state.loserId) return `Kalah Terakhir (${p.cardCount} kartu)`;
           if (p.finishRank) return `Juara ${p.finishRank} (Habis kartu)`;
         }
         if (winner && p.id === winner.id && p.cardCount === 0) return 'Habis kartu (Menang)';
+        if (winner && p.id === winner.id) return 'Bertahan Terakhir (Menang)';
         return `${p.cardCount} kartu tersisa`;
       },
       (p) => (isQuickMode ? { value: p.wins || 0, unit: 'menang' } : { value: p.score || 0, unit: 'poin' })
@@ -2592,7 +2908,7 @@ function openUnoResultModal(state, viewerId) {
   } else {
     el.unoResultNote.hidden = appState.unoActiveMode !== 'online';
     el.unoResultNote.textContent = isHost
-      ? 'Klik Lanjut Ronde Berikutnya untuk membagikan 108 kartu baru.'
+      ? 'Klik Lanjut Ronde Berikutnya untuk memulai ronde baru.'
       : `Menunggu Host memulai Ronde ${state.roundNumber + 1}...`;
     el.unoResultRematchBtn.textContent = 'Ronde Berikutnya';
     el.unoResultRematchBtn.disabled = !isHost;
@@ -4293,14 +4609,65 @@ function init() {
   el.unoSeatCountGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('.count-pill');
     if (!btn) return;
-    appState.unoSeatCount = Math.max(2, Math.min(4, Number(btn.dataset.seats) || 4));
+    appState.unoSeatCount = normalizeUnoSeats(btn.dataset.seats);
     refreshUnoSetupDisplays();
   });
 
   el.unoOnlineSeatsGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('.count-pill');
     if (!btn) return;
-    appState.unoOnlineSeats = normalizeMaxPlayers(btn.dataset.players);
+    appState.unoOnlineSeats = normalizeUnoSeats(btn.dataset.players);
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoVariantGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.uno-variant-pill');
+    if (!btn) return;
+    const nextVar = btn.dataset.variant || 'classic';
+    appState.unoVariant = nextVar;
+    if (nextVar === 'no_mercy') {
+      appState.unoDeckType = 'no_mercy';
+      appState.unoAllowStacking = true;
+      appState.unoEnable07Rules = true;
+      if (!appState.unoMercyLimit || appState.unoMercyLimit <= 0) appState.unoMercyLimit = 25;
+    } else if (nextVar === 'classic') {
+      appState.unoDeckType = 'classic';
+      appState.unoAllowStacking = false;
+      appState.unoEnable07Rules = false;
+    } else if (nextVar === 'custom' && appState.unoMercyLimit <= 0) {
+      appState.unoMercyLimit = 0;
+    }
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoDeckGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.unoDeckType = btn.dataset.deck || 'classic';
+    if (appState.unoDeckType === 'extreme' || appState.unoDeckType === 'no_mercy') {
+      appState.unoAllowStacking = true;
+    }
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoMercyGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.hidden) return;
+    const val = Number(btn.dataset.mercy);
+    appState.unoMercyLimit = normalizeUnoMercy(val, appState.unoVariant === 'custom');
+    refreshUnoSetupDisplays();
+  });
+  el.unoMercySlider?.addEventListener('input', () => {
+    appState.unoMercyLimit = normalizeUnoMercy(el.unoMercySlider.value, false);
+    refreshUnoSetupDisplays();
+  });
+  el.unoMercyNumber?.addEventListener('change', () => {
+    appState.unoMercyLimit = normalizeUnoMercy(el.unoMercyNumber.value, false);
+    refreshUnoSetupDisplays();
+  });
+
+  el.uno07Toggle?.addEventListener('click', () => {
+    appState.unoEnable07Rules = !appState.unoEnable07Rules;
     refreshUnoSetupDisplays();
   });
 
@@ -4375,15 +4742,20 @@ function init() {
     hideAlert();
     appState.unoActiveMode = 'solo';
     appState.unoLastEventId = 0;
+    const cfg = getEffectiveUnoSetupValues();
     unoLocalRunner.start({
       playerName: sanitizeInputText(el.unoInputP1Name.value) || 'Anda',
       seatCount: appState.unoSeatCount,
-      gameMode: appState.unoGameMode,
-      wildDraw4Rule: appState.unoWildDraw4Rule,
-      allowStacking: appState.unoAllowStacking,
-      initialHandSize: appState.unoInitialHandSize,
+      variant: cfg.variant,
+      deckType: cfg.deckType,
+      gameMode: cfg.gameMode,
+      wildDraw4Rule: cfg.wildDraw4Rule,
+      allowStacking: cfg.allowStacking,
+      initialHandSize: cfg.handSize,
       finishMode: appState.unoFinishMode,
-      turnSeconds: appState.unoTurnSeconds
+      turnSeconds: cfg.turnSec,
+      mercyLimit: cfg.mercyLimit,
+      enable07Rules: cfg.enable07Rules
     });
   });
 
@@ -4392,18 +4764,23 @@ function init() {
     hideAlert();
     el.unoCreateRoomBtn.disabled = true;
     el.unoCreateRoomBtn.textContent = 'Membuat Room...';
+    const cfg = getEffectiveUnoSetupValues();
     try {
       appState.unoActiveMode = 'online';
       appState.unoLastEventId = 0;
       await unoOnlineClient.createRoom({
         hostName: sanitizeInputText(el.unoInputHostName.value),
         maxPlayers: appState.unoOnlineSeats,
-        gameMode: appState.unoGameMode,
-        wildDraw4Rule: appState.unoWildDraw4Rule,
-        allowStacking: appState.unoAllowStacking,
-        initialHandSize: appState.unoInitialHandSize,
+        variant: cfg.variant,
+        deckType: cfg.deckType,
+        gameMode: cfg.gameMode,
+        wildDraw4Rule: cfg.wildDraw4Rule,
+        allowStacking: cfg.allowStacking,
+        initialHandSize: cfg.handSize,
         finishMode: appState.unoFinishMode,
-        turnSeconds: appState.unoTurnSeconds,
+        turnSeconds: cfg.turnSec,
+        mercyLimit: cfg.mercyLimit,
+        enable07Rules: cfg.enable07Rules,
         fillWithBots: appState.unoFillWithBots
       });
     } catch (err) {
@@ -4461,7 +4838,78 @@ function init() {
     const btn = e.target.closest('.count-pill');
     if (!btn || btn.disabled) return;
     try {
-      await unoOnlineClient.updateConfig({ maxPlayers: normalizeMaxPlayers(btn.dataset.players) });
+      await unoOnlineClient.updateConfig({ maxPlayers: normalizeUnoSeats(btn.dataset.players) });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyVariantGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.uno-variant-pill');
+    if (!btn || btn.disabled) return;
+    const nextVar = btn.dataset.variant || 'classic';
+    try {
+      if (nextVar === 'no_mercy') {
+        const curMercy = appState.unoState?.config?.mercyLimit || 25;
+        await unoOnlineClient.updateConfig({ variant: 'no_mercy', mercyLimit: curMercy > 0 ? curMercy : 25 });
+      } else if (nextVar === 'classic') {
+        await unoOnlineClient.updateConfig({ variant: 'classic' });
+      } else {
+        await unoOnlineClient.updateConfig({ variant: 'custom' });
+      }
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyDeckGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    const deck = btn.dataset.deck || 'classic';
+    try {
+      await unoOnlineClient.updateConfig({
+        variant: 'custom',
+        deckType: deck,
+        allowStacking: deck === 'extreme' || deck === 'no_mercy' ? true : appState.unoState?.config?.allowStacking
+      });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyMercyGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled || btn.hidden) return;
+    const raw = Number(btn.dataset.mercy);
+    const curVariant = appState.unoState?.config?.variant || 'classic';
+    const nextMercy = normalizeUnoMercy(raw, curVariant === 'custom');
+    try {
+      await unoOnlineClient.updateConfig({ mercyLimit: nextMercy });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+  el.unoLobbyMercySlider?.addEventListener('change', async () => {
+    if (el.unoLobbyMercySlider.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ mercyLimit: normalizeUnoMercy(el.unoLobbyMercySlider.value, false) });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+  el.unoLobbyMercyNumber?.addEventListener('change', async () => {
+    if (el.unoLobbyMercyNumber.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ mercyLimit: normalizeUnoMercy(el.unoLobbyMercyNumber.value, false) });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobby07Toggle?.addEventListener('click', async () => {
+    if (el.unoLobby07Toggle.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ enable07Rules: !appState.unoState?.config?.enable07Rules });
     } catch (err) {
       showAlert(err.message);
     }
@@ -4592,15 +5040,20 @@ function init() {
   el.unoRestartBtn.addEventListener('click', () => {
     if (appState.unoActiveMode === 'online') return;
     appState.unoLastEventId = 0;
+    const cfg = getEffectiveUnoSetupValues();
     unoLocalRunner.start({
       playerName: sanitizeInputText(el.unoInputP1Name.value) || 'Anda',
       seatCount: appState.unoSeatCount,
-      gameMode: appState.unoGameMode,
-      wildDraw4Rule: appState.unoWildDraw4Rule,
-      allowStacking: appState.unoAllowStacking,
-      initialHandSize: appState.unoInitialHandSize,
+      variant: cfg.variant,
+      deckType: cfg.deckType,
+      gameMode: cfg.gameMode,
+      wildDraw4Rule: cfg.wildDraw4Rule,
+      allowStacking: cfg.allowStacking,
+      initialHandSize: cfg.handSize,
       finishMode: appState.unoFinishMode,
-      turnSeconds: appState.unoTurnSeconds
+      turnSeconds: cfg.turnSec,
+      mercyLimit: cfg.mercyLimit,
+      enable07Rules: cfg.enable07Rules
     });
   });
 
@@ -4691,10 +5144,13 @@ function init() {
 
   el.unoCatchBtn.addEventListener('click', () => {
     if (el.unoCatchBtn.disabled) return;
+    const viewerId = appState.unoActiveMode === 'online' ? unoOnlineClient.playerId : 'human';
+    const vulnList = appState.unoState?.unoVulnerablePlayerIds || [];
+    const targetId = vulnList.find((id) => id !== viewerId) || appState.unoState?.unoVulnerablePlayerId;
     runUnoAction(() =>
       appState.unoActiveMode === 'online'
-        ? unoOnlineClient.catchUno(appState.unoState?.unoVulnerablePlayerId)
-        : unoLocalRunner.catchUno(appState.unoState?.unoVulnerablePlayerId)
+        ? unoOnlineClient.catchUno(targetId)
+        : unoLocalRunner.catchUno(targetId)
     );
   });
 
@@ -4748,15 +5204,20 @@ function init() {
         unoLocalRunner.nextRound();
       } else {
         appState.unoLastEventId = 0;
+        const cfg = getEffectiveUnoSetupValues();
         unoLocalRunner.start({
           playerName: sanitizeInputText(el.unoInputP1Name.value) || 'Anda',
           seatCount: appState.unoSeatCount,
-          gameMode: appState.unoGameMode,
-          wildDraw4Rule: appState.unoWildDraw4Rule,
-          allowStacking: appState.unoAllowStacking,
-          initialHandSize: appState.unoInitialHandSize,
+          variant: cfg.variant,
+          deckType: cfg.deckType,
+          gameMode: cfg.gameMode,
+          wildDraw4Rule: cfg.wildDraw4Rule,
+          allowStacking: cfg.allowStacking,
+          initialHandSize: cfg.handSize,
           finishMode: appState.unoFinishMode,
-          turnSeconds: appState.unoTurnSeconds,
+          turnSeconds: cfg.turnSec,
+          mercyLimit: cfg.mercyLimit,
+          enable07Rules: cfg.enable07Rules,
           preserveWins: true
         });
       }

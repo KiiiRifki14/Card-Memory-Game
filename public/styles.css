@@ -47,6 +47,14 @@
   --p4-dark: #582843;
   --p4-tint: #F6E9F0;
 
+  --p5-accent: #1C7C7B;
+  --p5-dark: #125655;
+  --p5-tint: #E5F4F4;
+
+  --p6-accent: #843B76;
+  --p6-dark: #5D2653;
+  --p6-tint: #F6E9F4;
+
   --danger-fill: #A83328;
   --danger-hover: #87251C;
   --danger-bg: #FCE8E6;
@@ -3028,7 +3036,7 @@ input:disabled {
   color: var(--ink-primary);
   font-variant-numeric: tabular-nums;
   user-select: none;
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
 
 .count-pill strong {
@@ -3303,6 +3311,14 @@ input:disabled {
 .lobby-seat.is-filled.is-p4 .seat-badge {
   background: linear-gradient(180deg, #E2A22B 0%, #B37714 100%);
   color: #2B1A0F;
+}
+
+.lobby-seat.is-filled.is-p5 .seat-badge {
+  background: linear-gradient(180deg, #259B9A 0%, #176A69 100%);
+}
+
+.lobby-seat.is-filled.is-p6 .seat-badge {
+  background: linear-gradient(180deg, #A34A92 0%, #702D63 100%);
 }
 
 .seat-meta {
@@ -3594,6 +3610,26 @@ input:disabled {
   transform: translateY(-1px) scale(1.03);
 }
 
+#uno-hud-players:has(> :nth-child(5)) {
+  gap: 5px;
+}
+
+#uno-hud-players:has(> :nth-child(5)) .score-pill {
+  padding: 3px 7px;
+  gap: 4px;
+  font-size: 0.78rem;
+}
+
+#uno-hud-players:has(> :nth-child(5)) .score-pill.is-active {
+  transform: translateY(-1px);
+  box-shadow: 0 0 0 1.5px var(--p1-accent, #FFF7E4), 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+#uno-hud-players:has(> :nth-child(5)) .turn-live-tag {
+  padding: 1px 5px;
+  font-size: 0.66rem;
+}
+
 .score-pill.is-p1.is-active {
   background-color: var(--p1-accent);
   box-shadow: 0 0 0 2px var(--p1-accent), 0 6px 14px rgba(198, 66, 44, 0.42);
@@ -3612,6 +3648,16 @@ input:disabled {
 .score-pill.is-p4.is-active {
   background-color: var(--p4-accent);
   box-shadow: 0 0 0 2px var(--p4-accent), 0 6px 14px rgba(122, 62, 157, 0.42);
+}
+
+.score-pill.is-p5.is-active {
+  background-color: var(--p5-accent);
+  box-shadow: 0 0 0 2px var(--p5-accent), 0 6px 14px rgba(28, 124, 123, 0.42);
+}
+
+.score-pill.is-p6.is-active {
+  background-color: var(--p6-accent);
+  box-shadow: 0 0 0 2px var(--p6-accent), 0 6px 14px rgba(132, 59, 118, 0.42);
 }
 
 .score-pill.is-active .player-badge {
@@ -3661,6 +3707,14 @@ input:disabled {
   background-color: var(--p4-accent);
 }
 
+.is-p5 .player-badge {
+  background-color: var(--p5-accent);
+}
+
+.is-p6 .player-badge {
+  background-color: var(--p6-accent);
+}
+
 .player-name {
   font-weight: 600;
   font-size: 0.84rem;
@@ -3707,6 +3761,14 @@ input:disabled {
 
 .is-p4 .turn-live-tag {
   background-color: var(--p4-accent);
+}
+
+.is-p5 .turn-live-tag {
+  background-color: var(--p5-accent);
+}
+
+.is-p6 .turn-live-tag {
+  background-color: var(--p6-accent);
 }
 
 .surrender-tag {
@@ -5043,6 +5105,8 @@ input:disabled {
 .podium-row.is-p2 { --pc: var(--p2-accent); --pt: var(--p2-tint); }
 .podium-row.is-p3 { --pc: var(--p3-accent); --pt: var(--p3-tint); }
 .podium-row.is-p4 { --pc: var(--p4-accent); --pt: var(--p4-tint); }
+.podium-row.is-p5 { --pc: var(--p5-accent); --pt: var(--p5-tint); }
+.podium-row.is-p6 { --pc: var(--p6-accent); --pt: var(--p6-tint); }
 
 .podium-row.is-champion {
   background: linear-gradient(90deg, #FFF4D6 0%, var(--pt) 100%);
@@ -5339,6 +5403,75 @@ input:disabled {
 .uno-viewer-profile.is-p2 .uno-profile-avatar { background: #2D6FA8; }
 .uno-viewer-profile.is-p3 .uno-profile-avatar { background: #22794B; }
 .uno-viewer-profile.is-p4 .uno-profile-avatar { background: #9C5B1A; }
+.uno-viewer-profile.is-p5 .uno-profile-avatar { background: #1C7C7B; }
+.uno-viewer-profile.is-p6 .uno-profile-avatar { background: #843B76; }
+
+.uno-mercy-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #FFE4B5;
+  background: rgba(94, 48, 22, 0.78);
+  border: 1px solid rgba(255, 208, 103, 0.42);
+}
+
+.uno-mercy-chip.is-danger {
+  color: #FFF9EC;
+  background: #A82820;
+  border-color: #FF8A75;
+  box-shadow: 0 0 10px rgba(255, 92, 70, 0.48);
+}
+
+.uno-variant-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.uno-variant-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.uno-variant-pill.is-mercy.is-selected {
+  background: linear-gradient(180deg, #C8362B 0%, #8E1E16 100%);
+  color: #FFF9EC;
+  border-color: #FFD067;
+  box-shadow: 0 3px 0 #5C120D;
+}
+
+.uno-variant-pill.is-mercy.is-selected span {
+  color: #FFE6AD;
+}
+
+.preset-grid.cols-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.uno-color-prompt {
+  margin: 0 0 14px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(31, 18, 10, 0.92);
+  border: 1.5px solid #FFD067;
+  color: #FFF8EB;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
 
 .uno-profile-timer-badge {
   position: absolute;
@@ -5890,6 +6023,7 @@ input:disabled {
 
 .uno-color-tray {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 18px 14px;
@@ -6345,6 +6479,8 @@ input:disabled {
 .room-chat-toast-badge.is-p2 { background: #2D6FA8; }
 .room-chat-toast-badge.is-p3 { background: #22794B; }
 .room-chat-toast-badge.is-p4 { background: #9C5B1A; }
+.room-chat-toast-badge.is-p5 { background: #1C7C7B; }
+.room-chat-toast-badge.is-p6 { background: #843B76; }
 
 .room-chat-toast-copy {
   flex: 1;
@@ -6543,6 +6679,8 @@ input:disabled {
 .room-chat-msg.is-p2 .room-chat-sender-dot { background: #4B97D9; }
 .room-chat-msg.is-p3 .room-chat-sender-dot { background: #42B976; }
 .room-chat-msg.is-p4 .room-chat-sender-dot { background: #F0AF3A; }
+.room-chat-msg.is-p5 .room-chat-sender-dot { background: #37B5B3; }
+.room-chat-msg.is-p6 .room-chat-sender-dot { background: #C26BB2; }
 
 .room-chat-sender-name {
   color: #F4DEC0;
@@ -6604,7 +6742,7 @@ input:disabled {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
 
 .room-chat-chip:hover:not(:disabled) {

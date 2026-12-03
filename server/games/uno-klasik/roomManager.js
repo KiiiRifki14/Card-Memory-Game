@@ -17,6 +17,7 @@ import {
   normalizeUnoConfig,
   playCard,
   playDrawnCard,
+  releasePendingUnoHold,
   resetMatchToLobby,
   respondToWild4,
   sanitizeViewerState,
@@ -83,7 +84,7 @@ function timingSafeTokenEqual(expected, provided) {
 
 function normalizeMaxPlayers(val, fallback = 4) {
   const num = Number(val);
-  if (!Number.isInteger(num) || num < 2 || num > 4) return fallback;
+  if (!Number.isInteger(num) || num < 2 || num > 6) return fallback;
   return num;
 }
 
@@ -193,6 +194,7 @@ export class UnoRoomManager {
     this._clearTimer(room, 'botTimer');
     this._clearTimer(room, 'botCatchTimer');
     this._clearTimer(room, 'autoPenaltyTimer');
+    this._clearTimer(room, 'unoHoldTimer');
     room.turnEndsAt = null;
     room.turnDurationMs = 0;
     room.turnTimerKey = '';
@@ -260,10 +262,46 @@ export class UnoRoomManager {
 
     this._clearTimer(room, 'autoPenaltyTimer');
 
+    // Hold self-continuation (Skip Everyone / A=2 Skip/Reverse) briefly so Catch UNO works
+    if (state.pendingUnoHold) {
+      this._clearTimer(room, 'turnTimer');
+      this._clearTimer(room, 'botTimer');
+      room.turnEndsAt = null;
+      room.turnDurationMs = 0;
+      room.turnTimerKey = '';
+
+      if (!room.unoHoldTimer) {
+        const delayMs = Math.max(15, this.autoPenaltyDelayMs);
+        const timer = setTimeout(() => {
+          this.timers.delete(timer);
+          if (room.unoHoldTimer !== timer) return;
+          room.unoHoldTimer = null;
+          if (this.rooms.get(room.code) !== room) return;
+          if (!room.state.pendingUnoHold) return;
+
+          releasePendingUnoHold(room.state);
+          room.updatedAt = Date.now();
+          this._syncTimers(room);
+          this._broadcast(room);
+        }, delayMs);
+        room.unoHoldTimer = timer;
+        this.timers.add(timer);
+      }
+    } else {
+      this._clearTimer(room, 'unoHoldTimer');
+    }
+
     // 2. Bot opportunistic catch timer when any player is vulnerable to UNO catch
+    const vulnList = Array.isArray(state.unoVulnerablePlayerIds)
+      ? state.unoVulnerablePlayerIds
+      : state.unoVulnerablePlayerId
+        ? [state.unoVulnerablePlayerId]
+        : [];
     if (
-      state.unoVulnerablePlayerId &&
-      state.players.some((p) => p.isBot && !p.surrendered && !p.finished && p.id !== state.unoVulnerablePlayerId)
+      vulnList.length > 0 &&
+      state.players.some(
+        (p) => p.isBot && !p.surrendered && !p.finished && !p.eliminated && vulnList.some((vid) => vid !== p.id)
+      )
     ) {
       if (!room.botCatchTimer) {
         const catchDelay = Math.max(25, Math.min(this.autoPenaltyDelayMs + 350, Math.round(this.autoPenaltyDelayMs * 1.25)));
@@ -272,12 +310,20 @@ export class UnoRoomManager {
           if (room.botCatchTimer !== timer) return;
           room.botCatchTimer = null;
           if (this.rooms.get(room.code) !== room) return;
-          const vulnId = room.state.unoVulnerablePlayerId;
-          if (!vulnId) return;
-          const botCatcher = room.state.players.find((p) => p.isBot && !p.surrendered && !p.finished && p.id !== vulnId);
+          const activeVulns = Array.isArray(room.state.unoVulnerablePlayerIds)
+            ? room.state.unoVulnerablePlayerIds
+            : room.state.unoVulnerablePlayerId
+              ? [room.state.unoVulnerablePlayerId]
+              : [];
+          if (activeVulns.length === 0) return;
+          const botCatcher = room.state.players.find(
+            (p) => p.isBot && !p.surrendered && !p.finished && !p.eliminated && activeVulns.some((vid) => vid !== p.id)
+          );
           if (!botCatcher) return;
+          const targetId = activeVulns.find((vid) => vid !== botCatcher.id);
+          if (!targetId) return;
           try {
-            catchUno(room.state, botCatcher.id, vulnId, this.rng);
+            catchUno(room.state, botCatcher.id, targetId, this.rng);
             room.updatedAt = Date.now();
             this._syncTimers(room);
             this._broadcast(room);
@@ -292,8 +338,10 @@ export class UnoRoomManager {
       this._clearTimer(room, 'botCatchTimer');
     }
 
+    if (state.pendingUnoHold) return;
+
     const actor = state.players[state.currentPlayerIndex];
-    if (!actor || actor.surrendered || actor.finished) return;
+    if (!actor || actor.surrendered || actor.finished || actor.eliminated) return;
 
     const turnKey = `${state.roundNumber}:${state.status}:${state.currentPlayerIndex}:${actor.id}`;
 
@@ -491,12 +539,16 @@ export class UnoRoomManager {
   createRoom({
     hostName,
     maxPlayers = 4,
+    variant,
+    deckType,
     gameMode,
     wildDraw4Rule,
     allowStacking,
     initialHandSize,
     finishMode,
     turnSeconds,
+    mercyLimit,
+    enable07Rules,
     fillWithBots = false
   } = {}) {
     if (this.rooms.size >= this.maxRooms) {
@@ -504,7 +556,7 @@ export class UnoRoomManager {
     }
 
     const cleanMax = normalizeMaxPlayers(maxPlayers, 4);
-    if (cleanMax < 3 && finishMode === 'last_loser') {
+    if (cleanMax < 3 && (finishMode === 'last_loser' || finishMode === 'last_holder')) {
       throw new UnoRuleError('Mode Sisa 1 Kalah hanya dapat digunakan untuk minimal 3 pemain.', 400, 'INVALID_FINISH_MODE');
     }
 
@@ -525,12 +577,16 @@ export class UnoRoomManager {
       ],
       config: normalizeUnoConfig({
         ...UNO_CONFIG_DEFAULTS,
+        variant,
+        deckType,
         gameMode,
         wildDraw4Rule,
         allowStacking,
         initialHandSize,
         finishMode,
-        turnSeconds
+        turnSeconds,
+        mercyLimit,
+        enable07Rules
       })
     });
 
@@ -551,6 +607,7 @@ export class UnoRoomManager {
       botTimerKey: '',
       botCatchTimer: null,
       autoPenaltyTimer: null,
+      unoHoldTimer: null,
       createdAt: now,
       updatedAt: now
     };
@@ -729,12 +786,16 @@ export class UnoRoomManager {
     playerId,
     playerToken,
     maxPlayers,
+    variant,
+    deckType,
     gameMode,
     wildDraw4Rule,
     allowStacking,
     initialHandSize,
     finishMode,
     turnSeconds,
+    mercyLimit,
+    enable07Rules,
     fillWithBots
   } = {}) {
     const room = this._getRoom(code);
@@ -759,7 +820,7 @@ export class UnoRoomManager {
       room.fillWithBots = Boolean(fillWithBots);
     }
 
-    if (finishMode === 'last_loser' && room.maxPlayers < 3) {
+    if ((finishMode === 'last_loser' || finishMode === 'last_holder') && room.maxPlayers < 3) {
       throw new UnoRuleError('Mode Sisa 1 Kalah hanya dapat digunakan untuk minimal 3 kursi pemain.', 400, 'INVALID_FINISH_MODE');
     }
 
@@ -770,13 +831,20 @@ export class UnoRoomManager {
           ? finishMode
           : room.state.config.finishMode;
 
+    const prevCfg = room.state.config;
+    const nextVariant = variant !== undefined ? variant : prevCfg.variant;
+
     room.state.config = normalizeUnoConfig({
-      gameMode: gameMode !== undefined ? gameMode : room.state.config.gameMode,
-      wildDraw4Rule: wildDraw4Rule !== undefined ? wildDraw4Rule : room.state.config.wildDraw4Rule,
-      allowStacking: allowStacking !== undefined ? allowStacking : room.state.config.allowStacking,
-      initialHandSize: initialHandSize !== undefined ? initialHandSize : room.state.config.initialHandSize,
+      variant: nextVariant,
+      deckType: deckType !== undefined ? deckType : prevCfg.deckType,
+      gameMode: gameMode !== undefined ? gameMode : prevCfg.gameMode,
+      wildDraw4Rule: wildDraw4Rule !== undefined ? wildDraw4Rule : prevCfg.wildDraw4Rule,
+      allowStacking: allowStacking !== undefined ? allowStacking : prevCfg.allowStacking,
+      initialHandSize: initialHandSize !== undefined ? initialHandSize : prevCfg.initialHandSize,
       finishMode: resolvedFinishMode,
-      turnSeconds: turnSeconds !== undefined ? turnSeconds : room.state.config.turnSeconds
+      turnSeconds: turnSeconds !== undefined ? turnSeconds : prevCfg.turnSeconds,
+      mercyLimit: mercyLimit !== undefined ? mercyLimit : prevCfg.mercyLimit,
+      enable07Rules: enable07Rules !== undefined ? enable07Rules : prevCfg.enable07Rules
     });
 
     room.state.stateVersion += 1;
@@ -1182,6 +1250,7 @@ export class UnoRoomManager {
       room.botTimer = null;
       room.botCatchTimer = null;
       room.autoPenaltyTimer = null;
+      room.unoHoldTimer = null;
       room.listeners.clear();
       room.tokens.clear();
     }

@@ -3,14 +3,62 @@ export const UNO_GAME_NAME = 'UNO Klasik';
 export const UNO_COLORS = Object.freeze(['red', 'yellow', 'green', 'blue']);
 export const UNO_NUMBER_VALUES = Object.freeze(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 export const UNO_ACTION_VALUES = Object.freeze(['skip', 'reverse', 'draw2']);
-export const UNO_WILD_VALUES = Object.freeze(['wild', 'wild4', 'wild6', 'wild8', 'wild10', 'wild25']);
-export const UNO_MEGA_PLUS_VALUES = Object.freeze(['wild6', 'wild8', 'wild10', 'wild25']);
+export const UNO_NO_MERCY_ACTION_VALUES = Object.freeze([
+  'skip',
+  'reverse',
+  'draw2',
+  'draw4',
+  'skip_everyone',
+  'discard_all'
+]);
+export const UNO_WILD_VALUES = Object.freeze([
+  'wild',
+  'wild4',
+  'wild_reverse4',
+  'wild6',
+  'wild8',
+  'wild10',
+  'wild15',
+  'wild25',
+  'wild_roulette',
+  'wild_gali'
+]);
+export const UNO_MEGA_PLUS_VALUES = Object.freeze(['wild6', 'wild8', 'wild10', 'wild15', 'wild25']);
+export const UNO_VARIANTS = Object.freeze(['classic', 'no_mercy', 'custom']);
+export const UNO_DECK_TYPES = Object.freeze(['classic', 'extreme', 'no_mercy']);
 export const UNO_MAX_STACK_PENALTY = 100;
 export const UNO_POINT_TARGET = 500;
+export const UNO_NO_MERCY_POINT_TARGET = 1000;
+export const UNO_MERCY_DEFAULT = 25;
+export const UNO_MERCY_MIN = 15;
+export const UNO_MERCY_MAX = 100;
+export const UNO_MERCY_BONUS_POINTS = 250;
 export const UNO_MIN_INITIAL_HAND = 5;
 export const UNO_MAX_INITIAL_HAND = 20;
 export const UNO_DEFAULT_INITIAL_HAND = 7;
 export const UNO_DEFAULT_TURN_SECONDS = 20;
+
+export const NO_MERCY_DECK_COUNTS = Object.freeze({
+  perColor: Object.freeze({
+    numbersEach: 2,
+    skip: 3,
+    reverse: 3,
+    draw2: 3,
+    draw4: 3,
+    skip_everyone: 2,
+    discard_all: 3
+  }),
+  wilds: Object.freeze({
+    wild_reverse4: 4,
+    wild6: 4,
+    wild8: 3,
+    wild10: 4,
+    wild15: 2,
+    wild25: 1,
+    wild_roulette: 8,
+    wild_gali: 4
+  })
+});
 
 export const UNO_COLOR_LABELS = Object.freeze({
   red: 'Merah',
@@ -21,12 +69,17 @@ export const UNO_COLOR_LABELS = Object.freeze({
 });
 
 export const UNO_CONFIG_DEFAULTS = Object.freeze({
-  wildDraw4Rule: 'challenge', // 'challenge' | 'strict'
-  gameMode: 'quick', // 'quick' | 'points500'
+  variant: 'classic', // 'classic' | 'no_mercy' | 'custom'
+  deckType: 'classic', // 'classic' | 'extreme' | 'no_mercy'
+  wildDraw4Rule: 'challenge', // 'challenge' | 'strict' | 'none'
+  gameMode: 'quick', // 'quick' | 'points500' | 'points1000'
   allowStacking: false, // Default: UNO Klasik Murni (OFF)
   initialHandSize: UNO_DEFAULT_INITIAL_HAND, // 5..20 kartu awal
   finishMode: 'first_win', // 'first_win' | 'last_loser'
-  turnSeconds: UNO_DEFAULT_TURN_SECONDS // 0 (tanpa batas) atau 10..60 detik
+  turnSeconds: UNO_DEFAULT_TURN_SECONDS, // 0 (tanpa batas) atau 10..60 detik
+  mercyLimit: 0, // 0 (mati) atau 15..100 kartu
+  enable07Rules: false,
+  pointTarget: UNO_POINT_TARGET
 });
 
 export class UnoRuleError extends Error {
@@ -38,23 +91,121 @@ export class UnoRuleError extends Error {
   }
 }
 
+function clampMercyLimit(rawVal, fallback = UNO_MERCY_DEFAULT) {
+  const num = Number(rawVal);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(UNO_MERCY_MIN, Math.min(UNO_MERCY_MAX, Math.round(num)));
+}
+
 export function normalizeUnoConfig(rawConfig = {}) {
   const src = rawConfig && typeof rawConfig === 'object' ? rawConfig : {};
-  const wildDraw4Rule = src.wildDraw4Rule === 'strict' ? 'strict' : 'challenge';
-  const gameMode = src.gameMode === 'points500' ? 'points500' : 'quick';
-  const allowStacking = Boolean(src.allowStacking);
   const rawHand = Number(src.initialHandSize);
   const initialHandSize = Number.isFinite(rawHand)
     ? Math.max(UNO_MIN_INITIAL_HAND, Math.min(UNO_MAX_INITIAL_HAND, Math.round(rawHand)))
     : UNO_DEFAULT_INITIAL_HAND;
-  const finishMode = src.finishMode === 'last_loser' ? 'last_loser' : 'first_win';
-  const rawTurn = src.turnSeconds === undefined || src.turnSeconds === null ? UNO_DEFAULT_TURN_SECONDS : Number(src.turnSeconds);
+  const finishMode =
+    src.finishMode === 'last_loser' || src.finishMode === 'last_holder' ? 'last_loser' : 'first_win';
+  const rawTurn =
+    src.turnSeconds === undefined || src.turnSeconds === null ? UNO_DEFAULT_TURN_SECONDS : Number(src.turnSeconds);
   const turnSeconds = !Number.isFinite(rawTurn)
     ? UNO_DEFAULT_TURN_SECONDS
     : rawTurn <= 0
       ? 0
       : Math.max(10, Math.min(60, Math.round(rawTurn)));
-  return { wildDraw4Rule, gameMode, allowStacking, initialHandSize, finishMode, turnSeconds };
+
+  // Preserve legacy { allowStacking: true } calls without explicit variant/deckType
+  const hasExplicitVariant = typeof src.variant === 'string' && UNO_VARIANTS.includes(src.variant);
+  let variant = hasExplicitVariant ? src.variant : 'classic';
+  if (!hasExplicitVariant) {
+    if (src.deckType === 'no_mercy' || Number(src.mercyLimit) > 0 || src.enable07Rules) {
+      variant = 'custom';
+    } else if (src.allowStacking === true || src.deckType === 'extreme') {
+      variant = 'custom';
+    }
+  }
+
+  let deckType;
+  let allowStacking;
+  let wildDraw4Rule;
+  let mercyLimit;
+  let enable07Rules;
+
+  if (variant === 'no_mercy') {
+    deckType = 'no_mercy';
+    allowStacking = true;
+    wildDraw4Rule = 'none';
+    mercyLimit =
+      src.mercyLimit === undefined || src.mercyLimit === null || Number(src.mercyLimit) <= 0
+        ? UNO_MERCY_DEFAULT
+        : clampMercyLimit(src.mercyLimit, UNO_MERCY_DEFAULT);
+    enable07Rules = true;
+  } else if (variant === 'custom') {
+    deckType = UNO_DECK_TYPES.includes(src.deckType)
+      ? src.deckType
+      : src.allowStacking
+        ? 'extreme'
+        : 'classic';
+    allowStacking = deckType === 'extreme' && src.allowStacking === undefined ? true : Boolean(src.allowStacking);
+    enable07Rules = Boolean(src.enable07Rules);
+    const rawMercy = src.mercyLimit === undefined || src.mercyLimit === null ? 0 : Number(src.mercyLimit);
+    mercyLimit = !Number.isFinite(rawMercy) || rawMercy <= 0 ? 0 : clampMercyLimit(rawMercy, UNO_MERCY_DEFAULT);
+    wildDraw4Rule = deckType === 'no_mercy' ? 'none' : src.wildDraw4Rule === 'strict' ? 'strict' : 'challenge';
+  } else {
+    variant = 'classic';
+    deckType = 'classic';
+    allowStacking = false;
+    wildDraw4Rule = src.wildDraw4Rule === 'strict' ? 'strict' : 'challenge';
+    mercyLimit = 0;
+    enable07Rules = false;
+  }
+
+  const uses1000Target = variant === 'no_mercy' || deckType === 'no_mercy' || mercyLimit > 0;
+  const pointTarget = uses1000Target ? UNO_NO_MERCY_POINT_TARGET : UNO_POINT_TARGET;
+  const wantsPointsMode = src.gameMode === 'points500' || src.gameMode === 'points1000';
+  const gameMode = wantsPointsMode ? (uses1000Target ? 'points1000' : 'points500') : 'quick';
+
+  return {
+    variant,
+    deckType,
+    wildDraw4Rule,
+    gameMode,
+    allowStacking,
+    initialHandSize,
+    finishMode,
+    turnSeconds,
+    mercyLimit,
+    enable07Rules,
+    pointTarget
+  };
+}
+
+export function createNoMercyDeck({ deckCount = 1 } = {}) {
+  const copies = Math.max(1, Math.min(3, Math.floor(Number(deckCount) || 1)));
+  const { perColor, wilds } = NO_MERCY_DECK_COUNTS;
+  const deck = [];
+  for (let d = 1; d <= copies; d += 1) {
+    const prefix = copies === 1 ? 'nm-' : `nm${d}-`;
+    for (const color of UNO_COLORS) {
+      for (let n = 0; n <= 9; n += 1) {
+        const val = String(n);
+        for (let k = 1; k <= perColor.numbersEach; k += 1) {
+          deck.push({ id: `${prefix}${color}-${val}-${k}`, color, value: val });
+        }
+      }
+      for (const action of UNO_NO_MERCY_ACTION_VALUES) {
+        const count = perColor[action] || 0;
+        for (let k = 1; k <= count; k += 1) {
+          deck.push({ id: `${prefix}${color}-${action}-${k}`, color, value: action });
+        }
+      }
+    }
+    for (const [wildVal, count] of Object.entries(wilds)) {
+      for (let k = 1; k <= count; k += 1) {
+        deck.push({ id: `${prefix}${wildVal}-${k}`, color: 'wild', value: wildVal });
+      }
+    }
+  }
+  return deck;
 }
 
 export function createUnoDeck({ deckCount = 1, includeMegaPlus = false } = {}) {
@@ -113,7 +264,7 @@ export function shuffleDeck(cards, rng = Math.random) {
 }
 
 export function isPlayerPlaying(player) {
-  return Boolean(player && !player.surrendered && !player.finished);
+  return Boolean(player && !player.surrendered && !player.finished && !player.eliminated);
 }
 
 export function getActivePlayerCount(players) {
@@ -132,6 +283,19 @@ export function getPlayingPlayerCount(players) {
     if (isPlayerPlaying(p)) count += 1;
   }
   return count;
+}
+
+function getPlayingPlayerIndicesInOrder(players, fromIndex, direction = 1) {
+  const total = Array.isArray(players) ? players.length : 0;
+  if (total === 0) return [];
+  const dir = direction >= 0 ? 1 : -1;
+  const out = [];
+  let idx = ((Number(fromIndex) || 0) % total + total) % total;
+  for (let step = 0; step < total; step += 1) {
+    if (isPlayerPlaying(players[idx])) out.push(idx);
+    idx = ((idx + dir) % total + total) % total;
+  }
+  return out;
 }
 
 export function getNextPlayerIndex(players, fromIndex, direction = 1, steps = 1) {
@@ -163,7 +327,7 @@ export function getNextPlayerIndex(players, fromIndex, direction = 1, steps = 1)
 function getCardPoints(card) {
   if (!card) return 0;
   if (card.color === 'wild') return 50;
-  if (card.value === 'skip' || card.value === 'reverse' || card.value === 'draw2') return 20;
+  if (UNO_NO_MERCY_ACTION_VALUES.includes(card.value)) return 20;
   const parsed = Number(card.value);
   return Number.isFinite(parsed) ? parsed : 0;
 }
@@ -182,7 +346,9 @@ export function getDrawCardAmount(card) {
   switch (card.value) {
     case 'draw2':
       return 2;
+    case 'draw4':
     case 'wild4':
+    case 'wild_reverse4':
       return 4;
     case 'wild6':
       return 6;
@@ -190,6 +356,8 @@ export function getDrawCardAmount(card) {
       return 8;
     case 'wild10':
       return 10;
+    case 'wild15':
+      return 15;
     case 'wild25':
       return 25;
     default:
@@ -197,9 +365,9 @@ export function getDrawCardAmount(card) {
   }
 }
 
-export function canStackCard(card, topCard) {
+export function canStackCard(card, topCard, minAmount = 0) {
   const cardAmt = getDrawCardAmount(card);
-  const topAmt = getDrawCardAmount(topCard);
+  const topAmt = minAmount > 0 ? minAmount : getDrawCardAmount(topCard);
   return cardAmt > 0 && topAmt > 0 && cardAmt >= topAmt;
 }
 
@@ -215,8 +383,8 @@ export function isCardPlayable(card, hand, state) {
 
   if (state.isStackingActive) {
     if (!state.config?.allowStacking) return false;
-    if ((state.pendingDrawCount || 0) >= UNO_MAX_STACK_PENALTY) return false;
-    return canStackCard(card, topCard);
+    if (!state.config?.mercyLimit && (state.pendingDrawCount || 0) >= UNO_MAX_STACK_PENALTY) return false;
+    return canStackCard(card, topCard, state.lastStackAmount || 0);
   }
 
   if (card.color === 'wild') {
@@ -227,7 +395,7 @@ export function isCardPlayable(card, hand, state) {
     return true;
   }
 
-  return card.color === state.activeColor || card.value === topCard.value;
+  return card.color === state.activeColor || (topCard.color !== 'wild' && card.value === topCard.value);
 }
 
 export function formatCardLabel(card) {
@@ -236,22 +404,36 @@ export function formatCardLabel(card) {
   switch (card.value) {
     case 'skip':
       return `${colorLabel} Skip`;
+    case 'skip_everyone':
+      return `${colorLabel} Skip Semua`;
     case 'reverse':
       return `${colorLabel} Reverse`;
+    case 'discard_all':
+      return `${colorLabel} Buang Semua`;
     case 'draw2':
       return `${colorLabel} +2`;
+    case 'draw4':
+      return `${colorLabel} +4`;
     case 'wild':
       return 'Wild Ganti Warna';
     case 'wild4':
       return 'Wild +4';
+    case 'wild_reverse4':
+      return 'Wild Reverse +4';
     case 'wild6':
       return 'Wild +6';
     case 'wild8':
       return 'Wild +8';
     case 'wild10':
       return 'Wild +10';
+    case 'wild15':
+      return 'Wild +15';
     case 'wild25':
       return 'Wild +25';
+    case 'wild_roulette':
+      return 'Wild Color Roulette';
+    case 'wild_gali':
+      return 'Wild Gali';
     default:
       return `${colorLabel} ${card.value}`;
   }
@@ -280,37 +462,203 @@ function ensurePlayerIndex(state, playerId) {
   return idx;
 }
 
-export function drawCardsFromPile(state, player, count, rng = Math.random) {
-  let drawnCards = [];
+function ensureVulnerableList(state) {
+  if (!Array.isArray(state.unoVulnerablePlayerIds)) {
+    state.unoVulnerablePlayerIds = state.unoVulnerablePlayerId ? [state.unoVulnerablePlayerId] : [];
+  }
+  return state.unoVulnerablePlayerIds;
+}
+
+function syncVulnerableLegacyField(state) {
+  const list = ensureVulnerableList(state);
+  state.unoVulnerablePlayerId = list[0] || null;
+}
+
+function addUnoVulnerable(state, playerId) {
+  if (!playerId) return;
+  const list = ensureVulnerableList(state);
+  if (!list.includes(playerId)) list.push(playerId);
+  syncVulnerableLegacyField(state);
+}
+
+function removeUnoVulnerable(state, playerId) {
+  if (!playerId) return;
+  const list = ensureVulnerableList(state);
+  state.unoVulnerablePlayerIds = list.filter((id) => id !== playerId);
+  syncVulnerableLegacyField(state);
+}
+
+function clearAllUnoVulnerable(state) {
+  state.unoVulnerablePlayerIds = [];
+  state.unoVulnerablePlayerId = null;
+}
+
+function isUnoVulnerable(state, playerId) {
+  if (!playerId) return false;
+  return ensureVulnerableList(state).includes(playerId);
+}
+
+function closeCatchWindowIfVoluntaryByOther(state, actorId) {
+  const list = ensureVulnerableList(state);
+  state.unoVulnerablePlayerIds = list.filter((id) => id === actorId);
+  syncVulnerableLegacyField(state);
+}
+
+function eliminatePlayerByMercy(state, player) {
+  if (!player || player.eliminated) return false;
+  player.eliminated = true;
+  player.hasCalledUno = false;
+  removeUnoVulnerable(state, player.id);
+  if (state.pendingUnoHold?.playerId === player.id) {
+    state.pendingUnoHold = null;
+  }
+  if (!Array.isArray(state.asidePile)) state.asidePile = [];
+  if (player.hand.length > 0) {
+    state.asidePile.push(...player.hand);
+    player.hand = [];
+  }
+  if (!Array.isArray(state.mercyEliminatedIds)) state.mercyEliminatedIds = [];
+  if (!state.mercyEliminatedIds.includes(player.id)) {
+    state.mercyEliminatedIds.push(player.id);
+  }
+  return true;
+}
+
+function drawCardsWithMercy(state, player, count, rng = Math.random) {
+  const drawnCards = [];
+  let eliminated = false;
+  const mercyLimit = state.config?.mercyLimit || 0;
+
   for (let i = 0; i < count; i += 1) {
     if (state.drawPile.length === 0) {
-      if (state.discardPile.length <= 1) {
+      const aside = Array.isArray(state.asidePile) ? state.asidePile : [];
+      const canRecycleDiscard = state.discardPile.length > 1;
+      if (!canRecycleDiscard && aside.length === 0) {
         break;
       }
-      const topCard = state.discardPile[state.discardPile.length - 1];
-      const recycled = state.discardPile.slice(0, -1);
-      state.discardPile = [topCard];
-      state.drawPile = shuffleDeck(recycled, rng);
+      const topCard = state.discardPile.length > 0 ? state.discardPile[state.discardPile.length - 1] : null;
+      const recycledDiscard = canRecycleDiscard ? state.discardPile.slice(0, -1) : [];
+      state.discardPile = topCard ? [topCard] : [];
+      const pool = [...recycledDiscard, ...aside];
+      state.asidePile = [];
+      state.drawPile = shuffleDeck(pool, rng);
       if (state.drawPile.length === 0) {
         break;
       }
     }
+
     const card = state.drawPile.pop();
     if (!card) break;
     player.hand.push(card);
     drawnCards.push(card);
+
+    if (mercyLimit > 0 && player.hand.length >= mercyLimit) {
+      eliminatePlayerByMercy(state, player);
+      eliminated = true;
+      break;
+    }
   }
-  if (drawnCards.length > 0) {
+
+  if (drawnCards.length > 0 && !eliminated) {
     // Bagian 6.2: Reset to false whenever hand count increases
     player.hasCalledUno = false;
+    removeUnoVulnerable(state, player.id);
   }
+
+  return { drawnCards, eliminated };
+}
+
+export function drawCardsFromPile(state, player, count, rng = Math.random) {
+  const { drawnCards } = drawCardsWithMercy(state, player, count, rng);
   return drawnCards;
 }
 
-function closeCatchWindowIfVoluntaryByOther(state, actorId) {
-  if (state.unoVulnerablePlayerId && state.unoVulnerablePlayerId !== actorId) {
-    state.unoVulnerablePlayerId = null;
+function drawUntilTargetColor(state, victim, targetColor, rng = Math.random) {
+  const revealedCards = [];
+  let eliminated = false;
+  let found = false;
+  let deckExhausted = false;
+  const maxGuard = 500;
+
+  for (let step = 0; step < maxGuard; step += 1) {
+    const res = drawCardsWithMercy(state, victim, 1, rng);
+    if (res.drawnCards.length === 0) {
+      deckExhausted = true;
+      break;
+    }
+    const drawn = res.drawnCards[0];
+    revealedCards.push({ id: drawn.id, color: drawn.color, value: drawn.value });
+    if (res.eliminated) {
+      eliminated = true;
+      break;
+    }
+    if (drawn.color === targetColor) {
+      found = true;
+      break;
+    }
   }
+
+  return { revealedCards, eliminated, found, deckExhausted };
+}
+
+function getEffectiveTargetPoints(state) {
+  if (state.config?.pointTarget) return state.config.pointTarget;
+  return state.config?.gameMode === 'points1000' ? UNO_NO_MERCY_POINT_TARGET : UNO_POINT_TARGET;
+}
+
+function resolvePostElimination(state, eliminatedIdx, rng = Math.random, reasonMessage = '') {
+  const victim = state.players[eliminatedIdx];
+  state.isStackingActive = false;
+  state.pendingDrawCount = 0;
+  state.lastStackAmount = 0;
+  state.challengeEligible = false;
+  state.pendingChallenge = null;
+  state.pendingAutoPenalty = null;
+  state.pendingEffectCardId = null;
+  state._pendingWild4Meta = null;
+  state.colorChoiceContext = null;
+  state.drawnCardId = null;
+  state.hasDrawnThisTurn = false;
+
+  const remainingPlaying = getPlayingPlayerCount(state.players);
+  if (remainingPlaying <= 1) {
+    const lastPlaying = state.players.find((p) => isPlayerPlaying(p)) || null;
+    if (state.config.finishMode === 'last_loser' && Array.isArray(state.finishOrder) && state.finishOrder.length > 0) {
+      if (lastPlaying) {
+        state.loserId = lastPlaying.id;
+        lastPlaying.finishRank = state.finishOrder.length + 1;
+      } else if (victim) {
+        state.loserId = victim.id;
+        victim.finishRank = state.finishOrder.length + 1;
+      }
+      const winnerIdx = state.players.findIndex((p) => p.id === state.finishOrder[0]);
+      if (winnerIdx !== -1) {
+        return finishRoundWin(state, winnerIdx, null, {}, rng);
+      }
+    }
+
+    if (lastPlaying) {
+      const survivorIdx = state.players.findIndex((p) => p.id === lastPlaying.id);
+      return finishRoundWin(state, survivorIdx, null, {}, rng);
+    }
+  }
+
+  state.status = 'PLAYING';
+  state.currentPlayerIndex = getNextPlayerIndex(state.players, eliminatedIdx, state.direction, 1);
+  recordEvent(
+    state,
+    'mercy_eliminated',
+    victim?.id || null,
+    reasonMessage ||
+      `${victim?.name || 'Pemain'} mencapai batas ${state.config.mercyLimit} kartu dan tersingkir (No Mercy)!`,
+    {
+      victimId: victim?.id || null,
+      mercyLimit: state.config.mercyLimit,
+      eliminated: true
+    }
+  );
+  bumpVersion(state);
+  return state;
 }
 
 function resolveDealerForRound(players, currentDealerIndex, rotateDealer) {
@@ -325,36 +673,51 @@ function resolveDealerForRound(players, currentDealerIndex, rotateDealer) {
 function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 0 } = {}, rng = Math.random) {
   const winner = state.players[winnerIdx];
   let penaltyApplied = null;
+  const isPointsMode = state.config.gameMode === 'points500' || state.config.gameMode === 'points1000';
+  const targetPoints = getEffectiveTargetPoints(state);
 
-  // Bagian 7.A: Last card +2/+4/+6/+8/+10 in 500-point mode forces victim to draw before tallying points
+  // Bagian 7.A / 6.3: Last card +draw in points mode forces victim to draw before tallying points (Mercy applies!)
   const lastPlusAmt = getDrawCardAmount(lastCard);
   if (
-    state.config.gameMode === 'points500' &&
+    isPointsMode &&
     lastPlusAmt > 0 &&
     getPlayingPlayerCount(state.players) >= 1
   ) {
     const drawCount = extraPenaltyBeforeScore > 0 ? extraPenaltyBeforeScore : lastPlusAmt;
-    const victimIdx = getNextPlayerIndex(state.players, winnerIdx, state.direction, 1);
+    let dir = state.direction;
+    if (lastCard?.value === 'wild_reverse4' && getPlayingPlayerCount(state.players) >= 2) {
+      dir *= -1;
+    }
+    const victimIdx = getNextPlayerIndex(state.players, winnerIdx, dir, 1);
     const victim = state.players[victimIdx];
     if (victim && victim.id !== winner.id && isPlayerPlaying(victim)) {
-      const drawn = drawCardsFromPile(state, victim, drawCount, rng);
-      penaltyApplied = { victimId: victim.id, victimName: victim.name, drawnCount: drawn.length };
+      const { drawnCards, eliminated } = drawCardsWithMercy(state, victim, drawCount, rng);
+      penaltyApplied = {
+        victimId: victim.id,
+        victimName: victim.name,
+        drawnCount: drawnCards.length,
+        eliminated
+      };
     }
   }
 
-  let roundPoints = 0;
+  let handPointsSum = 0;
   for (let i = 0; i < state.players.length; i += 1) {
     const p = state.players[i];
-    if (i === winnerIdx || p.surrendered || p.finished) continue;
-    roundPoints += calculateHandPoints(p.hand);
+    if (i === winnerIdx || !isPlayerPlaying(p)) continue;
+    handPointsSum += calculateHandPoints(p.hand);
   }
 
-  if (state.config.gameMode === 'points500') {
+  const mercyEliminatedCount = Array.isArray(state.mercyEliminatedIds) ? state.mercyEliminatedIds.length : 0;
+  const mercyBonus = isPointsMode ? mercyEliminatedCount * UNO_MERCY_BONUS_POINTS : 0;
+  const roundPoints = handPointsSum + mercyBonus;
+
+  if (isPointsMode) {
     winner.score += roundPoints;
   } else {
     winner.score += 1;
   }
-  if (state.config.gameMode === 'quick' || winner.score >= UNO_POINT_TARGET) {
+  if (state.config.gameMode === 'quick' || winner.score >= targetPoints) {
     winner.wins = (winner.wins || 0) + 1;
   }
 
@@ -367,6 +730,10 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
     loserId: state.loserId || null,
     loserName: loserPlayer ? loserPlayer.name : null,
     finishOrder: [...(state.finishOrder || [])],
+    handPointsSum,
+    mercyBonus,
+    mercyEliminatedCount,
+    pointTarget: targetPoints,
     roundPoints,
     totalScore: winner.score,
     penaltyApplied,
@@ -375,11 +742,12 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
       name: p.name,
       isBot: Boolean(p.isBot),
       surrendered: Boolean(p.surrendered),
+      eliminated: Boolean(p.eliminated),
       finished: Boolean(p.finished),
       finishRank: p.finishRank || null,
       isLoser: Boolean(state.loserId && p.id === state.loserId),
       cardsLeft: p.hand.length,
-      handPoints: p.id === winner.id || p.surrendered || p.finished ? 0 : calculateHandPoints(p.hand),
+      handPoints: p.id === winner.id || !isPlayerPlaying(p) ? 0 : calculateHandPoints(p.hand),
       totalScore: p.score,
       wins: p.wins || 0
     }))
@@ -387,25 +755,28 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
 
   state.pendingEffectCardId = null;
   state._pendingWild4Meta = null;
+  state.colorChoiceContext = null;
   state.pendingChallenge = null;
   state.pendingAutoPenalty = null;
+  state.pendingUnoHold = null;
   state.drawnCardId = null;
   state.hasDrawnThisTurn = false;
-  state.unoVulnerablePlayerId = null;
+  clearAllUnoVulnerable(state);
   state.isStackingActive = false;
   state.pendingDrawCount = 0;
+  state.lastStackAmount = 0;
   state.challengeEligible = false;
   state.roundWinnerId = winner.id;
 
   const isLastLoser = state.config.finishMode === 'last_loser';
-  if (state.config.gameMode === 'quick' || winner.score >= UNO_POINT_TARGET) {
+  if (state.config.gameMode === 'quick' || winner.score >= targetPoints) {
     state.status = 'GAME_OVER';
     state.winnerId = winner.id;
     recordEvent(
       state,
       'game_over',
       winner.id,
-      state.config.gameMode === 'points500'
+      isPointsMode
         ? `${winner.name} menang pertandingan UNO dengan ${winner.score} poin!`
         : isLastLoser && loserPlayer
           ? `Ronde selesai! ${winner.name} Juara 1, ${loserPlayer.name} kalah terakhir.`
@@ -420,7 +791,7 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
       winner.id,
       isLastLoser && loserPlayer
         ? `Ronde ${state.roundNumber} selesai! ${winner.name} Juara 1 (+${roundPoints} poin), ${loserPlayer.name} terakhir.`
-        : `${winner.name} memenangkan Ronde ${state.roundNumber} (+${roundPoints} poin, total ${winner.score}/500).`
+        : `${winner.name} memenangkan Ronde ${state.roundNumber} (+${roundPoints} poin, total ${winner.score}/${targetPoints}).`
     );
   }
 
@@ -438,6 +809,7 @@ export function createUnoMatch({ players = [], config = {}, dealerIndex = null }
     score: 0,
     wins: Number.isFinite(p.wins) ? p.wins : 0,
     surrendered: false,
+    eliminated: false,
     finished: false,
     finishRank: null,
     ready: Boolean(p.ready),
@@ -461,16 +833,24 @@ export function createUnoMatch({ players = [], config = {}, dealerIndex = null }
     direction: 1,
     drawPile: [],
     discardPile: [],
+    asidePile: [],
     activeColor: null,
     pendingEffectCardId: null,
     drawnCardId: null,
+    hasDrawnThisTurn: false,
     unoVulnerablePlayerId: null,
+    unoVulnerablePlayerIds: [],
+    mercyEliminatedIds: [],
     isStackingActive: false,
     pendingDrawCount: 0,
+    lastStackAmount: 0,
     challengeEligible: false,
     pendingChallenge: null,
     pendingAutoPenalty: null,
+    pendingUnoHold: null,
     _pendingWild4Meta: null,
+    colorChoiceContext: null,
+    lastRevealDraw: null,
     finishOrder: [],
     loserId: null,
     winnerId: null,
@@ -491,17 +871,23 @@ export function resetMatchToLobby(state) {
   state.direction = 1;
   state.drawPile = [];
   state.discardPile = [];
+  state.asidePile = [];
   state.activeColor = null;
   state.pendingEffectCardId = null;
   state.drawnCardId = null;
   state.hasDrawnThisTurn = false;
-  state.unoVulnerablePlayerId = null;
+  clearAllUnoVulnerable(state);
+  state.mercyEliminatedIds = [];
   state.isStackingActive = false;
   state.pendingDrawCount = 0;
+  state.lastStackAmount = 0;
   state.challengeEligible = false;
   state.pendingChallenge = null;
   state.pendingAutoPenalty = null;
+  state.pendingUnoHold = null;
   state._pendingWild4Meta = null;
+  state.colorChoiceContext = null;
+  state.lastRevealDraw = null;
   state.finishOrder = [];
   state.loserId = null;
   state.winnerId = null;
@@ -514,6 +900,7 @@ export function resetMatchToLobby(state) {
     p.score = 0;
     p.wins = p.wins || 0;
     p.surrendered = false;
+    p.eliminated = false;
     p.finished = false;
     p.finishRank = null;
     p.consecutiveTimeouts = 0;
@@ -530,10 +917,11 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
     throw new UnoRuleError('Minimal 2 pemain aktif untuk memulai UNO.', 400);
   }
 
-  // Reset per-round finished state BEFORE resolving next dealer!
+  // Reset per-round finished & eliminated state BEFORE resolving next dealer!
   for (const p of state.players) {
     p.hand = [];
     p.hasCalledUno = false;
+    p.eliminated = false;
     p.finished = false;
     p.finishRank = null;
   }
@@ -541,28 +929,40 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
   state.roundNumber = (state.roundNumber || 0) + 1;
   state.dealerIndex = resolveDealerForRound(state.players, state.dealerIndex, rotateDealer);
   state.direction = 1;
+  state.asidePile = [];
+  state.mercyEliminatedIds = [];
   state.pendingEffectCardId = null;
   state.drawnCardId = null;
   state.hasDrawnThisTurn = false;
-  state.unoVulnerablePlayerId = null;
+  clearAllUnoVulnerable(state);
   state.isStackingActive = false;
   state.pendingDrawCount = 0;
+  state.lastStackAmount = 0;
   state.challengeEligible = false;
   state.pendingChallenge = null;
   state.pendingAutoPenalty = null;
+  state.pendingUnoHold = null;
   state._pendingWild4Meta = null;
+  state.colorChoiceContext = null;
+  state.lastRevealDraw = null;
   state.finishOrder = [];
   state.loserId = null;
   state.winnerId = null;
   state.roundWinnerId = null;
 
   const initialHandSize = state.config?.initialHandSize || UNO_DEFAULT_INITIAL_HAND;
-  const useMultiDeck = Boolean(state.config?.allowStacking);
-  state.deckCount = useMultiDeck || activeCount * initialHandSize > 56 ? 2 : 1;
-  let deck = shuffleDeck(
-    createUnoDeck({ deckCount: state.deckCount, includeMegaPlus: useMultiDeck }),
-    rng
-  );
+  const deckType = state.config?.deckType || (state.config?.allowStacking ? 'extreme' : 'classic');
+  let deck;
+  if (deckType === 'no_mercy') {
+    state.deckCount = activeCount * initialHandSize > 110 ? 2 : 1;
+    deck = shuffleDeck(createNoMercyDeck({ deckCount: state.deckCount }), rng);
+  } else if (deckType === 'extreme') {
+    state.deckCount = 2;
+    deck = shuffleDeck(createUnoDeck({ deckCount: 2, includeMegaPlus: true }), rng);
+  } else {
+    state.deckCount = activeCount * initialHandSize > 56 ? 2 : 1;
+    deck = shuffleDeck(createUnoDeck({ deckCount: state.deckCount, includeMegaPlus: false }), rng);
+  }
 
   // Deal initialHandSize cards (5..20) only to active (!surrendered) players
   for (let c = 0; c < initialHandSize; c += 1) {
@@ -575,10 +975,37 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
     }
   }
 
-  // Pick opening card; Wild Draw Four / Mega Plus may never open a round
+  const firstActive = getNextPlayerIndex(state.players, state.dealerIndex, 1, 1);
+
+  if (deckType === 'no_mercy') {
+    // No Mercy Spec Bagian 3: Flip cards into discardPile until a Number Card appears (0/7 are normal numbers!)
+    const initialDiscard = [];
+    let opener = deck.pop();
+    while (opener && (!UNO_NUMBER_VALUES.includes(opener.value) || opener.color === 'wild')) {
+      initialDiscard.push(opener);
+      if (deck.length === 0) break;
+      opener = deck.pop();
+    }
+    if (opener) initialDiscard.push(opener);
+    state.drawPile = deck;
+    state.discardPile = initialDiscard;
+    state.status = 'PLAYING';
+    state.activeColor = opener && UNO_COLORS.includes(opener.color) ? opener.color : 'red';
+    state.currentPlayerIndex = firstActive;
+    recordEvent(
+      state,
+      'round_start',
+      state.players[firstActive].id,
+      `Ronde ${state.roundNumber} No Mercy dimulai! Kartu awal ${formatCardLabel(opener)}, giliran ${state.players[firstActive].name}.`
+    );
+    bumpVersion(state);
+    return state;
+  }
+
+  // Classic / Extreme opener: Wild Draw Four / Mega Plus may never open a round
   let opener = deck.pop();
   let safety = 0;
-  while (opener && getDrawCardAmount(opener) >= 4 && safety < 25) {
+  while (opener && (getDrawCardAmount(opener) >= 4 || opener.value === 'wild_roulette' || opener.value === 'wild_gali') && safety < 25) {
     deck.unshift(opener);
     deck = shuffleDeck(deck, rng);
     opener = deck.pop();
@@ -587,8 +1014,6 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
 
   state.drawPile = deck;
   state.discardPile = opener ? [opener] : [];
-
-  const firstActive = getNextPlayerIndex(state.players, state.dealerIndex, 1, 1);
 
   if (!opener) {
     state.status = 'PLAYING';
@@ -599,6 +1024,12 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
     state.activeColor = null;
     state.pendingEffectCardId = opener.id;
     state._pendingWild4Meta = { isOpenerWild: true };
+    state.colorChoiceContext = {
+      kind: 'opener_wild',
+      chooserId: state.players[firstActive].id,
+      offenderId: state.players[firstActive].id,
+      victimId: null
+    };
     state.currentPlayerIndex = firstActive;
     recordEvent(
       state,
@@ -639,6 +1070,7 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
       state.status = 'PLAYING';
       state.isStackingActive = true;
       state.pendingDrawCount = 2;
+      state.lastStackAmount = 2;
       state.challengeEligible = false;
       state.currentPlayerIndex = firstActive;
       recordEvent(
@@ -648,7 +1080,10 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
         `Kartu pembuka ${formatCardLabel(opener)}: ${victim.name} dapat menumpuk +2/+4 atau mengambil 2 kartu.`
       );
     } else {
-      drawCardsFromPile(state, victim, 2, rng);
+      const { eliminated } = drawCardsWithMercy(state, victim, 2, rng);
+      if (eliminated) {
+        return resolvePostElimination(state, firstActive, rng);
+      }
       const nextIdx = getNextPlayerIndex(state.players, firstActive, 1, 1);
       state.status = 'PLAYING';
       state.currentPlayerIndex = nextIdx;
@@ -683,6 +1118,9 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
   if (state.pendingAutoPenalty) {
     throw new UnoRuleError('Penalti kartu sebelumnya sedang diproses. Tunggu sebentar.', 409, 'PENALTY_PENDING');
   }
+  if (state.pendingUnoHold) {
+    throw new UnoRuleError('Jendela tangkap UNO sedang berlangsung. Tunggu sebentar.', 409, 'UNO_HOLD_PENDING');
+  }
 
   const pIdx = ensurePlayerIndex(state, playerId);
   if (pIdx !== state.currentPlayerIndex) {
@@ -692,6 +1130,9 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
   const player = state.players[pIdx];
   if (player.surrendered) {
     throw new UnoRuleError('Anda sudah menyerah pada ronde ini.', 403, 'PLAYER_SURRENDERED');
+  }
+  if (player.eliminated) {
+    throw new UnoRuleError('Anda sudah tersingkir (No Mercy) pada ronde ini.', 403, 'PLAYER_ELIMINATED');
   }
   if (player.finished) {
     throw new UnoRuleError('Anda sudah menyelesaikan kartu pada ronde ini.', 403, 'PLAYER_FINISHED');
@@ -710,6 +1151,7 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
 
   player.consecutiveTimeouts = 0;
   state.hasDrawnThisTurn = false;
+  state.lastRevealDraw = null;
 
   // Bagian 6.3: Voluntary action by another player closes any open catch window
   closeCatchWindowIfVoluntaryByOther(state, playerId);
@@ -731,11 +1173,29 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
     };
   }
 
-  // Bagian 10.B.3: Move card from hand to discardPile
+  // Bagian 10.B.3: Move card (and same-color extras if Discard All) from hand to discardPile
   player.hand.splice(cardIndex, 1);
+  let discardedExtra = 0;
+  if (card.value === 'discard_all' && card.color !== 'wild') {
+    const extraSameColor = [];
+    const kept = [];
+    for (const c of player.hand) {
+      if (c.color === card.color) {
+        extraSameColor.push(c);
+      } else {
+        kept.push(c);
+      }
+    }
+    if (extraSameColor.length > 0) {
+      player.hand = kept;
+      // Put beneath Discard All so Discard All stays on top
+      state.discardPile.push(...extraSameColor);
+      discardedExtra = extraSameColor.length;
+    }
+  }
   state.discardPile.push(card);
 
-  // Bagian 10.B.4: Check win / podium finish BEFORE color choice or Challenge
+  // Bagian 10.B.4: Check win / podium finish BEFORE color choice, 0/7 swap, or Challenge
   if (player.hand.length === 0) {
     const isLastLoserMode = state.config.finishMode === 'last_loser';
     const otherPlayingCount = state.players.filter((p, idx) => idx !== pIdx && isPlayerPlaying(p)).length;
@@ -746,25 +1206,93 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       player.hasCalledUno = false;
       player.finishRank = state.finishOrder.length + 1;
       state.finishOrder.push(player.id);
-      if (state.unoVulnerablePlayerId === player.id) {
-        state.unoVulnerablePlayerId = null;
-      }
+      removeUnoVulnerable(state, player.id);
 
       if (otherPlayingCount >= 2) {
         // Round continues until only 1 loser remains!
         const plusAmt = getDrawCardAmount(card);
+        const applyStackCap = !state.config.mercyLimit;
+
+        if (card.value === 'wild_roulette') {
+          const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+          const victim = state.players[victimIdx];
+          state.activeColor = state.activeColor || 'red';
+          state.status = 'CHOOSING_COLOR';
+          state.pendingEffectCardId = card.id;
+          state.currentPlayerIndex = victimIdx;
+          state._pendingWild4Meta = { kind: 'wild_roulette', offenderId: player.id, victimId: victim.id };
+          state.colorChoiceContext = {
+            kind: 'wild_roulette',
+            chooserId: victim.id,
+            offenderId: player.id,
+            victimId: victim.id
+          };
+          recordEvent(
+            state,
+            'player_finished',
+            player.id,
+            `${player.name} habis kartu (Juara ${player.finishRank})! ${victim.name} memilih warna Roulette.`,
+            { finishedPlayerId: player.id, finishRank: player.finishRank, remainingCount: otherPlayingCount, cardValue: card.value }
+          );
+          bumpVersion(state);
+          return state;
+        }
+
+        if (card.value === 'wild_gali') {
+          const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+          const victim = state.players[victimIdx];
+          const targetColor = state.activeColor || 'red';
+          const galiRes = drawUntilTargetColor(state, victim, targetColor, rng);
+          state.lastRevealDraw = {
+            kind: 'wild_gali',
+            actorId: player.id,
+            victimId: victim.id,
+            targetColor,
+            cards: galiRes.revealedCards,
+            eliminated: galiRes.eliminated
+          };
+          if (galiRes.eliminated) {
+            return resolvePostElimination(
+              state,
+              victimIdx,
+              rng,
+              `${player.name} Juara ${player.finishRank}! ${victim.name} menggali warna ${UNO_COLOR_LABELS[targetColor]} hingga batas Mercy dan tersingkir!`
+            );
+          }
+          state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
+          state.status = 'PLAYING';
+          recordEvent(
+            state,
+            'player_finished',
+            player.id,
+            `${player.name} Juara ${player.finishRank}! ${victim.name} menggali ${galiRes.revealedCards.length} kartu.`,
+            { finishedPlayerId: player.id, finishRank: player.finishRank, remainingCount: otherPlayingCount, cardValue: card.value }
+          );
+          bumpVersion(state);
+          return state;
+        }
+
         if (card.color === 'wild') {
           state.activeColor = state.activeColor || 'red';
+          if (card.value === 'wild_reverse4') {
+            state.direction *= -1;
+          }
           if (plusAmt > 0) {
             const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
             const victim = state.players[victimIdx];
             if (state.config.allowStacking) {
               state.isStackingActive = true;
-              state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt);
+              state.pendingDrawCount = applyStackCap
+                ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
+                : state.pendingDrawCount + plusAmt;
+              state.lastStackAmount = plusAmt;
               state.challengeEligible = false;
               state.currentPlayerIndex = victimIdx;
             } else {
-              drawCardsFromPile(state, victim, plusAmt, rng);
+              const { eliminated } = drawCardsWithMercy(state, victim, plusAmt, rng);
+              if (eliminated) {
+                return resolvePostElimination(state, victimIdx, rng);
+              }
               state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
             }
           } else {
@@ -774,19 +1302,27 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
           state.activeColor = card.color;
           if (card.value === 'skip') {
             state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
+          } else if (card.value === 'skip_everyone') {
+            state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
           } else if (card.value === 'reverse') {
             state.direction *= -1;
             state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
-          } else if (card.value === 'draw2') {
+          } else if (plusAmt > 0) {
             const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
             const victim = state.players[victimIdx];
             if (state.config.allowStacking) {
               state.isStackingActive = true;
-              state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 2);
+              state.pendingDrawCount = applyStackCap
+                ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
+                : state.pendingDrawCount + plusAmt;
+              state.lastStackAmount = plusAmt;
               state.challengeEligible = false;
               state.currentPlayerIndex = victimIdx;
             } else {
-              drawCardsFromPile(state, victim, 2, rng);
+              const { eliminated } = drawCardsWithMercy(state, victim, plusAmt, rng);
+              if (eliminated) {
+                return resolvePostElimination(state, victimIdx, rng);
+              }
               state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
             }
           } else {
@@ -819,9 +1355,12 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       }
       const firstWinnerIdx = state.players.findIndex((p) => p.id === state.finishOrder[0]);
       const plusAmt = getDrawCardAmount(card);
+      const applyStackCap = !state.config.mercyLimit;
       const extraPenalty =
         state.isStackingActive && plusAmt > 0
-          ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
+          ? applyStackCap
+            ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
+            : state.pendingDrawCount + plusAmt
           : 0;
       return finishRoundWin(
         state,
@@ -833,26 +1372,88 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
     }
 
     const plusAmt = getDrawCardAmount(card);
+    const applyStackCap = !state.config.mercyLimit;
     const extraPenalty =
       state.isStackingActive && plusAmt > 0
-        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
+        ? applyStackCap
+          ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
+          : state.pendingDrawCount + plusAmt
         : 0;
     return finishRoundWin(state, pIdx, card, { extraPenaltyBeforeScore: extraPenalty }, rng);
   }
 
-  // Bagian 10.B.7 (checked cleanly before next player's turn/actions): Check UNO vulnerability
+  // Bagian 10.B.7: Check UNO vulnerability before next turn
   if (player.hand.length === 1 && !player.hasCalledUno) {
-    state.unoVulnerablePlayerId = player.id;
+    addUnoVulnerable(state, player.id);
   }
 
-  // Bagian 10.B.5: Color handling
+  // Bagian 10.B.5: Color handling for Wild cards
   if (card.color === 'wild') {
+    const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    const victim = state.players[victimIdx];
+
+    if (card.value === 'wild_roulette') {
+      state.status = 'CHOOSING_COLOR';
+      state.pendingEffectCardId = card.id;
+      state.currentPlayerIndex = victimIdx; // Victim chooses color!
+      state._pendingWild4Meta = {
+        kind: 'wild_roulette',
+        offenderId: player.id,
+        victimId: victim.id
+      };
+      state.colorChoiceContext = {
+        kind: 'wild_roulette',
+        chooserId: victim.id,
+        offenderId: player.id,
+        victimId: victim.id
+      };
+      recordEvent(
+        state,
+        'choosing_color',
+        player.id,
+        `${player.name} melempar Wild Color Roulette! ${victim.name} memilih warna target.`
+      );
+      bumpVersion(state);
+      return state;
+    }
+
+    if (card.value === 'wild_gali') {
+      state.status = 'CHOOSING_COLOR';
+      state.pendingEffectCardId = card.id;
+      state.currentPlayerIndex = pIdx; // Actor chooses color!
+      state._pendingWild4Meta = {
+        kind: 'wild_gali',
+        offenderId: player.id,
+        victimId: victim.id
+      };
+      state.colorChoiceContext = {
+        kind: 'wild_gali',
+        chooserId: player.id,
+        offenderId: player.id,
+        victimId: victim.id
+      };
+      recordEvent(
+        state,
+        'choosing_color',
+        player.id,
+        `${player.name} memainkan Wild Gali dan memilih warna target untuk ${victim.name}.`
+      );
+      bumpVersion(state);
+      return state;
+    }
+
     state.status = 'CHOOSING_COLOR';
     state.pendingEffectCardId = card.id;
     state._pendingWild4Meta = wild4Meta || {
       wasIllegal: false,
       previousActiveColor: state.activeColor,
       wasStackingBefore: Boolean(state.isStackingActive)
+    };
+    state.colorChoiceContext = {
+      kind: card.value,
+      chooserId: player.id,
+      offenderId: player.id,
+      victimId: victim?.id || null
     };
     recordEvent(
       state,
@@ -866,11 +1467,15 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
 
   state.activeColor = card.color;
 
-  // Bagian 10.B.6: Action effects
+  // Bagian 10.B.6: Action & No Mercy card effects
   if (card.value === 'skip') {
+    const playingCount = getPlayingPlayerCount(state.players);
     const skippedIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const nextIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
     state.currentPlayerIndex = nextIdx;
+    if (playingCount === 2 && deferAutoPenalty && isUnoVulnerable(state, player.id)) {
+      state.pendingUnoHold = { playerId: player.id };
+    }
     recordEvent(
       state,
       'skip',
@@ -878,12 +1483,27 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       `${player.name} memainkan ${formatCardLabel(card)}: ${state.players[skippedIdx].name} dilewati!`,
       { cardValue: 'skip', skippedPlayerId: state.players[skippedIdx].id }
     );
+  } else if (card.value === 'skip_everyone') {
+    state.currentPlayerIndex = pIdx;
+    if (deferAutoPenalty && isUnoVulnerable(state, player.id)) {
+      state.pendingUnoHold = { playerId: player.id };
+    }
+    recordEvent(
+      state,
+      'skip_everyone',
+      player.id,
+      `${player.name} memainkan ${formatCardLabel(card)}: Semua lawan dilewati, ${player.name} jalan lagi!`,
+      { cardValue: 'skip_everyone', color: card.color }
+    );
   } else if (card.value === 'reverse') {
     const playingCount = getPlayingPlayerCount(state.players);
     if (playingCount === 2) {
       const skippedIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
       const nextIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
       state.currentPlayerIndex = nextIdx;
+      if (deferAutoPenalty && isUnoVulnerable(state, player.id)) {
+        state.pendingUnoHold = { playerId: player.id };
+      }
       recordEvent(
         state,
         'reverse',
@@ -903,48 +1523,118 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
         { cardValue: 'reverse', direction: state.direction }
       );
     }
-  } else if (card.value === 'draw2') {
+  } else if (card.value === 'draw2' || card.value === 'draw4') {
+    const amt = getDrawCardAmount(card);
     const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const victim = state.players[victimIdx];
+    const applyStackCap = !state.config.mercyLimit;
+
     if (state.config.allowStacking) {
       state.isStackingActive = true;
-      state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 2);
+      state.pendingDrawCount = applyStackCap
+        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt)
+        : state.pendingDrawCount + amt;
+      state.lastStackAmount = amt;
       state.challengeEligible = false;
       state.currentPlayerIndex = victimIdx;
       recordEvent(
         state,
-        'stack_draw2',
+        card.value === 'draw4' ? 'stack_draw4' : 'stack_draw2',
         player.id,
-        `${player.name} menaikkan tumpukan +2! Total penalti: +${state.pendingDrawCount} ke ${victim.name}.`,
-        { cardValue: 'draw2', pendingDrawCount: state.pendingDrawCount, addedCount: 2 }
+        `${player.name} menaikkan tumpukan +${amt}! Total penalti: +${state.pendingDrawCount} ke ${victim.name}.`,
+        { cardValue: card.value, pendingDrawCount: state.pendingDrawCount, addedCount: amt }
       );
-    } else if (deferAutoPenalty && state.unoVulnerablePlayerId === player.id) {
-      // Bagian 6.3: Wait 1.5-3s before auto-drawing penalty so human victim/others can Catch UNO!
+    } else if (deferAutoPenalty && isUnoVulnerable(state, player.id)) {
+      // Bagian 6.3 / 8.7: Wait 1.5-3s before auto-drawing penalty so human victim/others can Catch UNO!
       state.pendingAutoPenalty = {
+        kind: card.value,
         offenderId: player.id,
         victimId: victim.id,
-        count: 2,
-        cardValue: 'draw2'
+        count: amt,
+        cardValue: card.value
       };
       recordEvent(
         state,
-        'draw2_pending',
+        card.value === 'draw4' ? 'draw4_pending' : 'draw2_pending',
         player.id,
         `${player.name} melempar ${formatCardLabel(card)} ke ${victim.name} (lupa teriak UNO!).`,
-        { cardValue: 'draw2', victimId: victim.id, pendingPenalty: true }
+        { cardValue: card.value, victimId: victim.id, pendingPenalty: true }
       );
     } else {
-      drawCardsFromPile(state, victim, 2, rng);
+      const { drawnCards, eliminated } = drawCardsWithMercy(state, victim, amt, rng);
+      if (eliminated) {
+        return resolvePostElimination(state, victimIdx, rng);
+      }
       const nextIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
       state.currentPlayerIndex = nextIdx;
       recordEvent(
         state,
-        'draw2',
+        card.value === 'draw4' ? 'draw4' : 'draw2',
         player.id,
-        `${player.name} melempar ${formatCardLabel(card)}: ${victim.name} ambil 2 kartu dan dilewati!`,
-        { cardValue: 'draw2', victimId: victim.id, drawnCount: 2 }
+        `${player.name} melempar ${formatCardLabel(card)}: ${victim.name} ambil ${drawnCards.length} kartu dan dilewati!`,
+        { cardValue: card.value, victimId: victim.id, drawnCount: drawnCards.length }
       );
     }
+  } else if (card.value === 'discard_all') {
+    state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    recordEvent(
+      state,
+      'discard_all',
+      player.id,
+      discardedExtra > 0
+        ? `${player.name} memainkan ${formatCardLabel(card)} dan membuang ${discardedExtra + 1} kartu ${UNO_COLOR_LABELS[card.color]} sekaligus!`
+        : `${player.name} memainkan ${formatCardLabel(card)}.`,
+      { cardValue: 'discard_all', color: card.color, discardedExtra }
+    );
+  } else if (state.config.enable07Rules && card.value === '0') {
+    // 0 Pass: rotate all playing hands simultaneously in state.direction
+    const cycle = getPlayingPlayerIndicesInOrder(state.players, pIdx, state.direction);
+    if (cycle.length >= 2) {
+      const snapshotHands = cycle.map((idx) => state.players[idx].hand);
+      for (let k = 0; k < cycle.length; k += 1) {
+        const receiverIdx = cycle[(k + 1) % cycle.length];
+        state.players[receiverIdx].hand = snapshotHands[k];
+      }
+    }
+    clearAllUnoVulnerable(state);
+    for (const idx of cycle) {
+      const p = state.players[idx];
+      p.hasCalledUno = false;
+      if (p.hand.length === 1) {
+        addUnoVulnerable(state, p.id);
+      }
+    }
+    state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    recordEvent(
+      state,
+      'zero_pass',
+      player.id,
+      `${player.name} memainkan 0 Pass! Seluruh tangan pemain berputar ${state.direction === 1 ? 'searah' : 'berlawanan arah'}.`,
+      { cardValue: '0', color: card.color, direction: state.direction }
+    );
+  } else if (state.config.enable07Rules && card.value === '7') {
+    // 7 Swap: swap hand with next active player in current direction
+    const targetIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    const target = state.players[targetIdx];
+    if (target && targetIdx !== pIdx) {
+      const myHand = player.hand;
+      player.hand = target.hand;
+      target.hand = myHand;
+      player.hasCalledUno = false;
+      target.hasCalledUno = false;
+      removeUnoVulnerable(state, player.id);
+      removeUnoVulnerable(state, target.id);
+      if (player.hand.length === 1) addUnoVulnerable(state, player.id);
+      if (target.hand.length === 1) addUnoVulnerable(state, target.id);
+    }
+    state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    recordEvent(
+      state,
+      'seven_swap',
+      player.id,
+      `${player.name} memainkan 7 Swap dan bertukar tangan dengan ${target ? target.name : 'lawan'}!`,
+      { cardValue: '7', color: card.color, targetId: target?.id || null }
+    );
   } else {
     state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     recordEvent(
@@ -981,6 +1671,7 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
   state.activeColor = color;
   state.pendingEffectCardId = null;
   state._pendingWild4Meta = null;
+  state.colorChoiceContext = null;
 
   // Opening Wild card: first player keeps turn after picking color
   if (meta.isOpenerWild) {
@@ -996,14 +1687,170 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
     return state;
   }
 
+  if (meta.kind === 'wild_roulette') {
+    // Player picking color IS the victim
+    const res = drawUntilTargetColor(state, player, color, rng);
+    state.lastRevealDraw = {
+      kind: 'wild_roulette',
+      offenderId: meta.offenderId || null,
+      victimId: player.id,
+      targetColor: color,
+      cards: res.revealedCards,
+      eliminated: res.eliminated
+    };
+    if (res.eliminated) {
+      return resolvePostElimination(
+        state,
+        pIdx,
+        rng,
+        `${player.name} membuka ${res.revealedCards.length} kartu Roulette (${UNO_COLOR_LABELS[color]}) hingga batas Mercy dan tersingkir!`
+      );
+    }
+    state.status = 'PLAYING';
+    state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    recordEvent(
+      state,
+      'wild_roulette_resolved',
+      player.id,
+      `${player.name} memilih ${UNO_COLOR_LABELS[color]} di Roulette dan menarik ${res.revealedCards.length} kartu!`,
+      {
+        color,
+        victimId: player.id,
+        drawnCount: res.revealedCards.length,
+        revealedCards: res.revealedCards
+      }
+    );
+    bumpVersion(state);
+    return state;
+  }
+
+  if (meta.kind === 'wild_gali') {
+    const victimIdx = state.players.findIndex((p) => p.id === meta.victimId);
+    const victim = victimIdx !== -1 && isPlayerPlaying(state.players[victimIdx])
+      ? state.players[victimIdx]
+      : state.players[getNextPlayerIndex(state.players, pIdx, state.direction, 1)];
+    const resolvedVictimIdx = state.players.findIndex((p) => p.id === victim.id);
+
+    if (deferAutoPenalty && isUnoVulnerable(state, player.id)) {
+      state.status = 'PLAYING';
+      state.pendingAutoPenalty = {
+        kind: 'wild_gali',
+        offenderId: player.id,
+        victimId: victim.id,
+        targetColor: color,
+        cardValue: 'wild_gali'
+      };
+      recordEvent(
+        state,
+        'wild_gali_pending',
+        player.id,
+        `${player.name} memilih warna ${UNO_COLOR_LABELS[color]} untuk Wild Gali ke ${victim.name} (lupa teriak UNO!).`,
+        { color, victimId: victim.id, pendingPenalty: true }
+      );
+      bumpVersion(state);
+      return state;
+    }
+
+    const res = drawUntilTargetColor(state, victim, color, rng);
+    state.lastRevealDraw = {
+      kind: 'wild_gali',
+      offenderId: player.id,
+      victimId: victim.id,
+      targetColor: color,
+      cards: res.revealedCards,
+      eliminated: res.eliminated
+    };
+    if (res.eliminated) {
+      return resolvePostElimination(
+        state,
+        resolvedVictimIdx,
+        rng,
+        `${victim.name} menggali warna ${UNO_COLOR_LABELS[color]} sebanyak ${res.revealedCards.length} kartu hingga batas Mercy dan tersingkir!`
+      );
+    }
+    state.status = 'PLAYING';
+    state.currentPlayerIndex = getNextPlayerIndex(state.players, resolvedVictimIdx, state.direction, 1);
+    recordEvent(
+      state,
+      'wild_gali_resolved',
+      player.id,
+      `${player.name} memicu Wild Gali (${UNO_COLOR_LABELS[color]}): ${victim.name} menggali ${res.revealedCards.length} kartu dan dilewati!`,
+      {
+        color,
+        victimId: victim.id,
+        drawnCount: res.revealedCards.length,
+        revealedCards: res.revealedCards
+      }
+    );
+    bumpVersion(state);
+    return state;
+  }
+
+  if (effectCard && effectCard.value === 'wild_reverse4') {
+    const playingCount = getPlayingPlayerCount(state.players);
+    const applyStackCap = !state.config.mercyLimit;
+    let victimIdx;
+    if (playingCount === 2) {
+      // Spec 5.8: At A = 2, Reverse acts as Skip so actor becomes victim (can stack back!)
+      victimIdx = pIdx;
+    } else {
+      state.direction *= -1;
+      victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    }
+    const victim = state.players[victimIdx];
+
+    if (state.config.allowStacking) {
+      state.isStackingActive = true;
+      state.pendingDrawCount = applyStackCap
+        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 4)
+        : state.pendingDrawCount + 4;
+      state.lastStackAmount = 4;
+      state.challengeEligible = false;
+      state.status = 'PLAYING';
+      state.currentPlayerIndex = victimIdx;
+      if (playingCount === 2 && deferAutoPenalty && isUnoVulnerable(state, player.id)) {
+        state.pendingUnoHold = { playerId: player.id };
+      }
+      recordEvent(
+        state,
+        'stack_wild_reverse4',
+        player.id,
+        playingCount === 2
+          ? `${player.name} memainkan Wild Reverse +4 (${UNO_COLOR_LABELS[color]}) di duel 2 pemain! Penalti +${state.pendingDrawCount} berbalik ke ${victim.name}!`
+          : `${player.name} membalik arah dengan Wild Reverse +4 (${UNO_COLOR_LABELS[color]})! Total tumpukan: +${state.pendingDrawCount} ke ${victim.name}!`,
+        { color, victimId: victim.id, direction: state.direction, addedCount: 4, pendingDrawCount: state.pendingDrawCount }
+      );
+    } else {
+      const { drawnCards, eliminated } = drawCardsWithMercy(state, victim, 4, rng);
+      if (eliminated) {
+        return resolvePostElimination(state, victimIdx, rng);
+      }
+      state.status = 'PLAYING';
+      state.currentPlayerIndex = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
+      recordEvent(
+        state,
+        'wild4',
+        player.id,
+        `${player.name} membalik arah dengan Wild Reverse +4 (${UNO_COLOR_LABELS[color]}): ${victim.name} ambil ${drawnCards.length} kartu!`,
+        { color, victimId: victim.id, direction: state.direction, drawnCount: drawnCards.length }
+      );
+    }
+    bumpVersion(state);
+    return state;
+  }
+
   if (effectCard && effectCard.value === 'wild4') {
     const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const victim = state.players[victimIdx];
+    const applyStackCap = !state.config.mercyLimit;
 
     if (state.config.allowStacking) {
       const isFirstPenaltyAttack = !meta.wasStackingBefore;
       state.isStackingActive = true;
-      state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 4);
+      state.pendingDrawCount = applyStackCap
+        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 4)
+        : state.pendingDrawCount + 4;
+      state.lastStackAmount = 4;
 
       if (isFirstPenaltyAttack && state.config.wildDraw4Rule === 'challenge') {
         state.challengeEligible = true;
@@ -1051,9 +1898,10 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
         `${player.name} memainkan Wild +4 dan memilih warna ${UNO_COLOR_LABELS[color]}. Menunggu keputusan ${victim.name}.`,
         { color, victimId: victim.id }
       );
-    } else if (deferAutoPenalty && state.unoVulnerablePlayerId === player.id) {
+    } else if (deferAutoPenalty && isUnoVulnerable(state, player.id)) {
       state.status = 'PLAYING';
       state.pendingAutoPenalty = {
+        kind: 'wild4',
         offenderId: player.id,
         victimId: victim.id,
         count: 4,
@@ -1067,25 +1915,32 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
         { color, victimId: victim.id, pendingPenalty: true }
       );
     } else {
-      drawCardsFromPile(state, victim, 4, rng);
+      const { drawnCards, eliminated } = drawCardsWithMercy(state, victim, 4, rng);
+      if (eliminated) {
+        return resolvePostElimination(state, victimIdx, rng);
+      }
       state.status = 'PLAYING';
       state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
       recordEvent(
         state,
         'wild4',
         player.id,
-        `${player.name} memainkan Wild +4 (${UNO_COLOR_LABELS[color]}): ${victim.name} ambil 4 kartu dan dilewati!`,
-        { color, victimId: victim.id, drawnCount: 4 }
+        `${player.name} memainkan Wild +4 (${UNO_COLOR_LABELS[color]}): ${victim.name} ambil ${drawnCards.length} kartu dan dilewati!`,
+        { color, victimId: victim.id, drawnCount: drawnCards.length }
       );
     }
   } else if (effectCard && getDrawCardAmount(effectCard) >= 6) {
     const amt = getDrawCardAmount(effectCard);
     const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const victim = state.players[victimIdx];
+    const applyStackCap = !state.config.mercyLimit;
 
     if (state.config.allowStacking) {
       state.isStackingActive = true;
-      state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt);
+      state.pendingDrawCount = applyStackCap
+        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt)
+        : state.pendingDrawCount + amt;
+      state.lastStackAmount = amt;
       state.challengeEligible = false;
       state.status = 'PLAYING';
       state.currentPlayerIndex = victimIdx;
@@ -1097,15 +1952,18 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
         { color, victimId: victim.id, cardValue: effectCard.value, addedCount: amt, pendingDrawCount: state.pendingDrawCount }
       );
     } else {
-      const drawn = drawCardsFromPile(state, victim, amt, rng);
+      const { drawnCards, eliminated } = drawCardsWithMercy(state, victim, amt, rng);
+      if (eliminated) {
+        return resolvePostElimination(state, victimIdx, rng);
+      }
       state.status = 'PLAYING';
       state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
       recordEvent(
         state,
         'wild_plus',
         player.id,
-        `${player.name} memainkan Wild +${amt} (${UNO_COLOR_LABELS[color]}): ${victim.name} ambil ${drawn.length} kartu dan dilewati!`,
-        { color, victimId: victim.id, cardValue: effectCard.value, drawnCount: drawn.length }
+        `${player.name} memainkan Wild +${amt} (${UNO_COLOR_LABELS[color]}): ${victim.name} ambil ${drawnCards.length} kartu dan dilewati!`,
+        { color, victimId: victim.id, cardValue: effectCard.value, drawnCount: drawnCards.length }
       );
     }
   } else {
@@ -1125,6 +1983,13 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
   return state;
 }
 
+export function releasePendingUnoHold(state) {
+  if (!state?.pendingUnoHold) return state;
+  state.pendingUnoHold = null;
+  bumpVersion(state);
+  return state;
+}
+
 export function executePendingAutoPenalty(state, rng = Math.random) {
   const pending = state.pendingAutoPenalty;
   if (!pending) return state;
@@ -1137,14 +2002,53 @@ export function executePendingAutoPenalty(state, rng = Math.random) {
   const offender = offenderIdx !== -1 ? state.players[offenderIdx] : null;
 
   if (victim && isPlayerPlaying(victim)) {
-    drawCardsFromPile(state, victim, pending.count, rng);
+    if (pending.kind === 'wild_gali') {
+      const color = pending.targetColor || state.activeColor || 'red';
+      const res = drawUntilTargetColor(state, victim, color, rng);
+      state.lastRevealDraw = {
+        kind: 'wild_gali',
+        offenderId: pending.offenderId,
+        victimId: victim.id,
+        targetColor: color,
+        cards: res.revealedCards,
+        eliminated: res.eliminated
+      };
+      if (res.eliminated) {
+        return resolvePostElimination(
+          state,
+          victimIdx,
+          rng,
+          `${victim.name} menggali warna ${UNO_COLOR_LABELS[color]} hingga batas Mercy dan tersingkir!`
+        );
+      }
+      state.currentPlayerIndex = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
+      recordEvent(
+        state,
+        'wild_gali_resolved',
+        pending.offenderId,
+        `${victim.name} menggali ${res.revealedCards.length} kartu (${UNO_COLOR_LABELS[color]}) dan dilewati!`,
+        {
+          color,
+          victimId: victim.id,
+          drawnCount: res.revealedCards.length,
+          revealedCards: res.revealedCards
+        }
+      );
+      bumpVersion(state);
+      return state;
+    }
+
+    const { drawnCards, eliminated } = drawCardsWithMercy(state, victim, pending.count, rng);
+    if (eliminated) {
+      return resolvePostElimination(state, victimIdx, rng);
+    }
     state.currentPlayerIndex = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
     recordEvent(
       state,
-      pending.cardValue === 'wild4' ? 'wild4' : 'draw2',
+      pending.cardValue === 'wild4' ? 'wild4' : pending.cardValue === 'draw4' ? 'draw4' : 'draw2',
       pending.offenderId,
-      `${victim.name} mengambil +${pending.count} kartu penalti${offender ? ` dari ${offender.name}` : ''} dan dilewati.`,
-      { cardValue: pending.cardValue, victimId: victim.id, drawnCount: pending.count }
+      `${victim.name} mengambil +${drawnCards.length} kartu penalti${offender ? ` dari ${offender.name}` : ''} dan dilewati.`,
+      { cardValue: pending.cardValue, victimId: victim.id, drawnCount: drawnCards.length }
     );
   } else if (offenderIdx !== -1) {
     state.currentPlayerIndex = getNextPlayerIndex(state.players, offenderIdx, state.direction, 1);
@@ -1161,6 +2065,9 @@ export function drawOneCard(state, playerId, rng = Math.random) {
   if (state.pendingAutoPenalty) {
     throw new UnoRuleError('Penalti kartu sebelumnya sedang diproses. Tunggu sebentar.', 409, 'PENALTY_PENDING');
   }
+  if (state.pendingUnoHold) {
+    throw new UnoRuleError('Jendela tangkap UNO sedang berlangsung. Tunggu sebentar.', 409, 'UNO_HOLD_PENDING');
+  }
 
   const pIdx = ensurePlayerIndex(state, playerId);
   if (pIdx !== state.currentPlayerIndex) {
@@ -1171,26 +2078,39 @@ export function drawOneCard(state, playerId, rng = Math.random) {
   if (player.surrendered) {
     throw new UnoRuleError('Anda sudah menyerah pada ronde ini.', 403, 'PLAYER_SURRENDERED');
   }
+  if (player.eliminated) {
+    throw new UnoRuleError('Anda sudah tersingkir (No Mercy) pada ronde ini.', 403, 'PLAYER_ELIMINATED');
+  }
   if (player.finished) {
     throw new UnoRuleError('Anda sudah menyelesaikan kartu pada ronde ini.', 403, 'PLAYER_FINISHED');
   }
 
   player.consecutiveTimeouts = 0;
+  state.lastRevealDraw = null;
 
   // Stacking defense failure: take accumulated pendingDrawCount & forfeit turn
   if (state.isStackingActive) {
     const penalty = state.pendingDrawCount;
-    const drawn = drawCardsFromPile(state, player, penalty, rng);
+    const { drawnCards, eliminated } = drawCardsWithMercy(state, player, penalty, rng);
     state.isStackingActive = false;
     state.pendingDrawCount = 0;
+    state.lastStackAmount = 0;
     state.challengeEligible = false;
+    if (eliminated) {
+      return resolvePostElimination(
+        state,
+        pIdx,
+        rng,
+        `${player.name} terkena tumpukan hingga batas ${state.config.mercyLimit} kartu dan tersingkir (No Mercy)!`
+      );
+    }
     state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     recordEvent(
       state,
       'stack_penalty',
       player.id,
-      `${player.name} tidak menumpuk dan mengambil ${drawn.length} kartu penalti!`,
-      { count: drawn.length }
+      `${player.name} tidak menumpuk dan mengambil ${drawnCards.length} kartu penalti!`,
+      { count: drawnCards.length }
     );
     bumpVersion(state);
     return state;
@@ -1207,9 +2127,12 @@ export function drawOneCard(state, playerId, rng = Math.random) {
     );
   }
 
-  const drawn = drawCardsFromPile(state, player, 1, rng);
-  if (drawn.length === 0) {
-    // Extreme empty drawPile + 1-card discardPile edge case (Bagian 4.C): gracefully pass
+  const { drawnCards, eliminated } = drawCardsWithMercy(state, player, 1, rng);
+  if (eliminated) {
+    return resolvePostElimination(state, pIdx, rng);
+  }
+  if (drawnCards.length === 0) {
+    // Extreme empty drawPile + discardPile edge case (Bagian 4.C): gracefully pass
     state.hasDrawnThisTurn = false;
     state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     recordEvent(state, 'deck_exhausted_pass', player.id, `Tumpukan dek habis: giliran ${player.name} lewat.`);
@@ -1217,7 +2140,7 @@ export function drawOneCard(state, playerId, rng = Math.random) {
     return state;
   }
 
-  const drawnCard = drawn[0];
+  const drawnCard = drawnCards[0];
   if (isCardPlayable(drawnCard, player.hand, state)) {
     state.hasDrawnThisTurn = true;
     state.status = 'WAITING_DRAWN_ACTION';
@@ -1313,25 +2236,29 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
   const offender = offenderIdx !== -1 ? state.players[offenderIdx] : null;
   victim.consecutiveTimeouts = 0;
 
-  // Voluntary victim decision closes any prior catch window (unless victim wasn't the vulnerable actor, already ensured)
+  // Voluntary victim decision closes any prior catch window
   closeCatchWindowIfVoluntaryByOther(state, playerId);
   state.hasDrawnThisTurn = false;
 
   if (action === 'accept') {
     const count = state.isStackingActive ? state.pendingDrawCount : 4;
-    const drawn = drawCardsFromPile(state, victim, count, rng);
+    const { drawnCards, eliminated } = drawCardsWithMercy(state, victim, count, rng);
     state.pendingChallenge = null;
     state.isStackingActive = false;
     state.pendingDrawCount = 0;
+    state.lastStackAmount = 0;
     state.challengeEligible = false;
+    if (eliminated) {
+      return resolvePostElimination(state, victimIdx, rng);
+    }
     state.status = 'PLAYING';
     state.currentPlayerIndex = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
     recordEvent(
       state,
       'challenge_accept',
       victim.id,
-      `${victim.name} menerima penalti +${drawn.length} kartu dan gilirannya dilewati.`,
-      { drawnCount: drawn.length }
+      `${victim.name} menerima penalti +${drawnCards.length} kartu dan gilirannya dilewati.`,
+      { drawnCount: drawnCards.length }
     );
     bumpVersion(state);
     return state;
@@ -1349,30 +2276,40 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
     state.pendingChallenge = null;
     state.isStackingActive = false;
     state.pendingDrawCount = 0;
+    state.lastStackAmount = 0;
     state.challengeEligible = false;
     state.status = 'PLAYING';
 
     if (wasIllegal) {
       // Offender guilty: offender takes 4 cards, victim keeps turn!
-      const offenderDrawn = offender ? drawCardsFromPile(state, offender, 4, rng) : [];
+      const offenderRes = offender ? drawCardsWithMercy(state, offender, 4, rng) : { drawnCards: [], eliminated: false };
+      if (offenderRes.eliminated && offenderIdx !== -1) {
+        state.currentPlayerIndex = victimIdx;
+        if (getPlayingPlayerCount(state.players) <= 1) {
+          return resolvePostElimination(state, offenderIdx, rng);
+        }
+      }
       state.currentPlayerIndex = victimIdx;
       recordEvent(
         state,
         'challenge_success',
         victim.id,
-        `Tantangan berhasil! ${offender ? offender.name : 'Pelaku'} terbukti bluff dan mengambil ${offenderDrawn.length} kartu. ${victim.name} tetap jalan!`,
-        { wasIllegal: true, offenderId: challenge.offenderId, victimId: victim.id, drawnCount: offenderDrawn.length }
+        `Tantangan berhasil! ${offender ? offender.name : 'Pelaku'} terbukti bluff dan mengambil ${offenderRes.drawnCards.length} kartu. ${victim.name} tetap jalan!`,
+        { wasIllegal: true, offenderId: challenge.offenderId, victimId: victim.id, drawnCount: offenderRes.drawnCards.length }
       );
     } else {
       // Offender innocent: victim takes 6 cards (4 + 2) and loses turn!
-      const victimDrawn = drawCardsFromPile(state, victim, 6, rng);
+      const { drawnCards, eliminated } = drawCardsWithMercy(state, victim, 6, rng);
+      if (eliminated) {
+        return resolvePostElimination(state, victimIdx, rng);
+      }
       state.currentPlayerIndex = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
       recordEvent(
         state,
         'challenge_fail',
         victim.id,
-        `Tantangan gagal! Wild +4 sah, ${victim.name} mengambil ${victimDrawn.length} kartu dan kehilangan giliran.`,
-        { wasIllegal: false, offenderId: challenge.offenderId, victimId: victim.id, drawnCount: victimDrawn.length }
+        `Tantangan gagal! Wild +4 sah, ${victim.name} mengambil ${drawnCards.length} kartu dan kehilangan giliran.`,
+        { wasIllegal: false, offenderId: challenge.offenderId, victimId: victim.id, drawnCount: drawnCards.length }
       );
     }
 
@@ -1384,15 +2321,16 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
     if (!state.config.allowStacking) {
       throw new UnoRuleError('Aturan Tumpuk (+2 s/d +25) sedang tidak aktif.', 400, 'STACKING_DISABLED');
     }
-    if ((state.pendingDrawCount || 0) >= UNO_MAX_STACK_PENALTY) {
+    if (!state.config.mercyLimit && (state.pendingDrawCount || 0) >= UNO_MAX_STACK_PENALTY) {
       throw new UnoRuleError(`Tumpukan penalti sudah mencapai batas maksimal +${UNO_MAX_STACK_PENALTY}.`, 400, 'STACK_CAP_REACHED');
     }
 
+    const minReq = state.lastStackAmount || 4;
     const stackIndex = cardId
-      ? victim.hand.findIndex((c) => c.id === cardId && getDrawCardAmount(c) >= 4)
-      : victim.hand.findIndex((c) => getDrawCardAmount(c) >= 4);
+      ? victim.hand.findIndex((c) => c.id === cardId && getDrawCardAmount(c) >= minReq)
+      : victim.hand.findIndex((c) => getDrawCardAmount(c) >= minReq);
     if (stackIndex === -1) {
-      throw new UnoRuleError('Anda tidak memiliki kartu Wild +4/+6/+8/+10 untuk menumpuk.', 400, 'NO_STACK_CARD');
+      throw new UnoRuleError('Anda tidak memiliki kartu penalti yang cukup besar untuk menumpuk.', 400, 'NO_STACK_CARD');
     }
 
     const stackedCard = victim.hand.splice(stackIndex, 1)[0];
@@ -1401,14 +2339,39 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
     state.pendingChallenge = null;
     state.challengeEligible = false;
 
+    const applyStackCap = !state.config.mercyLimit;
+
     // Last-card win check BEFORE choosing color
     if (victim.hand.length === 0) {
-      const totalPenalty = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt);
+      const totalPenalty = applyStackCap
+        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt)
+        : state.pendingDrawCount + amt;
       return finishRoundWin(state, victimIdx, stackedCard, { extraPenaltyBeforeScore: totalPenalty }, rng);
     }
 
     if (victim.hand.length === 1 && !victim.hasCalledUno) {
-      state.unoVulnerablePlayerId = victim.id;
+      addUnoVulnerable(state, victim.id);
+    }
+
+    if (stackedCard.color !== 'wild') {
+      const nextIdx = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
+      state.activeColor = stackedCard.color;
+      state.isStackingActive = true;
+      state.pendingDrawCount = applyStackCap
+        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt)
+        : state.pendingDrawCount + amt;
+      state.lastStackAmount = amt;
+      state.status = 'PLAYING';
+      state.currentPlayerIndex = nextIdx;
+      recordEvent(
+        state,
+        'stack_draw4',
+        victim.id,
+        `${victim.name} membalas tumpukan dengan ${formatCardLabel(stackedCard)}! Total +${state.pendingDrawCount} ke ${state.players[nextIdx].name}!`,
+        { stacked: true, addedCount: amt, pendingDrawCount: state.pendingDrawCount }
+      );
+      bumpVersion(state);
+      return state;
     }
 
     state.status = 'CHOOSING_COLOR';
@@ -1419,11 +2382,17 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
       previousActiveColor: state.activeColor,
       wasStackingBefore: true
     };
+    state.colorChoiceContext = {
+      kind: stackedCard.value,
+      chooserId: victim.id,
+      offenderId: victim.id,
+      victimId: null
+    };
     recordEvent(
       state,
       'choosing_color',
       victim.id,
-      `${victim.name} membalas tumpukan dengan Wild +${amt} dan memilih warna baru!`,
+      `${victim.name} membalas tumpukan dengan ${formatCardLabel(stackedCard)} dan memilih warna baru!`,
       { stacked: true, addedCount: amt }
     );
     bumpVersion(state);
@@ -1436,7 +2405,7 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
 export function callUno(state, playerId) {
   const pIdx = ensurePlayerIndex(state, playerId);
   const player = state.players[pIdx];
-  if (player.surrendered || player.finished) {
+  if (player.surrendered || player.finished || player.eliminated) {
     return { state, called: false, ignored: true };
   }
 
@@ -1455,7 +2424,7 @@ export function callUno(state, playerId) {
   const isPostCall =
     player.hand.length === 1 &&
     !player.hasCalledUno &&
-    state.unoVulnerablePlayerId === player.id;
+    isUnoVulnerable(state, player.id);
 
   if (!isMyPreCall && !isPostCall) {
     // Bagian 6.1: Ignore silently without penalty outside active conditions
@@ -1463,8 +2432,9 @@ export function callUno(state, playerId) {
   }
 
   player.hasCalledUno = true;
-  if (state.unoVulnerablePlayerId === player.id) {
-    state.unoVulnerablePlayerId = null;
+  removeUnoVulnerable(state, player.id);
+  if (state.pendingUnoHold?.playerId === player.id) {
+    state.pendingUnoHold = null;
   }
   recordEvent(state, 'uno_call', player.id, `${player.name} berteriak "UNO!"`, { targetId: player.id });
   bumpVersion(state);
@@ -1474,16 +2444,17 @@ export function callUno(state, playerId) {
 export function catchUno(state, catcherId, targetId = null, rng = Math.random) {
   const catcherIdx = ensurePlayerIndex(state, catcherId);
   const catcher = state.players[catcherIdx];
-  if (catcher.surrendered || catcher.finished) {
+  if (catcher.surrendered || catcher.finished || catcher.eliminated) {
     throw new UnoRuleError('Pemain yang sudah keluar atau selesai tidak bisa menangkap UNO.', 403, 'PLAYER_SURRENDERED');
   }
 
-  const vulnerableId = state.unoVulnerablePlayerId;
-  if (!vulnerableId) {
+  const vulnerableList = ensureVulnerableList(state);
+  if (vulnerableList.length === 0) {
     throw new UnoRuleError('Tidak ada pemain yang lupa memanggil UNO saat ini.', 409, 'NO_VULNERABLE_UNO');
   }
-  const resolvedTargetId = targetId || vulnerableId;
-  if (resolvedTargetId !== vulnerableId) {
+  const resolvedTargetId =
+    targetId || vulnerableList.find((id) => id !== catcherId) || vulnerableList[0];
+  if (!isUnoVulnerable(state, resolvedTargetId)) {
     throw new UnoRuleError('Pemain tersebut sudah aman atau jendela tangkap telah ditutup.', 409, 'NOT_VULNERABLE');
   }
   if (catcherId === resolvedTargetId) {
@@ -1494,15 +2465,28 @@ export function catchUno(state, catcherId, targetId = null, rng = Math.random) {
   const target = state.players[targetIdx];
 
   // Clear atomically BEFORE drawing so simultaneous requests can never double-catch
-  state.unoVulnerablePlayerId = null;
-  const drawn = drawCardsFromPile(state, target, 2, rng);
+  removeUnoVulnerable(state, resolvedTargetId);
+  if (state.pendingUnoHold?.playerId === resolvedTargetId) {
+    state.pendingUnoHold = null;
+  }
+  const { drawnCards, eliminated } = drawCardsWithMercy(state, target, 2, rng);
+  if (eliminated && getPlayingPlayerCount(state.players) <= 1) {
+    return resolvePostElimination(
+      state,
+      targetIdx,
+      rng,
+      `${catcher.name} menangkap ${target.name} lupa UNO! ${target.name} melewati batas Mercy dan tersingkir!`
+    );
+  }
 
   recordEvent(
     state,
     'uno_catch',
     catcher.id,
-    `${catcher.name} menangkap ${target.name} lupa UNO! ${target.name} mengambil +${drawn.length} kartu penalti!`,
-    { catcherId: catcher.id, targetId: target.id, drawnCount: drawn.length }
+    eliminated
+      ? `${catcher.name} menangkap ${target.name} lupa UNO! ${target.name} mencapai batas Mercy dan tersingkir!`
+      : `${catcher.name} menangkap ${target.name} lupa UNO! ${target.name} mengambil +${drawnCards.length} kartu penalti!`,
+    { catcherId: catcher.id, targetId: target.id, drawnCount: drawnCards.length, eliminated }
   );
   bumpVersion(state);
   return state;
@@ -1511,20 +2495,20 @@ export function catchUno(state, catcherId, targetId = null, rng = Math.random) {
 export function surrenderPlayer(state, playerId, rng = Math.random) {
   const pIdx = ensurePlayerIndex(state, playerId);
   const player = state.players[pIdx];
-  if (player.surrendered || player.finished) return state;
+  if (player.surrendered || player.finished || player.eliminated) return state;
 
   player.surrendered = true;
   player.hasCalledUno = false;
-
-  if (state.unoVulnerablePlayerId === player.id) {
-    state.unoVulnerablePlayerId = null;
+  removeUnoVulnerable(state, player.id);
+  if (state.pendingUnoHold?.playerId === player.id) {
+    state.pendingUnoHold = null;
   }
 
-  // Return remaining hand cards into drawPile and reshuffle
+  // Move remaining hand cards into asidePile / drawPile (NO Mercy +250 bonus for surrendered players)
   if (player.hand.length > 0) {
-    state.drawPile.push(...player.hand);
+    if (!Array.isArray(state.asidePile)) state.asidePile = [];
+    state.asidePile.push(...player.hand);
     player.hand = [];
-    state.drawPile = shuffleDeck(state.drawPile, rng);
   }
 
   // Clear pending deferred auto penalty if offender or victim left
@@ -1560,10 +2544,12 @@ export function surrenderPlayer(state, playerId, rng = Math.random) {
     state.roundWinnerId = state.winnerId;
     state.pendingEffectCardId = null;
     state._pendingWild4Meta = null;
+    state.colorChoiceContext = null;
     state.pendingChallenge = null;
     state.drawnCardId = null;
     state.isStackingActive = false;
     state.pendingDrawCount = 0;
+    state.lastStackAmount = 0;
     state.challengeEligible = false;
     recordEvent(
       state,
@@ -1584,6 +2570,7 @@ export function surrenderPlayer(state, playerId, rng = Math.random) {
     state.pendingChallenge = null;
     state.isStackingActive = false;
     state.pendingDrawCount = 0;
+    state.lastStackAmount = 0;
     state.challengeEligible = false;
     state.status = 'PLAYING';
 
@@ -1620,6 +2607,7 @@ export function surrenderPlayer(state, playerId, rng = Math.random) {
         state.activeColor = state.activeColor || 'red';
         state.pendingEffectCardId = null;
         state._pendingWild4Meta = null;
+        state.colorChoiceContext = null;
       }
       if (state.status === 'WAITING_DRAWN_ACTION') {
         state.drawnCardId = null;
@@ -1627,7 +2615,7 @@ export function surrenderPlayer(state, playerId, rng = Math.random) {
       state.status = 'PLAYING';
       state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     }
-    recordEvent(state, 'player_surrender', player.id, `${player.name} keluar dari ronde dan kartunya dikembalikan ke dek.`);
+    recordEvent(state, 'player_surrender', player.id, `${player.name} keluar dari ronde dan kartunya disisihkan.`);
   } else {
     recordEvent(state, 'player_surrender', player.id, `${player.name} meninggalkan permainan.`);
   }
@@ -1638,7 +2626,7 @@ export function surrenderPlayer(state, playerId, rng = Math.random) {
 
 export function timeoutPlayerTurn(state, playerId, rng = Math.random, { deferAutoPenalty = false } = {}) {
   const activeStatuses = new Set(['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4']);
-  if (!activeStatuses.has(state.status) || state.pendingAutoPenalty) {
+  if (!activeStatuses.has(state.status) || state.pendingAutoPenalty || state.pendingUnoHold) {
     return state;
   }
 
@@ -1648,24 +2636,28 @@ export function timeoutPlayerTurn(state, playerId, rng = Math.random, { deferAut
   }
 
   const player = state.players[pIdx];
-  if (!player || player.surrendered || player.finished) {
+  if (!player || !isPlayerPlaying(player)) {
     return state;
   }
 
   if (state.status === 'PLAYING') {
     if (state.isStackingActive) {
       const penalty = state.pendingDrawCount || 2;
-      const drawn = drawCardsFromPile(state, player, penalty, rng);
+      const { drawnCards, eliminated } = drawCardsWithMercy(state, player, penalty, rng);
       state.isStackingActive = false;
       state.pendingDrawCount = 0;
+      state.lastStackAmount = 0;
       state.challengeEligible = false;
+      if (eliminated) {
+        return resolvePostElimination(state, pIdx, rng);
+      }
       state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
       recordEvent(
         state,
         'turn_timeout',
         player.id,
-        `Waktu ${player.name} habis! Penalti +${drawn.length} kartu dan giliran di-skip.`,
-        { skippedPlayerId: player.id, victimId: player.id, drawnCount: drawn.length }
+        `Waktu ${player.name} habis! Penalti +${drawnCards.length} kartu dan giliran di-skip.`,
+        { skippedPlayerId: player.id, victimId: player.id, drawnCount: drawnCards.length }
       );
       bumpVersion(state);
       return state;
@@ -1717,7 +2709,7 @@ export function timeoutPlayerTurn(state, playerId, rng = Math.random, { deferAut
       }
     }
     chooseWildColor(state, player.id, bestColor, rng, { deferAutoPenalty });
-    if (state.lastEvent) {
+    if (state.lastEvent && state.status === 'PLAYING') {
       state.lastEvent.type = 'turn_timeout';
       state.lastEvent.skippedPlayerId = player.id;
       state.lastEvent.message = `Waktu ${player.name} habis! Warna dipilih otomatis (${UNO_COLOR_LABELS[bestColor]}).`;
@@ -1728,7 +2720,7 @@ export function timeoutPlayerTurn(state, playerId, rng = Math.random, { deferAut
   if (state.status === 'CHALLENGE_WD4') {
     const penCount = state.isStackingActive ? state.pendingDrawCount || 4 : 4;
     respondToWild4(state, player.id, 'accept', {}, rng);
-    if (state.lastEvent) {
+    if (state.lastEvent && state.status === 'PLAYING') {
       state.lastEvent.type = 'turn_timeout';
       state.lastEvent.skippedPlayerId = player.id;
       state.lastEvent.victimId = player.id;
@@ -1772,9 +2764,10 @@ export function decideBotAction(state, botId, rng = Math.random) {
   }
 
   if (state.status === 'CHALLENGE_WD4') {
-    if (state.config.allowStacking && (state.pendingDrawCount || 0) < UNO_MAX_STACK_PENALTY) {
+    const minReq = state.lastStackAmount || 4;
+    if (state.config.allowStacking && (state.config.mercyLimit > 0 || (state.pendingDrawCount || 0) < UNO_MAX_STACK_PENALTY)) {
       const stackable = hand
-        .filter((c) => getDrawCardAmount(c) >= 4)
+        .filter((c) => getDrawCardAmount(c) >= minReq)
         .sort((a, b) => getDrawCardAmount(a) - getDrawCardAmount(b));
       if (stackable.length > 0) {
         return { type: 'challengeResponse', action: 'stack', cardId: stackable[0].id };
@@ -1802,7 +2795,7 @@ export function decideBotAction(state, botId, rng = Math.random) {
     return { type: 'draw' };
   }
 
-  // Stacking mode: prefer lowest valid plus card (+2 before +4 before +6/+8/+10)
+  // Stacking mode: prefer lowest valid plus card (+2 before +4 before +6..+25)
   if (state.isStackingActive) {
     const sorted = [...playable].sort((a, b) => getDrawCardAmount(a) - getDrawCardAmount(b));
     const chosen = sorted[0];
@@ -1813,14 +2806,22 @@ export function decideBotAction(state, botId, rng = Math.random) {
     };
   }
 
+  const playingCount = getPlayingPlayerCount(state.players);
   const nextIdx = getNextPlayerIndex(state.players, bIdx, state.direction, 1);
-  const nextPlayerDanger = state.players[nextIdx] && state.players[nextIdx].hand.length <= 2;
+  const nextPlayer = state.players[nextIdx];
+  const nextPlayerDanger = Boolean(nextPlayer && nextPlayer.hand.length <= 2);
 
-  const colored = playable.filter((c) => c.color !== 'wild');
+  // Filter out wild_reverse4 in 2P unless no other option (since it rebounds to self!)
+  const safePlayable =
+    playingCount === 2 && playable.length > 1
+      ? playable.filter((c) => c.value !== 'wild_reverse4')
+      : playable;
+
+  const colored = safePlayable.filter((c) => c.color !== 'wild');
   let chosen;
 
   if (nextPlayerDanger) {
-    const offensiveOrder = ['draw2', 'skip', 'reverse'];
+    const offensiveOrder = ['draw4', 'draw2', 'skip_everyone', 'skip', 'reverse'];
     for (const val of offensiveOrder) {
       const hit = colored.find((c) => c.value === val);
       if (hit) {
@@ -1829,10 +2830,10 @@ export function decideBotAction(state, botId, rng = Math.random) {
       }
     }
     if (!chosen) {
-      const plusWilds = playable
-        .filter((c) => getDrawCardAmount(c) >= 4)
+      const attackWilds = safePlayable
+        .filter((c) => c.value === 'wild_gali' || c.value === 'wild_roulette' || getDrawCardAmount(c) >= 4)
         .sort((a, b) => getDrawCardAmount(b) - getDrawCardAmount(a));
-      chosen = plusWilds[0] || colored[0] || playable[0];
+      chosen = attackWilds[0] || colored[0] || safePlayable[0];
     }
   } else if (colored.length > 0) {
     const colorCounts = { red: 0, yellow: 0, green: 0, blue: 0 };
@@ -1840,13 +2841,18 @@ export function decideBotAction(state, botId, rng = Math.random) {
       if (colorCounts[c.color] !== undefined) colorCounts[c.color] += 1;
     }
     colored.sort((a, b) => {
-      const scoreA = (UNO_NUMBER_VALUES.includes(a.value) ? Number(a.value) : 15) + (colorCounts[a.color] || 0) * 3;
-      const scoreB = (UNO_NUMBER_VALUES.includes(b.value) ? Number(b.value) : 15) + (colorCounts[b.color] || 0) * 3;
+      const bonusA = a.value === 'discard_all' ? colorCounts[a.color] * 8 : a.value === 'skip_everyone' ? 22 : 0;
+      const bonusB = b.value === 'discard_all' ? colorCounts[b.color] * 8 : b.value === 'skip_everyone' ? 22 : 0;
+      const scoreA = (UNO_NUMBER_VALUES.includes(a.value) ? Number(a.value) : 15) + (colorCounts[a.color] || 0) * 3 + bonusA;
+      const scoreB = (UNO_NUMBER_VALUES.includes(b.value) ? Number(b.value) : 15) + (colorCounts[b.color] || 0) * 3 + bonusB;
       return scoreB - scoreA;
     });
     chosen = colored[0];
   } else {
-    chosen = playable.find((c) => c.value === 'wild') || playable[0];
+    chosen =
+      safePlayable.find((c) => c.value === 'wild') ||
+      safePlayable.find((c) => c.value === 'wild_roulette' || c.value === 'wild_gali') ||
+      safePlayable[0];
   }
 
   // Bagian 10.E.5: 85-90% chance Bot remembers UNO when dropping from 2 -> 1 card
@@ -1865,15 +2871,20 @@ export function sanitizeViewerState(state, viewerId = null) {
   const isViewerTurn =
     viewerPlayer &&
     state.players[state.currentPlayerIndex]?.id === viewerPlayer.id &&
-    !viewerPlayer.surrendered &&
-    !viewerPlayer.finished;
+    isPlayerPlaying(viewerPlayer);
 
   const playableCardIds =
-    viewerPlayer && state.status === 'PLAYING' && isViewerTurn && !state.pendingAutoPenalty
+    viewerPlayer && state.status === 'PLAYING' && isViewerTurn && !state.pendingAutoPenalty && !state.pendingUnoHold
       ? viewerPlayer.hand.filter((c) => isCardPlayable(c, viewerPlayer.hand, state)).map((c) => c.id)
       : viewerPlayer && state.status === 'WAITING_DRAWN_ACTION' && isViewerTurn && state.drawnCardId
         ? [state.drawnCardId]
         : [];
+
+  const vulnIds = Array.isArray(state.unoVulnerablePlayerIds)
+    ? [...state.unoVulnerablePlayerIds]
+    : state.unoVulnerablePlayerId
+      ? [state.unoVulnerablePlayerId]
+      : [];
 
   return {
     gameId: state.gameId,
@@ -1886,13 +2897,28 @@ export function sanitizeViewerState(state, viewerId = null) {
     direction: state.direction,
     activeColor: state.activeColor,
     pendingEffectCardId: state.pendingEffectCardId,
+    colorChoiceContext: state.colorChoiceContext ? { ...state.colorChoiceContext } : null,
     drawnCardId: isViewerTurn ? state.drawnCardId : null,
     hasDrawnThisTurn: Boolean(isViewerTurn && state.hasDrawnThisTurn),
-    unoVulnerablePlayerId: state.unoVulnerablePlayerId,
+    unoVulnerablePlayerId: vulnIds[0] || null,
+    unoVulnerablePlayerIds: vulnIds,
+    mercyLimit: state.config?.mercyLimit || 0,
+    pointTarget: getEffectiveTargetPoints(state),
+    mercyEliminatedCount: Array.isArray(state.mercyEliminatedIds) ? state.mercyEliminatedIds.length : 0,
     isStackingActive: Boolean(state.isStackingActive),
     pendingDrawCount: state.pendingDrawCount || 0,
+    lastStackAmount: state.lastStackAmount || 0,
     challengeEligible: Boolean(state.challengeEligible),
     pendingPenaltyActive: Boolean(state.pendingAutoPenalty),
+    pendingUnoHold: Boolean(state.pendingUnoHold),
+    lastRevealDraw: state.lastRevealDraw
+      ? {
+          ...state.lastRevealDraw,
+          cards: Array.isArray(state.lastRevealDraw.cards)
+            ? state.lastRevealDraw.cards.map((c) => ({ ...c }))
+            : []
+        }
+      : null,
     // Redact wasIllegal strictly while CHALLENGE_WD4 is unresolved!
     pendingChallenge: state.pendingChallenge
       ? {
@@ -1903,7 +2929,7 @@ export function sanitizeViewerState(state, viewerId = null) {
       : null,
     drawPileCount: state.drawPile.length,
     deckCount: state.deckCount || (state.config?.allowStacking ? 2 : 1),
-    maxStackPenalty: UNO_MAX_STACK_PENALTY,
+    maxStackPenalty: state.config?.mercyLimit ? 0 : UNO_MAX_STACK_PENALTY,
     discardPileCount: state.discardPile.length,
     topCard: topCard ? { id: topCard.id, color: topCard.color, value: topCard.value } : null,
     recentDiscards,
@@ -1926,6 +2952,7 @@ export function sanitizeViewerState(state, viewerId = null) {
         score: p.score,
         wins: p.wins || 0,
         surrendered: Boolean(p.surrendered),
+        eliminated: Boolean(p.eliminated),
         finished: Boolean(p.finished),
         finishRank: p.finishRank || null,
         ready: Boolean(p.ready),
