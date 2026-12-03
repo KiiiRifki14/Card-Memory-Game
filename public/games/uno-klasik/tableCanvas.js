@@ -1,0 +1,1920 @@
+import {
+  drawColorShapeGlyph,
+  drawUnoCardBack,
+  drawUnoCardFace,
+  getActiveColorDisplay
+} from './cards.js';
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+function easeOutCubic(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - (1 - c) ** 3;
+}
+
+function easeOutBack(t) {
+  const c = Math.max(0, Math.min(1, t));
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * (c - 1) ** 3 + c1 * (c - 1) ** 2;
+}
+
+function formatShortCard(card) {
+  if (!card) return 'KARTU';
+  const colorMap = { red: 'MERAH', yellow: 'KUNING', green: 'HIJAU', blue: 'BIRU', wild: 'WILD' };
+  const valMap = {
+    skip: 'SKIP',
+    reverse: 'REVERSE',
+    draw2: '+2',
+    wild: 'WILD',
+    wild4: 'WILD +4'
+  };
+  const v = valMap[card.value] || String(card.value).toUpperCase();
+  if (card.color === 'wild') return v;
+  return `${colorMap[card.color] || ''} ${v}`.trim();
+}
+
+export class UnoTableCanvas {
+  constructor(canvas, { onPlayCard, onDrawClick, onScrollHand, onShortcut, onDealTick } = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.onPlayCard = onPlayCard;
+    this.onDrawClick = onDrawClick;
+    this.onScrollHand = onScrollHand;
+    this.onShortcut = onShortcut;
+    this.onDealTick = onDealTick;
+
+    this.state = null;
+    this.viewerId = null;
+
+    this.width = 960;
+    this.height = 540;
+    this.dpr = window.devicePixelRatio || 1;
+    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+
+    this.handScrollOffset = 0;
+    this.selectedCardIndex = 0;
+    this.hoverHandIndex = -1;
+    this.hoverDrawPile = false;
+    this.showFocusRing = false;
+
+    this.handHitBoxes = [];
+    this.drawHitBox = null;
+    this.scrollLeftBox = null;
+    this.scrollRightBox = null;
+
+    // Animation state
+    this.spinAngle = 0;
+    this.spinBoost = 0;
+    this.reverseFlash = 0;
+    this.discardBump = 0;
+    this.drawBump = 0;
+    this.pulseClock = 0;
+    this.lastProcessedEventId = 0;
+    this.lastHandCardPositions = new Map();
+    this.seatAnchors = new Map();
+    this.flights = [];
+    this.ripples = [];
+    this.seatEffects = new Map();
+    this.centerBanner = null;
+    this.newlyDrawnCardId = null;
+    this.newlyDrawnUntil = 0;
+    this.dealRevealCounts = null;
+    this.dealEndsAt = 0;
+    this.lastDealTickAt = 0;
+
+    this._dirty = true;
+    this.lastFrameTime = performance.now();
+    this.rafId = null;
+    this.feltPattern = this._buildFeltPattern();
+
+    this._bindEvents();
+    this._resize();
+    this._startLoop();
+  }
+
+  _buildFeltPattern() {
+    const off = document.createElement('canvas');
+    off.width = 96;
+    off.height = 96;
+    const octx = off.getContext('2d');
+    octx.fillStyle = '#1F4D36';
+    octx.fillRect(0, 0, 96, 96);
+    octx.fillStyle = 'rgba(255, 255, 255, 0.025)';
+    for (let i = 0; i < 160; i += 1) {
+      const px = (i * 37) % 96;
+      const py = (i * 61) % 96;
+      octx.fillRect(px, py, 1.5, 1.5);
+    }
+    return this.ctx.createPattern(off, 'repeat');
+  }
+
+  _resize() {
+    if (!this.canvas) return;
+    const parent = this.canvas.parentElement;
+    const rect = parent ? parent.getBoundingClientRect() : this.canvas.getBoundingClientRect();
+    const nextW = Math.max(280, Math.floor(rect.width || 960));
+    const nextH = Math.max(280, Math.floor(rect.height || 540));
+    const nextDpr = Math.min(2, window.devicePixelRatio || 1);
+
+    this.width = nextW;
+    this.height = nextH;
+    this.dpr = nextDpr;
+    this.canvas.width = Math.round(nextW * nextDpr);
+    this.canvas.height = Math.round(nextH * nextDpr);
+    this._dirty = true;
+  }
+
+  forceResize() {
+    this._resize();
+    this._draw(performance.now());
+  }
+
+  _computeTableMetrics(state) {
+    const isMobile = this.width < 700;
+    const centerCardH = isMobile
+      ? Math.max(82, Math.min(112, this.height * 0.22))
+      : Math.max(96, Math.min(134, this.height * 0.25));
+    const centerCardW = Math.round(centerCardH * 0.68);
+    const centerX = this.width / 2;
+    const centerY = isMobile ? this.height * 0.41 : this.height * 0.42;
+    const gap = Math.max(16, centerCardW * 0.32);
+    const drawX = centerX - centerCardW - gap / 2;
+    const discardX = centerX + gap / 2;
+    const pileY = centerY - centerCardH / 2 - 8;
+    const ringR = Math.max(centerCardH * 0.92, Math.min(this.width, this.height) * 0.21);
+
+    const handCardH = isMobile
+      ? Math.max(92, Math.min(126, this.height * 0.25))
+      : Math.max(106, Math.min(144, this.height * 0.27));
+    const handCardW = Math.round(handCardH * 0.68);
+
+    const anchors = new Map();
+    if (state?.players?.length) {
+      const viewerId = this.viewerId || state.players[0].id;
+      anchors.set(viewerId, {
+        x: centerX,
+        y: this.height - handCardH * 0.56 - (isMobile ? 12 : 16),
+        isViewer: true
+      });
+
+      const opponents = this._getRelativeOpponents(state);
+      if (isMobile) {
+        const segW = (this.width - 12) / Math.max(1, opponents.length);
+        opponents.forEach((opp, i) => {
+          anchors.set(opp.player.id, {
+            x: 6 + segW * (i + 0.5),
+            y: 34,
+            maxW: segW - 6,
+            compact: true,
+            slot: 'mobile_top'
+          });
+        });
+      } else if (opponents.length === 1) {
+        anchors.set(opponents[0].player.id, { x: centerX, y: 40, maxW: 260, compact: false, slot: 'top' });
+      } else if (opponents.length === 2) {
+        anchors.set(opponents[0].player.id, { x: 42, y: centerY, maxW: 210, compact: false, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: this.width - 42, y: centerY, maxW: 210, compact: false, slot: 'right' });
+      } else if (opponents.length >= 3) {
+        anchors.set(opponents[0].player.id, { x: 42, y: centerY, maxW: 210, compact: false, slot: 'left' });
+        anchors.set(opponents[1].player.id, { x: centerX, y: 40, maxW: 260, compact: false, slot: 'top' });
+        anchors.set(opponents[2].player.id, { x: this.width - 42, y: centerY, maxW: 210, compact: false, slot: 'right' });
+      }
+    }
+
+    return {
+      isMobile,
+      centerX,
+      centerY,
+      centerCardW,
+      centerCardH,
+      drawX,
+      discardX,
+      pileY,
+      ringR,
+      handCardW,
+      handCardH,
+      anchors
+    };
+  }
+
+  setState(state, viewerId) {
+    const prevState = this.state;
+    const prevHand = this._getViewerHand(prevState);
+    const prevHandIds = new Set(prevHand.map((c) => c.id));
+    const prevHandLen = prevHand.length;
+
+    this.state = state;
+    this.viewerId = viewerId || state?.viewerPlayerId || state?.players?.[0]?.id || null;
+
+    const hand = this._getViewerHand(state);
+    if (hand.length === 0) {
+      this.selectedCardIndex = 0;
+      this.handScrollOffset = 0;
+    } else {
+      if (this.selectedCardIndex >= hand.length) {
+        this.selectedCardIndex = hand.length - 1;
+      }
+      if (hand.length < prevHandLen) {
+        this.handScrollOffset = Math.max(0, Math.min(this.handScrollOffset, Math.max(0, hand.length - 1)));
+      }
+    }
+
+    // Detect newly added card in viewer hand for shimmer highlight
+    if (prevState && hand.length > prevHandLen) {
+      const added = hand.find((c) => !prevHandIds.has(c.id));
+      if (added) {
+        this.newlyDrawnCardId = added.id;
+        this.newlyDrawnUntil = performance.now() + 1400;
+      }
+    }
+
+    // Trigger animations on new game events
+    if (!state) {
+      this.flights = [];
+      this.ripples = [];
+      this.seatEffects.clear();
+      this.centerBanner = null;
+      this.dealRevealCounts = null;
+      this.dealEndsAt = 0;
+      this.lastProcessedEventId = 0;
+    } else {
+      const ev = state.lastEvent;
+      if (ev && ev.id && ev.id !== this.lastProcessedEventId) {
+        const openerEvents = new Set([
+          'round_start',
+          'opener_wild',
+          'opener_skip',
+          'opener_reverse',
+          'opener_draw2',
+          'opener_draw2_stack'
+        ]);
+        const isNewRound = !prevState || prevState.roundNumber !== state.roundNumber || openerEvents.has(ev.type);
+        this.lastProcessedEventId = ev.id;
+        if (isNewRound && openerEvents.has(ev.type)) {
+          this.flights = [];
+          this.ripples = [];
+          this.seatEffects.clear();
+          this.centerBanner = null;
+          const dealDelay = this._startDealingAnimation(state);
+          this._triggerEventAnimations(ev, prevState, state, dealDelay);
+        } else {
+          this._triggerEventAnimations(ev, prevState, state, 0);
+        }
+      }
+    }
+
+    this._dirty = true;
+  }
+
+  _getPlayerName(state, playerId) {
+    if (!playerId || !state?.players) return 'Pemain';
+    if (playerId === this.viewerId) return 'Anda';
+    const p = state.players.find((pl) => pl.id === playerId);
+    return p?.name || 'Pemain';
+  }
+
+  _spawnPlayFlight(now, state, actorId, card, metrics) {
+    if (!card || this.reducedMotion) return;
+    const isViewer = actorId === this.viewerId;
+    const cachedPos = isViewer ? this.lastHandCardPositions.get(card.id) : null;
+    const seat = metrics.anchors.get(actorId);
+    const fromX = cachedPos
+      ? cachedPos.x + cachedPos.w / 2
+      : seat
+        ? seat.x
+        : metrics.centerX;
+    const fromY = cachedPos
+      ? cachedPos.y + cachedPos.h / 2
+      : seat
+        ? seat.y
+        : metrics.height - 60;
+
+    const toX = metrics.discardX + metrics.centerCardW / 2;
+    const toY = metrics.pileY + metrics.centerCardH / 2;
+    const colorInfo = getActiveColorDisplay(card.color === 'wild' ? state.activeColor : card.color);
+
+    this.flights.push({
+      kind: 'play',
+      card,
+      faceUp: true,
+      fromX,
+      fromY,
+      toX,
+      toY,
+      cardW: metrics.centerCardW,
+      cardH: metrics.centerCardH,
+      startTime: now,
+      duration: isViewer ? 340 : 410,
+      startRot: isViewer ? -0.1 : 0.16,
+      endRot: 0,
+      arcHeight: isViewer ? 42 : 34,
+      impactColor: colorInfo.fill,
+      hideTopCardId: card.id,
+      landed: false
+    });
+  }
+
+  _spawnDrawFlights(now, targetId, count, metrics) {
+    if (this.reducedMotion) return;
+    const seat = metrics.anchors.get(targetId);
+    if (!seat) return;
+    const fromX = metrics.drawX + metrics.centerCardW / 2;
+    const fromY = metrics.pileY + metrics.centerCardH / 2;
+    const clamped = Math.max(1, Math.min(6, count || 1));
+
+    for (let i = 0; i < clamped; i += 1) {
+      const spreadX = clamped > 1 ? (i - (clamped - 1) / 2) * 14 : 0;
+      this.flights.push({
+        kind: 'draw',
+        card: null,
+        faceUp: false,
+        fromX,
+        fromY,
+        toX: seat.x + spreadX,
+        toY: seat.y,
+        cardW: metrics.centerCardW * (seat.isViewer ? 0.96 : 0.72),
+        cardH: metrics.centerCardH * (seat.isViewer ? 0.96 : 0.72),
+        startTime: now + i * 80,
+        duration: 360,
+        startRot: -0.06,
+        endRot: (i - (clamped - 1) / 2) * 0.08,
+        arcHeight: 36,
+        impactColor: '#F5B83D',
+        hideTopCardId: null,
+        landed: false
+      });
+    }
+    this.drawBump = 1;
+  }
+
+  _setSeatEffect(now, playerId, { kind, label, bg, border, ink = '#FFF9EC', duration = 1450 }) {
+    if (!playerId) return;
+    this.seatEffects.set(playerId, {
+      kind,
+      label,
+      bg,
+      border,
+      ink,
+      startTime: now,
+      duration
+    });
+  }
+
+  _setCenterBanner(now, { icon, title, subtitle = '', accent = '#F5B83D', bg = 'rgba(34, 21, 13, 0.94)', duration = 1450 }) {
+    this.centerBanner = {
+      icon,
+      title,
+      subtitle,
+      accent,
+      bg,
+      startTime: now,
+      duration
+    };
+  }
+
+  _spawnRipple(now, x, y, color, startR = 26, endR = 110, duration = 560) {
+    if (this.reducedMotion) return;
+    this.ripples.push({
+      x,
+      y,
+      startR,
+      endR,
+      color,
+      lineWidth: 4,
+      startTime: now,
+      duration
+    });
+  }
+
+  _startDealingAnimation(state) {
+    if (this.reducedMotion || !state?.players?.length) {
+      this.dealRevealCounts = null;
+      this.dealEndsAt = 0;
+      return 0;
+    }
+
+    const now = performance.now();
+    const metrics = this._computeTableMetrics(state);
+    const activePlayers = state.players.filter((p) => !p.surrendered);
+    if (!activePlayers.length) return 0;
+
+    this.dealRevealCounts = new Map();
+    for (const p of state.players) {
+      this.dealRevealCounts.set(p.id, 0);
+    }
+
+    const fromX = metrics.drawX + metrics.centerCardW / 2;
+    const fromY = metrics.pileY + metrics.centerCardH / 2;
+    const cardsPerSeat = 7;
+    const stepMs = activePlayers.length >= 4 ? 36 : 44;
+    const flightDuration = 260;
+
+    // Deal round-robin starting clockwise from dealerIndex + 1
+    const totalPlayers = state.players.length;
+    const startOffset = ((state.dealerIndex ?? 0) + 1) % totalPlayers;
+    const order = [];
+    for (let i = 0; i < totalPlayers; i += 1) {
+      const p = state.players[(startOffset + i) % totalPlayers];
+      if (p && !p.surrendered) order.push(p);
+    }
+
+    let dealIndex = 0;
+    let lastCardStart = now;
+    for (let round = 0; round < cardsPerSeat; round += 1) {
+      for (const p of order) {
+        const anchor = metrics.anchors.get(p.id);
+        if (!anchor) continue;
+        const startTime = now + dealIndex * stepMs;
+        lastCardStart = startTime;
+
+        const targetRot =
+          anchor.slot === 'left'
+            ? Math.PI / 2
+            : anchor.slot === 'right'
+              ? -Math.PI / 2
+              : anchor.slot === 'top'
+                ? Math.PI
+                : 0;
+
+        // Slight fan spread at destination so dealing visually fans into each seat
+        const offsetNorm = round - (cardsPerSeat - 1) / 2;
+        const spreadX =
+          anchor.isViewer
+            ? offsetNorm * Math.min(46, metrics.handCardW * 0.56)
+            : anchor.slot === 'top' || anchor.slot === 'mobile_top'
+              ? offsetNorm * (metrics.isMobile ? 4 : 24)
+              : 0;
+        const spreadY = anchor.slot === 'left' || anchor.slot === 'right' ? offsetNorm * 22 : 0;
+
+        const wScale = anchor.isViewer ? 0.92 : metrics.isMobile ? 0.52 : 0.68;
+        this.flights.push({
+          kind: 'deal',
+          targetPlayerId: p.id,
+          card: null,
+          faceUp: false,
+          fromX,
+          fromY,
+          toX: anchor.x + spreadX,
+          toY: anchor.y + spreadY,
+          cardW: metrics.centerCardW * wScale,
+          cardH: metrics.centerCardH * wScale,
+          startTime,
+          duration: flightDuration,
+          startRot: -0.08,
+          endRot: targetRot,
+          arcHeight: 28,
+          impactColor: '#F5B83D',
+          hideTopCardId: null,
+          landed: false
+        });
+        dealIndex += 1;
+      }
+    }
+
+    // Flip opening discard card from Draw Pile -> Discard Pile right after player deal completes
+    const openerStart = lastCardStart + 140;
+    const openerDuration = 300;
+    if (state.topCard) {
+      const cInfo = getActiveColorDisplay(state.topCard.color === 'wild' ? state.activeColor : state.topCard.color);
+      this.flights.push({
+        kind: 'play',
+        card: state.topCard,
+        faceUp: true,
+        fromX,
+        fromY,
+        toX: metrics.discardX + metrics.centerCardW / 2,
+        toY: metrics.pileY + metrics.centerCardH / 2,
+        cardW: metrics.centerCardW,
+        cardH: metrics.centerCardH,
+        startTime: openerStart,
+        duration: openerDuration,
+        startRot: -0.14,
+        endRot: 0,
+        arcHeight: 36,
+        impactColor: cInfo.fill,
+        hideTopCardId: state.topCard.id,
+        landed: false
+      });
+    }
+
+    this.drawBump = 1;
+    const totalDealMs = openerStart - now + openerDuration;
+    this.dealEndsAt = now + totalDealMs;
+    return Math.max(0, openerStart - now + 180);
+  }
+
+  _triggerEventAnimations(ev, prevState, state, delayOffsetMs = 0) {
+    const now = performance.now() + delayOffsetMs;
+    const metrics = this._computeTableMetrics(state);
+    const discardCx = metrics.discardX + metrics.centerCardW / 2;
+    const discardCy = metrics.pileY + metrics.centerCardH / 2;
+    const topCard = state.topCard;
+    const topChanged = Boolean(topCard && (!prevState?.topCard || prevState.topCard.id !== topCard.id));
+    const actorName = this._getPlayerName(state, ev.actorId);
+
+    const playEventTypes = new Set([
+      'play',
+      'skip',
+      'reverse',
+      'draw2',
+      'draw2_pending',
+      'stack_draw2',
+      'choosing_color',
+      'round_over',
+      'game_over'
+    ]);
+
+    // 1. Card play flight whenever a new card hits the discard pile
+    if (topChanged && ev.actorId && playEventTypes.has(ev.type)) {
+      this._spawnPlayFlight(now, state, ev.actorId, topCard, metrics);
+      if (ev.actorId !== this.viewerId) {
+        this._setSeatEffect(now, ev.actorId, {
+          kind: 'play',
+          label: `NARUH ${formatShortCard(topCard)}`,
+          bg: 'rgba(43, 28, 17, 0.94)',
+          border: '#F5B83D',
+          duration: 1050
+        });
+      }
+    }
+
+    // 2. Event-specific dramatic animations & unmistakable indicators
+    switch (ev.type) {
+      case 'skip':
+      case 'opener_skip': {
+        const skippedId = ev.skippedPlayerId || (ev.type === 'opener_skip' ? ev.actorId : null);
+        const skippedName = this._getPlayerName(state, skippedId);
+        const isViewerSkipped = skippedId === this.viewerId;
+
+        if (skippedId) {
+          this._setSeatEffect(now, skippedId, {
+            kind: 'skip',
+            label: 'DI-SKIP!',
+            bg: '#B8332A',
+            border: '#FFD467',
+            duration: 1750
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'skip',
+          title: isViewerSkipped ? 'ANDA DI-SKIP!' : `${skippedName.toUpperCase()} DI-SKIP!`,
+          subtitle: isViewerSkipped
+            ? `Giliran Anda dilewati oleh ${ev.type === 'opener_skip' ? 'kartu pembuka' : actorName}`
+            : `Giliran ${skippedName} dilewati`,
+          accent: '#FF7058',
+          bg: 'rgba(92, 24, 19, 0.94)',
+          duration: isViewerSkipped ? 1750 : 1450
+        });
+        this._spawnRipple(now, discardCx, discardCy, '#FF6B52', 24, 125, 620);
+        break;
+      }
+
+      case 'reverse':
+      case 'opener_reverse': {
+        if (ev.actedAsSkip) {
+          const skippedId = ev.skippedPlayerId;
+          const skippedName = this._getPlayerName(state, skippedId);
+          const isViewerSkipped = skippedId === this.viewerId;
+          if (skippedId) {
+            this._setSeatEffect(now, skippedId, {
+              kind: 'skip',
+              label: 'DI-SKIP!',
+              bg: '#B8332A',
+              border: '#FFD467',
+              duration: 1700
+            });
+          }
+          this._setCenterBanner(now, {
+            icon: 'skip',
+            title: isViewerSkipped ? 'REVERSE = ANDA DI-SKIP!' : `REVERSE = ${skippedName.toUpperCase()} DI-SKIP!`,
+            subtitle: '2 pemain aktif: Reverse melewati giliran lawan',
+            accent: '#FFD067',
+            bg: 'rgba(92, 24, 19, 0.94)',
+            duration: 1650
+          });
+        } else {
+          const dirText = state.direction >= 0 ? 'SEARAH JARUM JAM' : 'BERLAWANAN ARAH';
+          this.reverseFlash = 1.15;
+          this.spinBoost = (state.direction >= 0 ? 1 : -1) * 5.2;
+          this._setCenterBanner(now, {
+            icon: 'reverse',
+            title: 'BALIK ARAH!',
+            subtitle: `Putaran sekarang: ${dirText}`,
+            accent: '#FFD067',
+            bg: 'rgba(42, 26, 15, 0.95)',
+            duration: 1550
+          });
+          this._spawnRipple(now, metrics.centerX, metrics.centerY, '#FFD067', metrics.ringR * 0.72, metrics.ringR * 1.32, 680);
+        }
+        break;
+      }
+
+      case 'draw_pass':
+      case 'draw_playable': {
+        this._spawnDrawFlights(now, ev.actorId, 1, metrics);
+        this._setSeatEffect(now, ev.actorId, {
+          kind: 'draw',
+          label: ev.type === 'draw_playable' ? '+1 AMBIL (COCOK)' : '+1 AMBIL KARTU',
+          bg: '#2A4F6E',
+          border: '#9CD2FF',
+          duration: 1350
+        });
+        break;
+      }
+
+      case 'draw2':
+      case 'opener_draw2':
+      case 'wild4': {
+        const count = ev.drawnCount || (ev.type === 'wild4' ? 4 : 2);
+        const victimId = ev.victimId;
+        const victimName = this._getPlayerName(state, victimId);
+        const isViewerVictim = victimId === this.viewerId;
+
+        if (victimId) {
+          this._spawnDrawFlights(now, victimId, count, metrics);
+          this._setSeatEffect(now, victimId, {
+            kind: 'penalty',
+            label: `+${count} & DI-SKIP!`,
+            bg: '#B8332A',
+            border: '#FFD467',
+            duration: 1850
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'penalty',
+          title: isViewerVictim ? `ANDA KENA +${count} & DI-SKIP!` : `${victimName.toUpperCase()} KENA +${count}!`,
+          subtitle: isViewerVictim
+            ? `Anda mengambil ${count} kartu dan giliran dilewati`
+            : `${victimName} mengambil ${count} kartu dan dilewati`,
+          accent: '#FF7058',
+          bg: 'rgba(102, 24, 18, 0.95)',
+          duration: isViewerVictim ? 1850 : 1550
+        });
+        this._spawnRipple(now, discardCx, discardCy, '#FF5C46', 24, 130, 620);
+        break;
+      }
+
+      case 'stack_draw2':
+      case 'stack_wild4': {
+        const total = ev.pendingDrawCount || state.pendingDrawCount || 2;
+        const victimId = state.currentPlayerId;
+        const victimName = this._getPlayerName(state, victimId);
+        const isViewerVictim = victimId === this.viewerId;
+        this._setCenterBanner(now, {
+          icon: 'penalty',
+          title: `TUMPUKAN +${total}!`,
+          subtitle: isViewerVictim
+            ? `Tumpuk lagi atau ambil +${total} kartu!`
+            : `Ancaman +${total} menuju ${victimName}`,
+          accent: '#FFD067',
+          bg: 'rgba(110, 28, 20, 0.95)',
+          duration: 1550
+        });
+        this._spawnRipple(now, discardCx, discardCy, '#FFD067', 26, 132, 620);
+        break;
+      }
+
+      case 'stack_penalty':
+      case 'challenge_accept':
+      case 'challenge_fail': {
+        const targetId = ev.victimId || ev.actorId;
+        const count = ev.drawnCount || ev.count || (ev.type === 'challenge_fail' ? 6 : 4);
+        const targetName = this._getPlayerName(state, targetId);
+        const isViewerVictim = targetId === this.viewerId;
+
+        if (targetId) {
+          this._spawnDrawFlights(now, targetId, count, metrics);
+          this._setSeatEffect(now, targetId, {
+            kind: 'penalty',
+            label: `+${count} & DI-SKIP!`,
+            bg: '#B8332A',
+            border: '#FFD467',
+            duration: 1850
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'penalty',
+          title: isViewerVictim ? `ANDA AMBIL +${count} & DI-SKIP!` : `${targetName.toUpperCase()} AMBIL +${count}!`,
+          subtitle: ev.type === 'challenge_fail' ? 'Tantangan Wild +4 gagal (+6 kartu)' : 'Giliran dilewati setelah penalti',
+          accent: '#FF7058',
+          bg: 'rgba(102, 24, 18, 0.95)',
+          duration: 1800
+        });
+        break;
+      }
+
+      case 'challenge_success': {
+        const offenderId = ev.offenderId;
+        const count = ev.drawnCount || 4;
+        const offenderName = this._getPlayerName(state, offenderId);
+        if (offenderId) {
+          this._spawnDrawFlights(now, offenderId, count, metrics);
+          this._setSeatEffect(now, offenderId, {
+            kind: 'penalty',
+            label: `BLUFF! +${count}`,
+            bg: '#B8332A',
+            border: '#FFD467',
+            duration: 1800
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'uno',
+          title: 'TANTANGAN BERHASIL!',
+          subtitle: `${offenderName} terbukti bluff dan mengambil +${count} kartu`,
+          accent: '#63D695',
+          bg: 'rgba(22, 68, 44, 0.95)',
+          duration: 1800
+        });
+        break;
+      }
+
+      case 'wild':
+      case 'color_chosen': {
+        const cInfo = getActiveColorDisplay(ev.color || state.activeColor);
+        this._spawnRipple(now, discardCx, discardCy, cInfo.fill, 24, 145, 680);
+        this._setCenterBanner(now, {
+          icon: 'wild',
+          title: `WARNA: ${cInfo.label.toUpperCase()}!`,
+          subtitle: `${actorName} mengubah warna meja`,
+          accent: cInfo.fill,
+          bg: 'rgba(34, 22, 14, 0.94)',
+          duration: 1300
+        });
+        break;
+      }
+
+      case 'uno_call': {
+        const targetId = ev.targetId || ev.actorId;
+        const name = this._getPlayerName(state, targetId);
+        this._setSeatEffect(now, targetId, {
+          kind: 'uno',
+          label: 'UNO!',
+          bg: '#F5B83D',
+          border: '#FFF9EC',
+          ink: '#2B1A0F',
+          duration: 1700
+        });
+        this._setCenterBanner(now, {
+          icon: 'uno',
+          title: `${name.toUpperCase()} TERIAK UNO!`,
+          subtitle: 'Sisa 1 kartu terakhir!',
+          accent: '#FFD067',
+          bg: 'rgba(54, 33, 14, 0.95)',
+          duration: 1450
+        });
+        break;
+      }
+
+      case 'uno_catch': {
+        const targetId = ev.targetId;
+        const count = ev.drawnCount || 2;
+        const targetName = this._getPlayerName(state, targetId);
+        if (targetId) {
+          this._spawnDrawFlights(now, targetId, count, metrics);
+          this._setSeatEffect(now, targetId, {
+            kind: 'penalty',
+            label: `LUPA UNO! +${count}`,
+            bg: '#B8332A',
+            border: '#FFD467',
+            duration: 1850
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'penalty',
+          title: 'TERTANGKAP LUPA UNO!',
+          subtitle: `${targetName} mengambil +${count} kartu penalti`,
+          accent: '#FF7058',
+          bg: 'rgba(102, 24, 18, 0.95)',
+          duration: 1750
+        });
+        break;
+      }
+
+      case 'turn_timeout': {
+        const skippedId = ev.skippedPlayerId || ev.actorId;
+        const skippedName = this._getPlayerName(state, skippedId);
+        const isViewerSkipped = skippedId === this.viewerId;
+        if (ev.drawnCount > 0 && skippedId) {
+          this._spawnDrawFlights(now, skippedId, ev.drawnCount, metrics);
+        }
+        if (skippedId) {
+          this._setSeatEffect(now, skippedId, {
+            kind: 'skip',
+            label: ev.drawnCount > 0 ? `WAKTU HABIS! +${ev.drawnCount}` : 'WAKTU HABIS!',
+            bg: '#B8332A',
+            border: '#FFD467',
+            duration: 1850
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'skip',
+          title: isViewerSkipped ? 'WAKTU HABIS! ANDA DI-SKIP!' : `WAKTU ${skippedName.toUpperCase()} HABIS!`,
+          subtitle: isViewerSkipped
+            ? 'Tidak mengeluarkan kartu tepat waktu, giliran dilewati'
+            : `${skippedName} kehabisan waktu dan gilirannya dilewati`,
+          accent: '#FF7058',
+          bg: 'rgba(102, 24, 18, 0.95)',
+          duration: 1850
+        });
+        break;
+      }
+
+      default:
+        break;
+    }
+  }
+
+  _getViewerIndex(state = this.state) {
+    if (!state?.players?.length) return 0;
+    const idx = state.players.findIndex((p) => p.id === this.viewerId);
+    return idx === -1 ? 0 : idx;
+  }
+
+  _getViewerHand(state = this.state) {
+    if (!state?.players?.length) return [];
+    const viewer = state.players[this._getViewerIndex(state)];
+    return Array.isArray(viewer?.hand) ? viewer.hand : [];
+  }
+
+  _getRelativeOpponents(state) {
+    const players = state.players || [];
+    const total = players.length;
+    const vIdx = this._getViewerIndex(state);
+    const ordered = [];
+    for (let offset = 1; offset < total; offset += 1) {
+      const idx = (vIdx + offset) % total;
+      ordered.push({ player: players[idx], index: idx });
+    }
+    return ordered;
+  }
+
+  _canvasPoint(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top
+    };
+  }
+
+  _insideBox(pt, box) {
+    return Boolean(box && pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h);
+  }
+
+  _hitTestHand(pt) {
+    for (let i = this.handHitBoxes.length - 1; i >= 0; i -= 1) {
+      const box = this.handHitBoxes[i];
+      if (this._insideBox(pt, box)) {
+        return box;
+      }
+    }
+    return null;
+  }
+
+  _scrollHand(delta) {
+    const hand = this._getViewerHand();
+    if (!hand.length) return;
+    const maxOffset = Math.max(0, hand.length - 1);
+    const next = Math.max(0, Math.min(maxOffset, this.handScrollOffset + delta));
+    if (next !== this.handScrollOffset) {
+      this.handScrollOffset = next;
+      this.onScrollHand?.(next);
+      this._dirty = true;
+    }
+  }
+
+  _bindEvents() {
+    this._onResize = () => this._resize();
+    window.addEventListener('resize', this._onResize);
+
+    if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
+      this._resizeObserver = new ResizeObserver(() => this._resize());
+      this._resizeObserver.observe(this.canvas.parentElement);
+    }
+
+    this._onPointerMove = (e) => {
+      const pt = this._canvasPoint(e);
+      const hitCard = this._hitTestHand(pt);
+      const nextHoverCard = hitCard ? hitCard.handIndex : -1;
+      const nextHoverDraw = !hitCard && this._insideBox(pt, this.drawHitBox);
+
+      if (nextHoverCard !== this.hoverHandIndex || nextHoverDraw !== this.hoverDrawPile) {
+        this.hoverHandIndex = nextHoverCard;
+        this.hoverDrawPile = nextHoverDraw;
+        this._dirty = true;
+      }
+
+      const clickable =
+        Boolean(hitCard?.playable) ||
+        this._insideBox(pt, this.scrollLeftBox) ||
+        this._insideBox(pt, this.scrollRightBox) ||
+        Boolean(nextHoverDraw);
+      this.canvas.style.cursor = clickable ? 'pointer' : 'default';
+    };
+
+    this._onPointerLeave = () => {
+      if (this.hoverHandIndex !== -1 || this.hoverDrawPile) {
+        this.hoverHandIndex = -1;
+        this.hoverDrawPile = false;
+        this._dirty = true;
+      }
+    };
+
+    this._onPointerDown = (e) => {
+      this.showFocusRing = false;
+      const pt = this._canvasPoint(e);
+
+      if (this._insideBox(pt, this.scrollLeftBox)) {
+        this._scrollHand(-3);
+        return;
+      }
+      if (this._insideBox(pt, this.scrollRightBox)) {
+        this._scrollHand(3);
+        return;
+      }
+
+      const hitCard = this._hitTestHand(pt);
+      if (hitCard) {
+        this.selectedCardIndex = hitCard.handIndex;
+        this._dirty = true;
+        if (hitCard.playable) {
+          this.onPlayCard?.(hitCard.card);
+        }
+        return;
+      }
+
+      if (this._insideBox(pt, this.drawHitBox)) {
+        this.onDrawClick?.();
+      }
+    };
+
+    this._onKeyDown = (e) => {
+      const hand = this._getViewerHand();
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.showFocusRing = true;
+        if (hand.length > 0) {
+          this.selectedCardIndex = (this.selectedCardIndex - 1 + hand.length) % hand.length;
+          if (this.selectedCardIndex < this.handScrollOffset) {
+            this.handScrollOffset = this.selectedCardIndex;
+          }
+          this._dirty = true;
+        }
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.showFocusRing = true;
+        if (hand.length > 0) {
+          this.selectedCardIndex = (this.selectedCardIndex + 1) % hand.length;
+          this._dirty = true;
+        }
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const card = hand[this.selectedCardIndex];
+        if (card) {
+          this.onPlayCard?.(card);
+        }
+      } else if (e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        this.onDrawClick?.();
+      } else if (e.key === 'u' || e.key === 'U') {
+        e.preventDefault();
+        this.onShortcut?.('uno');
+      } else if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        this.onShortcut?.('catch');
+      }
+    };
+
+    this._onFocus = () => {
+      this.showFocusRing = true;
+      this._dirty = true;
+    };
+    this._onBlur = () => {
+      this.showFocusRing = false;
+      this._dirty = true;
+    };
+
+    this.canvas.addEventListener('pointermove', this._onPointerMove);
+    this.canvas.addEventListener('pointerleave', this._onPointerLeave);
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('keydown', this._onKeyDown);
+    this.canvas.addEventListener('focus', this._onFocus);
+    this.canvas.addEventListener('blur', this._onBlur);
+  }
+
+  _updateAnimations(now, dt) {
+    this.pulseClock += dt;
+
+    // Update spin boost & reverse flash
+    if (Math.abs(this.spinBoost) > 0.02) {
+      this.spinAngle = (this.spinAngle + this.spinBoost * dt) % (Math.PI * 2);
+      this.spinBoost *= Math.exp(-3.4 * dt);
+      this._dirty = true;
+    } else {
+      this.spinBoost = 0;
+    }
+
+    if (this.reverseFlash > 0) {
+      this.reverseFlash = Math.max(0, this.reverseFlash - dt);
+      this._dirty = true;
+    }
+
+    if (this.discardBump > 0) {
+      this.discardBump = Math.max(0, this.discardBump - dt * 4.2);
+      this._dirty = true;
+    }
+
+    if (this.drawBump > 0) {
+      this.drawBump = Math.max(0, this.drawBump - dt * 4.5);
+      this._dirty = true;
+    }
+
+    // Update flying cards
+    if (this.flights.length > 0) {
+      const remaining = [];
+      for (const f of this.flights) {
+        const elapsed = now - f.startTime;
+        if (elapsed >= f.duration) {
+          if (!f.landed) {
+            f.landed = true;
+            if (f.kind === 'play') {
+              this.discardBump = 1;
+              this._spawnRipple(now, f.toX, f.toY, f.impactColor || '#F5B83D', 24, 96, 440);
+            } else if (f.kind === 'deal' && this.dealRevealCounts && f.targetPlayerId) {
+              const cur = this.dealRevealCounts.get(f.targetPlayerId) || 0;
+              this.dealRevealCounts.set(f.targetPlayerId, cur + 1);
+              if (now - this.lastDealTickAt >= 95) {
+                this.lastDealTickAt = now;
+                this.onDealTick?.();
+              }
+            }
+          }
+        } else {
+          remaining.push(f);
+        }
+      }
+      this.flights = remaining;
+      this._dirty = true;
+    }
+
+    // Clear progressive deal mask once dealing concludes
+    if (this.dealRevealCounts && now >= this.dealEndsAt) {
+      this.dealRevealCounts = null;
+      this.dealEndsAt = 0;
+      this._dirty = true;
+    }
+
+    // Update ripples
+    if (this.ripples.length > 0) {
+      this.ripples = this.ripples.filter((r) => now - r.startTime < r.duration);
+      this._dirty = true;
+    }
+
+    // Update seat effects (preserve future-scheduled effects after dealing)
+    if (this.seatEffects.size > 0) {
+      for (const [pid, eff] of this.seatEffects.entries()) {
+        if (now >= eff.startTime && now - eff.startTime >= eff.duration) {
+          this.seatEffects.delete(pid);
+        }
+      }
+      this._dirty = true;
+    }
+
+    // Update center banner (preserve future-scheduled banners after dealing)
+    if (this.centerBanner) {
+      if (now >= this.centerBanner.startTime && now - this.centerBanner.startTime >= this.centerBanner.duration) {
+        this.centerBanner = null;
+      }
+      this._dirty = true;
+    }
+
+    if (this.newlyDrawnCardId && now < this.newlyDrawnUntil) {
+      this._dirty = true;
+    } else if (this.newlyDrawnCardId) {
+      this.newlyDrawnCardId = null;
+      this._dirty = true;
+    }
+  }
+
+  _startLoop() {
+    const step = (now) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+      this.lastFrameTime = now;
+
+      const isActive =
+        this.state &&
+        ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(this.state.status);
+
+      if (isActive && !this.reducedMotion) {
+        const dir = this.state.direction >= 0 ? 1 : -1;
+        this.spinAngle = (this.spinAngle + dir * dt * 0.55) % (Math.PI * 2);
+        this._dirty = true;
+      }
+
+      this._updateAnimations(now, dt);
+
+      if (this._dirty) {
+        this._draw(now);
+        this._dirty = false;
+      }
+      this.rafId = requestAnimationFrame(step);
+    };
+    this.rafId = requestAnimationFrame(step);
+  }
+
+  _drawOpponentSeat(ctx, seat, anchor, { isActiveTurn = false, isVulnerable = false }, now) {
+    const p = seat.player;
+    const isSurrendered = Boolean(p.surrendered);
+    const slot = anchor.slot || (anchor.compact ? 'mobile_top' : 'top');
+    const compact = slot === 'mobile_top';
+    const rawEffect = this.seatEffects.get(p.id);
+    const effect = rawEffect && now >= rawEffect.startTime ? rawEffect : null;
+
+    // Progressive card count while round-start dealing animation is running
+    const isDealing = Boolean(this.dealRevealCounts);
+    const displayCount = isSurrendered
+      ? 0
+      : isDealing
+        ? Math.min(p.cardCount || 0, this.dealRevealCounts.get(p.id) || 0)
+        : p.cardCount || 0;
+
+    // Horizontal shake when skipped or hit by penalty
+    let shakeX = 0;
+    if (effect && !this.reducedMotion && (effect.kind === 'skip' || effect.kind === 'penalty')) {
+      const prog = Math.max(0, Math.min(1, (now - effect.startTime) / 520));
+      if (prog < 1) {
+        shakeX = Math.sin(prog * Math.PI * 6) * 7 * (1 - prog);
+      }
+    }
+
+    const isAlert = Boolean(effect && (effect.kind === 'skip' || effect.kind === 'penalty'));
+    const dots = '.'.repeat(1 + (Math.floor(this.pulseClock * 2.5) % 3));
+    const tagName = p.name.length > 13 ? `${p.name.slice(0, 12)}...` : p.name;
+    let countLabel = `${displayCount} kartu`;
+    if (isSurrendered) countLabel = 'Menyerah';
+    else if (!p.connected && !p.isBot) countLabel = `${displayCount} krt · Off`;
+    else if (isActiveTurn && !isDealing) countLabel = compact ? `${displayCount} krt · Jalan${dots}` : `${displayCount} kartu · Jalan${dots}`;
+
+    ctx.save();
+
+    let pillX = anchor.x;
+    let pillY = anchor.y;
+    let pillW = compact ? Math.min(anchor.maxW || 116, 138) : 178;
+    let pillH = compact ? 38 : 30;
+    let badgeFloatX = anchor.x;
+    let badgeFloatY = anchor.y + 38;
+
+    if (slot === 'top') {
+      // Horizontal row of real UNO card backs peeking from top edge of tabletop
+      const cw = 50;
+      const ch = 72;
+      const visCount = Math.min(12, displayCount);
+      if (visCount > 0) {
+        const maxSpan = Math.min(this.width * 0.44, 380);
+        const step = visCount <= 1 ? 0 : Math.min(34, Math.max(18, (maxSpan - cw) / (visCount - 1)));
+        const totalW = cw + step * Math.max(0, visCount - 1);
+        const startX = anchor.x - totalW / 2 + shakeX;
+        const cardCenterY = 20;
+        for (let i = 0; i < visCount; i += 1) {
+          ctx.save();
+          ctx.translate(startX + i * step + cw / 2, cardCenterY);
+          ctx.rotate(Math.PI);
+          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true });
+          ctx.restore();
+        }
+      }
+      pillW = Math.min(236, Math.max(166, 112 + tagName.length * 7));
+      pillH = 29;
+      pillX = anchor.x - pillW / 2 + shakeX;
+      pillY = 60;
+      badgeFloatX = anchor.x + shakeX;
+      badgeFloatY = pillY + pillH + 15;
+    } else if (slot === 'left' || slot === 'right') {
+      // Vertical column of real UNO card backs rotated 90deg peeking from left/right edge
+      const cw = 48;
+      const ch = 70;
+      const visCount = Math.min(10, displayCount);
+      const maxSpan = Math.min(this.height * 0.44, 290);
+      const step = visCount <= 1 ? 0 : Math.min(30, Math.max(18, (maxSpan - cw) / (visCount - 1)));
+      const totalH = cw + step * Math.max(0, visCount - 1);
+      const startY = anchor.y - totalH / 2;
+      const cardCenterX = slot === 'left' ? 18 + shakeX : this.width - 18 + shakeX;
+      const rot = slot === 'left' ? Math.PI / 2 : -Math.PI / 2;
+
+      for (let i = 0; i < visCount; i += 1) {
+        ctx.save();
+        ctx.translate(cardCenterX, startY + i * step + cw / 2);
+        ctx.rotate(rot);
+        drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true });
+        ctx.restore();
+      }
+
+      pillW = Math.min(176, Math.max(134, 84 + tagName.length * 6.5));
+      pillH = 44;
+      pillX = slot === 'left' ? 12 + shakeX : this.width - 12 - pillW + shakeX;
+      const stackTop = visCount > 0 ? startY : anchor.y - 22;
+      const stackBottom = visCount > 0 ? startY + totalH : anchor.y + 22;
+      pillY = Math.max(14, stackTop - pillH - 12);
+      badgeFloatX = pillX + pillW / 2;
+      badgeFloatY = Math.min(this.height - 150, stackBottom + 18);
+    } else {
+      // Mobile compact top strip: mini fanned UNO card backs peeking behind nameplate pill
+      const cw = 26;
+      const ch = 38;
+      const visCount = Math.min(7, displayCount);
+      if (visCount > 0) {
+        const fanMaxW = Math.min(anchor.maxW || 104, 108) - 10;
+        const step = visCount <= 1 ? 0 : Math.min(13, Math.max(7, (fanMaxW - cw) / (visCount - 1)));
+        const totalW = cw + step * Math.max(0, visCount - 1);
+        const startX = anchor.x - totalW / 2 + shakeX;
+        for (let i = 0; i < visCount; i += 1) {
+          const mid = (visCount - 1) / 2;
+          const tilt = (i - mid) * 0.045;
+          ctx.save();
+          ctx.translate(startX + i * step + cw / 2, 13);
+          ctx.rotate(tilt);
+          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: false });
+          ctx.restore();
+        }
+      }
+      pillW = Math.min(anchor.maxW || 116, 134);
+      pillH = 38;
+      pillX = anchor.x - pillW / 2 + shakeX;
+      pillY = 27;
+      badgeFloatX = anchor.x + shakeX;
+      badgeFloatY = pillY + pillH + 13;
+    }
+
+    // Active turn pulsing glow halo around nameplate
+    if (isActiveTurn && !isSurrendered && !isDealing) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.pulseClock * 5.2);
+      drawRoundedRect(ctx, pillX - 3.5, pillY - 3.5, pillW + 7, pillH + 7, 13);
+      ctx.strokeStyle = `rgba(245, 184, 61, ${0.24 + pulse * 0.38})`;
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+
+    // Nameplate pill (Player Name + Total Cards)
+    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 11);
+    ctx.fillStyle = isSurrendered
+      ? 'rgba(42, 27, 17, 0.78)'
+      : isAlert
+        ? 'rgba(116, 30, 24, 0.94)'
+        : isActiveTurn && !isDealing
+          ? '#3E2716'
+          : 'rgba(24, 15, 9, 0.86)';
+    ctx.fill();
+    ctx.lineWidth = (isActiveTurn && !isDealing) || effect ? 2.4 : 1.4;
+    ctx.strokeStyle = isAlert
+      ? '#FF755D'
+      : isVulnerable
+        ? '#E0523B'
+        : isActiveTurn && !isDealing
+          ? '#F5B83D'
+          : 'rgba(251, 241, 222, 0.28)';
+    ctx.stroke();
+
+    if (slot === 'top') {
+      // Single-line sleek horizontal nameplate: "Bot 2  |  7 kartu"
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isSurrendered ? '#BCA78C' : '#FFF7E4';
+      ctx.font = '800 12.5px "Nunito", sans-serif';
+      const combined = `${tagName}  ·  ${countLabel}`;
+      ctx.fillText(combined, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 16);
+    } else {
+      // Two-line nameplate for Left, Right, and Mobile seats
+      const maxTextW = Math.max(40, pillW - 14);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = isSurrendered ? '#BCA78C' : '#FFF7E4';
+      ctx.font = `800 ${compact ? 11.5 : 13}px "Nunito", sans-serif`;
+      ctx.fillText(tagName, pillX + pillW / 2, pillY + (compact ? 4 : 5), maxTextW);
+
+      ctx.font = `800 ${compact ? 10.5 : 12}px "Baloo 2", sans-serif`;
+      ctx.fillStyle = isActiveTurn && !isDealing ? '#FFD067' : '#DECBB2';
+      ctx.fillText(countLabel, pillX + pillW / 2, pillY + (compact ? 19 : 22), maxTextW);
+    }
+
+    // UNO! or LUPA UNO! badge
+    if (!isSurrendered && !isDealing && p.cardCount === 1) {
+      const badgeText = isVulnerable ? 'LUPA UNO!' : p.hasCalledUno ? 'UNO!' : '';
+      if (badgeText) {
+        const bwBadge = isVulnerable ? 64 : 42;
+        const bx = pillX + pillW - bwBadge - 4;
+        const by = pillY - 10;
+        drawRoundedRect(ctx, bx, by, bwBadge, 18, 9);
+        ctx.fillStyle = isVulnerable ? '#C8362B' : '#F5B83D';
+        ctx.fill();
+        ctx.fillStyle = isVulnerable ? '#FFF9EC' : '#2B1A0F';
+        ctx.font = '800 10px "Nunito", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + bwBadge / 2, by + 9.5);
+      }
+    }
+
+    // Dynamic floating action badge on seat (DI-SKIP!, +2 PENALTI!, +1 AMBIL, NARUH BIRU 7, UNO!)
+    if (effect) {
+      const elapsed = now - effect.startTime;
+      const prog = Math.max(0, Math.min(1, elapsed / effect.duration));
+      const pop = prog < 0.18 ? easeOutBack(prog / 0.18) : 1;
+      const alpha = prog > 0.78 ? Math.max(0, 1 - (prog - 0.78) / 0.22) : 1;
+      const floatY = badgeFloatY - (1 - pop) * 6;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `800 ${compact ? 10.5 : 11.5}px "Nunito", sans-serif`;
+      const textW = ctx.measureText(effect.label).width;
+      const badgeW = Math.max(compact ? 74 : 96, textW + 22);
+      const badgeH = compact ? 20 : 23;
+
+      const clampedX = Math.max(badgeW / 2 + 8, Math.min(this.width - badgeW / 2 - 8, badgeFloatX));
+      ctx.translate(clampedX, floatY);
+      ctx.scale(pop, pop);
+      drawRoundedRect(ctx, -badgeW / 2, -badgeH / 2, badgeW, badgeH, 999);
+      ctx.fillStyle = effect.bg;
+      ctx.fill();
+      ctx.strokeStyle = effect.border;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.fillStyle = effect.ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(effect.label, 0, 0.5);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  _drawCenterTable(ctx, state, metrics, isViewerTurn, now) {
+    const { centerX, centerY, centerCardW: cardW, centerCardH: cardH, drawX, discardX, pileY, ringR } = metrics;
+
+    // Rotating direction ring + Reverse flash burst
+    const flashT = Math.min(1, this.reverseFlash);
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.rotate(this.spinAngle);
+    ctx.strokeStyle = flashT > 0
+      ? `rgba(255, 214, 102, ${0.35 + flashT * 0.55})`
+      : 'rgba(245, 184, 61, 0.26)';
+    ctx.lineWidth = 2.5 + flashT * 3;
+    ctx.setLineDash([12, 11]);
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Four directional arrowheads around the ring so direction is unmistakable
+    const dir = state.direction >= 0 ? 1 : -1;
+    const arrowCount = flashT > 0 ? 4 : 2;
+    for (let i = 0; i < arrowCount; i += 1) {
+      const baseA = (i * Math.PI * 2) / arrowCount;
+      ctx.save();
+      ctx.rotate(baseA);
+      ctx.translate(ringR, 0);
+      ctx.rotate(dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+      const s = 1 + flashT * 0.35;
+      ctx.scale(s, s);
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-5, -6.5);
+      ctx.lineTo(-5, 6.5);
+      ctx.closePath();
+      ctx.fillStyle = flashT > 0 ? '#FFE28A' : 'rgba(255, 212, 103, 0.78)';
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 1. Draw Pile
+    this.drawHitBox = { x: drawX - 6, y: pileY - 6, w: cardW + 12, h: cardH + 34 };
+    const stackDepth = Math.min(3, Math.max(1, Math.ceil((state.drawPileCount || 0) / 25)));
+    const drawScale = 1 + this.drawBump * 0.07;
+
+    ctx.save();
+    ctx.translate(drawX + cardW / 2, pileY + cardH / 2);
+    ctx.scale(drawScale, drawScale);
+    for (let s = stackDepth - 1; s >= 1; s -= 1) {
+      drawUnoCardBack(ctx, -cardW / 2 - s * 2.5, -cardH / 2 + s * 2.5, cardW, cardH, { dpr: this.dpr, shadow: false });
+    }
+    drawUnoCardBack(ctx, -cardW / 2, -cardH / 2, cardW, cardH, { dpr: this.dpr, shadow: true });
+    ctx.restore();
+
+    const canClickDraw =
+      isViewerTurn && (state.status === 'PLAYING' || state.status === 'CHALLENGE_WD4');
+
+    if (canClickDraw && (this.hoverDrawPile || state.isStackingActive)) {
+      ctx.save();
+      drawRoundedRect(ctx, drawX - 2, pileY - 2, cardW + 4, cardH + 4, Math.max(7, cardW * 0.14));
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = state.isStackingActive ? '#FF6B52' : '#FFD067';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw Pile caption pill
+    const drawLabel = state.isStackingActive
+      ? `Ambil +${state.pendingDrawCount}!`
+      : `Dek (${state.drawPileCount || 0})`;
+    const drawPillW = Math.max(cardW + 10, 86);
+    const drawPillX = drawX + cardW / 2 - drawPillW / 2;
+    const drawPillY = pileY + cardH + 7;
+    ctx.save();
+    drawRoundedRect(ctx, drawPillX, drawPillY, drawPillW, 22, 11);
+    ctx.fillStyle = state.isStackingActive ? '#A83328' : '#2C1B10';
+    ctx.fill();
+    ctx.strokeStyle = state.isStackingActive ? '#FFD067' : 'rgba(251, 241, 222, 0.35)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#FFF7E4';
+    ctx.font = '800 11px "Nunito", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(drawLabel, drawX + cardW / 2, drawPillY + 11.5);
+    ctx.restore();
+
+    // 2. Discard Pile (hide topCard while its play-flight is still airborne so it lands organically!)
+    const inFlightTopIds = new Set(
+      this.flights
+        .filter((f) => f.kind === 'play' && f.hideTopCardId && now - f.startTime < f.duration)
+        .map((f) => f.hideTopCardId)
+    );
+    const rawDiscards = state.recentDiscards?.length ? state.recentDiscards : state.topCard ? [state.topCard] : [];
+    const discards = rawDiscards.filter((c) => !inFlightTopIds.has(c.id));
+    const tilts = [-0.07, 0.05, 0];
+    const landScale = 1 + this.discardBump * 0.08;
+
+    discards.forEach((card, i) => {
+      const isTop = i === discards.length - 1;
+      const tilt = isTop ? 0 : tilts[i % tilts.length];
+      ctx.save();
+      ctx.translate(discardX + cardW / 2, pileY + cardH / 2);
+      ctx.rotate(tilt);
+      if (isTop && this.discardBump > 0) {
+        ctx.scale(landScale, landScale);
+      }
+      drawUnoCardFace(ctx, card, -cardW / 2, -cardH / 2, cardW, cardH, {
+        playable: true,
+        isViewerTurn: false,
+        dpr: this.dpr
+      });
+      ctx.restore();
+    });
+
+    // 3. Active Color + Direction Pill directly under Discard Pile
+    const colorInfo = getActiveColorDisplay(state.activeColor);
+    const dirArrow = state.direction >= 0 ? '↻' : '↺';
+    const dirLabel = state.direction >= 0 ? 'Searah' : 'Berlawanan';
+    const colPillW = Math.max(cardW + 32, 122);
+    const colPillX = discardX + cardW / 2 - colPillW / 2;
+    const colPillY = pileY + cardH + 7;
+
+    ctx.save();
+    if (flashT > 0) {
+      ctx.translate(colPillX + colPillW / 2, colPillY + 11);
+      const pop = 1 + Math.sin(flashT * Math.PI) * 0.14;
+      ctx.scale(pop, pop);
+      ctx.translate(-(colPillX + colPillW / 2), -(colPillY + 11));
+    }
+    drawRoundedRect(ctx, colPillX, colPillY, colPillW, 22, 11);
+    ctx.fillStyle = colorInfo.fill;
+    ctx.fill();
+    ctx.strokeStyle = flashT > 0 ? '#FFE28A' : '#FFF8EA';
+    ctx.lineWidth = flashT > 0 ? 2.4 : 1.6;
+    ctx.stroke();
+
+    if (colorInfo.color !== 'wild') {
+      drawColorShapeGlyph(ctx, colorInfo.color, colPillX + 13, colPillY + 11, 5.2, colorInfo.ink);
+    }
+    ctx.fillStyle = colorInfo.ink;
+    ctx.font = '800 11px "Nunito", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${colorInfo.label} · ${dirArrow} ${dirLabel}`, colPillX + colPillW / 2 + 5, colPillY + 11.5);
+    ctx.restore();
+  }
+
+  _drawViewerHand(ctx, state, rawHand, isViewerTurn, metrics, now) {
+    this.handHitBoxes = [];
+    this.scrollLeftBox = null;
+    this.scrollRightBox = null;
+    this.lastHandCardPositions.clear();
+
+    const isDealing = Boolean(this.dealRevealCounts);
+    const revealedLimit = isDealing ? this.dealRevealCounts.get(this.viewerId) || 0 : rawHand.length;
+    const hand = isDealing ? rawHand.slice(0, revealedLimit) : rawHand;
+
+    if (!hand.length) return;
+
+    const { isMobile, handCardW: cardW, handCardH: cardH } = metrics;
+    const playableSet = new Set(isDealing ? [] : state.playableCardIds || []);
+    const marginX = isMobile ? 46 : 64;
+    const availW = Math.max(160, this.width - marginX * 2);
+    const minStep = isMobile ? 44 : 46;
+
+    const maxVisible = Math.max(2, Math.floor((availW - cardW) / minStep) + 1);
+    const needScroll = hand.length > maxVisible;
+
+    const startIdx = needScroll ? Math.min(this.handScrollOffset, hand.length - maxVisible) : 0;
+    this.handScrollOffset = startIdx;
+    const visibleCount = needScroll ? maxVisible : hand.length;
+    const visibleCards = hand.slice(startIdx, startIdx + visibleCount);
+
+    const stepX =
+      visibleCards.length <= 1
+        ? 0
+        : Math.min(cardW + 8, Math.max(minStep, (availW - cardW) / (visibleCards.length - 1)));
+    const totalFanW = cardW + stepX * Math.max(0, visibleCards.length - 1);
+    const startX = (this.width - totalFanW) / 2;
+    const baseY = this.height - cardH - (isMobile ? 12 : 16);
+
+    for (let i = 0; i < visibleCards.length; i += 1) {
+      const card = visibleCards[i];
+      const handIndex = startIdx + i;
+      const isPlayable = isViewerTurn && playableSet.has(card.id);
+      const isHovered = this.hoverHandIndex === handIndex;
+      const isFocused = this.showFocusRing && this.selectedCardIndex === handIndex;
+      const isNewlyDrawn = this.newlyDrawnCardId === card.id && now < this.newlyDrawnUntil;
+
+      const lift = isHovered || isFocused ? 18 : isNewlyDrawn ? 14 : isPlayable ? 9 : 0;
+      const cx = startX + i * stepX;
+      const cy = baseY - lift;
+
+      this.lastHandCardPositions.set(card.id, { x: cx, y: cy, w: cardW, h: cardH });
+
+      drawUnoCardFace(ctx, card, cx, cy, cardW, cardH, {
+        playable: isPlayable,
+        isViewerTurn,
+        selected: isHovered || isFocused || isNewlyDrawn,
+        dpr: this.dpr
+      });
+
+      if (isNewlyDrawn) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.pulseClock * 9);
+        ctx.save();
+        drawRoundedRect(ctx, cx - 2, cy - 2, cardW + 4, cardH + 4, Math.max(8, cardW * 0.14));
+        ctx.strokeStyle = `rgba(156, 210, 255, ${0.45 + pulse * 0.5})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      this.handHitBoxes.push({
+        handIndex,
+        card,
+        playable: isPlayable,
+        x: cx,
+        y: cy,
+        w: i === visibleCards.length - 1 ? cardW : Math.max(minStep, stepX),
+        h: cardH + lift
+      });
+    }
+
+    // Viewer seat feedback badge (e.g. +1 AMBIL KARTU / UNO! / DI-SKIP!) just above viewer hand
+    const rawViewerEff = this.seatEffects.get(this.viewerId);
+    const viewerEff = rawViewerEff && now >= rawViewerEff.startTime ? rawViewerEff : null;
+    if (viewerEff) {
+      const elapsed = now - viewerEff.startTime;
+      const prog = Math.max(0, Math.min(1, elapsed / viewerEff.duration));
+      const pop = prog < 0.18 ? easeOutBack(prog / 0.18) : 1;
+      const alpha = prog > 0.78 ? Math.max(0, 1 - (prog - 0.78) / 0.22) : 1;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '800 12px "Nunito", sans-serif';
+      const tw = ctx.measureText(viewerEff.label).width;
+      const bw = Math.max(104, tw + 26);
+      const bh = 25;
+      ctx.translate(this.width / 2, baseY - 24);
+      ctx.scale(pop, pop);
+      drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 999);
+      ctx.fillStyle = viewerEff.bg;
+      ctx.fill();
+      ctx.strokeStyle = viewerEff.border;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = viewerEff.ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(viewerEff.label, 0, 0.5);
+      ctx.restore();
+    }
+
+    if (needScroll) {
+      const btnSize = 44;
+      const btnY = baseY + cardH / 2 - btnSize / 2;
+
+      if (startIdx > 0) {
+        const lx = 8;
+        this.scrollLeftBox = { x: lx, y: btnY, w: btnSize, h: btnSize };
+        drawRoundedRect(ctx, lx, btnY, btnSize, btnSize, 12);
+        ctx.fillStyle = '#3A2415';
+        ctx.fill();
+        ctx.strokeStyle = '#F5B83D';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#FFF7E4';
+        ctx.font = '800 20px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('<', lx + btnSize / 2, btnY + btnSize / 2 + 1);
+      }
+
+      if (startIdx + visibleCount < hand.length) {
+        const rx = this.width - btnSize - 8;
+        this.scrollRightBox = { x: rx, y: btnY, w: btnSize, h: btnSize };
+        drawRoundedRect(ctx, rx, btnY, btnSize, btnSize, 12);
+        ctx.fillStyle = '#3A2415';
+        ctx.fill();
+        ctx.strokeStyle = '#F5B83D';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#FFF7E4';
+        ctx.font = '800 20px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('>', rx + btnSize / 2, btnY + btnSize / 2 + 1);
+      }
+    }
+  }
+
+  _drawRipples(ctx, now) {
+    for (const r of this.ripples) {
+      const prog = Math.max(0, Math.min(1, (now - r.startTime) / r.duration));
+      const eased = easeOutCubic(prog);
+      const radius = r.startR + (r.endR - r.startR) * eased;
+      ctx.save();
+      ctx.globalAlpha = (1 - prog) * 0.78;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = Math.max(1.5, r.lineWidth * (1 - prog * 0.6));
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawFlights(ctx, now) {
+    for (const f of this.flights) {
+      const elapsed = now - f.startTime;
+      if (elapsed < 0) continue;
+      const prog = Math.max(0, Math.min(1, elapsed / f.duration));
+      const t = easeOutCubic(prog);
+
+      // Quadratic bezier arc
+      const midX = (f.fromX + f.toX) / 2;
+      const midY = Math.min(f.fromY, f.toY) - f.arcHeight;
+      const inv = 1 - t;
+      const x = inv * inv * f.fromX + 2 * inv * t * midX + t * t * f.toX;
+      const y = inv * inv * f.fromY + 2 * inv * t * midY + t * t * f.toY;
+      const scale = 1 + Math.sin(t * Math.PI) * 0.14;
+      const rot = f.startRot + (f.endRot - f.startRot) * t;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale);
+
+      if (f.faceUp && f.card) {
+        drawUnoCardFace(ctx, f.card, -f.cardW / 2, -f.cardH / 2, f.cardW, f.cardH, {
+          playable: true,
+          isViewerTurn: false,
+          selected: true,
+          dpr: this.dpr
+        });
+      } else {
+        drawUnoCardBack(ctx, -f.cardW / 2, -f.cardH / 2, f.cardW, f.cardH, {
+          dpr: this.dpr,
+          shadow: true
+        });
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawCenterBanner(ctx, metrics, now) {
+    const b = this.centerBanner;
+    if (!b || now < b.startTime) return;
+    const elapsed = now - b.startTime;
+    const prog = Math.max(0, Math.min(1, elapsed / b.duration));
+    const enterT = Math.min(1, prog / 0.16);
+    const scale = this.reducedMotion ? 1 : easeOutBack(enterT);
+    const alpha = prog > 0.78 ? Math.max(0, 1 - (prog - 0.78) / 0.22) : 1;
+
+    const isMobile = metrics.isMobile;
+    const titleFont = isMobile ? '800 15px "Baloo 2", sans-serif' : '800 20px "Baloo 2", sans-serif';
+    const subFont = isMobile ? '700 11px "Nunito", sans-serif' : '700 13px "Nunito", sans-serif';
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = titleFont;
+    const titleW = ctx.measureText(b.title).width;
+    ctx.font = subFont;
+    const subW = b.subtitle ? ctx.measureText(b.subtitle).width : 0;
+
+    const iconPad = 36;
+    const boxW = Math.min(this.width - 28, Math.max(210, Math.max(titleW, subW) + iconPad + 44));
+    const boxH = b.subtitle ? (isMobile ? 54 : 64) : isMobile ? 40 : 46;
+    const cy = metrics.centerY;
+
+    ctx.translate(metrics.centerX, cy);
+    ctx.scale(scale, scale);
+
+    // Shadow backdrop pill
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    drawRoundedRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, 16);
+    ctx.fillStyle = b.bg;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = b.accent;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // Crisp vector icon badge on left
+    const iconX = -boxW / 2 + 26;
+    ctx.save();
+    ctx.translate(iconX, 0);
+    if (b.icon === 'skip') {
+      ctx.strokeStyle = '#FF755D';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-8, 8);
+      ctx.lineTo(8, -8);
+      ctx.stroke();
+    } else if (b.icon === 'reverse') {
+      ctx.strokeStyle = '#FFD067';
+      ctx.lineWidth = 2.8;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10, -4);
+      ctx.lineTo(9, -4);
+      ctx.lineTo(4, -9);
+      ctx.moveTo(10, 4);
+      ctx.lineTo(-9, 4);
+      ctx.lineTo(-4, 9);
+      ctx.stroke();
+    } else if (b.icon === 'penalty') {
+      ctx.fillStyle = '#FF6B52';
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFF9EC';
+      ctx.font = '800 15px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, 1);
+    } else if (b.icon === 'wild') {
+      ctx.fillStyle = b.accent;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FFF9EC';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = b.accent;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2B1A0F';
+      ctx.font = '800 13px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', 0, 0.5);
+    }
+    ctx.restore();
+
+    const textCenterX = 14;
+    ctx.fillStyle = '#FFF9EC';
+    ctx.font = titleFont;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.title, textCenterX, b.subtitle ? -9 : 0.5, boxW - 56);
+
+    if (b.subtitle) {
+      ctx.fillStyle = '#F5DFB8';
+      ctx.font = subFont;
+      ctx.fillText(b.subtitle, textCenterX, 12, boxW - 56);
+    }
+
+    ctx.restore();
+  }
+
+  _draw(now = performance.now()) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+
+    // Table felt + subtle spotlight + wood rim
+    ctx.fillStyle = this.feltPattern || '#1F4D36';
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    const glow = ctx.createRadialGradient(
+      this.width / 2,
+      this.height * 0.44,
+      20,
+      this.width / 2,
+      this.height * 0.44,
+      Math.max(this.width, this.height) * 0.65
+    );
+    glow.addColorStop(0, 'rgba(255, 240, 200, 0.09)');
+    glow.addColorStop(1, 'rgba(10, 20, 14, 0.28)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    ctx.strokeStyle = '#8A5A30';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, this.width - 5, this.height - 5);
+
+    if (!this.state || !this.state.players?.length) {
+      ctx.restore();
+      return;
+    }
+
+    const state = this.state;
+    const metrics = this._computeTableMetrics(state);
+    this.seatAnchors = metrics.anchors;
+
+    const vIdx = this._getViewerIndex(state);
+    const viewerPlayer = state.players[vIdx];
+    const isViewerTurn =
+      viewerPlayer &&
+      state.currentPlayerId === viewerPlayer.id &&
+      !viewerPlayer.surrendered;
+    const opponents = this._getRelativeOpponents(state);
+
+    // Draw opponent seats
+    opponents.forEach((opp) => {
+      const anchor = metrics.anchors.get(opp.player.id);
+      if (!anchor) return;
+      this._drawOpponentSeat(
+        ctx,
+        opp,
+        anchor,
+        {
+          isActiveTurn: state.currentPlayerId === opp.player.id && !opp.player.surrendered,
+          isVulnerable: state.unoVulnerablePlayerId === opp.player.id
+        },
+        now
+      );
+    });
+
+    // Draw Center Draw + Discard + Direction + Active Color
+    this._drawCenterTable(ctx, state, metrics, isViewerTurn, now);
+
+    // Draw expanding ripples around piles/center
+    this._drawRipples(ctx, now);
+
+    // Draw Viewer Hand at Bottom
+    this._drawViewerHand(ctx, state, this._getViewerHand(state), isViewerTurn, metrics, now);
+
+    // Draw airborne flying cards above piles & hand
+    this._drawFlights(ctx, now);
+
+    // Draw unmistakable center event stamp (DI-SKIP!, BALIK ARAH!, KENA +2!, WARNA!, UNO!)
+    this._drawCenterBanner(ctx, metrics, now);
+
+    ctx.restore();
+  }
+
+  dispose() {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    window.removeEventListener('resize', this._onResize);
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
+    this.canvas.removeEventListener('pointermove', this._onPointerMove);
+    this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
+    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('keydown', this._onKeyDown);
+    this.canvas.removeEventListener('focus', this._onFocus);
+    this.canvas.removeEventListener('blur', this._onBlur);
+  }
+}

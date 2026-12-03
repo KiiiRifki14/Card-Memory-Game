@@ -7,6 +7,13 @@ export const GAME_CATALOG = [
     summary: 'Cocokkan 4 hingga 200 kartu simbol klasik dengan fase intip, batas waktu jawab, dan 12 skill acak.'
   },
   {
+    id: 'uno-klasik',
+    name: 'UNO Klasik',
+    status: 'live',
+    modes: ['solo', 'online'],
+    summary: 'Permainan kartu 108 dek standar resmi vs Bot AI atau Online Room dengan fitur +4 Challenge, UNO!, dan opsional Stacking.'
+  },
+  {
     id: 'urut-kilat',
     name: 'Urut Kilat',
     status: 'live',

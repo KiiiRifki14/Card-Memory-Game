@@ -7,6 +7,7 @@ export async function handleMejaMemoriRoutes({
   pathname,
   method,
   roomManager,
+  unoRoomManager = null,
   sseConnections,
   maxSseConnections = 500,
   securityHeaders = {},
@@ -96,20 +97,47 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'GET' && action === 'info') {
-    const info = roomManager.getRoomPublicInfo(code);
-    sendJson(res, 200, { info });
+    try {
+      const info = roomManager.getRoomPublicInfo(code);
+      sendJson(res, 200, { info });
+    } catch (err) {
+      if (unoRoomManager && err?.statusCode === 404) {
+        const unoInfo = unoRoomManager.getRoomPublicInfo(code);
+        sendJson(res, 200, { info: unoInfo });
+        return true;
+      }
+      throw err;
+    }
     return true;
   }
 
   if (method === 'POST' && action === 'join') {
     const body = await readJsonBody(req);
-    const result = roomManager.joinRoom({
-      code,
-      guestName: body.guestName,
-      playerId: body.playerId,
-      expectedGameId: body.expectedGameId
-    });
-    sendJson(res, 200, result);
+    try {
+      const result = roomManager.joinRoom({
+        code,
+        guestName: body.guestName,
+        playerId: body.playerId,
+        expectedGameId: body.expectedGameId
+      });
+      sendJson(res, 200, result);
+    } catch (err) {
+      if (unoRoomManager && err?.statusCode === 404) {
+        let otherInfo = null;
+        try {
+          otherInfo = unoRoomManager.getRoomPublicInfo(code);
+        } catch {
+          otherInfo = null;
+        }
+        if (otherInfo) {
+          throw new RoomError(
+            `Kode room ${otherInfo.code} adalah milik permainan ${otherInfo.gameName}, bukan Meja Memori.`,
+            400
+          );
+        }
+      }
+      throw err;
+    }
     return true;
   }
 

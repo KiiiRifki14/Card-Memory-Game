@@ -1,0 +1,960 @@
+import crypto from 'node:crypto';
+import {
+  UNO_COLORS,
+  UNO_CONFIG_DEFAULTS,
+  UNO_GAME_ID,
+  UNO_GAME_NAME,
+  UnoRuleError,
+  callUno,
+  catchUno,
+  chooseWildColor,
+  createUnoMatch,
+  decideBotAction,
+  drawOneCard,
+  executePendingAutoPenalty,
+  getActivePlayerCount,
+  keepDrawnCard,
+  normalizeUnoConfig,
+  playCard,
+  playDrawnCard,
+  resetMatchToLobby,
+  respondToWild4,
+  sanitizeViewerState,
+  startUnoRound,
+  surrenderPlayer,
+  timeoutPlayerTurn
+} from '../../../public/games/uno-klasik/engine.js';
+
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export { UnoRuleError as UnoRoomError };
+
+export function createServerCryptoRng() {
+  return () => crypto.randomInt(0, 0x100000000) / 0x100000000;
+}
+
+function sanitizeName(name, fallback) {
+  if (typeof name !== 'string') return fallback;
+  const cleaned = name
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 24);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+function normalizeCode(code) {
+  if (typeof code !== 'string') return '';
+  return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function generateId(prefix = 'p') {
+  return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+function generateSecretToken(bytes = 24) {
+  return crypto.randomBytes(bytes).toString('base64url');
+}
+
+function timingSafeTokenEqual(expected, provided) {
+  if (typeof expected !== 'string' || typeof provided !== 'string') return false;
+  if (!expected || !provided) return false;
+  const bufA = Buffer.from(expected, 'utf-8');
+  const bufB = Buffer.from(provided, 'utf-8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function normalizeMaxPlayers(val, fallback = 4) {
+  const num = Number(val);
+  if (!Number.isInteger(num) || num < 2 || num > 4) return fallback;
+  return num;
+}
+
+function pickDominantColor(hand = []) {
+  const counts = { red: 0, yellow: 0, green: 0, blue: 0 };
+  for (const c of hand) {
+    if (counts[c.color] !== undefined) counts[c.color] += 1;
+  }
+  let best = 'red';
+  let max = -1;
+  for (const color of UNO_COLORS) {
+    if (counts[color] > max) {
+      max = counts[color];
+      best = color;
+    }
+  }
+  return best;
+}
+
+export class UnoRoomManager {
+  constructor({
+    maxRooms = 1000,
+    maxListenersPerRoom = 12,
+    sseTicketTtlMs = 30_000,
+    autoPenaltyDelayMs = 2000,
+    turnTimeoutMs = 20_000,
+    botDelayMs = 1100,
+    rng = createServerCryptoRng()
+  } = {}) {
+    this.maxRooms = maxRooms;
+    this.maxListenersPerRoom = maxListenersPerRoom;
+    this.sseTicketTtlMs = sseTicketTtlMs;
+    this.autoPenaltyDelayMs = autoPenaltyDelayMs;
+    this.turnTimeoutMs = turnTimeoutMs;
+    this.botDelayMs = botDelayMs;
+    this.rng = rng;
+
+    this.rooms = new Map();
+    this.sseTickets = new Map();
+    this.timers = new Set();
+  }
+
+  _generateRoomCode() {
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      let code = '';
+      for (let i = 0; i < 6; i += 1) {
+        code += ROOM_CODE_ALPHABET[crypto.randomInt(0, ROOM_CODE_ALPHABET.length)];
+      }
+      if (!this.rooms.has(code)) return code;
+    }
+    throw new UnoRuleError('Gagal membuat kode room UNO. Silakan coba lagi.', 500);
+  }
+
+  _getRoom(code) {
+    const normalized = normalizeCode(code);
+    const room = this.rooms.get(normalized);
+    if (!room) {
+      throw new UnoRuleError('Room UNO tidak ditemukan.', 404);
+    }
+    return room;
+  }
+
+  _requireAuth(room, playerId, playerToken) {
+    if (typeof playerId !== 'string' || !playerId) {
+      throw new UnoRuleError('Identitas pemain tidak valid.', 401);
+    }
+    const idx = room.state.players.findIndex((p) => p.id === playerId);
+    if (idx === -1) {
+      throw new UnoRuleError('Pemain tidak terdaftar di room ini.', 403);
+    }
+    const storedToken = room.tokens.get(playerId);
+    if (!timingSafeTokenEqual(storedToken, playerToken)) {
+      throw new UnoRuleError('Token sesi pemain tidak valid atau kedaluwarsa.', 401);
+    }
+    return idx;
+  }
+
+  _requireHost(room, playerId, playerToken) {
+    const idx = this._requireAuth(room, playerId, playerToken);
+    if (room.hostPlayerId !== playerId) {
+      throw new UnoRuleError('Hanya Host room yang dapat melakukan tindakan ini.', 403);
+    }
+    return idx;
+  }
+
+  _assertVersion(room, expectedVersion) {
+    if (expectedVersion === undefined || expectedVersion === null || expectedVersion === '') {
+      return;
+    }
+    const parsed = Number(expectedVersion);
+    if (!Number.isInteger(parsed) || parsed !== room.state.stateVersion) {
+      throw new UnoRuleError('Status meja sudah berubah. Menyinkronkan ulang...', 409, 'VERSION_CONFLICT');
+    }
+  }
+
+  _clearTimer(room, field) {
+    const timer = room[field];
+    if (timer) {
+      clearTimeout(timer);
+      this.timers.delete(timer);
+      room[field] = null;
+    }
+  }
+
+  _clearRoomTimers(room) {
+    this._clearTimer(room, 'turnTimer');
+    this._clearTimer(room, 'botTimer');
+    this._clearTimer(room, 'botCatchTimer');
+    this._clearTimer(room, 'autoPenaltyTimer');
+    room.turnEndsAt = null;
+    room.turnDurationMs = 0;
+    room.turnTimerKey = '';
+  }
+
+  _reassignHost(room) {
+    const currentHost = room.state.players.find(
+      (p) => p.id === room.hostPlayerId && !p.isBot && !p.surrendered && room.tokens.has(p.id)
+    );
+    if (currentHost) return;
+
+    const nextActiveHuman = room.state.players.find(
+      (p) => !p.isBot && !p.surrendered && room.tokens.has(p.id)
+    );
+    const nextAnyHuman = room.state.players.find((p) => !p.isBot && room.tokens.has(p.id));
+    const replacement = nextActiveHuman || nextAnyHuman || null;
+    room.hostPlayerId = replacement ? replacement.id : null;
+  }
+
+  _hasAnyHumans(room) {
+    return room.state.players.some((p) => !p.isBot && room.tokens.has(p.id));
+  }
+
+  _syncTimers(room) {
+    const state = room.state;
+    if (this.rooms.get(room.code) !== room) return;
+
+    // Reset all timers cleanly if match is not actively running
+    const activePhases = new Set(['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4']);
+    if (!activePhases.has(state.status)) {
+      this._clearRoomTimers(room);
+      return;
+    }
+
+    // 1. Deferred classic/strict +2/+4 penalty catch window (2s for human & bot victims)
+    if (state.pendingAutoPenalty) {
+      this._clearTimer(room, 'turnTimer');
+      this._clearTimer(room, 'botTimer');
+      room.turnEndsAt = null;
+      room.turnDurationMs = 0;
+      room.turnTimerKey = '';
+
+      if (!room.autoPenaltyTimer) {
+        const delayMs = Math.max(15, this.autoPenaltyDelayMs);
+        const timer = setTimeout(() => {
+          this.timers.delete(timer);
+          if (room.autoPenaltyTimer !== timer) return;
+          room.autoPenaltyTimer = null;
+          if (this.rooms.get(room.code) !== room) return;
+          if (!room.state.pendingAutoPenalty) return;
+
+          executePendingAutoPenalty(room.state, this.rng);
+          room.updatedAt = Date.now();
+          this._syncTimers(room);
+          this._broadcast(room);
+        }, delayMs);
+        room.autoPenaltyTimer = timer;
+        this.timers.add(timer);
+      }
+      return;
+    }
+
+    this._clearTimer(room, 'autoPenaltyTimer');
+
+    // 2. Bot opportunistic catch timer when any player is vulnerable to UNO catch
+    if (state.unoVulnerablePlayerId && state.players.some((p) => p.isBot && !p.surrendered && p.id !== state.unoVulnerablePlayerId)) {
+      if (!room.botCatchTimer) {
+        const catchDelay = Math.max(25, Math.min(this.autoPenaltyDelayMs + 350, Math.round(this.autoPenaltyDelayMs * 1.25)));
+        const timer = setTimeout(() => {
+          this.timers.delete(timer);
+          if (room.botCatchTimer !== timer) return;
+          room.botCatchTimer = null;
+          if (this.rooms.get(room.code) !== room) return;
+          const vulnId = room.state.unoVulnerablePlayerId;
+          if (!vulnId) return;
+          const botCatcher = room.state.players.find((p) => p.isBot && !p.surrendered && p.id !== vulnId);
+          if (!botCatcher) return;
+          try {
+            catchUno(room.state, botCatcher.id, vulnId, this.rng);
+            room.updatedAt = Date.now();
+            this._syncTimers(room);
+            this._broadcast(room);
+          } catch {
+            // Catch window closed just before timer fired
+          }
+        }, catchDelay);
+        room.botCatchTimer = timer;
+        this.timers.add(timer);
+      }
+    } else {
+      this._clearTimer(room, 'botCatchTimer');
+    }
+
+    const actor = state.players[state.currentPlayerIndex];
+    if (!actor || actor.surrendered) return;
+
+    const turnKey = `${state.roundNumber}:${state.status}:${state.currentPlayerIndex}:${actor.id}`;
+
+    // 3. Bot actor turn scheduling
+    if (actor.isBot) {
+      this._clearTimer(room, 'turnTimer');
+      room.turnEndsAt = null;
+      room.turnDurationMs = 0;
+      room.turnTimerKey = '';
+
+      if (room.botTimerKey === turnKey && room.botTimer) return;
+      this._clearTimer(room, 'botTimer');
+      room.botTimerKey = turnKey;
+
+      const waitForUnoWindow = state.unoVulnerablePlayerId && state.unoVulnerablePlayerId !== actor.id;
+      const delayMs = waitForUnoWindow
+        ? Math.max(this.botDelayMs, this.autoPenaltyDelayMs)
+        : Math.max(15, this.botDelayMs);
+
+      const timer = setTimeout(() => {
+        this.timers.delete(timer);
+        if (room.botTimer !== timer) return;
+        room.botTimer = null;
+        room.botTimerKey = '';
+        if (this.rooms.get(room.code) !== room) return;
+
+        this._runBotTurn(room);
+      }, delayMs);
+      room.botTimer = timer;
+      this.timers.add(timer);
+      return;
+    }
+
+    // 4. Human actor turn timeout (anti-freeze for disconnected/AFK players)
+    this._clearTimer(room, 'botTimer');
+    room.botTimerKey = '';
+    if (this.turnTimeoutMs <= 0) return;
+
+    if (room.turnTimerKey === turnKey && room.turnTimer) {
+      // Same turn state (e.g. an out-of-turn UNO/Catch happened): preserve remaining timer
+      return;
+    }
+
+    this._clearTimer(room, 'turnTimer');
+    room.turnTimerKey = turnKey;
+    room.turnDurationMs = Math.max(20, this.turnTimeoutMs);
+    room.turnEndsAt = Date.now() + room.turnDurationMs;
+
+    const timer = setTimeout(() => {
+      this.timers.delete(timer);
+      if (room.turnTimer !== timer) return;
+      room.turnTimer = null;
+      room.turnTimerKey = '';
+      if (this.rooms.get(room.code) !== room) return;
+
+      this._handleHumanTurnTimeout(room, actor.id, turnKey);
+    }, room.turnDurationMs);
+
+    room.turnTimer = timer;
+    this.timers.add(timer);
+  }
+
+  _runBotTurn(room) {
+    const state = room.state;
+    const actor = state.players[state.currentPlayerIndex];
+    if (!actor || !actor.isBot || actor.surrendered) return;
+
+    const action = decideBotAction(state, actor.id, this.rng);
+    if (!action) return;
+
+    try {
+      if (action.type === 'color') {
+        chooseWildColor(state, actor.id, action.color, this.rng, { deferAutoPenalty: true });
+      } else if (action.type === 'playDrawn') {
+        playDrawnCard(state, actor.id, this.rng, { deferAutoPenalty: true });
+      } else if (action.type === 'keep') {
+        keepDrawnCard(state, actor.id);
+      } else if (action.type === 'challengeResponse') {
+        respondToWild4(state, actor.id, action.action, {}, this.rng);
+      } else if (action.type === 'draw') {
+        drawOneCard(state, actor.id, this.rng);
+      } else if (action.type === 'play') {
+        if (action.callUnoFirst) {
+          callUno(state, actor.id);
+        }
+        playCard(state, actor.id, action.cardId, this.rng, { deferAutoPenalty: true });
+      }
+      room.updatedAt = Date.now();
+      this._syncTimers(room);
+      this._broadcast(room);
+    } catch {
+      this._syncTimers(room);
+    }
+  }
+
+  _handleHumanTurnTimeout(room, expectedActorId, expectedKey) {
+    const state = room.state;
+    const actor = state.players[state.currentPlayerIndex];
+    if (!actor || actor.id !== expectedActorId || actor.surrendered) return;
+    const currentKey = `${state.roundNumber}:${state.status}:${state.currentPlayerIndex}:${actor.id}`;
+    if (currentKey !== expectedKey) return;
+
+    const nextTimeoutCount = (actor.consecutiveTimeouts || 0) + 1;
+    actor.consecutiveTimeouts = nextTimeoutCount;
+
+    if (nextTimeoutCount >= 2) {
+      surrenderPlayer(state, actor.id, this.rng);
+      if (state.lastEvent) {
+        state.lastEvent.message = `${actor.name} terputus atau tidak merespons (2x timeout) dan dianggap keluar dari ronde.`;
+        state.lastEvent.type = 'timeout_surrender';
+      }
+      this._reassignHost(room);
+      room.updatedAt = Date.now();
+      this._syncTimers(room);
+      this._broadcast(room);
+      return;
+    }
+
+    try {
+      timeoutPlayerTurn(state, actor.id, this.rng, { deferAutoPenalty: true });
+      // Preserve consecutive timeout counter across automated timeout resolution
+      actor.consecutiveTimeouts = nextTimeoutCount;
+      if (state.lastEvent) {
+        state.lastEvent.type = 'turn_timeout';
+        state.lastEvent.skippedPlayerId = actor.id;
+        state.lastEvent.message = `Waktu ${actor.name} habis! Tidak mengeluarkan kartu dan giliran di-skip (${nextTimeoutCount}/2).`;
+      }
+    } catch {
+      // Fallback safe broadcast
+    }
+
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+  }
+
+  _broadcast(room, eventName = 'state') {
+    for (const [listener, meta] of room.listeners.entries()) {
+      try {
+        listener(eventName, this.serializeForViewer(room, meta.playerId));
+      } catch {
+        // Ignore broken individual stream; cleanup happens on req close
+      }
+    }
+  }
+
+  serializeForViewer(room, viewerId) {
+    const now = Date.now();
+    const viewerIndex = room.state.players.findIndex((p) => p.id === viewerId);
+    const activeTurn =
+      ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(room.state.status) &&
+      !room.state.pendingAutoPenalty &&
+      room.turnEndsAt;
+
+    const turnRemainingMs = activeTurn ? Math.max(0, room.turnEndsAt - now) : 0;
+
+    return {
+      code: room.code,
+      maxPlayers: room.maxPlayers,
+      fillWithBots: Boolean(room.fillWithBots),
+      hostPlayerId: room.hostPlayerId,
+      viewerPlayerId: viewerId,
+      viewerIndex,
+      turnDurationMs: activeTurn ? room.turnDurationMs : 0,
+      turnRemainingMs,
+      ...sanitizeViewerState(room.state, viewerId)
+    };
+  }
+
+  getRoomPublicInfo(code) {
+    const room = this._getRoom(code);
+    return {
+      code: room.code,
+      gameId: UNO_GAME_ID,
+      gameName: UNO_GAME_NAME,
+      status: room.state.status,
+      playerCount: room.state.players.length,
+      maxPlayers: room.maxPlayers
+    };
+  }
+
+  createRoom({ hostName, maxPlayers = 4, gameMode, wildDraw4Rule, allowStacking, fillWithBots = false } = {}) {
+    if (this.rooms.size >= this.maxRooms) {
+      throw new UnoRuleError('Kapasitas room UNO server sedang penuh. Coba lagi nanti.', 503);
+    }
+
+    const code = this._generateRoomCode();
+    const hostId = generateId('p');
+    const hostToken = generateSecretToken();
+    const now = Date.now();
+
+    const state = createUnoMatch({
+      players: [
+        {
+          id: hostId,
+          name: sanitizeName(hostName, 'Pemain 1'),
+          isBot: false,
+          connected: false
+        }
+      ],
+      config: normalizeUnoConfig({
+        ...UNO_CONFIG_DEFAULTS,
+        gameMode,
+        wildDraw4Rule,
+        allowStacking
+      })
+    });
+
+    const room = {
+      code,
+      maxPlayers: normalizeMaxPlayers(maxPlayers, 4),
+      fillWithBots: Boolean(fillWithBots),
+      hostPlayerId: hostId,
+      state,
+      tokens: new Map([[hostId, hostToken]]),
+      listeners: new Map(),
+      turnTimer: null,
+      turnTimerKey: '',
+      turnDurationMs: 0,
+      turnEndsAt: null,
+      botTimer: null,
+      botTimerKey: '',
+      botCatchTimer: null,
+      autoPenaltyTimer: null,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    this.rooms.set(code, room);
+
+    return {
+      room: this.serializeForViewer(room, hostId),
+      playerId: hostId,
+      playerToken: hostToken,
+      playerIndex: 0
+    };
+  }
+
+  joinRoom({ code, guestName, playerId, playerToken, expectedGameId } = {}) {
+    const room = this._getRoom(code);
+    if (expectedGameId && expectedGameId !== UNO_GAME_ID) {
+      throw new UnoRuleError(
+        `Kode room ${room.code} adalah milik permainan ${UNO_GAME_NAME}, bukan permainan yang sedang Anda buka.`,
+        400
+      );
+    }
+
+    if (typeof playerId === 'string' && playerId) {
+      const idx = this._requireAuth(room, playerId, playerToken);
+      const seat = room.state.players[idx];
+      if (guestName && typeof guestName === 'string' && guestName.trim()) {
+        seat.name = sanitizeName(guestName, seat.name);
+      }
+      room.updatedAt = Date.now();
+      this._broadcast(room);
+      return {
+        room: this.serializeForViewer(room, seat.id),
+        playerId: seat.id,
+        playerToken,
+        playerIndex: idx
+      };
+    }
+
+    if (room.state.status !== 'LOBBY') {
+      throw new UnoRuleError('Pertandingan UNO sudah dimulai.', 409);
+    }
+    if (room.state.players.length >= room.maxPlayers) {
+      throw new UnoRuleError(`Room sudah penuh (maksimal ${room.maxPlayers} pemain).`, 409);
+    }
+
+    const guestId = generateId('p');
+    const guestToken = generateSecretToken();
+    const nextIdx = room.state.players.length;
+    room.state.players.push({
+      id: guestId,
+      name: sanitizeName(guestName, `Pemain ${nextIdx + 1}`),
+      isBot: false,
+      hand: [],
+      hasCalledUno: false,
+      score: 0,
+      surrendered: false,
+      connected: false,
+      consecutiveTimeouts: 0
+    });
+    room.tokens.set(guestId, guestToken);
+    room.state.stateVersion += 1;
+    room.updatedAt = Date.now();
+    this._broadcast(room);
+
+    return {
+      room: this.serializeForViewer(room, guestId),
+      playerId: guestId,
+      playerToken: guestToken,
+      playerIndex: nextIdx
+    };
+  }
+
+  issueSseTicket({ code, playerId, playerToken } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+
+    const now = Date.now();
+    for (const [k, entry] of this.sseTickets.entries()) {
+      if (now > entry.expiresAt) {
+        this.sseTickets.delete(k);
+      }
+    }
+
+    const ticket = generateSecretToken();
+    this.sseTickets.set(ticket, {
+      code: room.code,
+      playerId,
+      expiresAt: now + this.sseTicketTtlMs
+    });
+
+    return {
+      ticket,
+      expiresInMs: this.sseTicketTtlMs
+    };
+  }
+
+  consumeSseTicket(code, ticket) {
+    const normalized = normalizeCode(code);
+    if (typeof ticket !== 'string' || !ticket) {
+      throw new UnoRuleError('Tiket SSE diperlukan.', 401);
+    }
+    const now = Date.now();
+    for (const [k, entry] of this.sseTickets.entries()) {
+      if (now > entry.expiresAt) {
+        this.sseTickets.delete(k);
+      }
+    }
+
+    const entry = this.sseTickets.get(ticket);
+    if (!entry) {
+      throw new UnoRuleError('Tiket SSE tidak valid atau sudah digunakan.', 401);
+    }
+    // Consume immediately (single-use)
+    this.sseTickets.delete(ticket);
+
+    if (entry.code !== normalized || now > entry.expiresAt) {
+      throw new UnoRuleError('Tiket SSE kedaluwarsa atau tidak cocok dengan room.', 401);
+    }
+    return entry.playerId;
+  }
+
+  subscribeWithTicket(code, ticket, listener) {
+    const playerId = this.consumeSseTicket(code, ticket);
+    const room = this._getRoom(code);
+    const idx = room.state.players.findIndex((p) => p.id === playerId);
+    if (idx === -1 || !room.tokens.has(playerId)) {
+      throw new UnoRuleError('Pemain tidak lagi terdaftar di room.', 403);
+    }
+    if (room.listeners.size >= this.maxListenersPerRoom) {
+      throw new UnoRuleError('Koneksi live room penuh.', 503);
+    }
+
+    room.listeners.set(listener, { playerId });
+    room.state.players[idx].connected = true;
+    room.updatedAt = Date.now();
+    this._broadcast(room);
+
+    return {
+      playerId,
+      snapshot: this.serializeForViewer(room, playerId)
+    };
+  }
+
+  unsubscribe(code, listener) {
+    const room = this.rooms.get(normalizeCode(code));
+    if (!room) return;
+    const meta = room.listeners.get(listener);
+    room.listeners.delete(listener);
+    if (!meta) return;
+
+    const stillConnected = Array.from(room.listeners.values()).some((m) => m.playerId === meta.playerId);
+    if (!stillConnected) {
+      const seat = room.state.players.find((p) => p.id === meta.playerId);
+      if (seat) {
+        seat.connected = false;
+        room.updatedAt = Date.now();
+        this._broadcast(room);
+      }
+    }
+  }
+
+  getRoomState({ code, playerId, playerToken } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  updateConfig({ code, playerId, playerToken, maxPlayers, gameMode, wildDraw4Rule, allowStacking, fillWithBots } = {}) {
+    const room = this._getRoom(code);
+    this._requireHost(room, playerId, playerToken);
+
+    if (room.state.status !== 'LOBBY') {
+      throw new UnoRuleError('Pengaturan hanya dapat diubah sebelum ronde dimulai.', 409);
+    }
+
+    if (maxPlayers !== undefined) {
+      const nextMax = normalizeMaxPlayers(maxPlayers, room.maxPlayers);
+      if (nextMax < room.state.players.length) {
+        throw new UnoRuleError(
+          `Kapasitas minimal ${room.state.players.length} pemain sesuai peserta yang sudah masuk.`,
+          400
+        );
+      }
+      room.maxPlayers = nextMax;
+    }
+
+    if (fillWithBots !== undefined) {
+      room.fillWithBots = Boolean(fillWithBots);
+    }
+
+    room.state.config = normalizeUnoConfig({
+      gameMode: gameMode !== undefined ? gameMode : room.state.config.gameMode,
+      wildDraw4Rule: wildDraw4Rule !== undefined ? wildDraw4Rule : room.state.config.wildDraw4Rule,
+      allowStacking: allowStacking !== undefined ? allowStacking : room.state.config.allowStacking
+    });
+
+    room.state.stateVersion += 1;
+    room.updatedAt = Date.now();
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  startGame({ code, playerId, playerToken } = {}) {
+    const room = this._getRoom(code);
+    this._requireHost(room, playerId, playerToken);
+
+    if (room.state.status !== 'LOBBY') {
+      throw new UnoRuleError('Pertandingan sedang atau sudah berjalan.', 409);
+    }
+
+    // Strip stale bot placeholders and optionally fill up to maxPlayers with Bots
+    room.state.players = room.state.players.filter((p) => !p.isBot);
+    if (room.fillWithBots) {
+      let botNum = 1;
+      while (room.state.players.length < room.maxPlayers) {
+        room.state.players.push({
+          id: generateId('bot'),
+          name: `Bot UNO ${botNum}`,
+          isBot: true,
+          hand: [],
+          hasCalledUno: false,
+          score: 0,
+          surrendered: false,
+          connected: true,
+          consecutiveTimeouts: 0
+        });
+        botNum += 1;
+      }
+    }
+
+    if (room.state.players.length < 2) {
+      throw new UnoRuleError(
+        'Minimal 2 pemain untuk mulai. Tunggu teman bergabung atau aktifkan opsi Isi Kursi Kosong dengan Bot.',
+        400
+      );
+    }
+
+    // Reset dealerIndex to last seat for round 1 so seat 0 plays first (unless opener overrides)
+    room.state.dealerIndex = room.state.players.length - 1;
+    room.state.roundNumber = 0;
+    for (const p of room.state.players) {
+      p.score = 0;
+      p.surrendered = false;
+      p.consecutiveTimeouts = 0;
+    }
+
+    startUnoRound(room.state, this.rng, { rotateDealer: false });
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  play({ code, playerId, playerToken, cardId, expectedVersion } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+    this._assertVersion(room, expectedVersion);
+
+    playCard(room.state, playerId, cardId, this.rng, { deferAutoPenalty: true });
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  chooseColor({ code, playerId, playerToken, color, expectedVersion } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+    this._assertVersion(room, expectedVersion);
+
+    chooseWildColor(room.state, playerId, color, this.rng, { deferAutoPenalty: true });
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  draw({ code, playerId, playerToken, expectedVersion } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+    this._assertVersion(room, expectedVersion);
+
+    drawOneCard(room.state, playerId, this.rng);
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  resolveDrawn({ code, playerId, playerToken, decision, expectedVersion } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+    this._assertVersion(room, expectedVersion);
+
+    if (decision === 'play') {
+      playDrawnCard(room.state, playerId, this.rng, { deferAutoPenalty: true });
+    } else if (decision === 'keep') {
+      keepDrawnCard(room.state, playerId);
+    } else {
+      throw new UnoRuleError('Keputusan kartu harus play atau keep.', 400);
+    }
+
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  respondChallenge({ code, playerId, playerToken, action, cardId, expectedVersion } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+    this._assertVersion(room, expectedVersion);
+
+    respondToWild4(room.state, playerId, action, { cardId }, this.rng);
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  // Intentionally exempt from expectedVersion so out-of-turn UNO/Catch stays snappy
+  callUno({ code, playerId, playerToken } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+
+    const res = callUno(room.state, playerId);
+    if (res.called) {
+      room.updatedAt = Date.now();
+      this._syncTimers(room);
+      this._broadcast(room);
+    }
+    return this.serializeForViewer(room, playerId);
+  }
+
+  // Intentionally exempt from expectedVersion
+  catchUno({ code, playerId, playerToken, targetId } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+
+    catchUno(room.state, playerId, targetId, this.rng);
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  nextRound({ code, playerId, playerToken, expectedVersion } = {}) {
+    const room = this._getRoom(code);
+    this._requireHost(room, playerId, playerToken);
+    this._assertVersion(room, expectedVersion);
+
+    if (room.state.status !== 'ROUND_OVER') {
+      throw new UnoRuleError('Ronde berikutnya hanya bisa dimulai saat status ROUND_OVER.', 409);
+    }
+    if (getActivePlayerCount(room.state.players) < 2) {
+      throw new UnoRuleError('Tidak cukup pemain aktif untuk memulai ronde berikutnya.', 400);
+    }
+
+    startUnoRound(room.state, this.rng, { rotateDealer: true });
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  rematch({ code, playerId, playerToken, expectedVersion } = {}) {
+    const room = this._getRoom(code);
+    this._requireHost(room, playerId, playerToken);
+    this._assertVersion(room, expectedVersion);
+
+    if (room.state.status !== 'GAME_OVER') {
+      throw new UnoRuleError('Kembali ke lobi hanya tersedia setelah pertandingan selesai.', 409);
+    }
+
+    this._clearRoomTimers(room);
+    room.state.players = room.state.players.filter((p) => !p.isBot && room.tokens.has(p.id));
+    resetMatchToLobby(room.state);
+    room.updatedAt = Date.now();
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  surrender({ code, playerId, playerToken } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+
+    if (['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(room.state.status)) {
+      surrenderPlayer(room.state, playerId, this.rng);
+      this._reassignHost(room);
+      room.updatedAt = Date.now();
+      this._syncTimers(room);
+      this._broadcast(room);
+    }
+    return this.serializeForViewer(room, playerId);
+  }
+
+  leaveRoom({ code, playerId, playerToken } = {}) {
+    const room = this.rooms.get(normalizeCode(code));
+    if (!room) return { ok: true };
+
+    const idx = this._requireAuth(room, playerId, playerToken);
+    room.tokens.delete(playerId);
+
+    for (const [listener, meta] of room.listeners.entries()) {
+      if (meta.playerId === playerId) {
+        room.listeners.delete(listener);
+      }
+    }
+
+    if (room.state.status === 'LOBBY') {
+      room.state.players.splice(idx, 1);
+      room.state.stateVersion += 1;
+    } else {
+      surrenderPlayer(room.state, playerId, this.rng);
+      room.state.players[idx].connected = false;
+    }
+
+    if (!this._hasAnyHumans(room)) {
+      this._clearRoomTimers(room);
+      this.rooms.delete(room.code);
+      return { ok: true, deleted: true };
+    }
+
+    this._reassignHost(room);
+    room.updatedAt = Date.now();
+    this._syncTimers(room);
+    this._broadcast(room);
+    return { ok: true };
+  }
+
+  cleanupStaleRooms(maxAgeMs = 2 * 60 * 60 * 1000) {
+    const now = Date.now();
+    for (const [ticket, entry] of this.sseTickets.entries()) {
+      if (now > entry.expiresAt) this.sseTickets.delete(ticket);
+    }
+    const cutoff = now - maxAgeMs;
+    for (const [code, room] of this.rooms.entries()) {
+      if (room.listeners.size === 0 && room.updatedAt < cutoff) {
+        this._clearRoomTimers(room);
+        this.rooms.delete(code);
+      }
+    }
+  }
+
+  dispose() {
+    for (const timer of this.timers) {
+      clearTimeout(timer);
+    }
+    this.timers.clear();
+    this.sseTickets.clear();
+    for (const room of this.rooms.values()) {
+      room.turnTimer = null;
+      room.botTimer = null;
+      room.botCatchTimer = null;
+      room.autoPenaltyTimer = null;
+      room.listeners.clear();
+      room.tokens.clear();
+    }
+    this.rooms.clear();
+  }
+}

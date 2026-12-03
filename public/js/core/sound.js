@@ -362,6 +362,38 @@ class SoundEffects {
       this._tone(freq, 0.24, { type: 'sine', gain: 0.075, delay: idx * 0.09 });
     });
   }
+
+  playCardSlide() {
+    this._tone(290, 0.065, { type: 'triangle', gain: 0.055 });
+  }
+
+  playActionCard(kind = 'skip') {
+    if (kind === 'reverse') {
+      this._tone(392, 0.09, { type: 'triangle', gain: 0.065, delay: 0 });
+      this._tone(523.25, 0.12, { type: 'triangle', gain: 0.065, delay: 0.07 });
+    } else if (kind === 'wild') {
+      this._tone(440, 0.1, { type: 'sine', gain: 0.065, delay: 0 });
+      this._tone(554.37, 0.12, { type: 'sine', gain: 0.065, delay: 0.06 });
+      this._tone(659.25, 0.15, { type: 'sine', gain: 0.065, delay: 0.12 });
+    } else {
+      this._tone(330, 0.12, { type: 'triangle', gain: 0.065 });
+    }
+  }
+
+  playPenaltyDraw() {
+    this._tone(220, 0.11, { type: 'triangle', gain: 0.07, delay: 0 });
+    this._tone(185, 0.16, { type: 'triangle', gain: 0.065, delay: 0.09 });
+  }
+
+  playUnoCall() {
+    this._tone(587.33, 0.11, { type: 'sine', gain: 0.085, delay: 0 });
+    this._tone(783.99, 0.18, { type: 'sine', gain: 0.085, delay: 0.08 });
+  }
+
+  playUnoCatch() {
+    this._tone(493.88, 0.09, { type: 'triangle', gain: 0.08, delay: 0 });
+    this._tone(370, 0.14, { type: 'triangle', gain: 0.08, delay: 0.08 });
+  }
 }
 
 export const sound = new SoundEffects();

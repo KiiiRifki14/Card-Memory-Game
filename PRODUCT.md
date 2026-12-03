@@ -15,10 +15,12 @@
 ## Struktur Folder Kode
 - `server.js`: Entry point HTTP + file statis (`public/`) dan router API modular per game.
 - `server/games/meja-memori/`: `roomManager.js` (logika room online terkunci `gameId`, anti-cheat, & skill privat) dan `routes.js` (endpoint `/api/rooms/*`, `/api/rooms/:code/info`, + SSE).
+- `server/games/uno-klasik/`: `roomManager.js` (server-authoritative UNO 108 kartu, `playerToken`, tiket SSE sekali pakai, timer giliran 60d, jeda tangkap 2d, & redaksi state rahasia) dan `routes.js` (endpoint `/api/uno/rooms/*`).
 - `public/js/shared/`: `rules.js` (aturan grid, timer, giliran, pemenang) dan `symbols.js` (20 emblem vektor x 5 corak = 100 pasang).
-- `public/js/core/`: `app.js` (shell navigasi, loading overlay, Arena Pilih Game, pemisah Buat/Masuk Room) dan `sound.js` (efek suara Web Audio).
-- `public/games/registry.js`: Daftar metadata katalog permainan Meja Main (4 slot permainan).
+- `public/js/core/`: `app.js` (shell navigasi, loading overlay, Arena Pilih Game, pemisah Buat/Masuk Room) dan `sound.js` (musik BGM 3 lagu + efek suara Web Audio).
+- `public/games/registry.js`: Daftar metadata katalog permainan Meja Main (5 slot permainan).
 - `public/games/meja-memori/`: `gameEngine.js`, `canvasBoard.js`, `onlineClient.js`, dan `skills.js`.
+- `public/games/uno-klasik/`: `engine.js`, `cards.js`, `tableCanvas.js`, `localRunner.js`, dan `onlineClient.js`.
 - `public/games/urut-kilat/`: `sequenceGame.js`.
 
 ## Katalog Permainan
@@ -36,10 +38,14 @@ Permainan mencocokkan pasangan kartu simbol klasik di atas kanvas meja hijau hut
 - **12 Skill Taktis Acak**: Setiap pemain menerima 3 skill acak berbeda saat ronde dimulai (bisa dimatikan via toggle).
 - **Menyerah (Surrender)**: Modal konfirmasi eksplisit kapan saja.
 
-### 2. Urut Kilat (Siap Dimainkan)
+### 2. UNO Klasik (Siap Dimainkan)
+Permainan kartu dek resmi 108 kartu bergaya Petualangan Kartu Kayu (Solo vs Bot AI 2-4 kursi dan Online Room 2-4 pemain dengan token sesi & tiket SSE sekali pakai).
+- **Aturan Resmi & Opsi Lobi**: Mode `Quick Match` (1 ronde) atau `Klasik 500 Poin`, aturan Wild `+4` (`Challenge` vs `Strict`), panggilan & tangkapan `UNO!`, jendela tangkap 2 detik pada penalti otomatis, serta toggle opsional `Izinkan Tumpuk (+2/+4)` (bawaan Mati).
+
+### 3. Urut Kilat (Siap Dimainkan)
 Permainan adu urutan pola & bunyi di atas papan ubin kayu berkanvas HTML5, dilengkapi pratinjau susunan ubin langsung di lobi.
 - **Mode Bermain**: Solo (kejar rekor ronde di `localStorage`) dan 1 Layar 2-4 Pemain (2 nyawa per pemain).
 - **Konfigurasi**: 4 ubin (2x2), 6 ubin (3x2), atau 9 ubin (3x3); tempo Santai, Normal, atau Kilat.
 
-### 3. Ular Tangga Klasik & 4. Ludo Kayu (Segera Hadir)
+### 4. Ular Tangga Klasik & 5. Ludo Kayu (Segera Hadir)
 Slot permainan papan berikutnya di **Arena Pilih Game** dan landing page yang secara jujur diberi label `Segera Hadir` dengan tombol nonaktif (`disabled`) dan penanda `TODO` di kode sumber hingga siap ditambahkan ke folder `public/games/` dan `server/games/`.

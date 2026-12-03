@@ -5,6 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RoomError, RoomManager } from './server/games/meja-memori/roomManager.js';
 import { handleMejaMemoriRoutes } from './server/games/meja-memori/routes.js';
+import { UnoRoomError, UnoRoomManager } from './server/games/uno-klasik/roomManager.js';
+import { handleUnoRoutes } from './server/games/uno-klasik/routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -204,6 +206,8 @@ async function serveStatic(req, res, pathname) {
 }
 
 export function createAppServer(roomManager = new RoomManager(), options = {}) {
+  const unoRoomManager = options.unoRoomManager || new UnoRoomManager();
+  const ownsUnoManager = !options.unoRoomManager;
   const sseConnections = new Set();
   const rateLimiter = createRateLimiter();
   const maxSse = Number(options.maxSseConnections) || MAX_SSE_CONNECTIONS;
@@ -216,7 +220,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
 
     try {
       if (method === 'GET' && pathname === '/api/health') {
-        sendJson(res, 200, { ok: true, rooms: roomManager.rooms.size }, req);
+        sendJson(res, 200, { ok: true, rooms: roomManager.rooms.size, unoRooms: unoRoomManager.rooms.size }, req);
         return;
       }
 
@@ -228,9 +232,29 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
 
         if (!disableRateLimit) {
           const ip = getClientIp(req);
-          if (method === 'POST' && pathname === '/api/rooms') {
+          const isCreateRoom =
+            method === 'POST' && (pathname === '/api/rooms' || pathname === '/api/uno/rooms');
+          const isLookupOrJoin =
+            /^\/api\/(?:uno\/)?rooms\/[A-Za-z0-9]+\/(?:info|join)$/.test(pathname) &&
+            (method === 'GET' || method === 'POST');
+          const isGameplayAction =
+            method === 'POST' &&
+            /^\/api\/(?:uno\/)?rooms\/[A-Za-z0-9]+\/[a-z-]+$/.test(pathname) &&
+            !isLookupOrJoin;
+
+          if (isCreateRoom) {
             if (!rateLimiter.allow(`create:${ip}`, 15, 60_000)) {
               sendJson(res, 429, { error: 'Terlalu banyak membuat room. Tunggu sebentar ya.' }, req);
+              return;
+            }
+          } else if (isLookupOrJoin) {
+            if (!rateLimiter.allow(`lookup:${ip}`, 20, 60_000)) {
+              sendJson(res, 429, { error: 'Terlalu banyak memeriksa atau mencoba masuk room. Tunggu sebentar ya.' }, req);
+              return;
+            }
+          } else if (isGameplayAction) {
+            if (!rateLimiter.allow(`action:${ip}`, 60, 10_000)) {
+              sendJson(res, 429, { error: 'Terlalu cepat mengirim aksi. Tunggu sebentar ya.' }, req);
               return;
             }
           } else if (!rateLimiter.allow(`api:${ip}`, 240, 60_000)) {
@@ -247,6 +271,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         pathname,
         method,
         roomManager,
+        unoRoomManager,
         sseConnections,
         maxSseConnections: maxSse,
         securityHeaders: getSecurityHeaders(req),
@@ -254,6 +279,24 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         readJsonBody
       });
       if (handledMejaMemori) {
+        return;
+      }
+
+      const handledUno = await handleUnoRoutes({
+        req,
+        res,
+        url,
+        pathname,
+        method,
+        unoRoomManager,
+        mejaMemoriRoomManager: roomManager,
+        sseConnections,
+        maxSseConnections: maxSse,
+        securityHeaders: getSecurityHeaders(req),
+        sendJson: (targetRes, status, payload) => sendJson(targetRes, status, payload, req),
+        readJsonBody
+      });
+      if (handledUno) {
         return;
       }
 
@@ -269,7 +312,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
 
       sendJson(res, 405, { error: 'Metode tidak didukung.' }, req);
     } catch (err) {
-      if (err instanceof RoomError) {
+      if (err instanceof RoomError || err instanceof UnoRoomError) {
         sendJson(res, err.statusCode, { error: err.message }, req);
         return;
       }
@@ -284,6 +327,9 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
   server.keepAliveTimeout = 65_000;
 
   server.on('close', () => {
+    if (ownsUnoManager) {
+      unoRoomManager.dispose();
+    }
     for (const conn of sseConnections) {
       clearInterval(conn.heartbeat);
       if (!conn.res.writableEnded) {
@@ -316,12 +362,14 @@ const isMainModule =
 if (isMainModule) {
   const port = Number(process.env.PORT) || 3000;
   const roomManager = new RoomManager();
+  const unoRoomManager = new UnoRoomManager();
   const cleanupInterval = setInterval(() => {
     roomManager.cleanupStaleRooms();
+    unoRoomManager.cleanupStaleRooms();
   }, 15 * 60 * 1000);
   cleanupInterval.unref();
 
-  const server = createAppServer(roomManager);
+  const server = createAppServer(roomManager, { unoRoomManager });
   server.listen(port, '0.0.0.0', () => {
     console.log(`Meja Main berjalan di http://localhost:${port}`);
     if (process.env.NODE_ENV !== 'production') {
@@ -335,6 +383,7 @@ if (isMainModule) {
   const shutdown = () => {
     clearInterval(cleanupInterval);
     roomManager.dispose();
+    unoRoomManager.dispose();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   };

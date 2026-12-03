@@ -1,0 +1,460 @@
+import { UNO_COLOR_LABELS } from './engine.js';
+
+export const UNO_CARD_PALETTE = Object.freeze({
+  red: { fill: '#C8362B', dark: '#8F2118', ink: '#FFF9EC', name: 'Merah' },
+  yellow: { fill: '#E8A825', dark: '#B57B0D', ink: '#2B1A0F', name: 'Kuning' },
+  green: { fill: '#1E7A46', dark: '#12522E', ink: '#FFF9EC', name: 'Hijau' },
+  blue: { fill: '#225D94', dark: '#163E65', ink: '#FFF9EC', name: 'Biru' },
+  wild: { fill: '#241D18', dark: '#140F0C', ink: '#FFF9EC', name: 'Liar' }
+});
+
+const spriteCache = new Map();
+const MAX_CACHE_ENTRIES = 240;
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+export function drawColorShapeGlyph(ctx, color, cx, cy, r, ink = '#FFF9EC') {
+  ctx.save();
+  ctx.fillStyle = ink;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = Math.max(1.2, r * 0.24);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (color === 'red') {
+    // Diamond
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r * 0.85, cy);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r * 0.85, cy);
+    ctx.closePath();
+    ctx.fill();
+  } else if (color === 'yellow') {
+    // Circle sun emblem
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (color === 'green') {
+    // Triangle leaf emblem
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 0.92);
+    ctx.lineTo(cx + r * 0.9, cy + r * 0.72);
+    ctx.lineTo(cx - r * 0.9, cy + r * 0.72);
+    ctx.closePath();
+    ctx.fill();
+  } else if (color === 'blue') {
+    // Rounded square / droplet shield
+    drawRoundedRect(ctx, cx - r * 0.68, cy - r * 0.68, r * 1.36, r * 1.36, r * 0.3);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSkipEmblem(ctx, cx, cy, size, strokeColor) {
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = Math.max(2.6, size * 0.22);
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * 0.68, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const d = size * 0.48;
+  ctx.beginPath();
+  ctx.moveTo(cx - d, cy - d);
+  ctx.lineTo(cx + d, cy + d);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawReverseEmblem(ctx, cx, cy, size, fillColor) {
+  ctx.save();
+  ctx.fillStyle = fillColor;
+  ctx.strokeStyle = fillColor;
+  ctx.lineWidth = Math.max(2.2, size * 0.16);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Upper right-pointing arrow
+  const s = size * 0.66;
+  ctx.beginPath();
+  ctx.moveTo(cx - s * 0.72, cy - s * 0.24);
+  ctx.lineTo(cx + s * 0.22, cy - s * 0.24);
+  ctx.lineTo(cx + s * 0.22, cy - s * 0.6);
+  ctx.lineTo(cx + s * 0.84, cy - s * 0.12);
+  ctx.lineTo(cx + s * 0.22, cy + s * 0.34);
+  ctx.lineTo(cx + s * 0.22, cy - s * 0.02);
+  ctx.lineTo(cx - s * 0.72, cy - s * 0.02);
+  ctx.closePath();
+  ctx.fill();
+
+  // Lower left-pointing arrow
+  ctx.beginPath();
+  ctx.moveTo(cx + s * 0.72, cy + s * 0.36);
+  ctx.lineTo(cx - s * 0.22, cy + s * 0.36);
+  ctx.lineTo(cx - s * 0.22, cy + s * 0.72);
+  ctx.lineTo(cx - s * 0.84, cy + s * 0.24);
+  ctx.lineTo(cx - s * 0.22, cy - s * 0.22);
+  ctx.lineTo(cx - s * 0.22, cy + s * 0.14);
+  ctx.lineTo(cx + s * 0.72, cy + s * 0.14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawDrawTwoEmblem(ctx, cx, cy, size, fillColor, rimColor) {
+  ctx.save();
+  const cw = size * 0.66;
+  const ch = size * 0.92;
+
+  ctx.save();
+  ctx.translate(cx - size * 0.18, cy + size * 0.12);
+  ctx.rotate(-0.14);
+  drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.12);
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, size * 0.08);
+  ctx.strokeStyle = rimColor;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(cx + size * 0.18, cy - size * 0.1);
+  ctx.rotate(0.12);
+  drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.12);
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, size * 0.08);
+  ctx.strokeStyle = rimColor;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function drawWildFourEmblem(ctx, cx, cy, size) {
+  const colors = ['#C8362B', '#225D94', '#E8A825', '#1E7A46'];
+  const offsets = [
+    [-0.36, 0.14, -0.18],
+    [-0.12, -0.06, -0.06],
+    [0.12, 0.12, 0.08],
+    [0.36, -0.12, 0.18]
+  ];
+  const cw = size * 0.52;
+  const ch = size * 0.74;
+  for (let i = 0; i < 4; i += 1) {
+    const [ox, oy, rot] = offsets[i];
+    ctx.save();
+    ctx.translate(cx + size * ox, cy + size * oy);
+    ctx.rotate(rot);
+    drawRoundedRect(ctx, -cw / 2, -ch / 2, cw, ch, size * 0.1);
+    ctx.fillStyle = colors[i];
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.4, size * 0.07);
+    ctx.strokeStyle = '#FFF9EC';
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawWildOvalQuadrants(ctx, cx, cy, rx, ry) {
+  const quads = [
+    { start: Math.PI, end: Math.PI * 1.5, fill: '#C8362B' },
+    { start: Math.PI * 1.5, end: Math.PI * 2, fill: '#225D94' },
+    { start: 0, end: Math.PI * 0.5, fill: '#1E7A46' },
+    { start: Math.PI * 0.5, end: Math.PI, fill: '#E8A825' }
+  ];
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.34);
+  for (const q of quads) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.ellipse(0, 0, rx, ry, 0, q.start, q.end);
+    ctx.closePath();
+    ctx.fillStyle = q.fill;
+    ctx.fill();
+  }
+  ctx.lineWidth = Math.max(2, rx * 0.08);
+  ctx.strokeStyle = '#FFF9EC';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function getCornerLabel(value) {
+  switch (value) {
+    case 'skip':
+      return 'SKP';
+    case 'reverse':
+      return 'REV';
+    case 'draw2':
+      return '+2';
+    case 'wild':
+      return 'W';
+    case 'wild4':
+      return '+4';
+    default:
+      return String(value);
+  }
+}
+
+function renderCardSprite(card, w, h, dpr) {
+  const pw = Math.max(8, Math.round(w * dpr));
+  const ph = Math.max(12, Math.round(h * dpr));
+  const off = document.createElement('canvas');
+  off.width = pw;
+  off.height = ph;
+  const ctx = off.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const pal = UNO_CARD_PALETTE[card.color] || UNO_CARD_PALETTE.wild;
+  const radius = Math.max(6, Math.min(14, w * 0.13));
+  const pad = Math.max(3, w * 0.075);
+
+  // Outer ivory linen frame with dark walnut edge matching Meja Main cards
+  drawRoundedRect(ctx, 0.5, 0.5, w - 1, h - 1, radius);
+  ctx.fillStyle = '#FFF8EA';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, w * 0.025);
+  ctx.strokeStyle = '#3D2412';
+  ctx.stroke();
+
+  // Inner colored face
+  const ix = pad;
+  const iy = pad;
+  const iw = w - pad * 2;
+  const ih = h - pad * 2;
+  const innerRadius = Math.max(4, radius - pad * 0.6);
+
+  drawRoundedRect(ctx, ix, iy, iw, ih, innerRadius);
+  const grad = ctx.createLinearGradient(ix, iy, ix, iy + ih);
+  grad.addColorStop(0, pal.fill);
+  grad.addColorStop(1, pal.dark);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255, 249, 236, 0.3)';
+  ctx.stroke();
+
+  const cx = w / 2;
+  const cy = h / 2;
+
+  // Classic tilted UNO oval
+  if (card.value === 'wild') {
+    drawWildOvalQuadrants(ctx, cx, cy, iw * 0.36, ih * 0.34);
+  } else {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.34);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, iw * 0.38, ih * 0.34, 0, 0, Math.PI * 2);
+    ctx.fillStyle = card.color === 'wild' ? '#FFF8EA' : 'rgba(255, 248, 234, 0.94)';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, w * 0.025);
+    ctx.strokeStyle = card.color === 'wild' ? '#F5B83D' : pal.dark;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Center symbol or number
+  const centerColor = card.color === 'yellow' ? '#2B1A0F' : pal.fill;
+  if (card.value === 'skip') {
+    drawSkipEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.34, centerColor);
+  } else if (card.value === 'reverse') {
+    drawReverseEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.38, centerColor);
+  } else if (card.value === 'draw2') {
+    drawDrawTwoEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.36, pal.fill, '#FFF8EA');
+  } else if (card.value === 'wild4') {
+    drawWildFourEmblem(ctx, cx, cy, Math.min(iw, ih) * 0.42);
+  } else if (card.value !== 'wild') {
+    const fontSize = Math.round(h * 0.38);
+    ctx.save();
+    ctx.font = `800 ${fontSize}px "Baloo 2", "Trebuchet MS", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Subtle drop offset in cream/dark for punchy legibility
+    ctx.fillStyle = 'rgba(43, 26, 15, 0.22)';
+    ctx.fillText(card.value, cx + 1.4, cy + 2.2);
+
+    ctx.fillStyle = centerColor;
+    ctx.fillText(card.value, cx, cy + 0.5);
+
+    // Classic underline on 6 and 9
+    if (card.value === '6' || card.value === '9') {
+      const barW = fontSize * 0.42;
+      const barY = cy + fontSize * 0.34;
+      ctx.fillRect(cx - barW / 2, barY, barW, Math.max(2, fontSize * 0.08));
+    }
+    ctx.restore();
+  }
+
+  // Corner indices + accessibility shape dot
+  const cornerLabel = getCornerLabel(card.value);
+  const cornerSize = Math.max(9, Math.round(w * 0.19));
+  const cOffX = ix + Math.max(4, w * 0.065);
+  const cOffY = iy + Math.max(4, h * 0.055);
+  const cornerInk = pal.ink;
+
+  ctx.save();
+  ctx.fillStyle = cornerInk;
+  ctx.font = `800 ${cornerSize}px "Baloo 2", "Trebuchet MS", sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(cornerLabel, cOffX, cOffY);
+
+  if (card.color !== 'wild' && w >= 46) {
+    drawColorShapeGlyph(ctx, card.color, ix + iw - cornerSize * 0.55, cOffY + cornerSize * 0.45, cornerSize * 0.34, cornerInk);
+  }
+
+  ctx.translate(w, h);
+  ctx.rotate(Math.PI);
+  ctx.fillStyle = cornerInk;
+  ctx.fillText(cornerLabel, cOffX, cOffY);
+  ctx.restore();
+
+  return off;
+}
+
+function renderCardBackSprite(w, h, dpr) {
+  const pw = Math.max(8, Math.round(w * dpr));
+  const ph = Math.max(12, Math.round(h * dpr));
+  const off = document.createElement('canvas');
+  off.width = pw;
+  off.height = ph;
+  const ctx = off.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const radius = Math.max(5, Math.min(14, w * 0.13));
+  const pad = Math.max(2.5, w * 0.075);
+
+  drawRoundedRect(ctx, 0.5, 0.5, w - 1, h - 1, radius);
+  ctx.fillStyle = '#FFF6E3';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.4, w * 0.025);
+  ctx.strokeStyle = '#3D2412';
+  ctx.stroke();
+
+  const ix = pad;
+  const iy = pad;
+  const iw = w - pad * 2;
+  const ih = h - pad * 2;
+  drawRoundedRect(ctx, ix, iy, iw, ih, Math.max(3, radius - pad * 0.6));
+  const grad = ctx.createLinearGradient(ix, iy, ix, iy + ih);
+  grad.addColorStop(0, '#4C2E1B');
+  grad.addColorStop(1, '#2D1A0E');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  if (iw > 24) {
+    drawRoundedRect(ctx, ix + 2.5, iy + 2.5, iw - 5, ih - 5, Math.max(2, radius - pad));
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(245, 184, 61, 0.55)';
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(-0.34);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, iw * 0.4, ih * 0.32, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#B83328';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.4, w * 0.025);
+    ctx.strokeStyle = '#F5B83D';
+    ctx.stroke();
+
+    const logoFont = Math.max(8, Math.round(w * 0.25));
+    ctx.font = `800 ${logoFont}px "Baloo 2", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#2B1A0F';
+    ctx.fillText('UNO', 1, 1.5);
+    ctx.fillStyle = '#FFD067';
+    ctx.fillText('UNO', 0, 0);
+    ctx.restore();
+  }
+
+  return off;
+}
+
+function getCachedSprite(key, builder) {
+  if (spriteCache.has(key)) return spriteCache.get(key);
+  if (spriteCache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = spriteCache.keys().next().value;
+    spriteCache.delete(oldest);
+  }
+  const sprite = builder();
+  spriteCache.set(key, sprite);
+  return sprite;
+}
+
+export function drawUnoCardFace(ctx, card, x, y, w, h, { playable = true, isViewerTurn = false, selected = false, dpr = 1 } = {}) {
+  const key = `f_${card.color}_${card.value}_${Math.round(w)}_${Math.round(h)}_${dpr}`;
+  const sprite = getCachedSprite(key, () => renderCardSprite(card, w, h, dpr));
+
+  ctx.save();
+  // Grounded drop shadow
+  ctx.fillStyle = 'rgba(14, 9, 5, 0.36)';
+  drawRoundedRect(ctx, x + 2, y + 4, w, h, Math.max(6, Math.min(14, w * 0.13)));
+  ctx.fill();
+
+  ctx.drawImage(sprite, x, y, w, h);
+
+  // Unplayable card on your own turn is clearly dimmed so playable cards pop
+  if (isViewerTurn && !playable) {
+    drawRoundedRect(ctx, x, y, w, h, Math.max(6, Math.min(14, w * 0.13)));
+    ctx.fillStyle = 'rgba(26, 17, 10, 0.44)';
+    ctx.fill();
+  }
+
+  if (selected || (isViewerTurn && playable)) {
+    drawRoundedRect(ctx, x - 1, y - 1, w + 2, h + 2, Math.max(7, Math.min(15, w * 0.14)));
+    ctx.lineWidth = selected ? 3.2 : 2;
+    ctx.strokeStyle = selected ? '#FFD067' : 'rgba(255, 224, 130, 0.72)';
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+export function drawUnoCardBack(ctx, x, y, w, h, { dpr = 1, shadow = true } = {}) {
+  const key = `b_${Math.round(w)}_${Math.round(h)}_${dpr}`;
+  const sprite = getCachedSprite(key, () => renderCardBackSprite(w, h, dpr));
+
+  ctx.save();
+  if (shadow) {
+    ctx.fillStyle = 'rgba(14, 9, 5, 0.34)';
+    drawRoundedRect(ctx, x + 2, y + 3, w, h, Math.max(5, Math.min(14, w * 0.13)));
+    ctx.fill();
+  }
+  ctx.drawImage(sprite, x, y, w, h);
+  ctx.restore();
+}
+
+export function getActiveColorDisplay(color) {
+  if (!color || !UNO_CARD_PALETTE[color]) {
+    return { label: 'Menunggu Warna', fill: '#6E492B', ink: '#FFF9EC', color: 'wild' };
+  }
+  const pal = UNO_CARD_PALETTE[color];
+  return {
+    label: UNO_COLOR_LABELS[color] || pal.name,
+    fill: pal.fill,
+    ink: pal.ink,
+    color
+  };
+}

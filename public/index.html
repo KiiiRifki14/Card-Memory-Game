@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/styles.css?v=26" />
+  <link rel="stylesheet" href="/styles.css?v=27" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -92,6 +92,18 @@
                 <span class="ndi-text">
                   <strong>Meja Memori</strong>
                   <small>Masukkan kode room dari teman</small>
+                </span>
+              </button>
+              <button type="button" class="nav-dropdown-item" role="menuitem" id="join-menu-uno-btn">
+                <span class="ndi-icon is-uno" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                    <rect x="4" y="3" width="11" height="16" rx="2.5" transform="rotate(-8 4 3)" fill="#C8362B" stroke="#3D2412" stroke-width="1.6" />
+                    <rect x="9" y="5" width="11" height="16" rx="2.5" transform="rotate(7 9 5)" fill="#E8A825" stroke="#3D2412" stroke-width="1.6" />
+                  </svg>
+                </span>
+                <span class="ndi-text">
+                  <strong>UNO Klasik</strong>
+                  <small>Masukkan kode room UNO teman</small>
                 </span>
               </button>
               <button type="button" class="nav-dropdown-item" role="menuitem" disabled>
@@ -324,12 +336,56 @@
               </div>
             </article>
 
-            <!-- Secondary Duo Row: Urut Kilat + Honest Upcoming Ular Tangga & Ludo -->
+            <!-- Secondary Duo Row: UNO Klasik & Urut Kilat (Live Arcade Games) -->
             <div class="catalog-secondary-grid">
               <article class="game-card-secondary" data-reveal>
                 <div class="secondary-top">
                   <div class="game-meta-line">
                     <span class="status-tag is-live">Baru &amp; Bisa Dimainkan</span>
+                    <span class="meta-text">Solo vs Bot &middot; Online Room</span>
+                  </div>
+                  <div class="tile-preview-strip" aria-hidden="true">
+                    <span class="tile-swatch is-uno-red">+2</span>
+                    <span class="tile-swatch is-uno-yellow">7</span>
+                    <span class="tile-swatch is-uno-green">W</span>
+                    <span class="tile-swatch is-uno-blue">+4</span>
+                  </div>
+                </div>
+                <h3>UNO Klasik</h3>
+                <p>
+                  Dek resmi 108 kartu bergaya meja kayu: adu cepat habiskan kartu dengan +4 Challenge atau Strict, teriak &amp; tangkap UNO!, mode Quick maupun 500 Poin, serta opsi Tumpuk (+2/+4).
+                </p>
+                <dl class="secondary-specs">
+                  <div>
+                    <dt>Dek Resmi</dt>
+                    <dd>108 Kartu</dd>
+                  </div>
+                  <div>
+                    <dt>Mode</dt>
+                    <dd>Quick / 500 Poin</dd>
+                  </div>
+                  <div>
+                    <dt>Lawan</dt>
+                    <dd>Bot AI &amp; Online</dd>
+                  </div>
+                </dl>
+                <div class="card-action-row">
+                  <button type="button" id="catalog-play-uno-btn" class="btn btn-brass">
+                    Buka UNO Klasik
+                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
+                    </svg>
+                  </button>
+                  <button type="button" id="catalog-join-uno-btn" class="btn btn-linen-outline">
+                    Gabung Kode UNO
+                  </button>
+                </div>
+              </article>
+
+              <article class="game-card-secondary" data-reveal>
+                <div class="secondary-top">
+                  <div class="game-meta-line">
+                    <span class="status-tag is-live">Bisa Dimainkan</span>
                     <span class="meta-text">Solo &amp; 2-4 Orang Lokal</span>
                   </div>
                   <div class="tile-preview-strip" aria-hidden="true">
@@ -366,14 +422,16 @@
                   </button>
                 </div>
               </article>
+            </div>
 
-              <!-- TODO: Implementasi game papan berikutnya (Ular Tangga / Ludo) di folder public/games/ dan server/games/ (R-26 / R-38) -->
-              <article class="game-card-upcoming" data-reveal>
+            <!-- TODO: Implementasi game papan berikutnya (Ular Tangga / Ludo) di folder public/games/ dan server/games/ (R-26 / R-38) -->
+            <article class="game-card-upcoming is-full-row" data-reveal>
+              <div class="upcoming-full-copy">
                 <div class="game-meta-line">
                   <span class="status-tag is-soon">Segera Hadir</span>
-                  <span class="meta-text">Slot Game Papan</span>
+                  <span class="meta-text">Slot Game Papan Berikutnya</span>
                 </div>
-                <h3>Ular Tangga &amp; Ludo</h3>
+                <h3>Ular Tangga &amp; Ludo Kayu</h3>
                 <p>
                   Slot khusus di katalog Meja Main untuk permainan dadu dan bidak klasik bergiliran. Disiapkan pada struktur folder terpisah agar mudah ditambahkan bersama dukungan room online.
                 </p>
@@ -382,16 +440,16 @@
                     Segera Hadir
                   </button>
                 </div>
-                <img
-                  src="assets/Bocah%20Chibi/boardgame-corner.png"
-                  alt=""
-                  aria-hidden="true"
-                  class="upcoming-board-art"
-                  width="144"
-                  height="129"
-                />
-              </article>
-            </div>
+              </div>
+              <img
+                src="assets/Bocah%20Chibi/boardgame-corner.png"
+                alt=""
+                aria-hidden="true"
+                class="upcoming-board-art"
+                width="144"
+                height="129"
+              />
+            </article>
           </div>
         </section>
 
@@ -509,6 +567,7 @@
             </nav>
             <div class="footer-links">
               <button type="button" class="footer-btn" id="footer-open-memory-btn">Meja Memori</button>
+              <button type="button" class="footer-btn" id="footer-open-uno-btn">UNO Klasik</button>
               <button type="button" class="footer-btn" id="footer-open-sequence-btn">Urut Kilat</button>
             </div>
           </div>
@@ -546,14 +605,47 @@
             &lsaquo; Kembali ke Beranda
           </button>
           <div id="hub-filter-bar" class="hub-filter-bar" role="group" aria-label="Filter kategori permainan">
-            <button type="button" class="filter-pill is-active" data-filter="all">Semua (4)</button>
-            <button type="button" class="filter-pill" data-filter="live">Siap Main (2)</button>
+            <button type="button" class="filter-pill is-active" data-filter="all">Semua (5)</button>
+            <button type="button" class="filter-pill" data-filter="live">Siap Main (3)</button>
             <button type="button" class="filter-pill" data-filter="online">Online Room</button>
           </div>
         </div>
 
         <div class="hub-tavern-stage">
-          <!-- Tabletop Row: Chibi Mascot Left + Right Column (Plaque Centered Directly Over 4 Cards) -->
+          <!-- Top Ornate Green-Felt Wooden Signboard Plaque (Centered Upper Stage) -->
+          <div class="hub-plaque-wrap">
+            <svg class="hub-plaque-sparks is-left" width="38" height="36" viewBox="0 0 38 36" fill="none" aria-hidden="true">
+              <path d="M32 10L18 3" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+              <path d="M28 20L10 19" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+              <path d="M31 29L19 33" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+            </svg>
+
+            <div class="hub-plaque">
+              <div class="hub-plaque-cards" aria-hidden="true">
+                <svg width="78" height="52" viewBox="0 0 78 52" fill="none">
+                  <g transform="rotate(-14 26 28)">
+                    <rect x="10" y="6" width="30" height="40" rx="5" fill="#FFF9EC" stroke="#4D2912" stroke-width="2.5" />
+                    <path d="M25 16L32 26L25 36L18 26Z" fill="#216E45" />
+                    <path d="M25 21L28.5 26L25 31L21.5 26Z" fill="#FFF9EC" />
+                  </g>
+                  <g transform="rotate(11 50 28)">
+                    <rect x="35" y="5" width="32" height="42" rx="5" fill="#FFF9EC" stroke="#4D2912" stroke-width="2.5" />
+                    <circle cx="51" cy="26" r="7" fill="#C94129" />
+                    <path d="M51 14V17M51 35V38M39 26H42M60 26H63M43 18L45 20M57 32L59 34M59 18L57 20M45 32L43 34" stroke="#C94129" stroke-width="2.2" stroke-linecap="round" />
+                  </g>
+                </svg>
+              </div>
+              <h2 id="hub-heading">Pilih Permainan</h2>
+            </div>
+
+            <svg class="hub-plaque-sparks is-right" width="38" height="36" viewBox="0 0 38 36" fill="none" aria-hidden="true">
+              <path d="M6 10L20 3" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+              <path d="M10 20L28 19" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+              <path d="M7 29L19 33" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
+            </svg>
+          </div>
+
+          <!-- Tabletop Row: Chibi Mascot Left (Behind Table) + Right Horizontal Game Carousel -->
           <div class="hub-stage-row">
             <div class="hub-mascot-col" aria-hidden="true">
               <svg class="hub-mascot-sparks" width="44" height="44" viewBox="0 0 44 44" fill="none">
@@ -571,40 +663,14 @@
             </div>
 
             <div class="hub-cards-col">
-              <!-- Top Ornate Green-Felt Wooden Signboard Plaque (Perfectly Centered Above the 4 Cards) -->
-              <div class="hub-plaque-wrap">
-                <svg class="hub-plaque-sparks is-left" width="38" height="36" viewBox="0 0 38 36" fill="none" aria-hidden="true">
-                  <path d="M32 10L18 3" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
-                  <path d="M28 20L10 19" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
-                  <path d="M31 29L19 33" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
-                </svg>
 
-                <div class="hub-plaque">
-                  <div class="hub-plaque-cards" aria-hidden="true">
-                    <svg width="78" height="52" viewBox="0 0 78 52" fill="none">
-                      <g transform="rotate(-14 26 28)">
-                        <rect x="10" y="6" width="30" height="40" rx="5" fill="#FFF9EC" stroke="#4D2912" stroke-width="2.5" />
-                        <path d="M25 16L32 26L25 36L18 26Z" fill="#216E45" />
-                        <path d="M25 21L28.5 26L25 31L21.5 26Z" fill="#FFF9EC" />
-                      </g>
-                      <g transform="rotate(11 50 28)">
-                        <rect x="35" y="5" width="32" height="42" rx="5" fill="#FFF9EC" stroke="#4D2912" stroke-width="2.5" />
-                        <circle cx="51" cy="26" r="7" fill="#C94129" />
-                        <path d="M51 14V17M51 35V38M39 26H42M60 26H63M43 18L45 20M57 32L59 34M59 18L57 20M45 32L43 34" stroke="#C94129" stroke-width="2.2" stroke-linecap="round" />
-                      </g>
-                    </svg>
-                  </div>
-                  <h2 id="hub-heading">Pilih Permainan</h2>
-                </div>
-
-                <svg class="hub-plaque-sparks is-right" width="38" height="36" viewBox="0 0 38 36" fill="none" aria-hidden="true">
-                  <path d="M6 10L20 3" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
-                  <path d="M10 20L28 19" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
-                  <path d="M7 29L19 33" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
-                </svg>
-              </div>
-
-              <div id="hub-games-grid" class="hub-games-grid">
+              <div class="hub-carousel-wrap">
+                <button type="button" id="hub-carousel-prev" class="hub-carousel-nav is-prev" aria-label="Geser daftar permainan ke kiri" hidden>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 18 9 12 15 6"></polyline>
+                  </svg>
+                </button>
+                <div id="hub-games-grid" class="hub-games-grid" role="region" aria-label="Daftar permainan Meja Main (geser menyamping)">
               <!-- Game 1: Meja Memori -->
               <article class="hub-game-card" data-status="live" data-modes="solo local online">
                 <div class="hub-card-inner">
@@ -654,7 +720,50 @@
                 </div>
               </article>
 
-              <!-- Game 2: Urut Kilat -->
+              <!-- Game 2: UNO Klasik -->
+              <article class="hub-game-card" data-status="live" data-modes="solo online">
+                <div class="hub-card-inner">
+                  <span class="hub-card-badge is-live">Siap Main</span>
+                  <div class="hub-card-art" aria-hidden="true">
+                    <svg width="132" height="122" viewBox="0 0 132 122" fill="none">
+                      <circle cx="66" cy="64" r="46" fill="#EFE1C2" />
+                      <g transform="rotate(-17 42 66)">
+                        <rect x="20" y="30" width="42" height="60" rx="8" fill="#C8362B" stroke="#3D2412" stroke-width="3.2" />
+                        <ellipse cx="41" cy="60" rx="13" ry="20" transform="rotate(-18 41 60)" fill="#FFF8EA" />
+                        <text x="41" y="65" text-anchor="middle" fill="#C8362B" font-family="Baloo 2, sans-serif" font-weight="800" font-size="16">+2</text>
+                      </g>
+                      <g transform="rotate(16 90 66)">
+                        <rect x="68" y="30" width="42" height="60" rx="8" fill="#225D94" stroke="#3D2412" stroke-width="3.2" />
+                        <ellipse cx="89" cy="60" rx="13" ry="20" transform="rotate(-18 89 60)" fill="#FFF8EA" />
+                        <text x="89" y="66" text-anchor="middle" fill="#225D94" font-family="Baloo 2, sans-serif" font-weight="800" font-size="20">7</text>
+                      </g>
+                      <g>
+                        <rect x="44" y="23" width="44" height="64" rx="8" fill="#E8A825" stroke="#3D2412" stroke-width="3.4" />
+                        <ellipse cx="66" cy="55" rx="14" ry="21" transform="rotate(-18 66 55)" fill="#FFF8EA" stroke="#3D2412" stroke-width="2" />
+                        <text x="66" y="61" text-anchor="middle" fill="#2B1A0F" font-family="Baloo 2, sans-serif" font-weight="800" font-size="15">UNO</text>
+                      </g>
+                    </svg>
+                  </div>
+                  <div class="hub-card-info">
+                    <h3>UNO Klasik</h3>
+                    <p>Solo vs Bot &middot; Online Room</p>
+                  </div>
+                  <div class="hub-card-actions">
+                    <button type="button" id="hub-play-uno-btn" class="hub-play-pill" aria-label="Buka Lobi UNO Klasik">
+                      <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                        <path d="M3 2L12 7L3 12V2Z" fill="currentColor" />
+                      </svg>
+                    </button>
+                    <div class="hub-room-links">
+                      <button type="button" id="hub-create-uno-btn" class="hub-mini-link">Buat Room</button>
+                      <span aria-hidden="true">&middot;</span>
+                      <button type="button" id="hub-join-uno-btn" class="hub-mini-link">Masuk Kode</button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- Game 3: Urut Kilat -->
               <article class="hub-game-card" data-status="live" data-modes="solo local">
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-live">Siap Main</span>
@@ -729,7 +838,13 @@
                   </div>
                 </div>
               </article>
-            </div>
+                </div>
+                <button type="button" id="hub-carousel-next" class="hub-carousel-nav is-next" aria-label="Geser daftar permainan ke kanan" hidden>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1512,6 +1627,386 @@
           <div class="seq-kbd-hint">Pintasan keyboard: tekan angka <strong>1-9</strong> atau <strong>Panah + Enter</strong></div>
         </div>
       </section>
+
+      <!-- ============================================================
+           VIEW 6: UNO KLASIK SETUP (Solo vs Bot AI / Buat Room / Masuk Room)
+           ============================================================ -->
+      <section id="view-uno-setup" class="desk-shell" aria-labelledby="uno-setup-heading" hidden>
+        <div class="desk-subbar">
+          <button type="button" id="uno-back-hub-btn" class="btn btn-linen-outline btn-compact">
+            &lsaquo; Pilih Game Lain
+          </button>
+          <span class="desk-crumb">Arena Pilih Game / <strong>UNO Klasik</strong></span>
+        </div>
+
+        <div class="game-lobby-header">
+          <div class="game-lobby-title">
+            <span class="game-badge-pill">Lobi Permainan</span>
+            <h2 id="uno-setup-heading">UNO Klasik</h2>
+            <p>Dek resmi 108 kartu dengan aturan Mattel klasik, teriak &amp; tangkap UNO!, tantangan Wild +4, dan opsi Stacking.</p>
+          </div>
+
+          <div class="mode-tabs is-three" role="tablist" aria-label="Pilih mode permainan UNO Klasik">
+            <button type="button" class="mode-tab is-active" role="tab" id="uno-tab-solo" aria-selected="true" data-uno-mode="solo">
+              <strong>Solo vs Bot AI</strong>
+              <span>2-4 Kursi Meja</span>
+            </button>
+            <button type="button" class="mode-tab" role="tab" id="uno-tab-online-create" aria-selected="false" data-uno-mode="online_create">
+              <strong>Buat Room Baru</strong>
+              <span>Host Online (2-4)</span>
+            </button>
+            <button type="button" class="mode-tab" role="tab" id="uno-tab-online-join" aria-selected="false" data-uno-mode="online_join">
+              <strong>Masuk Room</strong>
+              <span>Pakai Kode Teman</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="uno-setup-grid" class="workspace-grid">
+          <div class="pane pane-wood">
+            <form id="uno-local-form" class="setup-form">
+              <div class="pane-card-head">
+                <h3 id="uno-setup-mode-title">Meja Solo vs Bot AI</h3>
+                <p id="uno-setup-mode-desc">Anda duduk di kursi P1 melawan 1 hingga 3 Bot AI dengan jeda tangkap UNO realistis.</p>
+              </div>
+
+              <div class="player-count-row">
+                <span class="field-inline-label">Total Kursi Meja</span>
+                <div id="uno-seat-count-grid" class="mini-pill-group" role="group" aria-label="Jumlah kursi UNO Solo vs Bot">
+                  <button type="button" class="count-pill" data-seats="2">2 Kursi</button>
+                  <button type="button" class="count-pill" data-seats="3">3 Kursi</button>
+                  <button type="button" class="count-pill is-selected" data-seats="4">4 Kursi</button>
+                </div>
+              </div>
+
+              <div class="field player-field is-p1">
+                <label for="uno-input-p1-name">Nama Anda (P1)</label>
+                <input type="text" id="uno-input-p1-name" maxlength="24" placeholder="Nama Anda" autocomplete="off" />
+              </div>
+
+              <div class="match-ticket">
+                <div class="ticket-row">
+                  <span>Mode Skor</span>
+                  <strong id="uno-summary-mode">Quick Match (1 Ronde)</strong>
+                </div>
+                <div class="ticket-row">
+                  <span>Aturan Wild +4</span>
+                  <strong id="uno-summary-wd4">Challenge (Boleh Bluff)</strong>
+                </div>
+                <div class="ticket-row">
+                  <span>Tumpuk (+2/+4)</span>
+                  <strong id="uno-summary-stack">Mati (Klasik Murni)</strong>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" id="uno-start-solo-btn" class="btn btn-brass btn-wide btn-lg">
+                  Mulai Meja UNO
+                </button>
+              </div>
+            </form>
+
+            <div id="uno-create-wrap" class="online-setup" hidden>
+              <form id="uno-create-form" class="setup-form">
+                <div class="pane-card-head">
+                  <span class="room-lock-chip">Room Khusus: UNO Klasik</span>
+                  <h3>Buat Room UNO Online</h3>
+                  <p>Kartu tangan setiap pemain dijamin rahasia di server. Undang 2-4 teman memakai kode atau link undangan.</p>
+                </div>
+
+                <div class="player-count-row">
+                  <span class="field-inline-label">Kapasitas Room</span>
+                  <div id="uno-online-seats-grid" class="mini-pill-group" role="group" aria-label="Kapasitas pemain room UNO">
+                    <button type="button" class="count-pill" data-players="2">2 Orang</button>
+                    <button type="button" class="count-pill" data-players="3">3 Orang</button>
+                    <button type="button" class="count-pill is-selected" data-players="4">4 Orang</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="uno-input-host-name">Nama Anda (Host)</label>
+                  <input type="text" id="uno-input-host-name" maxlength="24" placeholder="Nama Host" autocomplete="off" />
+                </div>
+
+                <div class="skill-toggle-row config-subcard is-skill-card">
+                  <div>
+                    <strong class="block-label">Isi Kursi Kosong dengan Bot</strong>
+                    <span class="block-hint">Jika aktif, Anda bisa langsung mulai meski room belum penuh</span>
+                  </div>
+                  <button type="button" id="uno-bots-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
+                    Bot: Mati
+                  </button>
+                </div>
+
+                <div class="match-ticket">
+                  <div class="ticket-row">
+                    <span>Permainan</span>
+                    <strong>UNO Klasik (Online)</strong>
+                  </div>
+                  <div class="ticket-row">
+                    <span>Aturan Meja</span>
+                    <strong id="uno-create-summary">Quick Match &middot; +4 Challenge &middot; Tumpuk Mati</strong>
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" id="uno-create-room-btn" class="btn btn-brass btn-wide btn-lg">
+                    Buat Room UNO &amp; Dapatkan Kode
+                  </button>
+                </div>
+
+                <p class="switch-mode-note">
+                  Sudah dapat kode dari teman?
+                  <button type="button" id="uno-switch-to-join-btn" class="btn-link">Pindah ke Masuk Room</button>
+                </p>
+              </form>
+            </div>
+          </div>
+
+          <div id="uno-config-pane" class="pane pane-config">
+            <div class="config-subcard is-featured">
+              <div class="block-head">
+                <label class="block-label">Mode Pertandingan</label>
+                <span class="block-hint is-pill">108 Kartu Standar Resmi</span>
+              </div>
+              <div id="uno-mode-grid" class="preset-grid cols-2" role="group" aria-label="Pilih mode skor UNO">
+                <button type="button" class="count-pill is-selected" data-gamemode="quick">
+                  <strong>Quick Match</strong>
+                  <span>1 Ronde Cepat</span>
+                </button>
+                <button type="button" class="count-pill" data-gamemode="points500">
+                  <strong>Klasik 500 Poin</strong>
+                  <span>Akumulasi Ronde</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="config-subcard">
+              <div class="block-head">
+                <label class="block-label">Aturan Wild Draw Four (+4)</label>
+                <span class="block-hint">Mengatur apakah +4 boleh dimainkan sebagai bluff</span>
+              </div>
+              <div id="uno-wd4-grid" class="preset-grid cols-2" role="group" aria-label="Aturan Wild Draw Four">
+                <button type="button" class="count-pill is-selected" data-wd4="challenge">
+                  <strong>Challenge (Bluff)</strong>
+                  <span>Bersalah +4, Gagal +6</span>
+                </button>
+                <button type="button" class="count-pill" data-wd4="strict">
+                  <strong>Strict (Ketat)</strong>
+                  <span>Terkunci jika ada warna sama</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="skill-toggle-row config-subcard is-skill-card">
+              <div>
+                <strong class="block-label">Izinkan Tumpuk / Stacking (+2/+4)</strong>
+                <span class="block-hint">Bawaan Mati (UNO Klasik Murni). Jika nyala, korban bisa membalas +2 atau +4</span>
+              </div>
+              <button type="button" id="uno-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
+                Tumpuk: Mati
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="uno-join-stage" class="join-room-stage" hidden>
+          <div class="join-room-card">
+            <div class="join-room-banner">
+              <span class="room-lock-chip">Khusus Kode Room: UNO Klasik</span>
+              <h3>Masuk ke Room UNO Teman</h3>
+              <p>Masukkan kode 6 karakter yang dibagikan oleh Host <strong>UNO Klasik</strong>. Setiap kartu pemain diamankan oleh token sesi tersendiri.</p>
+            </div>
+
+            <form id="uno-join-form" class="join-room-form-body">
+              <div class="field">
+                <label for="uno-input-guest-name">Nama Tampilan Anda</label>
+                <input type="text" id="uno-input-guest-name" maxlength="24" placeholder="Contoh: Raka" autocomplete="off" />
+              </div>
+
+              <div class="field">
+                <label for="uno-input-room-code">Kode Room UNO (6 Karakter)</label>
+                <input type="text" id="uno-input-room-code" maxlength="8" placeholder="K7M4PQ" class="input-code is-hero-code" autocomplete="off" />
+              </div>
+
+              <button type="submit" id="uno-join-room-btn" class="btn btn-forest btn-wide btn-lg">
+                Masuk ke Room UNO
+              </button>
+            </form>
+
+            <div class="join-room-foot">
+              <span>Belum punya kode room?</span>
+              <button type="button" id="uno-switch-to-create-btn" class="btn-link">Buat Room UNO Baru</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           VIEW 7: UNO ONLINE LOBBY
+           ============================================================ -->
+      <section id="view-uno-lobby" class="desk-shell" aria-labelledby="uno-lobby-heading" hidden>
+        <div class="workspace-grid">
+          <div class="pane pane-wood">
+            <div class="lobby-top">
+              <div>
+                <h2 id="uno-lobby-heading">Ruang Tunggu UNO Online</h2>
+                <span class="online-card-note">Kartu tangan terenkripsi per sesi. Bagikan kode ke teman Anda.</span>
+              </div>
+              <div class="lobby-code-box">
+                <span class="code-label">Kode Room</span>
+                <strong id="uno-lobby-code" class="code-value">------</strong>
+                <div class="code-buttons">
+                  <button type="button" id="uno-copy-code-btn" class="btn btn-wood-quiet btn-compact">Salin Kode</button>
+                  <button type="button" id="uno-copy-link-btn" class="btn btn-wood-quiet btn-compact">Salin Link</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="player-count-row">
+              <span class="field-inline-label">Kapasitas Kursi</span>
+              <div id="uno-lobby-max-players" class="mini-pill-group" role="group" aria-label="Kapasitas kursi room UNO">
+                <button type="button" class="count-pill" data-players="2">2 Orang</button>
+                <button type="button" class="count-pill" data-players="3">3 Orang</button>
+                <button type="button" class="count-pill" data-players="4">4 Orang</button>
+              </div>
+            </div>
+
+            <div id="uno-lobby-players" class="lobby-players"></div>
+
+            <div class="lobby-actions">
+              <button type="button" id="uno-lobby-leave-btn" class="btn btn-wood-outline">Keluar Room</button>
+              <div class="lobby-start-wrap">
+                <span id="uno-lobby-wait-note" class="wait-note">Menunggu pemain...</span>
+                <button type="button" id="uno-lobby-start-btn" class="btn btn-brass" disabled>
+                  Mulai UNO
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane pane-config">
+            <div class="config-subcard is-featured">
+              <div class="block-head">
+                <label class="block-label">Mode Skor</label>
+                <span class="block-hint is-pill">Diatur oleh Host sebelum mulai</span>
+              </div>
+              <div id="uno-lobby-mode-grid" class="preset-grid cols-2" role="group" aria-label="Mode skor UNO room">
+                <button type="button" class="count-pill" data-gamemode="quick">Quick Match</button>
+                <button type="button" class="count-pill" data-gamemode="points500">Klasik 500 Poin</button>
+              </div>
+            </div>
+
+            <div class="config-subcard">
+              <div class="block-head">
+                <label class="block-label">Aturan Wild +4</label>
+              </div>
+              <div id="uno-lobby-wd4-grid" class="preset-grid cols-2" role="group" aria-label="Aturan Wild +4 room">
+                <button type="button" class="count-pill" data-wd4="challenge">Challenge (Bluff)</button>
+                <button type="button" class="count-pill" data-wd4="strict">Strict (Ketat)</button>
+              </div>
+            </div>
+
+            <div class="skill-toggle-row config-subcard is-skill-card">
+              <div>
+                <strong class="block-label">Izinkan Tumpuk (+2/+4)</strong>
+                <span class="block-hint">Bawaan: Mati (UNO Klasik Murni)</span>
+              </div>
+              <button type="button" id="uno-lobby-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
+                Tumpuk: Mati
+              </button>
+            </div>
+
+            <div class="skill-toggle-row config-subcard is-skill-card">
+              <div>
+                <strong class="block-label">Isi Kursi Kosong dengan Bot</strong>
+                <span class="block-hint">Izinkan mulai cepat bersama Bot AI</span>
+              </div>
+              <button type="button" id="uno-lobby-bots-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
+                Bot: Mati
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           VIEW 8: UNO KLASIK PLAY TABLE
+           ============================================================ -->
+      <section id="view-uno-play" class="play-stage" aria-label="Meja permainan UNO Klasik" hidden>
+        <div class="play-topbar">
+          <div class="play-brand">
+            <svg class="brand-svg is-sm" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <rect x="2" y="2" width="28" height="28" rx="7" fill="#1F4536" stroke="#D99B26" stroke-width="2" />
+              <rect x="6" y="7" width="11" height="17" rx="2.5" fill="#C8362B" stroke="#FFF8EA" stroke-width="1.5" />
+              <rect x="15" y="9" width="11" height="17" rx="2.5" fill="#E8A825" stroke="#FFF8EA" stroke-width="1.5" />
+            </svg>
+            <div class="play-meta">
+              <strong class="play-title">UNO Klasik</strong>
+              <span id="uno-play-meta" class="play-subtitle">Solo vs Bot | Quick</span>
+            </div>
+          </div>
+
+          <div class="play-hud-center">
+            <div id="uno-hud-players" class="hud-multi-players"></div>
+          </div>
+
+          <div class="play-actions">
+            <span id="uno-conn-info" class="conn-dot-label" hidden>Langsung</span>
+            <div id="uno-turn-timer-pill" class="turn-timer-pill" hidden>
+              <span id="uno-turn-timer-text">Giliran: 60d</span>
+            </div>
+            <button type="button" id="uno-surrender-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
+            <button type="button" id="uno-restart-btn" class="btn btn-wood-quiet btn-compact">Mulai Ulang</button>
+            <button type="button" id="uno-menu-btn" class="btn btn-wood-quiet btn-compact">Menu</button>
+            <button type="button" id="uno-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">Suara</button>
+            <button type="button" id="uno-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas
+            id="uno-canvas"
+            tabindex="0"
+            role="application"
+            aria-label="Meja permainan UNO Klasik. Gunakan panah kiri dan kanan untuk memilih kartu, Enter atau Spasi untuk memainkan, D untuk ambil kartu, U untuk UNO, dan C untuk tangkap UNO."
+          ></canvas>
+          <div id="uno-callout" class="table-callout" role="status" aria-live="polite" hidden>
+            <span id="uno-callout-text"></span>
+          </div>
+          <div id="uno-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+        </div>
+
+        <div class="play-dock uno-play-dock">
+          <div class="dock-turn-group">
+            <div id="uno-turn-spotlight" class="turn-spotlight is-p1">
+              <span class="turn-dot" aria-hidden="true"></span>
+              <div class="turn-spotlight-text">
+                <strong id="uno-status-title">Giliran Anda</strong>
+                <span id="uno-status-sub">Pilih kartu yang cocok atau ambil 1 kartu</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="uno-action-bar" role="group" aria-label="Aksi permainan UNO">
+            <button type="button" id="uno-draw-btn" class="btn btn-wood-outline uno-act-btn">
+              Ambil 1 Kartu
+            </button>
+            <button type="button" id="uno-play-drawn-btn" class="btn btn-brass uno-act-btn" hidden>
+              Mainkan Kartu Diambil
+            </button>
+            <button type="button" id="uno-keep-drawn-btn" class="btn btn-wood-outline uno-act-btn" hidden>
+              Simpan (Lewat)
+            </button>
+            <button type="button" id="uno-call-btn" class="btn uno-call-btn uno-act-btn" disabled>
+              UNO!
+            </button>
+            <button type="button" id="uno-catch-btn" class="btn uno-catch-btn uno-act-btn" hidden>
+              Tangkap UNO!
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- RULES MODAL -->
@@ -1523,6 +2018,7 @@
         </div>
         <ul class="rules-list">
           <li><strong>Meja Memori (Intip &amp; Waktu Jawab):</strong> Kartu terbuka selama durasi intip awal, lalu tiap giliran memiliki batas waktu berpikir yang langsung direset penuh saat tebakan benar.</li>
+          <li><strong>UNO Klasik (108 Kartu Resmi):</strong> Habiskan seluruh kartu di tangan. Tersedia mode Quick (1 ronde) atau 500 Poin, aturan Wild +4 Challenge (bluff + tantangan) vs Strict, tombol UNO! saat tersisa 2 atau 1 kartu beserta jendela tangkap, dan opsi Tumpuk (+2/+4) yang bawaannya nonaktif.</li>
           <li><strong>3 Skill Acak (dari 12 Skill):</strong> Setiap pemain mendapat 3 skill unik di awal ronde (Radar Pasang, Kilas Meja, Intip Sebaris, Magnet Jodoh, Buka Pasti, Poin Ganda 2x, Tameng Giliran, Tambah Waktu, Seri Instan, Acak Posisi, Curi Poin, dan Tekanan Waktu).</li>
           <li><strong>Main 2 hingga 4 Orang:</strong> Jawaban benar tetap jalan; salah atau waktu habis memindahkan giliran berurutan (P1, P2, P3, P4).</li>
           <li><strong>Urut Kilat:</strong> Hafalkan urutan ubin yang menyala dan ulangi persis. Di mode 2 sampai 4 orang, tiap pemain punya 2 nyawa.</li>
@@ -1670,8 +2166,93 @@
         </div>
       </div>
     </div>
+    <!-- UNO PICK COLOR MODAL -->
+    <div id="uno-color-modal" class="modal-backdrop uno-color-backdrop" role="dialog" aria-modal="true" aria-labelledby="uno-color-title" hidden>
+      <div class="uno-color-tray">
+        <h2 id="uno-color-title" class="sr-only">Pilih Warna Kartu Wild</h2>
+        <div class="uno-color-grid">
+          <button type="button" id="uno-color-red-btn" class="uno-color-btn is-red" data-color="red" aria-label="Pilih warna Merah (tombol 1)">
+            <span class="uno-pick-card-inner" aria-hidden="true">
+              <span class="uno-pick-corner is-tl"><span class="uno-shape-dot is-diamond"></span></span>
+              <span class="uno-pick-oval"></span>
+              <span class="uno-pick-center"><span class="uno-shape-dot is-diamond"></span></span>
+              <span class="uno-pick-corner is-br"><span class="uno-shape-dot is-diamond"></span></span>
+            </span>
+          </button>
+          <button type="button" id="uno-color-yellow-btn" class="uno-color-btn is-yellow" data-color="yellow" aria-label="Pilih warna Kuning (tombol 2)">
+            <span class="uno-pick-card-inner" aria-hidden="true">
+              <span class="uno-pick-corner is-tl"><span class="uno-shape-dot is-circle"></span></span>
+              <span class="uno-pick-oval"></span>
+              <span class="uno-pick-center"><span class="uno-shape-dot is-circle"></span></span>
+              <span class="uno-pick-corner is-br"><span class="uno-shape-dot is-circle"></span></span>
+            </span>
+          </button>
+          <button type="button" id="uno-color-green-btn" class="uno-color-btn is-green" data-color="green" aria-label="Pilih warna Hijau (tombol 3)">
+            <span class="uno-pick-card-inner" aria-hidden="true">
+              <span class="uno-pick-corner is-tl"><span class="uno-shape-dot is-triangle"></span></span>
+              <span class="uno-pick-oval"></span>
+              <span class="uno-pick-center"><span class="uno-shape-dot is-triangle"></span></span>
+              <span class="uno-pick-corner is-br"><span class="uno-shape-dot is-triangle"></span></span>
+            </span>
+          </button>
+          <button type="button" id="uno-color-blue-btn" class="uno-color-btn is-blue" data-color="blue" aria-label="Pilih warna Biru (tombol 4)">
+            <span class="uno-pick-card-inner" aria-hidden="true">
+              <span class="uno-pick-corner is-tl"><span class="uno-shape-dot is-square"></span></span>
+              <span class="uno-pick-oval"></span>
+              <span class="uno-pick-center"><span class="uno-shape-dot is-square"></span></span>
+              <span class="uno-pick-corner is-br"><span class="uno-shape-dot is-square"></span></span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- UNO WILD +4 CHALLENGE MODAL -->
+    <div id="uno-challenge-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uno-challenge-title" hidden>
+      <div class="modal-card modal-sm">
+        <h2 id="uno-challenge-title">Serangan Wild +4!</h2>
+        <p id="uno-challenge-desc" class="modal-subtitle"></p>
+        <div class="uno-challenge-actions">
+          <button type="button" id="uno-challenge-accept-btn" class="btn btn-linen-outline uno-act-btn">
+            Terima (+4 Kartu)
+          </button>
+          <button type="button" id="uno-challenge-bluff-btn" class="btn btn-danger uno-act-btn">
+            Tantang Bluff!
+          </button>
+          <button type="button" id="uno-challenge-stack-btn" class="btn btn-brass uno-act-btn" hidden>
+            Balas Tumpuk (+4)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- UNO RESULT MODAL (ROUND_OVER & GAME_OVER) -->
+    <div id="uno-result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uno-result-title" hidden>
+      <div class="modal-card result-modal-card">
+        <div class="result-hero-banner">
+          <div class="result-trophy-badge" aria-hidden="true">
+            <img src="assets/Bocah%20Chibi/hub-icon-trophy.png" alt="" class="result-trophy-img" width="64" height="64" />
+          </div>
+          <div class="result-hero-copy">
+            <span id="uno-result-mode-badge" class="result-mode-badge">UNO Klasik</span>
+            <h2 id="uno-result-title">Ronde Selesai</h2>
+            <p id="uno-result-subtitle" class="modal-subtitle"></p>
+          </div>
+        </div>
+        <div id="uno-result-summary" class="result-summary"></div>
+        <p id="uno-result-note" class="modal-note" hidden></p>
+        <div class="modal-actions">
+          <button type="button" id="uno-result-menu-btn" class="btn btn-linen-outline">
+            Kembali ke Menu
+          </button>
+          <button type="button" id="uno-result-rematch-btn" class="btn btn-brass">
+            Main Lagi
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script type="module" src="/js/core/app.js?v=16"></script>
+  <script type="module" src="/js/core/app.js?v=17"></script>
 </body>
 </html>
