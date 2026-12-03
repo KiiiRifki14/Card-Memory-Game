@@ -97,11 +97,31 @@ export class UnoOnlineClient {
     this.onRoomState?.(room, this.playerIndex);
   }
 
-  async createRoom({ hostName, maxPlayers = 4, gameMode = 'quick', wildDraw4Rule = 'challenge', allowStacking = false, fillWithBots = false }) {
+  async createRoom({
+    hostName,
+    maxPlayers = 4,
+    gameMode = 'quick',
+    wildDraw4Rule = 'challenge',
+    allowStacking = false,
+    initialHandSize = 7,
+    finishMode = 'first_win',
+    turnSeconds = 20,
+    fillWithBots = false
+  }) {
     const data = await this._request('/api/uno/rooms', {
       method: 'POST',
       useToken: false,
-      body: { hostName, maxPlayers, gameMode, wildDraw4Rule, allowStacking, fillWithBots }
+      body: {
+        hostName,
+        maxPlayers,
+        gameMode,
+        wildDraw4Rule,
+        allowStacking,
+        initialHandSize,
+        finishMode,
+        turnSeconds,
+        fillWithBots
+      }
     });
     this.code = data.room.code;
     this.playerId = data.playerId;
@@ -235,10 +255,29 @@ export class UnoOnlineClient {
     };
   }
 
-  async updateConfig({ maxPlayers, gameMode, wildDraw4Rule, allowStacking, fillWithBots }) {
+  async updateConfig({
+    maxPlayers,
+    gameMode,
+    wildDraw4Rule,
+    allowStacking,
+    initialHandSize,
+    finishMode,
+    turnSeconds,
+    fillWithBots
+  }) {
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/config`, {
       method: 'POST',
-      body: { playerId: this.playerId, maxPlayers, gameMode, wildDraw4Rule, allowStacking, fillWithBots }
+      body: {
+        playerId: this.playerId,
+        maxPlayers,
+        gameMode,
+        wildDraw4Rule,
+        allowStacking,
+        initialHandSize,
+        finishMode,
+        turnSeconds,
+        fillWithBots
+      }
     });
     if (data.room) this._applyRoom(data.room);
     return data.room;

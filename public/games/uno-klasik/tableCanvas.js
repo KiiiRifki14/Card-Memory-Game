@@ -459,9 +459,11 @@ export class UnoTableCanvas {
 
     const fromX = metrics.drawX + metrics.centerCardW / 2;
     const fromY = metrics.pileY + metrics.centerCardH / 2;
-    const cardsPerSeat = 7;
-    const stepMs = activePlayers.length >= 4 ? 36 : 44;
-    const flightDuration = 260;
+    const configuredHand = Math.max(5, Math.min(20, Number(state.config?.initialHandSize) || 7));
+    const cardsPerSeat = Math.min(configuredHand, Math.max(1, ...activePlayers.map((p) => p.cardCount || configuredHand)));
+    const totalDeals = Math.max(1, cardsPerSeat * activePlayers.length);
+    const stepMs = Math.max(14, Math.min(activePlayers.length >= 4 ? 36 : 44, Math.round(1150 / totalDeals)));
+    const flightDuration = cardsPerSeat > 10 ? 220 : 260;
 
     // Deal round-robin starting clockwise from dealerIndex + 1
     const totalPlayers = state.players.length;
@@ -738,6 +740,34 @@ export class UnoTableCanvas {
         break;
       }
 
+      case 'player_finished': {
+        const finId = ev.finishedPlayerId || ev.actorId;
+        const finName = this._getPlayerName(state, finId);
+        const rank = ev.finishRank || 1;
+        const isSelf = finId === this.viewerId;
+        if (finId) {
+          this._setSeatEffect(now, finId, {
+            kind: 'uno',
+            label: `JUARA ${rank}!`,
+            bg: '#2A7A4B',
+            border: '#FFD467',
+            duration: 2100
+          });
+        }
+        this._setCenterBanner(now, {
+          icon: 'uno',
+          title: isSelf ? `ANDA JUARA ${rank}!` : `${finName.toUpperCase()} JUARA ${rank}!`,
+          subtitle: isSelf
+            ? 'Kartu habis! Anda sekarang menonton pemain yang tersisa'
+            : `Kartu habis! Permainan lanjut (${ev.remainingCount || 2} pemain tersisa)`,
+          accent: '#FFD067',
+          bg: 'rgba(22, 74, 46, 0.96)',
+          duration: 2100
+        });
+        this._spawnRipple(now, discardCx, discardCy, '#FFD067', 24, 155, 680);
+        break;
+      }
+
       case 'stack_penalty':
       case 'challenge_accept':
       case 'challenge_fail': {
@@ -939,7 +969,29 @@ export class UnoTableCanvas {
 
   _scrollHand(delta) {
     const hand = this._getViewerHand();
-    if (!hand.length) return;
+    if (!hand.length) {
+      const viewerSeat = state.players?.find((p) => p.id === this.viewerId);
+      if (viewerSeat?.finished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
+        const bw = Math.min(this.width - 48, 390);
+        const bh = 48;
+        const bx = (this.width - bw) / 2;
+        const by = this.height - bh - 24;
+        ctx.save();
+        drawRoundedRect(ctx, bx, by, bw, bh, 16);
+        ctx.fillStyle = 'rgba(21, 70, 44, 0.94)';
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#FFD067';
+        ctx.stroke();
+        ctx.fillStyle = '#FFD067';
+        ctx.font = '800 14.5px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`ANDA JUARA ${viewerSeat.finishRank || 1}! · MENONTON SISA PEMAIN`, bx + bw / 2, by + bh / 2 + 1, bw - 24);
+        ctx.restore();
+      }
+      return;
+    }
     const maxOffset = Math.max(0, hand.length - 1);
     const next = Math.max(0, Math.min(maxOffset, this.handScrollOffset + delta));
     if (next !== this.handScrollOffset) {
@@ -1201,6 +1253,7 @@ export class UnoTableCanvas {
   _drawOpponentSeat(ctx, seat, anchor, { isActiveTurn = false, isVulnerable = false }, now) {
     const p = seat.player;
     const isSurrendered = Boolean(p.surrendered);
+    const isFinished = Boolean(p.finished);
     const slot = anchor.slot || (anchor.compact ? 'mobile_top' : 'top');
     const compact = slot === 'mobile_top';
     const rawEffect = this.seatEffects.get(p.id);
@@ -1208,7 +1261,7 @@ export class UnoTableCanvas {
 
     // Progressive card count while round-start dealing animation is running
     const isDealing = Boolean(this.dealRevealCounts);
-    const displayCount = isSurrendered
+    const displayCount = isSurrendered || isFinished
       ? 0
       : isDealing
         ? Math.min(p.cardCount || 0, this.dealRevealCounts.get(p.id) || 0)
@@ -1228,6 +1281,7 @@ export class UnoTableCanvas {
     const tagName = p.name.length > 13 ? `${p.name.slice(0, 12)}...` : p.name;
     let countLabel = `${displayCount} kartu`;
     if (isSurrendered) countLabel = 'Menyerah';
+    else if (isFinished) countLabel = `Juara ${p.finishRank || 1}`;
     else if (!p.connected && !p.isBot) countLabel = `${displayCount} krt · Off`;
     else if (isActiveTurn && !isDealing) countLabel = compact ? `${displayCount} krt · Jalan${dots}` : `${displayCount} kartu · Jalan${dots}`;
 
@@ -1330,24 +1384,28 @@ export class UnoTableCanvas {
       ctx.stroke();
     }
 
-    // Nameplate pill (Player Name + Total Cards)
+    // Nameplate pill (Player Name + Total Cards / Finish Rank)
     drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 11);
     ctx.fillStyle = isSurrendered
       ? 'rgba(42, 27, 17, 0.78)'
-      : isAlert
-        ? 'rgba(116, 30, 24, 0.94)'
-        : isActiveTurn && !isDealing
-          ? '#3E2716'
-          : 'rgba(24, 15, 9, 0.86)';
+      : isFinished
+        ? 'rgba(27, 82, 52, 0.92)'
+        : isAlert
+          ? 'rgba(116, 30, 24, 0.94)'
+          : isActiveTurn && !isDealing
+            ? '#3E2716'
+            : 'rgba(24, 15, 9, 0.86)';
     ctx.fill();
-    ctx.lineWidth = (isActiveTurn && !isDealing) || effect ? 2.4 : 1.4;
+    ctx.lineWidth = (isActiveTurn && !isDealing) || effect || isFinished ? 2.4 : 1.4;
     ctx.strokeStyle = isAlert
       ? '#FF755D'
-      : isVulnerable
-        ? '#E0523B'
-        : isActiveTurn && !isDealing
-          ? '#F5B83D'
-          : 'rgba(251, 241, 222, 0.28)';
+      : isFinished
+        ? '#FFD067'
+        : isVulnerable
+          ? '#E0523B'
+          : isActiveTurn && !isDealing
+            ? '#F5B83D'
+            : 'rgba(251, 241, 222, 0.28)';
     ctx.stroke();
 
     if (slot === 'top') {
@@ -1614,7 +1672,29 @@ export class UnoTableCanvas {
     const revealedLimit = isDealing ? this.dealRevealCounts.get(this.viewerId) || 0 : rawHand.length;
     const hand = isDealing ? rawHand.slice(0, revealedLimit) : rawHand;
 
-    if (!hand.length) return;
+    if (!hand.length) {
+      const viewerSeat = state.players?.find((p) => p.id === this.viewerId);
+      if (viewerSeat?.finished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
+        const bw = Math.min(this.width - 48, 390);
+        const bh = 48;
+        const bx = (this.width - bw) / 2;
+        const by = this.height - bh - 24;
+        ctx.save();
+        drawRoundedRect(ctx, bx, by, bw, bh, 16);
+        ctx.fillStyle = 'rgba(21, 70, 44, 0.94)';
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = '#FFD067';
+        ctx.stroke();
+        ctx.fillStyle = '#FFD067';
+        ctx.font = '800 14.5px "Baloo 2", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`ANDA JUARA ${viewerSeat.finishRank || 1}! · MENONTON SISA PEMAIN`, bx + bw / 2, by + bh / 2 + 1, bw - 24);
+        ctx.restore();
+      }
+      return;
+    }
 
     const { isMobile, handCardW: cardW, handCardH: cardH } = metrics;
     const playableSet = new Set(isDealing ? [] : state.playableCardIds || []);
@@ -2308,7 +2388,8 @@ export class UnoTableCanvas {
     const isViewerTurn =
       viewerPlayer &&
       state.currentPlayerId === viewerPlayer.id &&
-      !viewerPlayer.surrendered;
+      !viewerPlayer.surrendered &&
+      !viewerPlayer.finished;
     const opponents = this._getRelativeOpponents(state);
 
     // Draw opponent seats
@@ -2320,7 +2401,7 @@ export class UnoTableCanvas {
         opp,
         anchor,
         {
-          isActiveTurn: state.currentPlayerId === opp.player.id && !opp.player.surrendered,
+          isActiveTurn: state.currentPlayerId === opp.player.id && !opp.player.surrendered && !opp.player.finished,
           isVulnerable: state.unoVulnerablePlayerId === opp.player.id
         },
         now

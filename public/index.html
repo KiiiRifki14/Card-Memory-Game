@@ -1631,7 +1631,7 @@
       <!-- ============================================================
            VIEW 6: UNO KLASIK SETUP (Solo vs Bot AI / Buat Room / Masuk Room)
            ============================================================ -->
-      <section id="view-uno-setup" class="desk-shell" aria-labelledby="uno-setup-heading" hidden>
+      <section id="view-uno-setup" class="desk-shell is-uno-desk" aria-labelledby="uno-setup-heading" hidden>
         <div class="desk-subbar">
           <button type="button" id="uno-back-hub-btn" class="btn btn-linen-outline btn-compact">
             &lsaquo; Pilih Game Lain
@@ -1686,8 +1686,16 @@
 
               <div class="match-ticket">
                 <div class="ticket-row">
-                  <span>Mode Skor</span>
-                  <strong id="uno-summary-mode">Quick Match (1 Ronde)</strong>
+                  <span>Kartu Awal</span>
+                  <strong id="uno-summary-hand">7 Kartu / Pemain</strong>
+                </div>
+                <div class="ticket-row">
+                  <span>Akhir Ronde</span>
+                  <strong id="uno-summary-finish">1 Pemenang Cepat</strong>
+                </div>
+                <div class="ticket-row">
+                  <span>Mode &amp; Timer</span>
+                  <strong id="uno-summary-mode">Quick Match · 20d</strong>
                 </div>
                 <div class="ticket-row">
                   <span>Aturan Wild +4</span>
@@ -1695,7 +1703,7 @@
                 </div>
                 <div class="ticket-row">
                   <span>Tumpuk (+2/+4)</span>
-                  <strong id="uno-summary-stack">Mati (Klasik Murni)</strong>
+                  <strong id="uno-summary-stack">Nyala (+2 s/d +25 · 2 Dek)</strong>
                 </div>
               </div>
 
@@ -1763,11 +1771,61 @@
             </div>
           </div>
 
-          <div id="uno-config-pane" class="pane pane-config">
-            <div class="config-subcard is-featured">
+          <div id="uno-config-pane" class="pane pane-config is-uno-compact">
+            <div class="config-subcard is-featured is-span-2">
               <div class="block-head">
-                <label class="block-label">Mode Pertandingan</label>
-                <span class="block-hint is-pill">108 Kartu Standar Resmi</span>
+                <label class="block-label" for="uno-hand-number">Jumlah Kartu Awal per Pemain</label>
+                <span id="uno-hand-summary" class="block-hint is-pill">7 kartu (Standar)</span>
+              </div>
+              <div class="uno-hand-row">
+                <div id="uno-hand-grid" class="preset-grid cols-4" role="group" aria-label="Preset jumlah kartu awal UNO">
+                  <button type="button" class="count-pill is-selected" data-hand="7">
+                    <strong>7</strong>
+                    <span>Standar</span>
+                  </button>
+                  <button type="button" class="count-pill" data-hand="10">
+                    <strong>10</strong>
+                    <span>Seru</span>
+                  </button>
+                  <button type="button" class="count-pill" data-hand="15">
+                    <strong>15</strong>
+                    <span>Panjang</span>
+                  </button>
+                  <button type="button" class="count-pill" data-hand="20">
+                    <strong>20</strong>
+                    <span>Maraton</span>
+                  </button>
+                </div>
+                <div class="custom-slider-row">
+                  <span class="slider-caption">Kustom (5-20)</span>
+                  <input type="range" id="uno-hand-slider" min="5" max="20" step="1" value="7" aria-label="Slider jumlah kartu awal UNO" />
+                  <div class="number-unit">
+                    <input type="number" id="uno-hand-number" min="5" max="20" step="1" value="7" />
+                    <span>kartu</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-subcard">
+              <div class="block-head">
+                <label class="block-label">Akhir Ronde</label>
+              </div>
+              <div id="uno-finish-grid" class="preset-grid cols-2" role="group" aria-label="Pilih aturan akhir ronde UNO">
+                <button type="button" class="count-pill is-selected" data-finish="first_win">
+                  <strong>1 Pemenang</strong>
+                  <span>Langsung selesai</span>
+                </button>
+                <button type="button" class="count-pill" data-finish="last_loser">
+                  <strong>Sisa 1 Kalah</strong>
+                  <span>Hingga 3 juara</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="config-subcard">
+              <div class="block-head">
+                <label class="block-label">Mode Skor</label>
               </div>
               <div id="uno-mode-grid" class="preset-grid cols-2" role="group" aria-label="Pilih mode skor UNO">
                 <button type="button" class="count-pill is-selected" data-gamemode="quick">
@@ -1775,7 +1833,7 @@
                   <span>1 Ronde Cepat</span>
                 </button>
                 <button type="button" class="count-pill" data-gamemode="points500">
-                  <strong>Klasik 500 Poin</strong>
+                  <strong>500 Poin</strong>
                   <span>Akumulasi Ronde</span>
                 </button>
               </div>
@@ -1783,25 +1841,52 @@
 
             <div class="config-subcard">
               <div class="block-head">
-                <label class="block-label">Aturan Wild Draw Four (+4)</label>
-                <span class="block-hint">Mengatur apakah +4 boleh dimainkan sebagai bluff</span>
+                <label class="block-label">Timer Per Giliran</label>
               </div>
-              <div id="uno-wd4-grid" class="preset-grid cols-2" role="group" aria-label="Aturan Wild Draw Four">
-                <button type="button" class="count-pill is-selected" data-wd4="challenge">
-                  <strong>Challenge (Bluff)</strong>
-                  <span>Bersalah +4, Gagal +6</span>
+              <div id="uno-turn-grid" class="preset-grid cols-5" role="group" aria-label="Pilih batas waktu giliran UNO">
+                <button type="button" class="count-pill" data-turn="10">
+                  <strong>10d</strong>
+                  <span>Kilat</span>
                 </button>
-                <button type="button" class="count-pill" data-wd4="strict">
-                  <strong>Strict (Ketat)</strong>
-                  <span>Terkunci jika ada warna sama</span>
+                <button type="button" class="count-pill is-selected" data-turn="20">
+                  <strong>20d</strong>
+                  <span>Standar</span>
+                </button>
+                <button type="button" class="count-pill" data-turn="30">
+                  <strong>30d</strong>
+                  <span>Santai</span>
+                </button>
+                <button type="button" class="count-pill" data-turn="60">
+                  <strong>60d</strong>
+                  <span>Lama</span>
+                </button>
+                <button type="button" class="count-pill" data-turn="0">
+                  <strong>Bebas</strong>
+                  <span>Off</span>
                 </button>
               </div>
             </div>
 
-            <div class="skill-toggle-row config-subcard is-skill-card">
+            <div class="config-subcard">
+              <div class="block-head">
+                <label class="block-label">Aturan Wild +4</label>
+              </div>
+              <div id="uno-wd4-grid" class="preset-grid cols-2" role="group" aria-label="Aturan Wild Draw Four">
+                <button type="button" class="count-pill is-selected" data-wd4="challenge">
+                  <strong>Challenge</strong>
+                  <span>Boleh Bluff</span>
+                </button>
+                <button type="button" class="count-pill" data-wd4="strict">
+                  <strong>Strict</strong>
+                  <span>Terkunci</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="skill-toggle-row config-subcard is-skill-card is-span-2">
               <div>
                 <strong class="block-label">Mode Tumpuk Ekstrem (+6, +8, +10 s/d +25)</strong>
-                <span class="block-hint">Jika nyala, memakai 2 Dek tebal (225 kartu) + kartu +6/+8/+10 yang bisa ditumpuk hingga +25. Matikan untuk 108 kartu klasik murni</span>
+                <span class="block-hint">2 Dek (225 kartu) + kartu +6/+8/+10 hingga +25. Matikan untuk 108 kartu klasik</span>
               </div>
               <button type="button" id="uno-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch is-on" aria-pressed="true">
                 Tumpuk: Nyala
@@ -1845,7 +1930,7 @@
       <!-- ============================================================
            VIEW 7: UNO ONLINE LOBBY
            ============================================================ -->
-      <section id="view-uno-lobby" class="desk-shell" aria-labelledby="uno-lobby-heading" hidden>
+      <section id="view-uno-lobby" class="desk-shell is-uno-desk" aria-labelledby="uno-lobby-heading" hidden>
         <div class="workspace-grid">
           <div class="pane pane-wood">
             <div class="lobby-top">
@@ -1885,15 +1970,60 @@
             </div>
           </div>
 
-          <div class="pane pane-config">
-            <div class="config-subcard is-featured">
+          <div class="pane pane-config is-uno-compact">
+            <div class="config-subcard is-featured is-span-2">
+              <div class="block-head">
+                <label class="block-label" for="uno-lobby-hand-number">Jumlah Kartu Awal</label>
+                <span id="uno-lobby-hand-summary" class="block-hint is-pill">7 kartu / pemain</span>
+              </div>
+              <div class="uno-hand-row">
+                <div id="uno-lobby-hand-grid" class="preset-grid cols-4" role="group" aria-label="Jumlah kartu awal room UNO">
+                  <button type="button" class="count-pill" data-hand="7">7</button>
+                  <button type="button" class="count-pill" data-hand="10">10</button>
+                  <button type="button" class="count-pill" data-hand="15">15</button>
+                  <button type="button" class="count-pill" data-hand="20">20</button>
+                </div>
+                <div class="custom-slider-row">
+                  <span class="slider-caption">Kustom (5-20)</span>
+                  <input type="range" id="uno-lobby-hand-slider" min="5" max="20" step="1" value="7" aria-label="Slider kartu awal room UNO" />
+                  <div class="number-unit">
+                    <input type="number" id="uno-lobby-hand-number" min="5" max="20" step="1" value="7" />
+                    <span>kartu</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="config-subcard">
+              <div class="block-head">
+                <label class="block-label">Akhir Ronde</label>
+              </div>
+              <div id="uno-lobby-finish-grid" class="preset-grid cols-2" role="group" aria-label="Aturan akhir ronde room UNO">
+                <button type="button" class="count-pill" data-finish="first_win">1 Pemenang</button>
+                <button type="button" class="count-pill" data-finish="last_loser">Sisa 1 Kalah</button>
+              </div>
+            </div>
+
+            <div class="config-subcard">
               <div class="block-head">
                 <label class="block-label">Mode Skor</label>
-                <span class="block-hint is-pill">Diatur oleh Host sebelum mulai</span>
               </div>
               <div id="uno-lobby-mode-grid" class="preset-grid cols-2" role="group" aria-label="Mode skor UNO room">
                 <button type="button" class="count-pill" data-gamemode="quick">Quick Match</button>
-                <button type="button" class="count-pill" data-gamemode="points500">Klasik 500 Poin</button>
+                <button type="button" class="count-pill" data-gamemode="points500">500 Poin</button>
+              </div>
+            </div>
+
+            <div class="config-subcard">
+              <div class="block-head">
+                <label class="block-label">Timer Per Giliran</label>
+              </div>
+              <div id="uno-lobby-turn-grid" class="preset-grid cols-5" role="group" aria-label="Timer giliran UNO room">
+                <button type="button" class="count-pill" data-turn="10">10d</button>
+                <button type="button" class="count-pill" data-turn="20">20d</button>
+                <button type="button" class="count-pill" data-turn="30">30d</button>
+                <button type="button" class="count-pill" data-turn="60">60d</button>
+                <button type="button" class="count-pill" data-turn="0">Bebas</button>
               </div>
             </div>
 
@@ -1902,15 +2032,15 @@
                 <label class="block-label">Aturan Wild +4</label>
               </div>
               <div id="uno-lobby-wd4-grid" class="preset-grid cols-2" role="group" aria-label="Aturan Wild +4 room">
-                <button type="button" class="count-pill" data-wd4="challenge">Challenge (Bluff)</button>
-                <button type="button" class="count-pill" data-wd4="strict">Strict (Ketat)</button>
+                <button type="button" class="count-pill" data-wd4="challenge">Challenge</button>
+                <button type="button" class="count-pill" data-wd4="strict">Strict</button>
               </div>
             </div>
 
             <div class="skill-toggle-row config-subcard is-skill-card">
               <div>
-                <strong class="block-label">Tumpuk Ekstrem (+6/+8/+10 s/d +25 &amp; 2 Dek)</strong>
-                <span class="block-hint">Memakai 2 dek kartu tebal + kartu Mega Plus hingga batas +25</span>
+                <strong class="block-label">Tumpuk Ekstrem</strong>
+                <span class="block-hint">2 Dek + hingga +25</span>
               </div>
               <button type="button" id="uno-lobby-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
                 Tumpuk: Mati
@@ -1919,8 +2049,8 @@
 
             <div class="skill-toggle-row config-subcard is-skill-card">
               <div>
-                <strong class="block-label">Isi Kursi Kosong dengan Bot</strong>
-                <span class="block-hint">Izinkan mulai cepat bersama Bot AI</span>
+                <strong class="block-label">Isi Kursi dengan Bot</strong>
+                <span class="block-hint">Mulai cepat bersama Bot</span>
               </div>
               <button type="button" id="uno-lobby-bots-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
                 Bot: Mati

@@ -243,7 +243,10 @@ export class UnoRoomManager {
     this._clearTimer(room, 'autoPenaltyTimer');
 
     // 2. Bot opportunistic catch timer when any player is vulnerable to UNO catch
-    if (state.unoVulnerablePlayerId && state.players.some((p) => p.isBot && !p.surrendered && p.id !== state.unoVulnerablePlayerId)) {
+    if (
+      state.unoVulnerablePlayerId &&
+      state.players.some((p) => p.isBot && !p.surrendered && !p.finished && p.id !== state.unoVulnerablePlayerId)
+    ) {
       if (!room.botCatchTimer) {
         const catchDelay = Math.max(25, Math.min(this.autoPenaltyDelayMs + 350, Math.round(this.autoPenaltyDelayMs * 1.25)));
         const timer = setTimeout(() => {
@@ -253,7 +256,7 @@ export class UnoRoomManager {
           if (this.rooms.get(room.code) !== room) return;
           const vulnId = room.state.unoVulnerablePlayerId;
           if (!vulnId) return;
-          const botCatcher = room.state.players.find((p) => p.isBot && !p.surrendered && p.id !== vulnId);
+          const botCatcher = room.state.players.find((p) => p.isBot && !p.surrendered && !p.finished && p.id !== vulnId);
           if (!botCatcher) return;
           try {
             catchUno(room.state, botCatcher.id, vulnId, this.rng);
@@ -272,7 +275,7 @@ export class UnoRoomManager {
     }
 
     const actor = state.players[state.currentPlayerIndex];
-    if (!actor || actor.surrendered) return;
+    if (!actor || actor.surrendered || actor.finished) return;
 
     const turnKey = `${state.roundNumber}:${state.status}:${state.currentPlayerIndex}:${actor.id}`;
 
@@ -309,7 +312,19 @@ export class UnoRoomManager {
     // 4. Human actor turn timeout (anti-freeze for disconnected/AFK players)
     this._clearTimer(room, 'botTimer');
     room.botTimerKey = '';
-    if (this.turnTimeoutMs <= 0) return;
+    const effectiveTurnTimeoutMs =
+      this.turnTimeoutMs > 0 && this.turnTimeoutMs < 5000
+        ? this.turnTimeoutMs
+        : state.config && Number.isFinite(state.config.turnSeconds)
+          ? state.config.turnSeconds * 1000
+          : this.turnTimeoutMs;
+    if (effectiveTurnTimeoutMs <= 0) {
+      this._clearTimer(room, 'turnTimer');
+      room.turnTimerKey = '';
+      room.turnDurationMs = 0;
+      room.turnEndsAt = null;
+      return;
+    }
 
     if (room.turnTimerKey === turnKey && room.turnTimer) {
       // Same turn state (e.g. an out-of-turn UNO/Catch happened): preserve remaining timer
@@ -318,7 +333,7 @@ export class UnoRoomManager {
 
     this._clearTimer(room, 'turnTimer');
     room.turnTimerKey = turnKey;
-    room.turnDurationMs = Math.max(20, this.turnTimeoutMs);
+    room.turnDurationMs = Math.max(20, effectiveTurnTimeoutMs);
     room.turnEndsAt = Date.now() + room.turnDurationMs;
 
     const timer = setTimeout(() => {
@@ -338,7 +353,7 @@ export class UnoRoomManager {
   _runBotTurn(room) {
     const state = room.state;
     const actor = state.players[state.currentPlayerIndex];
-    if (!actor || !actor.isBot || actor.surrendered) return;
+    if (!actor || !actor.isBot || actor.surrendered || actor.finished) return;
 
     const action = decideBotAction(state, actor.id, this.rng);
     if (!action) return;
@@ -454,7 +469,17 @@ export class UnoRoomManager {
     };
   }
 
-  createRoom({ hostName, maxPlayers = 4, gameMode, wildDraw4Rule, allowStacking, fillWithBots = false } = {}) {
+  createRoom({
+    hostName,
+    maxPlayers = 4,
+    gameMode,
+    wildDraw4Rule,
+    allowStacking,
+    initialHandSize,
+    finishMode,
+    turnSeconds,
+    fillWithBots = false
+  } = {}) {
     if (this.rooms.size >= this.maxRooms) {
       throw new UnoRuleError('Kapasitas room UNO server sedang penuh. Coba lagi nanti.', 503);
     }
@@ -477,7 +502,10 @@ export class UnoRoomManager {
         ...UNO_CONFIG_DEFAULTS,
         gameMode,
         wildDraw4Rule,
-        allowStacking
+        allowStacking,
+        initialHandSize,
+        finishMode,
+        turnSeconds
       })
     });
 
@@ -554,6 +582,8 @@ export class UnoRoomManager {
       hasCalledUno: false,
       score: 0,
       surrendered: false,
+      finished: false,
+      finishRank: null,
       connected: false,
       consecutiveTimeouts: 0
     });
@@ -665,7 +695,19 @@ export class UnoRoomManager {
     return this.serializeForViewer(room, playerId);
   }
 
-  updateConfig({ code, playerId, playerToken, maxPlayers, gameMode, wildDraw4Rule, allowStacking, fillWithBots } = {}) {
+  updateConfig({
+    code,
+    playerId,
+    playerToken,
+    maxPlayers,
+    gameMode,
+    wildDraw4Rule,
+    allowStacking,
+    initialHandSize,
+    finishMode,
+    turnSeconds,
+    fillWithBots
+  } = {}) {
     const room = this._getRoom(code);
     this._requireHost(room, playerId, playerToken);
 
@@ -691,7 +733,10 @@ export class UnoRoomManager {
     room.state.config = normalizeUnoConfig({
       gameMode: gameMode !== undefined ? gameMode : room.state.config.gameMode,
       wildDraw4Rule: wildDraw4Rule !== undefined ? wildDraw4Rule : room.state.config.wildDraw4Rule,
-      allowStacking: allowStacking !== undefined ? allowStacking : room.state.config.allowStacking
+      allowStacking: allowStacking !== undefined ? allowStacking : room.state.config.allowStacking,
+      initialHandSize: initialHandSize !== undefined ? initialHandSize : room.state.config.initialHandSize,
+      finishMode: finishMode !== undefined ? finishMode : room.state.config.finishMode,
+      turnSeconds: turnSeconds !== undefined ? turnSeconds : room.state.config.turnSeconds
     });
 
     room.state.stateVersion += 1;
@@ -721,6 +766,8 @@ export class UnoRoomManager {
           hasCalledUno: false,
           score: 0,
           surrendered: false,
+          finished: false,
+          finishRank: null,
           connected: true,
           consecutiveTimeouts: 0
         });

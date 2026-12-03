@@ -294,6 +294,8 @@ const el = {
   unoLocalForm: document.getElementById('uno-local-form'),
   unoSeatCountGrid: document.getElementById('uno-seat-count-grid'),
   unoInputP1Name: document.getElementById('uno-input-p1-name'),
+  unoSummaryHand: document.getElementById('uno-summary-hand'),
+  unoSummaryFinish: document.getElementById('uno-summary-finish'),
   unoSummaryMode: document.getElementById('uno-summary-mode'),
   unoSummaryWd4: document.getElementById('uno-summary-wd4'),
   unoSummaryStack: document.getElementById('uno-summary-stack'),
@@ -307,7 +309,13 @@ const el = {
   unoCreateRoomBtn: document.getElementById('uno-create-room-btn'),
   unoSwitchToJoinBtn: document.getElementById('uno-switch-to-join-btn'),
 
+  unoHandGrid: document.getElementById('uno-hand-grid'),
+  unoHandSlider: document.getElementById('uno-hand-slider'),
+  unoHandNumber: document.getElementById('uno-hand-number'),
+  unoHandSummary: document.getElementById('uno-hand-summary'),
+  unoFinishGrid: document.getElementById('uno-finish-grid'),
   unoModeGrid: document.getElementById('uno-mode-grid'),
+  unoTurnGrid: document.getElementById('uno-turn-grid'),
   unoWd4Grid: document.getElementById('uno-wd4-grid'),
   unoStackToggle: document.getElementById('uno-stack-toggle'),
 
@@ -326,7 +334,13 @@ const el = {
   unoLobbyLeaveBtn: document.getElementById('uno-lobby-leave-btn'),
   unoLobbyWaitNote: document.getElementById('uno-lobby-wait-note'),
   unoLobbyStartBtn: document.getElementById('uno-lobby-start-btn'),
+  unoLobbyHandGrid: document.getElementById('uno-lobby-hand-grid'),
+  unoLobbyHandSlider: document.getElementById('uno-lobby-hand-slider'),
+  unoLobbyHandNumber: document.getElementById('uno-lobby-hand-number'),
+  unoLobbyHandSummary: document.getElementById('uno-lobby-hand-summary'),
+  unoLobbyFinishGrid: document.getElementById('uno-lobby-finish-grid'),
   unoLobbyModeGrid: document.getElementById('uno-lobby-mode-grid'),
+  unoLobbyTurnGrid: document.getElementById('uno-lobby-turn-grid'),
   unoLobbyWd4Grid: document.getElementById('uno-lobby-wd4-grid'),
   unoLobbyStackToggle: document.getElementById('uno-lobby-stack-toggle'),
   unoLobbyBotsToggle: document.getElementById('uno-lobby-bots-toggle'),
@@ -411,6 +425,9 @@ const appState = {
   unoSetupMode: 'solo', // 'solo' | 'online_create' | 'online_join'
   unoSeatCount: 4,
   unoOnlineSeats: 4,
+  unoInitialHandSize: 7, // 5..20
+  unoFinishMode: 'first_win', // 'first_win' | 'last_loser'
+  unoTurnSeconds: 20, // 0 (bebas) | 10..60
   unoGameMode: 'quick', // 'quick' | 'points500'
   unoWildDraw4Rule: 'challenge', // 'challenge' | 'strict'
   unoAllowStacking: true,
@@ -1408,8 +1425,28 @@ const unoOnlineClient = new UnoOnlineClient({
   }
 });
 
+function normalizeUnoInitialHand(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 7;
+  return Math.max(5, Math.min(20, Math.round(num)));
+}
+
+function normalizeUnoTurnSec(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 20;
+  if (num <= 0) return 0;
+  return Math.max(10, Math.min(60, Math.round(num)));
+}
+
+function formatUnoTurnLabel(sec) {
+  return sec <= 0 ? 'Bebas' : `${sec}d`;
+}
+
 function refreshUnoSetupDisplays() {
-  const modeLabel = appState.unoGameMode === 'points500' ? 'Klasik 500 Poin' : 'Quick Match (1 Ronde)';
+  const handSize = normalizeUnoInitialHand(appState.unoInitialHandSize);
+  const turnSec = normalizeUnoTurnSec(appState.unoTurnSeconds);
+  const finishLabel = appState.unoFinishMode === 'last_loser' ? 'Sampai Sisa 1 Kalah' : '1 Pemenang Cepat';
+  const modeShort = appState.unoGameMode === 'points500' ? '500 Poin' : 'Quick Match';
   const wd4Label = appState.unoWildDraw4Rule === 'strict' ? 'Strict (Ketat)' : 'Challenge (Boleh Bluff)';
   const stackLabel = appState.unoAllowStacking ? 'Nyala (+2 s/d +25 · 2 Dek)' : 'Mati (108 Kartu Klasik)';
 
@@ -1418,8 +1455,22 @@ function refreshUnoSetupDisplays() {
   });
   syncPlayerCountPills(el.unoOnlineSeatsGrid, appState.unoOnlineSeats, false);
 
+  el.unoHandGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.hand) === handSize);
+  });
+  el.unoHandSlider.value = String(handSize);
+  el.unoHandNumber.value = String(handSize);
+  el.unoHandSummary.textContent =
+    handSize === 7 ? '7 kartu (Standar)' : handSize >= 18 ? `${handSize} kartu (Maraton)` : `${handSize} kartu / pemain`;
+
+  el.unoFinishGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.finish === appState.unoFinishMode);
+  });
   el.unoModeGrid.querySelectorAll('.count-pill').forEach((btn) => {
     btn.classList.toggle('is-selected', btn.dataset.gamemode === appState.unoGameMode);
+  });
+  el.unoTurnGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.turn) === turnSec);
   });
   el.unoWd4Grid.querySelectorAll('.count-pill').forEach((btn) => {
     btn.classList.toggle('is-selected', btn.dataset.wd4 === appState.unoWildDraw4Rule);
@@ -1433,12 +1484,14 @@ function refreshUnoSetupDisplays() {
   el.unoBotsToggle.setAttribute('aria-pressed', String(appState.unoFillWithBots));
   el.unoBotsToggle.textContent = appState.unoFillWithBots ? 'Bot: Aktif' : 'Bot: Mati';
 
-  el.unoSummaryMode.textContent = modeLabel;
+  el.unoSummaryHand.textContent = `${handSize} Kartu / Pemain`;
+  el.unoSummaryFinish.textContent = finishLabel;
+  el.unoSummaryMode.textContent = `${modeShort} · ${formatUnoTurnLabel(turnSec)}`;
   el.unoSummaryWd4.textContent = wd4Label;
   el.unoSummaryStack.textContent = stackLabel;
-  el.unoCreateSummary.textContent = `${appState.unoGameMode === 'points500' ? '500 Poin' : 'Quick Match'} · +4 ${
-    appState.unoWildDraw4Rule === 'strict' ? 'Strict' : 'Challenge'
-  } · Tumpuk ${appState.unoAllowStacking ? 'Nyala' : 'Mati'}`;
+  el.unoCreateSummary.textContent = `${handSize} Kartu · ${
+    appState.unoFinishMode === 'last_loser' ? 'Sisa 1 Kalah' : '1 Pemenang'
+  } · ${modeShort} · ${formatUnoTurnLabel(turnSec)} · Tumpuk ${appState.unoAllowStacking ? 'Nyala' : 'Mati'}`;
 }
 
 function switchUnoSetupMode(rawMode) {
@@ -1475,8 +1528,30 @@ function renderUnoLobby(room) {
 
   syncPlayerCountPills(el.unoLobbyMaxPlayers, room.maxPlayers, !isHost, Math.max(2, room.players.length));
 
+  const lobbyHand = normalizeUnoInitialHand(room.config?.initialHandSize ?? 7);
+  const lobbyFinish = room.config?.finishMode === 'last_loser' ? 'last_loser' : 'first_win';
+  const lobbyTurn = normalizeUnoTurnSec(room.config?.turnSeconds ?? 20);
+
+  el.unoLobbyHandGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.hand) === lobbyHand);
+    btn.disabled = !isHost;
+  });
+  el.unoLobbyHandSlider.value = String(lobbyHand);
+  el.unoLobbyHandSlider.disabled = !isHost;
+  el.unoLobbyHandNumber.value = String(lobbyHand);
+  el.unoLobbyHandNumber.disabled = !isHost;
+  el.unoLobbyHandSummary.textContent = `${lobbyHand} kartu / pemain`;
+
+  el.unoLobbyFinishGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.finish === lobbyFinish);
+    btn.disabled = !isHost;
+  });
   el.unoLobbyModeGrid.querySelectorAll('.count-pill').forEach((btn) => {
     btn.classList.toggle('is-selected', btn.dataset.gamemode === room.config?.gameMode);
+    btn.disabled = !isHost;
+  });
+  el.unoLobbyTurnGrid.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.turn) === lobbyTurn);
     btn.disabled = !isHost;
   });
   el.unoLobbyWd4Grid.querySelectorAll('.count-pill').forEach((btn) => {
@@ -1608,14 +1683,17 @@ function renderUnoPlay(state, viewerId) {
   const players = state.players || [];
   const viewerIdx = Math.max(0, players.findIndex((p) => p.id === viewerId));
   const viewer = players[viewerIdx] || players[0];
-  const isViewerTurn = Boolean(viewer && state.currentPlayerId === viewer.id && !viewer.surrendered);
+  const isViewerFinished = Boolean(viewer?.finished);
+  const isViewerTurn = Boolean(viewer && state.currentPlayerId === viewer.id && !viewer.surrendered && !isViewerFinished);
 
   const modeTag = appState.unoActiveMode === 'online' ? `Online · ${state.code}` : 'Solo vs Bot';
   const scoreTag = state.config?.gameMode === 'points500' ? `Ronde ${state.roundNumber} · 500 Poin` : 'Quick Match';
-  el.unoPlayMeta.textContent = `${modeTag} | ${scoreTag}`;
+  const finishTag = state.config?.finishMode === 'last_loser' ? ' · Sisa 1 Kalah' : '';
+  el.unoPlayMeta.textContent = `${modeTag} | ${scoreTag}${finishTag}`;
   el.unoConnInfo.hidden = appState.unoActiveMode !== 'online';
   el.unoRestartBtn.hidden = appState.unoActiveMode === 'online';
-  el.unoSurrenderBtn.hidden = state.status === 'ROUND_OVER' || state.status === 'GAME_OVER' || viewer?.surrendered;
+  el.unoSurrenderBtn.hidden =
+    state.status === 'ROUND_OVER' || state.status === 'GAME_OVER' || viewer?.surrendered || isViewerFinished;
 
   // Player score/count pills in topbar
   const lastEv = state.lastEvent;
@@ -1629,23 +1707,30 @@ function renderUnoPlay(state, viewerId) {
   el.unoHudPlayers.innerHTML = players
     .map((p, idx) => {
       const pClass = `is-p${(idx % 4) + 1}`;
-      const isActive = !p.surrendered && p.id === state.currentPlayerId && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status);
+      const isActive =
+        !p.surrendered &&
+        !p.finished &&
+        p.id === state.currentPlayerId &&
+        ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status);
       const surClass = p.surrendered ? ' is-surrendered' : '';
       const activeClass = isActive ? ' is-active' : '';
       const nameText = p.id === viewerId && p.name.trim().toLowerCase() !== 'anda' ? `${p.name} (Anda)` : p.name;
-      const rightStat =
-        state.config?.gameMode === 'points500'
+      const rightStat = p.finished
+        ? `<strong class="score-num">#${p.finishRank || 1}</strong><span class="pairs-num">selesai</span>`
+        : state.config?.gameMode === 'points500'
           ? `<strong class="score-num">${p.score}</strong><span class="pairs-num">(${p.cardCount} krt)</span>`
           : `<strong class="score-num">${p.cardCount}</strong><span class="pairs-num">kartu</span>`;
       const extraTag = p.surrendered
         ? '<span class="surrender-tag">Keluar</span>'
-        : state.unoVulnerablePlayerId === p.id
-          ? '<span class="surrender-tag">Lupa UNO</span>'
-          : skippedTargetId === p.id && !isActive
-            ? '<span class="skip-tag">Di-Skip</span>'
-            : isActive
-              ? '<span class="turn-live-tag">Jalan</span>'
-              : '';
+        : p.finished
+          ? `<span class="rank-tag is-rank-${Math.min(3, p.finishRank || 1)}">Juara ${p.finishRank || 1}</span>`
+          : state.unoVulnerablePlayerId === p.id
+            ? '<span class="surrender-tag">Lupa UNO</span>'
+            : skippedTargetId === p.id && !isActive
+              ? '<span class="skip-tag">Di-Skip</span>'
+              : isActive
+                ? '<span class="turn-live-tag">Jalan</span>'
+                : '';
       return `
         <div class="score-pill ${pClass}${activeClass}${surClass}">
           <span class="player-badge">P${idx + 1}</span>
@@ -1694,7 +1779,7 @@ function renderUnoPlay(state, viewerId) {
       variant = 'penalty';
     } else if (['draw_pass', 'draw_playable'].includes(ev.type)) {
       variant = 'draw';
-    } else if (['uno_call', 'challenge_success'].includes(ev.type)) {
+    } else if (['uno_call', 'challenge_success', 'player_finished'].includes(ev.type)) {
       variant = 'uno';
     } else if (['wild', 'color_chosen'].includes(ev.type)) {
       variant = 'wild';
@@ -1763,7 +1848,11 @@ function renderUnoPlay(state, viewerId) {
   let subtitle = lastMsgShort
     ? `${activeColorName} (${dirSymbol}) · ${lastMsgShort}`
     : `Warna aktif: ${activeColorName} (${dirSymbol})`;
-  if (state.pendingPenaltyActive) {
+  if (isViewerFinished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
+    const remainingPlaying = players.filter((p) => !p.surrendered && !p.finished).length;
+    title = `Anda Juara ${viewer.finishRank || 1}! (Menonton)`;
+    subtitle = `Giliran ${actor?.name || 'pemain lain'} · Menunggu hingga tersisa 1 pemain kalah (${remainingPlaying} aktif)`;
+  } else if (state.pendingPenaltyActive) {
     title = 'Jendela Tangkap UNO!';
     subtitle = 'Tunggu 2 detik atau tekan Tangkap UNO sekarang!';
   } else if (state.status === 'CHOOSING_COLOR') {
@@ -1832,7 +1921,7 @@ function renderUnoPlay(state, viewerId) {
 
   const vulnId = state.unoVulnerablePlayerId;
   const vulnPlayer = vulnId && vulnId !== viewerId ? players.find((p) => p.id === vulnId) : null;
-  if (vulnPlayer && !viewer?.surrendered) {
+  if (vulnPlayer && !viewer?.surrendered && !isViewerFinished) {
     el.unoCatchBtn.hidden = false;
     el.unoCatchBtn.disabled = false;
     el.unoCatchBtn.textContent = `Tangkap UNO! (${vulnPlayer.name})`;
@@ -1907,16 +1996,27 @@ function openUnoResultModal(state, viewerId) {
 
   const isGameOver = state.status === 'GAME_OVER';
   const isHost = appState.unoActiveMode === 'solo' || state.hostPlayerId === viewerId;
+  const isLastLoser = state.config?.finishMode === 'last_loser';
   const winner = state.players.find((p) => p.id === (isGameOver ? state.winnerId : state.roundWinnerId));
+  const loser = state.loserId ? state.players.find((p) => p.id === state.loserId) : null;
+  const viewerSeat = state.players.find((p) => p.id === viewerId);
   const isSelfWin = winner && winner.id === viewerId;
+  const isSelfLoser = Boolean(isLastLoser && loser && loser.id === viewerId);
 
-  el.unoResultModeBadge.textContent =
+  const modeBadgeBase =
     state.config?.gameMode === 'points500' ? `Mode 500 Poin · Ronde ${state.roundNumber}` : 'Quick Match';
+  el.unoResultModeBadge.textContent = isLastLoser ? `${modeBadgeBase} · Sisa 1 Kalah` : modeBadgeBase;
 
   el.unoResultTitle.textContent = isGameOver
     ? isSelfWin
-      ? 'Anda Juara UNO!'
-      : `${winner?.name || 'Pemain'} Juara UNO!`
+      ? isLastLoser
+        ? 'Anda Juara 1 UNO!'
+        : 'Anda Juara UNO!'
+      : isSelfLoser
+        ? 'Anda Kalah Terakhir!'
+        : isLastLoser && viewerSeat?.finishRank
+          ? `Anda Juara ${viewerSeat.finishRank}! (${winner?.name || 'Pemain'} #1)`
+          : `${winner?.name || 'Pemain'} Juara UNO!`
     : isSelfWin
       ? `Anda Menang Ronde ${state.roundNumber}!`
       : `${winner?.name || 'Pemain'} Menang Ronde ${state.roundNumber}`;
@@ -1925,13 +2025,20 @@ function openUnoResultModal(state, viewerId) {
   el.unoResultSubtitle.textContent = isGameOver
     ? state.config?.gameMode === 'points500'
       ? `Skor akhir mencapai ${winner?.score || 0} poin.`
-      : 'Seluruh kartu di tangan pemenang telah habis.'
+      : isLastLoser && loser
+        ? `${winner?.name || 'Pemain'} finis pertama, sedangkan ${loser.name} menjadi pemain terakhir yang kalah.`
+        : 'Seluruh kartu di tangan pemenang telah habis.'
     : `Ronde ini menambah +${bd?.roundPoints || 0} poin dari sisa kartu lawan. Target kemenangan: 500 poin.`;
 
   const ranked = state.players
     .map((p, idx) => ({ ...p, originalIndex: idx }))
     .sort((a, b) => {
       if (Boolean(a.surrendered) !== Boolean(b.surrendered)) return a.surrendered ? 1 : -1;
+      if (isLastLoser) {
+        const ra = a.finishRank || 99;
+        const rb = b.finishRank || 99;
+        if (ra !== rb) return ra - rb;
+      }
       return b.score - a.score || a.cardCount - b.cardCount;
     });
   const winSet = new Set(winner ? [state.players.findIndex((p) => p.id === winner.id)] : []);
@@ -1960,9 +2067,14 @@ function openUnoResultModal(state, viewerId) {
   }
 
   el.unoResultSummary.innerHTML = `
-    <div class="podium-list">${buildPodiumHtml(ranked, winSet, (p) =>
-      p.surrendered ? 'Keluar / Menyerah' : `${p.cardCount} kartu tersisa`
-    )}</div>
+    <div class="podium-list">${buildPodiumHtml(ranked, winSet, (p) => {
+      if (p.surrendered) return 'Keluar / Menyerah';
+      if (isLastLoser) {
+        if (state.loserId && p.id === state.loserId) return `Kalah Terakhir (${p.cardCount} kartu)`;
+        if (p.finishRank) return `Juara ${p.finishRank} (Habis kartu)`;
+      }
+      return `${p.cardCount} kartu tersisa`;
+    })}</div>
     ${tableHtml}
   `;
 
@@ -3692,10 +3804,40 @@ function init() {
     refreshUnoSetupDisplays();
   });
 
+  bindSliderGroup(
+    el.unoHandGrid,
+    el.unoHandSlider,
+    el.unoHandNumber,
+    'hand',
+    normalizeUnoInitialHand,
+    (handSize) => {
+      appState.unoInitialHandSize = handSize;
+      refreshUnoSetupDisplays();
+    },
+    (previewSize) => {
+      appState.unoInitialHandSize = previewSize;
+      refreshUnoSetupDisplays();
+    }
+  );
+
+  el.unoFinishGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.unoFinishMode = btn.dataset.finish === 'last_loser' ? 'last_loser' : 'first_win';
+    refreshUnoSetupDisplays();
+  });
+
   el.unoModeGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('.count-pill');
     if (!btn) return;
     appState.unoGameMode = btn.dataset.gamemode === 'points500' ? 'points500' : 'quick';
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoTurnGrid.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.unoTurnSeconds = normalizeUnoTurnSec(btn.dataset.turn);
     refreshUnoSetupDisplays();
   });
 
@@ -3738,7 +3880,10 @@ function init() {
       seatCount: appState.unoSeatCount,
       gameMode: appState.unoGameMode,
       wildDraw4Rule: appState.unoWildDraw4Rule,
-      allowStacking: appState.unoAllowStacking
+      allowStacking: appState.unoAllowStacking,
+      initialHandSize: appState.unoInitialHandSize,
+      finishMode: appState.unoFinishMode,
+      turnSeconds: appState.unoTurnSeconds
     });
   });
 
@@ -3756,6 +3901,9 @@ function init() {
         gameMode: appState.unoGameMode,
         wildDraw4Rule: appState.unoWildDraw4Rule,
         allowStacking: appState.unoAllowStacking,
+        initialHandSize: appState.unoInitialHandSize,
+        finishMode: appState.unoFinishMode,
+        turnSeconds: appState.unoTurnSeconds,
         fillWithBots: appState.unoFillWithBots
       });
     } catch (err) {
@@ -3819,11 +3967,50 @@ function init() {
     }
   });
 
+  bindSliderGroup(
+    el.unoLobbyHandGrid,
+    el.unoLobbyHandSlider,
+    el.unoLobbyHandNumber,
+    'hand',
+    normalizeUnoInitialHand,
+    async (handSize) => {
+      if (appState.unoState?.hostPlayerId !== appState.unoState?.viewerPlayerId) return;
+      try {
+        await unoOnlineClient.updateConfig({ initialHandSize: handSize });
+      } catch (err) {
+        showAlert(err.message);
+      }
+    },
+    (previewSize) => {
+      el.unoLobbyHandSummary.textContent = `${previewSize} kartu / pemain`;
+    }
+  );
+
+  el.unoLobbyFinishGrid.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ finishMode: btn.dataset.finish });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
   el.unoLobbyModeGrid.addEventListener('click', async (e) => {
     const btn = e.target.closest('.count-pill');
     if (!btn || btn.disabled) return;
     try {
       await unoOnlineClient.updateConfig({ gameMode: btn.dataset.gamemode });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyTurnGrid.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ turnSeconds: normalizeUnoTurnSec(btn.dataset.turn) });
     } catch (err) {
       showAlert(err.message);
     }
@@ -3881,7 +4068,10 @@ function init() {
       seatCount: appState.unoSeatCount,
       gameMode: appState.unoGameMode,
       wildDraw4Rule: appState.unoWildDraw4Rule,
-      allowStacking: appState.unoAllowStacking
+      allowStacking: appState.unoAllowStacking,
+      initialHandSize: appState.unoInitialHandSize,
+      finishMode: appState.unoFinishMode,
+      turnSeconds: appState.unoTurnSeconds
     });
   });
 
@@ -4034,7 +4224,10 @@ function init() {
           seatCount: appState.unoSeatCount,
           gameMode: appState.unoGameMode,
           wildDraw4Rule: appState.unoWildDraw4Rule,
-          allowStacking: appState.unoAllowStacking
+          allowStacking: appState.unoAllowStacking,
+          initialHandSize: appState.unoInitialHandSize,
+          finishMode: appState.unoFinishMode,
+          turnSeconds: appState.unoTurnSeconds
         });
       }
     }

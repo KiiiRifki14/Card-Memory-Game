@@ -34,6 +34,9 @@ export async function handleUnoRoutes({
       gameMode: body.gameMode,
       wildDraw4Rule: body.wildDraw4Rule,
       allowStacking: body.allowStacking,
+      initialHandSize: body.initialHandSize,
+      finishMode: body.finishMode,
+      turnSeconds: body.turnSeconds,
       fillWithBots: body.fillWithBots
     });
     sendJson(res, 201, result);
@@ -180,6 +183,9 @@ export async function handleUnoRoutes({
       gameMode: body.gameMode,
       wildDraw4Rule: body.wildDraw4Rule,
       allowStacking: body.allowStacking,
+      initialHandSize: body.initialHandSize,
+      finishMode: body.finishMode,
+      turnSeconds: body.turnSeconds,
       fillWithBots: body.fillWithBots
     });
     sendJson(res, 200, { room });

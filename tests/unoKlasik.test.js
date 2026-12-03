@@ -1075,4 +1075,160 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
     assert.equal(allowedRes.called, true);
     assert.equal(st.players[2].hasCalledUno, true);
   });
+
+  it('20. supports custom initialHandSize (5..20) with safe 2-deck scaling and turnSeconds normalization', () => {
+    const matchMax = createUnoMatch({
+      players: [
+        { id: 'p1', name: 'P1' },
+        { id: 'p2', name: 'P2' },
+        { id: 'p3', name: 'P3' },
+        { id: 'p4', name: 'P4' }
+      ],
+      config: { initialHandSize: 99, allowStacking: false, turnSeconds: 0, finishMode: 'last_loser' }
+    });
+    assert.equal(matchMax.config.initialHandSize, 20);
+    assert.equal(matchMax.config.turnSeconds, 0);
+    assert.equal(matchMax.config.finishMode, 'last_loser');
+
+    startUnoRound(matchMax, Math.random);
+    for (const p of matchMax.players) {
+      assert.equal(p.hand.length, 20);
+    }
+    // 4 x 20 = 80 cards > 56 -> auto-scaled to 2 standard decks (216 cards)
+    assert.equal(matchMax.deckCount, 2);
+    assert.equal(matchMax.drawPile.length + matchMax.discardPile.length + 80, 216);
+
+    const matchMin = createUnoMatch({
+      players: [
+        { id: 'p1', name: 'P1' },
+        { id: 'p2', name: 'P2' }
+      ],
+      config: { initialHandSize: 2, turnSeconds: 5 }
+    });
+    assert.equal(matchMin.config.initialHandSize, 5);
+    assert.equal(matchMin.config.turnSeconds, 10);
+  });
+
+  it('21. plays last_loser mode smoothly through 3 winners until 1 final loser remains, then resets cleanly on next round', () => {
+    const st = makePlayingState(
+      [
+        { id: 'p1', hand: [{ id: 'p1-w4', color: 'wild', value: 'wild4' }] },
+        { id: 'p2', hand: [{ id: 'p2-r5', color: 'red', value: '5' }] },
+        {
+          id: 'p3',
+          hand: [
+            { id: 'p3-rrev', color: 'red', value: 'reverse' },
+            { id: 'p3-r7', color: 'red', value: '7' }
+          ]
+        },
+        {
+          id: 'p4',
+          hand: [
+            { id: 'p4-g1', color: 'green', value: '1' },
+            { id: 'p4-b2', color: 'blue', value: '2' }
+          ]
+        }
+      ],
+      {
+        config: { gameMode: 'points500', finishMode: 'last_loser', allowStacking: false, wildDraw4Rule: 'challenge' },
+        topCard: { id: 'top-r3', color: 'red', value: '3' },
+        activeColor: 'red',
+        currentPlayerIndex: 0
+      }
+    );
+    st.drawPile = createUnoDeck({ deckCount: 1 }).slice(0, 30);
+
+    // 1) P1 finishes with Wild +4 -> Juara 1! Game continues, P2 gets +4 and is skipped -> turn moves to P3
+    playCard(st, 'p1', 'p1-w4');
+    assert.equal(st.status, 'PLAYING');
+    assert.equal(st.players[0].finished, true);
+    assert.equal(st.players[0].finishRank, 1);
+    assert.deepEqual(st.finishOrder, ['p1']);
+    assert.equal(st.players[1].hand.length, 5); // 1 + 4 penalty
+    assert.equal(st.currentPlayerIndex, 2); // P3's turn (P2 skipped, P1 finished)
+
+    // Finished P1 cannot draw, call UNO, or catch UNO
+    assert.throws(() => drawOneCard(st, 'p1'), { statusCode: 409 });
+    assert.equal(callUno(st, 'p1').ignored, true);
+
+    // 2) Give P2 back a single Red card and let P2 finish as Juara 2
+    st.players[1].hand = [{ id: 'p2-win', color: 'red', value: '9' }];
+    st.currentPlayerIndex = 1;
+    playCard(st, 'p2', 'p2-win');
+    assert.equal(st.status, 'PLAYING');
+    assert.equal(st.players[1].finished, true);
+    assert.equal(st.players[1].finishRank, 2);
+    assert.deepEqual(st.finishOrder, ['p1', 'p2']);
+    assert.equal(st.currentPlayerIndex, 2); // P3's turn
+
+    // 3) Only 2 playing players left (P3 and P4): Reverse by P3 acts as Skip -> P3 keeps turn!
+    playCard(st, 'p3', 'p3-rrev');
+    assert.equal(st.status, 'PLAYING');
+    assert.equal(st.currentPlayerIndex, 2);
+
+    // 4) P3 plays final card -> Juara 3, P4 is final loser -> ROUND_OVER with P1 as Round Winner!
+    playCard(st, 'p3', 'p3-r7');
+    assert.equal(st.status, 'ROUND_OVER');
+    assert.equal(st.players[2].finished, true);
+    assert.equal(st.players[2].finishRank, 3);
+    assert.equal(st.loserId, 'p4');
+    assert.equal(st.players[3].finishRank, 4);
+    assert.equal(st.roundWinnerId, 'p1');
+    assert.deepEqual(st.finishOrder, ['p1', 'p2', 'p3']);
+
+    // 5) Next round resets finished & finishOrder cleanly for all 4 seats
+    startUnoRound(st, Math.random, { rotateDealer: true });
+    assert.equal(st.status, 'PLAYING');
+    assert.deepEqual(st.finishOrder, []);
+    assert.equal(st.loserId, null);
+    for (const p of st.players) {
+      assert.equal(p.finished, false);
+      assert.equal(p.finishRank, null);
+      assert.equal(p.hand.length, 7);
+    }
+  });
+
+  it('22. syncs custom UNO room rules (initialHandSize, finishMode, turnSeconds) across create, updateConfig, and startGame', () => {
+    const manager = new UnoRoomManager({ turnTimeoutMs: 20_000 });
+    try {
+      const created = manager.createRoom({
+        hostName: 'Host',
+        maxPlayers: 3,
+        gameMode: 'quick',
+        wildDraw4Rule: 'strict',
+        allowStacking: true,
+        initialHandSize: 15,
+        finishMode: 'last_loser',
+        turnSeconds: 30,
+        fillWithBots: true
+      });
+      assert.equal(created.room.config.initialHandSize, 15);
+      assert.equal(created.room.config.finishMode, 'last_loser');
+      assert.equal(created.room.config.turnSeconds, 30);
+
+      const updated = manager.updateConfig({
+        code: created.room.code,
+        playerId: created.playerId,
+        playerToken: created.playerToken,
+        initialHandSize: 20,
+        turnSeconds: 0
+      });
+      assert.equal(updated.config.initialHandSize, 20);
+      assert.equal(updated.config.turnSeconds, 0);
+      assert.equal(updated.config.finishMode, 'last_loser');
+
+      const started = manager.startGame({
+        code: created.room.code,
+        playerId: created.playerId,
+        playerToken: created.playerToken
+      });
+      assert.equal(started.players.length, 3);
+      for (const p of started.players) {
+        assert.equal(p.cardCount, 20);
+      }
+      assert.equal(started.turnDurationMs, 0);
+    } finally {
+      manager.dispose();
+    }
+  });
 });

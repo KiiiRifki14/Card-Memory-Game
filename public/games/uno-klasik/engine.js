@@ -7,6 +7,10 @@ export const UNO_WILD_VALUES = Object.freeze(['wild', 'wild4', 'wild6', 'wild8',
 export const UNO_MEGA_PLUS_VALUES = Object.freeze(['wild6', 'wild8', 'wild10']);
 export const UNO_MAX_STACK_PENALTY = 25;
 export const UNO_POINT_TARGET = 500;
+export const UNO_MIN_INITIAL_HAND = 5;
+export const UNO_MAX_INITIAL_HAND = 20;
+export const UNO_DEFAULT_INITIAL_HAND = 7;
+export const UNO_DEFAULT_TURN_SECONDS = 20;
 
 export const UNO_COLOR_LABELS = Object.freeze({
   red: 'Merah',
@@ -19,7 +23,10 @@ export const UNO_COLOR_LABELS = Object.freeze({
 export const UNO_CONFIG_DEFAULTS = Object.freeze({
   wildDraw4Rule: 'challenge', // 'challenge' | 'strict'
   gameMode: 'quick', // 'quick' | 'points500'
-  allowStacking: false // Default: UNO Klasik Murni (OFF)
+  allowStacking: false, // Default: UNO Klasik Murni (OFF)
+  initialHandSize: UNO_DEFAULT_INITIAL_HAND, // 5..20 kartu awal
+  finishMode: 'first_win', // 'first_win' | 'last_loser'
+  turnSeconds: UNO_DEFAULT_TURN_SECONDS // 0 (tanpa batas) atau 10..60 detik
 });
 
 export class UnoRuleError extends Error {
@@ -36,7 +43,18 @@ export function normalizeUnoConfig(rawConfig = {}) {
   const wildDraw4Rule = src.wildDraw4Rule === 'strict' ? 'strict' : 'challenge';
   const gameMode = src.gameMode === 'points500' ? 'points500' : 'quick';
   const allowStacking = Boolean(src.allowStacking);
-  return { wildDraw4Rule, gameMode, allowStacking };
+  const rawHand = Number(src.initialHandSize);
+  const initialHandSize = Number.isFinite(rawHand)
+    ? Math.max(UNO_MIN_INITIAL_HAND, Math.min(UNO_MAX_INITIAL_HAND, Math.round(rawHand)))
+    : UNO_DEFAULT_INITIAL_HAND;
+  const finishMode = src.finishMode === 'last_loser' ? 'last_loser' : 'first_win';
+  const rawTurn = src.turnSeconds === undefined || src.turnSeconds === null ? UNO_DEFAULT_TURN_SECONDS : Number(src.turnSeconds);
+  const turnSeconds = !Number.isFinite(rawTurn)
+    ? UNO_DEFAULT_TURN_SECONDS
+    : rawTurn <= 0
+      ? 0
+      : Math.max(10, Math.min(60, Math.round(rawTurn)));
+  return { wildDraw4Rule, gameMode, allowStacking, initialHandSize, finishMode, turnSeconds };
 }
 
 export function createUnoDeck({ deckCount = 1, includeMegaPlus = false } = {}) {
@@ -91,6 +109,10 @@ export function shuffleDeck(cards, rng = Math.random) {
   return list;
 }
 
+export function isPlayerPlaying(player) {
+  return Boolean(player && !player.surrendered && !player.finished);
+}
+
 export function getActivePlayerCount(players) {
   if (!Array.isArray(players)) return 0;
   let count = 0;
@@ -100,17 +122,26 @@ export function getActivePlayerCount(players) {
   return count;
 }
 
+export function getPlayingPlayerCount(players) {
+  if (!Array.isArray(players)) return 0;
+  let count = 0;
+  for (const p of players) {
+    if (isPlayerPlaying(p)) count += 1;
+  }
+  return count;
+}
+
 export function getNextPlayerIndex(players, fromIndex, direction = 1, steps = 1) {
   const total = Array.isArray(players) ? players.length : 0;
   if (total === 0) return 0;
-  const activeCount = getActivePlayerCount(players);
-  if (activeCount === 0) return 0;
+  const playingCount = getPlayingPlayerCount(players);
+  if (playingCount === 0) return 0;
 
   const dir = direction >= 0 ? 1 : -1;
   let idx = ((Number(fromIndex) || 0) % total + total) % total;
 
   if (steps <= 0) {
-    if (!players[idx]?.surrendered) return idx;
+    if (isPlayerPlaying(players[idx])) return idx;
     steps = 1;
   }
 
@@ -118,7 +149,7 @@ export function getNextPlayerIndex(players, fromIndex, direction = 1, steps = 1)
   let guard = total * (steps + 2);
   while (remaining > 0 && guard > 0) {
     idx = ((idx + dir) % total + total) % total;
-    if (!players[idx]?.surrendered) {
+    if (isPlayerPlaying(players[idx])) {
       remaining -= 1;
     }
     guard -= 1;
@@ -293,12 +324,12 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
   if (
     state.config.gameMode === 'points500' &&
     lastPlusAmt > 0 &&
-    getActivePlayerCount(state.players) >= 2
+    getPlayingPlayerCount(state.players) >= 1
   ) {
     const drawCount = extraPenaltyBeforeScore > 0 ? extraPenaltyBeforeScore : lastPlusAmt;
     const victimIdx = getNextPlayerIndex(state.players, winnerIdx, state.direction, 1);
     const victim = state.players[victimIdx];
-    if (victim && victim.id !== winner.id) {
+    if (victim && victim.id !== winner.id && isPlayerPlaying(victim)) {
       const drawn = drawCardsFromPile(state, victim, drawCount, rng);
       penaltyApplied = { victimId: victim.id, victimName: victim.name, drawnCount: drawn.length };
     }
@@ -307,7 +338,7 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
   let roundPoints = 0;
   for (let i = 0; i < state.players.length; i += 1) {
     const p = state.players[i];
-    if (i === winnerIdx || p.surrendered) continue;
+    if (i === winnerIdx || p.surrendered || p.finished) continue;
     roundPoints += calculateHandPoints(p.hand);
   }
 
@@ -317,10 +348,15 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
     winner.score += 1;
   }
 
+  const loserPlayer = state.loserId ? state.players.find((p) => p.id === state.loserId) : null;
+
   state.lastRoundBreakdown = {
     roundNumber: state.roundNumber,
     winnerId: winner.id,
     winnerName: winner.name,
+    loserId: state.loserId || null,
+    loserName: loserPlayer ? loserPlayer.name : null,
+    finishOrder: [...(state.finishOrder || [])],
     roundPoints,
     totalScore: winner.score,
     penaltyApplied,
@@ -329,8 +365,11 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
       name: p.name,
       isBot: Boolean(p.isBot),
       surrendered: Boolean(p.surrendered),
+      finished: Boolean(p.finished),
+      finishRank: p.finishRank || null,
+      isLoser: Boolean(state.loserId && p.id === state.loserId),
       cardsLeft: p.hand.length,
-      handPoints: p.id === winner.id || p.surrendered ? 0 : calculateHandPoints(p.hand),
+      handPoints: p.id === winner.id || p.surrendered || p.finished ? 0 : calculateHandPoints(p.hand),
       totalScore: p.score
     }))
   };
@@ -346,6 +385,7 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
   state.challengeEligible = false;
   state.roundWinnerId = winner.id;
 
+  const isLastLoser = state.config.finishMode === 'last_loser';
   if (state.config.gameMode === 'quick' || winner.score >= UNO_POINT_TARGET) {
     state.status = 'GAME_OVER';
     state.winnerId = winner.id;
@@ -355,7 +395,9 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
       winner.id,
       state.config.gameMode === 'points500'
         ? `${winner.name} menang pertandingan UNO dengan ${winner.score} poin!`
-        : `${winner.name} menghabiskan kartu dan memenangkan UNO!`
+        : isLastLoser && loserPlayer
+          ? `Ronde selesai! ${winner.name} Juara 1, ${loserPlayer.name} kalah terakhir.`
+          : `${winner.name} menghabiskan kartu dan memenangkan UNO!`
     );
   } else {
     state.status = 'ROUND_OVER';
@@ -364,7 +406,9 @@ function finishRoundWin(state, winnerIdx, lastCard, { extraPenaltyBeforeScore = 
       state,
       'round_over',
       winner.id,
-      `${winner.name} memenangkan Ronde ${state.roundNumber} (+${roundPoints} poin, total ${winner.score}/500).`
+      isLastLoser && loserPlayer
+        ? `Ronde ${state.roundNumber} selesai! ${winner.name} Juara 1 (+${roundPoints} poin), ${loserPlayer.name} terakhir.`
+        : `${winner.name} memenangkan Ronde ${state.roundNumber} (+${roundPoints} poin, total ${winner.score}/500).`
     );
   }
 
@@ -381,6 +425,8 @@ export function createUnoMatch({ players = [], config = {}, dealerIndex = null }
     hasCalledUno: false,
     score: 0,
     surrendered: false,
+    finished: false,
+    finishRank: null,
     connected: p.connected !== undefined ? Boolean(p.connected) : true,
     consecutiveTimeouts: 0
   }));
@@ -411,6 +457,8 @@ export function createUnoMatch({ players = [], config = {}, dealerIndex = null }
     pendingChallenge: null,
     pendingAutoPenalty: null,
     _pendingWild4Meta: null,
+    finishOrder: [],
+    loserId: null,
     winnerId: null,
     roundWinnerId: null,
     lastRoundBreakdown: null,
@@ -439,6 +487,8 @@ export function resetMatchToLobby(state) {
   state.pendingChallenge = null;
   state.pendingAutoPenalty = null;
   state._pendingWild4Meta = null;
+  state.finishOrder = [];
+  state.loserId = null;
   state.winnerId = null;
   state.roundWinnerId = null;
   state.lastRoundBreakdown = null;
@@ -448,6 +498,8 @@ export function resetMatchToLobby(state) {
     p.hasCalledUno = false;
     p.score = 0;
     p.surrendered = false;
+    p.finished = false;
+    p.finishRank = null;
     p.consecutiveTimeouts = 0;
   }
 
@@ -462,6 +514,14 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
     throw new UnoRuleError('Minimal 2 pemain aktif untuk memulai UNO.', 400);
   }
 
+  // Reset per-round finished state BEFORE resolving next dealer!
+  for (const p of state.players) {
+    p.hand = [];
+    p.hasCalledUno = false;
+    p.finished = false;
+    p.finishRank = null;
+  }
+
   state.roundNumber = (state.roundNumber || 0) + 1;
   state.dealerIndex = resolveDealerForRound(state.players, state.dealerIndex, rotateDealer);
   state.direction = 1;
@@ -474,23 +534,21 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
   state.pendingChallenge = null;
   state.pendingAutoPenalty = null;
   state._pendingWild4Meta = null;
+  state.finishOrder = [];
+  state.loserId = null;
   state.winnerId = null;
   state.roundWinnerId = null;
 
-  for (const p of state.players) {
-    p.hand = [];
-    p.hasCalledUno = false;
-  }
-
+  const initialHandSize = state.config?.initialHandSize || UNO_DEFAULT_INITIAL_HAND;
   const useMultiDeck = Boolean(state.config?.allowStacking);
-  state.deckCount = useMultiDeck ? 2 : 1;
+  state.deckCount = useMultiDeck || activeCount * initialHandSize > 56 ? 2 : 1;
   let deck = shuffleDeck(
     createUnoDeck({ deckCount: state.deckCount, includeMegaPlus: useMultiDeck }),
     rng
   );
 
-  // Deal 7 cards only to active (!surrendered) players
-  for (let c = 0; c < 7; c += 1) {
+  // Deal initialHandSize cards (5..20) only to active (!surrendered) players
+  for (let c = 0; c < initialHandSize; c += 1) {
     let idx = state.dealerIndex;
     for (let step = 0; step < state.players.length; step += 1) {
       idx = (idx + 1) % state.players.length;
@@ -618,6 +676,9 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
   if (player.surrendered) {
     throw new UnoRuleError('Anda sudah menyerah pada ronde ini.', 403, 'PLAYER_SURRENDERED');
   }
+  if (player.finished) {
+    throw new UnoRuleError('Anda sudah menyelesaikan kartu pada ronde ini.', 403, 'PLAYER_FINISHED');
+  }
 
   const cardIndex = player.hand.findIndex((c) => c.id === cardId);
   if (cardIndex === -1) {
@@ -656,8 +717,103 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
   player.hand.splice(cardIndex, 1);
   state.discardPile.push(card);
 
-  // Bagian 10.B.4: Check win BEFORE color choice or Challenge
+  // Bagian 10.B.4: Check win / podium finish BEFORE color choice or Challenge
   if (player.hand.length === 0) {
+    const isLastLoserMode = state.config.finishMode === 'last_loser';
+    const otherPlayingCount = state.players.filter((p, idx) => idx !== pIdx && isPlayerPlaying(p)).length;
+
+    if (isLastLoserMode) {
+      if (!Array.isArray(state.finishOrder)) state.finishOrder = [];
+      player.finished = true;
+      player.hasCalledUno = false;
+      player.finishRank = state.finishOrder.length + 1;
+      state.finishOrder.push(player.id);
+      if (state.unoVulnerablePlayerId === player.id) {
+        state.unoVulnerablePlayerId = null;
+      }
+
+      if (otherPlayingCount >= 2) {
+        // Round continues until only 1 loser remains!
+        const plusAmt = getDrawCardAmount(card);
+        if (card.color === 'wild') {
+          state.activeColor = state.activeColor || 'red';
+          if (plusAmt > 0) {
+            const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+            const victim = state.players[victimIdx];
+            if (state.config.allowStacking) {
+              state.isStackingActive = true;
+              state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt);
+              state.challengeEligible = false;
+              state.currentPlayerIndex = victimIdx;
+            } else {
+              drawCardsFromPile(state, victim, plusAmt, rng);
+              state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
+            }
+          } else {
+            state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+          }
+        } else {
+          state.activeColor = card.color;
+          if (card.value === 'skip') {
+            state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
+          } else if (card.value === 'reverse') {
+            state.direction *= -1;
+            state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+          } else if (card.value === 'draw2') {
+            const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+            const victim = state.players[victimIdx];
+            if (state.config.allowStacking) {
+              state.isStackingActive = true;
+              state.pendingDrawCount = Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 2);
+              state.challengeEligible = false;
+              state.currentPlayerIndex = victimIdx;
+            } else {
+              drawCardsFromPile(state, victim, 2, rng);
+              state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
+            }
+          } else {
+            state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+          }
+        }
+        state.status = 'PLAYING';
+        recordEvent(
+          state,
+          'player_finished',
+          player.id,
+          `${player.name} habis kartu dan meraih Juara ${player.finishRank}! Permainan lanjut (${otherPlayingCount} pemain tersisa).`,
+          {
+            finishedPlayerId: player.id,
+            finishRank: player.finishRank,
+            remainingCount: otherPlayingCount,
+            cardValue: card.value,
+            color: state.activeColor
+          }
+        );
+        bumpVersion(state);
+        return state;
+      }
+
+      // Only 1 playing player left -> mark them as final loser and finish round!
+      const lastRemaining = state.players.find((p) => isPlayerPlaying(p)) || null;
+      if (lastRemaining) {
+        state.loserId = lastRemaining.id;
+        lastRemaining.finishRank = state.finishOrder.length + 1;
+      }
+      const firstWinnerIdx = state.players.findIndex((p) => p.id === state.finishOrder[0]);
+      const plusAmt = getDrawCardAmount(card);
+      const extraPenalty =
+        state.isStackingActive && plusAmt > 0
+          ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
+          : 0;
+      return finishRoundWin(
+        state,
+        firstWinnerIdx !== -1 ? firstWinnerIdx : pIdx,
+        card,
+        { extraPenaltyBeforeScore: extraPenalty },
+        rng
+      );
+    }
+
     const plusAmt = getDrawCardAmount(card);
     const extraPenalty =
       state.isStackingActive && plusAmt > 0
@@ -705,8 +861,8 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       { cardValue: 'skip', skippedPlayerId: state.players[skippedIdx].id }
     );
   } else if (card.value === 'reverse') {
-    const activeCount = getActivePlayerCount(state.players);
-    if (activeCount === 2) {
+    const playingCount = getPlayingPlayerCount(state.players);
+    if (playingCount === 2) {
       const skippedIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
       const nextIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 2);
       state.currentPlayerIndex = nextIdx;
@@ -961,7 +1117,7 @@ export function executePendingAutoPenalty(state, rng = Math.random) {
   const victim = victimIdx !== -1 ? state.players[victimIdx] : null;
   const offender = offenderIdx !== -1 ? state.players[offenderIdx] : null;
 
-  if (victim && !victim.surrendered) {
+  if (victim && isPlayerPlaying(victim)) {
     drawCardsFromPile(state, victim, pending.count, rng);
     state.currentPlayerIndex = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
     recordEvent(
@@ -995,6 +1151,9 @@ export function drawOneCard(state, playerId, rng = Math.random) {
   const player = state.players[pIdx];
   if (player.surrendered) {
     throw new UnoRuleError('Anda sudah menyerah pada ronde ini.', 403, 'PLAYER_SURRENDERED');
+  }
+  if (player.finished) {
+    throw new UnoRuleError('Anda sudah menyelesaikan kartu pada ronde ini.', 403, 'PLAYER_FINISHED');
   }
 
   player.consecutiveTimeouts = 0;
@@ -1229,7 +1388,7 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
 export function callUno(state, playerId) {
   const pIdx = ensurePlayerIndex(state, playerId);
   const player = state.players[pIdx];
-  if (player.surrendered) {
+  if (player.surrendered || player.finished) {
     return { state, called: false, ignored: true };
   }
 
@@ -1267,8 +1426,8 @@ export function callUno(state, playerId) {
 export function catchUno(state, catcherId, targetId = null, rng = Math.random) {
   const catcherIdx = ensurePlayerIndex(state, catcherId);
   const catcher = state.players[catcherIdx];
-  if (catcher.surrendered) {
-    throw new UnoRuleError('Pemain yang sudah menyerah tidak bisa menangkap UNO.', 403, 'PLAYER_SURRENDERED');
+  if (catcher.surrendered || catcher.finished) {
+    throw new UnoRuleError('Pemain yang sudah keluar atau selesai tidak bisa menangkap UNO.', 403, 'PLAYER_SURRENDERED');
   }
 
   const vulnerableId = state.unoVulnerablePlayerId;
@@ -1304,7 +1463,7 @@ export function catchUno(state, catcherId, targetId = null, rng = Math.random) {
 export function surrenderPlayer(state, playerId, rng = Math.random) {
   const pIdx = ensurePlayerIndex(state, playerId);
   const player = state.players[pIdx];
-  if (player.surrendered) return state;
+  if (player.surrendered || player.finished) return state;
 
   player.surrendered = true;
   player.hasCalledUno = false;
@@ -1328,9 +1487,20 @@ export function surrenderPlayer(state, playerId, rng = Math.random) {
     state.pendingAutoPenalty = null;
   }
 
-  const remainingActive = getActivePlayerCount(state.players);
-  if (remainingActive <= 1) {
-    const survivor = state.players.find((p) => !p.surrendered) || null;
+  const remainingPlaying = getPlayingPlayerCount(state.players);
+  if (remainingPlaying <= 1) {
+    const lastPlaying = state.players.find((p) => isPlayerPlaying(p)) || null;
+    if (Array.isArray(state.finishOrder) && state.finishOrder.length > 0) {
+      if (lastPlaying) {
+        state.loserId = lastPlaying.id;
+        lastPlaying.finishRank = state.finishOrder.length + 1;
+      }
+      const winnerIdx = state.players.findIndex((p) => p.id === state.finishOrder[0]);
+      if (winnerIdx !== -1) {
+        return finishRoundWin(state, winnerIdx, null, {}, rng);
+      }
+    }
+    const survivor = lastPlaying;
     state.status = 'GAME_OVER';
     state.winnerId = survivor ? survivor.id : null;
     state.roundWinnerId = state.winnerId;
@@ -1374,7 +1544,7 @@ export function surrenderPlayer(state, playerId, rng = Math.random) {
     } else if (ch.offenderId === playerId) {
       // Offender forfeited: cancel penalty & let victim play normally
       state.currentPlayerIndex =
-        victimIdx !== -1 && !state.players[victimIdx].surrendered
+        victimIdx !== -1 && isPlayerPlaying(state.players[victimIdx])
           ? victimIdx
           : getNextPlayerIndex(state.players, pIdx, state.direction, 1);
       recordEvent(
@@ -1424,7 +1594,7 @@ export function timeoutPlayerTurn(state, playerId, rng = Math.random, { deferAut
   }
 
   const player = state.players[pIdx];
-  if (!player || player.surrendered) {
+  if (!player || player.surrendered || player.finished) {
     return state;
   }
 
@@ -1639,7 +1809,8 @@ export function sanitizeViewerState(state, viewerId = null) {
   const isViewerTurn =
     viewerPlayer &&
     state.players[state.currentPlayerIndex]?.id === viewerPlayer.id &&
-    !viewerPlayer.surrendered;
+    !viewerPlayer.surrendered &&
+    !viewerPlayer.finished;
 
   const playableCardIds =
     viewerPlayer && state.status === 'PLAYING' && isViewerTurn && !state.pendingAutoPenalty
@@ -1680,6 +1851,8 @@ export function sanitizeViewerState(state, viewerId = null) {
     topCard: topCard ? { id: topCard.id, color: topCard.color, value: topCard.value } : null,
     recentDiscards,
     playableCardIds,
+    finishOrder: [...(state.finishOrder || [])],
+    loserId: state.loserId || null,
     winnerId: state.winnerId,
     roundWinnerId: state.roundWinnerId,
     lastRoundBreakdown: state.lastRoundBreakdown,
@@ -1695,6 +1868,8 @@ export function sanitizeViewerState(state, viewerId = null) {
         hasCalledUno: Boolean(p.hasCalledUno),
         score: p.score,
         surrendered: Boolean(p.surrendered),
+        finished: Boolean(p.finished),
+        finishRank: p.finishRank || null,
         connected: Boolean(p.connected)
       };
       if (viewerId && p.id === viewerId) {
