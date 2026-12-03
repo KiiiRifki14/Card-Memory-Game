@@ -2806,14 +2806,42 @@ input:disabled {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* Compact zero-scroll UNO Setup & Online Lobby layout */
+/* Compact zero-scroll UNO Setup & Online Lobby layout with Cozy Tavern Background */
 .desk-shell.is-uno-desk {
-  padding: 8px clamp(16px, 2.5vw, 40px) 12px;
-  gap: 8px;
+  width: 100%;
+  max-width: none;
+  min-height: calc(100dvh - 64px);
+  margin: 0;
+  padding: 12px max(20px, calc((100vw - 1380px) / 2)) 16px;
+  gap: 10px;
+  background:
+    linear-gradient(180deg, rgba(24, 13, 6, 0.42) 0%, rgba(24, 13, 6, 0.24) 48%, rgba(16, 26, 18, 0.42) 100%),
+    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=2') center bottom / cover no-repeat;
+  background-color: #2B170A;
+}
+
+.desk-shell.is-uno-desk .desk-subbar .btn-linen-outline {
+  background: rgba(251, 244, 232, 0.92);
+  border-color: rgba(232, 184, 75, 0.55);
+}
+
+.desk-shell.is-uno-desk .desk-crumb {
+  color: #F2E2C9;
+  text-shadow: 0 1px 4px rgba(15, 7, 2, 0.65);
+}
+
+.desk-shell.is-uno-desk .desk-crumb strong {
+  color: #FFE082;
 }
 
 .desk-shell.is-uno-desk .game-lobby-header {
-  padding: 10px 18px;
+  padding: 12px 20px;
+  background: linear-gradient(180deg, rgba(66, 38, 19, 0.94) 0%, rgba(44, 24, 11, 0.96) 100%);
+  border: 1.5px solid rgba(232, 184, 75, 0.52);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 224, 130, 0.14),
+    0 12px 28px rgba(14, 7, 2, 0.42);
+  backdrop-filter: blur(8px);
 }
 
 .desk-shell.is-uno-desk .game-lobby-header h2 {
@@ -2822,12 +2850,59 @@ input:disabled {
 }
 
 .desk-shell.is-uno-desk .workspace-grid {
-  gap: 14px;
+  gap: 16px;
+  align-items: start;
 }
 
 .desk-shell.is-uno-desk .pane-wood {
-  padding: 14px 18px;
+  padding: 16px 20px;
+  gap: 12px;
+  background: linear-gradient(180deg, rgba(64, 37, 19, 0.93) 0%, rgba(41, 23, 11, 0.96) 100%);
+  border: 1.5px solid rgba(232, 184, 75, 0.5);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 224, 130, 0.14),
+    0 14px 32px rgba(14, 7, 2, 0.46);
+  backdrop-filter: blur(8px);
+}
+
+.desk-shell.is-uno-desk .pane-config {
+  background: rgba(252, 246, 234, 0.96);
+  border: 1.5px solid rgba(232, 184, 75, 0.48);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.65),
+    0 14px 32px rgba(14, 7, 2, 0.36);
+  backdrop-filter: blur(8px);
+}
+
+.desk-shell.is-uno-desk .player-count-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.desk-shell.is-uno-desk .player-count-row .mini-pill-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.desk-shell.is-uno-desk .player-count-row .count-pill {
+  width: 100%;
+  justify-content: center;
+}
+
+.desk-shell.is-uno-desk .lobby-actions {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 224, 130, 0.16);
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.desk-shell.is-uno-desk .lobby-start-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .desk-shell.is-uno-desk .setup-form {

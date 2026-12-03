@@ -1601,25 +1601,21 @@ function renderUnoLobby(room) {
     const pClass = `is-p${i + 1}`;
     if (p) {
       const isSeatHost = p.id === room.hostPlayerId;
-      const roleTag = isSeatHost ? 'Host' : p.isBot ? 'Bot AI' : 'Tamu';
       const selfTag = p.id === room.viewerPlayerId && p.name.trim().toLowerCase() !== 'anda' ? ' (Anda)' : '';
       const isSeatReady = isSeatHost || p.isBot || Boolean(p.ready);
-      const readyBadge = isSeatHost
-        ? '<span class="seat-ready-chip is-host">Host</span>'
-        : isSeatReady
-          ? '<span class="seat-ready-chip is-ready">Siap</span>'
-          : '<span class="seat-ready-chip is-waiting">Belum Siap</span>';
+      const statusText = isSeatHost ? 'Host · Siap' : p.isBot ? 'Bot AI' : isSeatReady ? 'Siap' : 'Belum Siap';
+      const statusChipClass = isSeatHost ? 'is-host' : isSeatReady ? 'is-ready' : 'is-waiting';
       const kickBtn =
         isHost && !isSeatHost
           ? `<button type="button" class="seat-kick-btn" data-kick-id="${escapeHtml(p.id)}" title="Keluarkan ${escapeHtml(p.name)} dari room">Kick</button>`
           : '';
-      const dotClass = p.connected || p.isBot ? 'is-online' : 'is-ready';
+      const dotClass = isSeatReady ? 'is-online' : 'is-ready';
       slots.push(`
         <div class="lobby-seat is-filled ${pClass}">
           <span class="seat-badge">P${i + 1}</span>
           <div class="seat-meta">
             <strong>${escapeHtml(p.name)}${selfTag}</strong>
-            <span><i class="seat-dot ${dotClass}" aria-hidden="true"></i>${roleTag} ${readyBadge}</span>
+            <span><i class="seat-dot ${dotClass}" aria-hidden="true"></i><span class="seat-ready-chip ${statusChipClass}">${statusText}</span></span>
           </div>
           ${kickBtn}
         </div>
