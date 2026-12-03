@@ -1373,58 +1373,49 @@ export class UnoTableCanvas {
     let badgeFloatY = anchor.y + 42;
 
     if (slot === 'top') {
-      // Standing curved 3D fan of real UNO card backs along top tabletop edge
-      const cw = 48;
-      const ch = 68;
-      const visCount = Math.min(12, displayCount);
+      // Clean horizontal row of real UNO card backs along top wooden rim
+      const cw = 44;
+      const ch = 62;
+      const visCount = Math.min(10, displayCount);
       if (visCount > 0) {
-        const maxSpan = Math.min(this.width * 0.42, 360);
-        const step = visCount <= 1 ? 0 : Math.min(30, Math.max(16, (maxSpan - cw) / (visCount - 1)));
+        const maxSpan = Math.min(this.width * 0.38, 310);
+        const step = visCount <= 1 ? 0 : Math.min(28, Math.max(15, (maxSpan - cw) / (visCount - 1)));
         const totalW = cw + step * Math.max(0, visCount - 1);
         const startX = anchor.x - totalW / 2 + shakeX;
-        const cardCenterY = Math.max(38, anchor.y - 10);
+        const cardCenterY = Math.max(36, anchor.y - 12);
         for (let i = 0; i < visCount; i += 1) {
-          const norm = visCount <= 1 ? 0 : (i / (visCount - 1)) * 2 - 1;
-          const fanTilt = norm * Math.min(0.16, visCount * 0.018);
-          const arcDrop = norm * norm * 6;
+          const mid = (visCount - 1) / 2;
+          const tilt = (i - mid) * 0.035;
           ctx.save();
-          ctx.translate(startX + i * step + cw / 2, cardCenterY - arcDrop);
-          ctx.rotate(fanTilt);
-          ctx.transform(1, 0, 0, 0.92, 0, 0);
-          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true, depth: 3 });
+          ctx.translate(startX + i * step + cw / 2, cardCenterY);
+          ctx.rotate(tilt);
+          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true });
           ctx.restore();
         }
       }
       pillW = Math.min(256, Math.max(186, 132 + tagName.length * 7));
       pillH = 38;
       pillX = anchor.x - pillW / 2 + shakeX;
-      pillY = Math.max(74, anchor.y + 24);
+      pillY = Math.max(72, anchor.y + 22);
       badgeFloatX = anchor.x + shakeX;
       badgeFloatY = pillY + pillH + 15;
     } else if (slot === 'left' || slot === 'right') {
-      // Standing 3D upright oblique card fan sloping toward center (like a player holding cards on the side!)
-      const cw = 44;
-      const ch = 64;
-      const visCount = Math.min(10, displayCount);
-      const maxSpan = Math.min(this.height * 0.36, 230);
-      const stepY = visCount <= 1 ? 0 : Math.min(22, Math.max(12, (maxSpan - ch * 0.65) / (visCount - 1)));
-      const totalH = ch * 0.65 + stepY * Math.max(0, visCount - 1);
+      // Clean vertical column of rotated UNO card backs along left/right side
+      const cw = 36;
+      const ch = 52;
+      const visCount = Math.min(9, displayCount);
+      const maxSpan = Math.min(this.height * 0.34, 210);
+      const stepY = visCount <= 1 ? 0 : Math.min(22, Math.max(13, (maxSpan - cw) / (visCount - 1)));
+      const totalH = cw + stepY * Math.max(0, visCount - 1);
       const startY = anchor.y - totalH / 2 + 12;
       const isLeft = slot === 'left';
-      const baseCardX = (isLeft ? anchor.x + 8 : anchor.x - 8) + shakeX;
+      const cardX = (isLeft ? anchor.x + 8 : anchor.x - 8) + shakeX;
 
       for (let i = 0; i < visCount; i += 1) {
-        const norm = visCount <= 1 ? 0 : (i / (visCount - 1)) * 2 - 1;
-        const slopeX = (isLeft ? 1 : -1) * (i - (visCount - 1) / 2) * 3.2;
-        const cx = baseCardX + slopeX;
-        const cy = startY + i * stepY + ch * 0.34;
-        const fanTilt = isLeft ? -0.1 + norm * 0.14 : 0.1 - norm * 0.14;
         ctx.save();
-        ctx.translate(cx, cy);
-        // Perspective skew makes the side hand stand up toward the viewer in 3D
-        ctx.transform(0.84, isLeft ? 0.25 : -0.25, isLeft ? -0.05 : 0.05, 0.94, 0, 0);
-        ctx.rotate(fanTilt);
-        drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true, depth: 3 });
+        ctx.translate(cardX, startY + i * stepY + cw / 2);
+        ctx.rotate(isLeft ? Math.PI / 2 : -Math.PI / 2);
+        drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: true });
         ctx.restore();
       }
 
@@ -1435,13 +1426,13 @@ export class UnoTableCanvas {
         : Math.min(this.width - 66 - pillW, anchor.x + 24 - pillW) + shakeX;
       const stackTop = visCount > 0 ? startY : anchor.y - 22;
       const stackBottom = visCount > 0 ? startY + totalH : anchor.y + 22;
-      pillY = Math.max(54, stackTop - pillH - 18);
+      pillY = Math.max(54, stackTop - pillH - 16);
       badgeFloatX = pillX + pillW / 2;
       badgeFloatY = Math.min(this.height - 150, stackBottom + 24);
     } else {
-      // Mobile compact top strip: upright mini 3D fan + profile pill
+      // Mobile compact top strip: mini card row + profile pill
       const cw = 26;
-      const ch = 38;
+      const ch = 36;
       const visCount = Math.min(7, displayCount);
       if (visCount > 0) {
         const fanMaxW = Math.min(anchor.maxW || 104, 108) - 10;
@@ -1449,13 +1440,7 @@ export class UnoTableCanvas {
         const totalW = cw + step * Math.max(0, visCount - 1);
         const startX = anchor.x - totalW / 2 + shakeX;
         for (let i = 0; i < visCount; i += 1) {
-          const mid = (visCount - 1) / 2;
-          const tilt = (i - mid) * 0.065;
-          ctx.save();
-          ctx.translate(startX + i * step + cw / 2, 15);
-          ctx.rotate(tilt);
-          drawUnoCardBack(ctx, -cw / 2, -ch / 2, cw, ch, { dpr: this.dpr, shadow: false, depth: 2 });
-          ctx.restore();
+          drawUnoCardBack(ctx, startX + i * step, 2, cw, ch, { dpr: this.dpr, shadow: false });
         }
       }
       pillW = Math.min(anchor.maxW || 126, 144);
@@ -1925,14 +1910,8 @@ export class UnoTableCanvas {
         lift = 14;
       }
 
-      const norm = visibleCards.length <= 1 ? 0 : (i / (visibleCards.length - 1)) * 2 - 1;
-      const maxFanTilt = visibleCards.length > 15 ? 0 : Math.min(0.11, visibleCards.length * 0.011);
-      const baseRot = norm * maxFanTilt;
-      const rot = isActiveFocus ? baseRot * 0.25 : baseRot;
-      const arcDrop = visibleCards.length <= 2 || visibleCards.length > 15 ? 0 : norm * norm * (isMobile ? 4 : 8);
-
       const cx = startX + i * stepX;
-      const cy = baseY - lift + arcDrop;
+      const cy = baseY - lift;
 
       // Layer 0: dimmed/base cards, Layer 1: popped-up playable cards when crowded, Layer 2: hovered/focused card on top
       let layer = 0;
@@ -1952,7 +1931,7 @@ export class UnoTableCanvas {
         isNewlyDrawn,
         isDimmed,
         lift,
-        rot,
+        rot: 0,
         cx,
         cy,
         layer
@@ -1967,32 +1946,25 @@ export class UnoTableCanvas {
     ];
 
     for (const it of paintOrder) {
-      const centerCardX = it.cx + cardW / 2;
-      const centerCardY = it.cy + cardH / 2;
       this.lastHandCardPositions.set(it.card.id, { x: it.cx, y: it.cy, w: cardW, h: cardH });
 
-      ctx.save();
-      ctx.translate(centerCardX, centerCardY);
-      if (it.rot) ctx.rotate(it.rot);
-      drawUnoCardFace(ctx, it.card, -cardW / 2, -cardH / 2, cardW, cardH, {
+      drawUnoCardFace(ctx, it.card, it.cx, it.cy, cardW, cardH, {
         playable: it.isPlayable,
         isViewerTurn,
         selected: it.isPlayable && it.isActiveFocus,
         dimmed: it.isDimmed,
-        dpr: this.dpr,
-        depth: 3.4
+        dpr: this.dpr
       });
 
       if (it.isNewlyDrawn) {
         const pulse = 0.5 + 0.5 * Math.sin(this.pulseClock * 9);
-        drawRoundedRect(ctx, -cardW / 2 - 2, -cardH / 2 - 2, cardW + 4, cardH + 4, Math.max(8, cardW * 0.14));
+        drawRoundedRect(ctx, it.cx - 2, it.cy - 2, cardW + 4, cardH + 4, Math.max(8, cardW * 0.14));
         ctx.strokeStyle = `rgba(156, 210, 255, ${0.45 + pulse * 0.5})`;
         ctx.lineWidth = 3;
         ctx.stroke();
       }
-      ctx.restore();
 
-      // Push rotated card hitbox in paint order; _hitTestHand scans in reverse
+      // Push card hitbox in paint order; _hitTestHand scans in reverse
       this.handHitBoxes.push({
         handIndex: it.handIndex,
         card: it.card,
@@ -2000,10 +1972,7 @@ export class UnoTableCanvas {
         x: it.cx,
         y: it.cy,
         w: cardW,
-        h: cardH + it.lift,
-        cx: centerCardX,
-        cy: centerCardY,
-        rot: it.rot
+        h: cardH + it.lift
       });
     }
 

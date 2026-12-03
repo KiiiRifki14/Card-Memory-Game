@@ -1437,6 +1437,28 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
     assert.equal(state.status, 'PLAYING');
     assert.equal(state.currentPlayerIndex, 1);
     assert.equal(state.hasDrawnThisTurn, false);
+
+    // Player can also choose to keep cards and pass turn after voluntary draw of an unplayable card
+    const passState = makePlayingState([
+      {
+        id: 'p1',
+        hand: [
+          { id: 'r2', color: 'red', value: '2' },
+          { id: 'g9', color: 'green', value: '9' }
+        ]
+      },
+      { id: 'p2', hand: [{ id: 'b1', color: 'blue', value: '1' }] }
+    ]);
+    passState.drawPile = [{ id: 'b8', color: 'blue', value: '8' }];
+    drawOneCard(passState, 'p1');
+    assert.equal(passState.status, 'PLAYING');
+    assert.equal(passState.hasDrawnThisTurn, true);
+
+    keepDrawnCard(passState, 'p1');
+    assert.equal(passState.status, 'PLAYING');
+    assert.equal(passState.hasDrawnThisTurn, false);
+    assert.equal(passState.currentPlayerIndex, 1);
+    assert.equal(passState.players[0].hand.length, 3);
   });
 
   it('26. tracks cumulative Quick Match wins per player across matches in the same room and on opponent surrender', () => {

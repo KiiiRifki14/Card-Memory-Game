@@ -2359,8 +2359,11 @@ function renderUnoPlay(state, viewerId) {
   // Action Bar Buttons
   const hand = viewer?.hand || [];
   const inWaitingDrawn = isViewerTurn && state.status === 'WAITING_DRAWN_ACTION';
-  const alreadyDrawnThisTurn = Boolean(state.hasDrawnThisTurn && !state.isStackingActive);
-  el.unoDrawBtn.hidden = inWaitingDrawn;
+  const alreadyDrawnThisTurn = Boolean(
+    isViewerTurn && state.status === 'PLAYING' && state.hasDrawnThisTurn && !state.isStackingActive
+  );
+  const canKeepPass = inWaitingDrawn || alreadyDrawnThisTurn;
+  el.unoDrawBtn.hidden = canKeepPass;
   el.unoDrawBtn.disabled =
     !isViewerTurn ||
     state.status !== 'PLAYING' ||
@@ -2373,12 +2376,11 @@ function renderUnoPlay(state, viewerId) {
       : 'Mengambil 1 Kartu...'
     : state.isStackingActive
       ? `Ambil +${state.pendingDrawCount} Penalti`
-      : alreadyDrawnThisTurn
-        ? 'Sudah Ambil 1'
-        : 'Ambil 1 Kartu';
+      : 'Ambil 1 Kartu';
 
   el.unoPlayDrawnBtn.hidden = !inWaitingDrawn;
-  el.unoKeepDrawnBtn.hidden = !inWaitingDrawn;
+  el.unoKeepDrawnBtn.hidden = !canKeepPass;
+  el.unoKeepDrawnBtn.disabled = !canKeepPass;
 
   const hasPlayableCard =
     Array.isArray(state.playableCardIds) && state.playableCardIds.length > 0;

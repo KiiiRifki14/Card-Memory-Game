@@ -1273,7 +1273,10 @@ export function playDrawnCard(state, playerId, rng = Math.random, opts = {}) {
 }
 
 export function keepDrawnCard(state, playerId) {
-  if (state.status !== 'WAITING_DRAWN_ACTION') {
+  const canPassAfterDraw =
+    state.status === 'WAITING_DRAWN_ACTION' ||
+    (state.status === 'PLAYING' && Boolean(state.hasDrawnThisTurn) && !state.isStackingActive);
+  if (!canPassAfterDraw) {
     throw new UnoRuleError('Tidak sedang menunggu keputusan kartu yang diambil.', 409, 'INVALID_STATE');
   }
   const pIdx = ensurePlayerIndex(state, playerId);
@@ -1289,7 +1292,7 @@ export function keepDrawnCard(state, playerId) {
   state.hasDrawnThisTurn = false;
   state.status = 'PLAYING';
   state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
-  recordEvent(state, 'keep_drawn', player.id, `${player.name} menyimpan kartu yang diambil.`);
+  recordEvent(state, 'keep_drawn', player.id, `${player.name} menyimpan kartu dan melewati giliran.`);
   bumpVersion(state);
   return state;
 }
