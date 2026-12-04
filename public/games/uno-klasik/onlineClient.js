@@ -1,3 +1,5 @@
+import { detectBackendTransport, getSharedSocket } from '../../js/core/wsClient.js';
+
 const UNO_SESSION_STORAGE_KEY = 'uno-klasik-online-session';
 export const UNO_Klasik_GAME_ID = 'uno-klasik';
 
@@ -19,6 +21,111 @@ export class UnoOnlineClient {
     this.reconnectTimer = null;
     this.reconnectAttempts = 0;
     this.manualDisconnect = false;
+
+    this.ws = null;
+    this._wsBound = false;
+    this._onWsState = (room) => {
+      if (!room || (room.gameId && room.gameId !== UNO_Klasik_GAME_ID)) return;
+      this._applyRoom(room);
+    };
+    this._onWsJoined = (payload) => {
+      if (!payload || payload.gameId !== UNO_Klasik_GAME_ID) return;
+      this.code = payload.code;
+      this.playerId = payload.playerId;
+      this.playerToken = payload.playerToken || this.playerToken;
+      this.playerIndex = payload.playerIndex;
+      this.saveSession();
+      this._syncReconnectSession();
+      if (payload.room) {
+        this._applyRoom(payload.room);
+      }
+    };
+    this._onWsEmote = (payload) => {
+      if (this.code) this.onEmote?.(payload);
+    };
+    this._onWsChat = (payload) => {
+      if (this.code) this.onChat?.(payload);
+    };
+    this._onWsKicked = (payload) => {
+      if (!this.code) return;
+      this.disconnect();
+      this.clearSession();
+      this.onKicked?.(payload || { message: 'Anda telah dikeluarkan dari room oleh Host.' });
+    };
+    this._onWsConn = (status) => {
+      if (this.code) this.onConnectionChange?.(status);
+    };
+    this._onWsError = (payload) => {
+      if (!this.code) return;
+      if (payload?.code === 'ROOM_NOT_FOUND' || payload?.code === 'UNAUTHORIZED' || payload?.code === 'FORBIDDEN') {
+        this.onError?.(payload.message || 'Koneksi room UNO terputus.');
+        this.disconnect();
+        this.clearSession();
+      }
+    };
+  }
+
+  async _useWs() {
+    return (await detectBackendTransport()) === 'ws';
+  }
+
+  _bindWsListeners() {
+    if (!this.ws) this.ws = getSharedSocket();
+    if (this._wsBound) return;
+    this._wsBound = true;
+    this.ws.on('RoomState', this._onWsState);
+    this.ws.on('RoomJoined', this._onWsJoined);
+    this.ws.on('EmoteCast', this._onWsEmote);
+    this.ws.on('ChatMessage', this._onWsChat);
+    this.ws.on('Kicked', this._onWsKicked);
+    this.ws.on('connection', this._onWsConn);
+    this.ws.on('Error', this._onWsError);
+  }
+
+  _unbindWsListeners() {
+    if (!this.ws || !this._wsBound) return;
+    this._wsBound = false;
+    this.ws.off('RoomState', this._onWsState);
+    this.ws.off('RoomJoined', this._onWsJoined);
+    this.ws.off('EmoteCast', this._onWsEmote);
+    this.ws.off('ChatMessage', this._onWsChat);
+    this.ws.off('Kicked', this._onWsKicked);
+    this.ws.off('connection', this._onWsConn);
+    this.ws.off('Error', this._onWsError);
+  }
+
+  _syncReconnectSession() {
+    if (!this.ws || !this.code || !this.playerId || !this.playerToken) return;
+    this.ws.setReconnectSession(
+      {
+        code: this.code,
+        playerId: this.playerId,
+        playerToken: this.playerToken,
+        expectedGameId: UNO_Klasik_GAME_ID
+      },
+      () => this.clearSession()
+    );
+  }
+
+  async _wsVersionedRequest(type, payload) {
+    try {
+      const { payload: room } = await this.ws.request(type, payload, 'RoomState');
+      return room;
+    } catch (err) {
+      if (err?.code === 'VERSION_CONFLICT') {
+        // Re-sync silently using current session state via JoinRoom
+        if (this.code && this.playerId && this.playerToken) {
+          this.ws.emit('JoinRoom', {
+            code: this.code,
+            playerId: this.playerId,
+            playerToken: this.playerToken,
+            expectedGameId: UNO_Klasik_GAME_ID
+          });
+        }
+        return null;
+      }
+      throw err;
+    }
   }
 
   saveSession() {
@@ -115,6 +222,36 @@ export class UnoOnlineClient {
     fillWithBots = false,
     visibility = 'public'
   }) {
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      this.manualDisconnect = false;
+      const { payload } = await this.ws.request(
+        'CreateRoom',
+        {
+          game: UNO_Klasik_GAME_ID,
+          playerName: hostName,
+          visibility,
+          maxPlayers,
+          config: {
+            variant,
+            deckType,
+            gameMode,
+            wildDraw4Rule,
+            allowStacking,
+            initialHandSize,
+            finishMode,
+            turnSeconds,
+            mercyLimit,
+            enable07Rules,
+            fillWithBots
+          }
+        },
+        'RoomJoined'
+      );
+      this.onConnectionChange?.('connected');
+      return payload.room;
+    }
+
     const data = await this._request('/api/uno/rooms', {
       method: 'POST',
       useToken: false,
@@ -148,6 +285,12 @@ export class UnoOnlineClient {
   async fetchRoomInfo(code) {
     const cleanCode = String(code || '').trim().toUpperCase();
     if (!cleanCode) throw new Error('Masukkan kode room terlebih dahulu.');
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request('GetRoomInfo', { code: cleanCode }, 'RoomInfo');
+      return payload.info;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/info`, {
       method: 'GET',
       useToken: false
@@ -160,6 +303,25 @@ export class UnoOnlineClient {
     if (!cleanCode) throw new Error('Masukkan kode room terlebih dahulu.');
 
     const tokenToSend = playerToken || this.playerToken || undefined;
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      this.manualDisconnect = false;
+      const { payload } = await this.ws.request(
+        'JoinRoom',
+        {
+          code: cleanCode,
+          guestName,
+          playerId,
+          playerToken: tokenToSend,
+          expectedGameId,
+          viaDirectory
+        },
+        'RoomJoined'
+      );
+      this.onConnectionChange?.('connected');
+      return payload.room;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/join`, {
       method: 'POST',
       useToken: false,
@@ -177,6 +339,20 @@ export class UnoOnlineClient {
 
   async fetchState() {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request(
+        'JoinRoom',
+        {
+          code: this.code,
+          playerId: this.playerId,
+          playerToken: this.playerToken,
+          expectedGameId: UNO_Klasik_GAME_ID
+        },
+        'RoomJoined'
+      );
+      return payload.room;
+    }
+
     const data = await this._request(
       `/api/uno/rooms/${encodeURIComponent(this.code)}?playerId=${encodeURIComponent(this.playerId)}`,
       { method: 'GET', useToken: true }
@@ -188,6 +364,12 @@ export class UnoOnlineClient {
   }
 
   async connectEvents() {
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      await this.ws.connect();
+      return;
+    }
+
     this._closeEventStreamOnly();
     this.manualDisconnect = false;
     if (!this.code || !this.playerId || !this.playerToken) return;
@@ -303,6 +485,31 @@ export class UnoOnlineClient {
     fillWithBots,
     visibility
   }) {
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request(
+        'UpdateConfig',
+        {
+          maxPlayers,
+          visibility,
+          config: {
+            variant,
+            deckType,
+            gameMode,
+            wildDraw4Rule,
+            allowStacking,
+            initialHandSize,
+            finishMode,
+            turnSeconds,
+            mercyLimit,
+            enable07Rules,
+            fillWithBots
+          }
+        },
+        'RoomState'
+      );
+      return payload;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/config`, {
       method: 'POST',
       body: {
@@ -327,6 +534,11 @@ export class UnoOnlineClient {
   }
 
   async setReady(ready) {
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('SetReady', { ready }, 'RoomState');
+      return payload;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/ready`, {
       method: 'POST',
       body: { playerId: this.playerId, ready }
@@ -336,6 +548,11 @@ export class UnoOnlineClient {
   }
 
   async kickPlayer(targetPlayerId) {
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('KickPlayer', { targetPlayerId }, 'RoomState');
+      return payload;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/kick`, {
       method: 'POST',
       body: { playerId: this.playerId, targetPlayerId }
@@ -345,6 +562,11 @@ export class UnoOnlineClient {
   }
 
   async startGame() {
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('StartGame', { config: {} }, 'RoomState');
+      return payload;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/start`, {
       method: 'POST',
       body: { playerId: this.playerId }
@@ -354,6 +576,13 @@ export class UnoOnlineClient {
   }
 
   async playCard(cardId) {
+    if (await this._useWs()) {
+      return this._wsVersionedRequest('UnoPlayCard', {
+        cardId,
+        expectedVersion: this.lastStateVersion
+      });
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/play`, {
       method: 'POST',
       retryResyncOn409: true,
@@ -364,6 +593,13 @@ export class UnoOnlineClient {
   }
 
   async chooseColor(color) {
+    if (await this._useWs()) {
+      return this._wsVersionedRequest('UnoChooseColor', {
+        color,
+        expectedVersion: this.lastStateVersion
+      });
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/color`, {
       method: 'POST',
       retryResyncOn409: true,
@@ -374,6 +610,12 @@ export class UnoOnlineClient {
   }
 
   async drawCard() {
+    if (await this._useWs()) {
+      return this._wsVersionedRequest('UnoDrawCard', {
+        expectedVersion: this.lastStateVersion
+      });
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/draw`, {
       method: 'POST',
       retryResyncOn409: true,
@@ -384,6 +626,13 @@ export class UnoOnlineClient {
   }
 
   async resolveDrawn(decision) {
+    if (await this._useWs()) {
+      return this._wsVersionedRequest('UnoResolveDrawn', {
+        decision,
+        expectedVersion: this.lastStateVersion
+      });
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/drawn-action`, {
       method: 'POST',
       retryResyncOn409: true,
@@ -394,6 +643,14 @@ export class UnoOnlineClient {
   }
 
   async respondChallenge(action, cardId = null) {
+    if (await this._useWs()) {
+      return this._wsVersionedRequest('UnoRespondChallenge', {
+        action,
+        cardId,
+        expectedVersion: this.lastStateVersion
+      });
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/challenge`, {
       method: 'POST',
       retryResyncOn409: true,
@@ -405,6 +662,12 @@ export class UnoOnlineClient {
 
   // Intentionally omits expectedVersion so out-of-turn UNO/Catch stays responsive
   async callUno() {
+    if (await this._useWs()) {
+      await this.ws.connect();
+      this.ws.emit('UnoCallUno');
+      return null;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/uno`, {
       method: 'POST',
       body: { playerId: this.playerId }
@@ -414,6 +677,11 @@ export class UnoOnlineClient {
   }
 
   async catchUno(targetId = null) {
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('UnoCatchUno', { targetId }, 'RoomState');
+      return payload;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/catch`, {
       method: 'POST',
       body: { playerId: this.playerId, targetId }
@@ -423,6 +691,12 @@ export class UnoOnlineClient {
   }
 
   async nextRound() {
+    if (await this._useWs()) {
+      return this._wsVersionedRequest('UnoNextRound', {
+        expectedVersion: this.lastStateVersion
+      });
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/next-round`, {
       method: 'POST',
       retryResyncOn409: true,
@@ -433,6 +707,12 @@ export class UnoOnlineClient {
   }
 
   async rematch() {
+    if (await this._useWs()) {
+      return this._wsVersionedRequest('UnoRematch', {
+        expectedVersion: this.lastStateVersion
+      });
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/rematch`, {
       method: 'POST',
       retryResyncOn409: true,
@@ -444,6 +724,12 @@ export class UnoOnlineClient {
 
   async sendEmote(emoteId) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      await this.ws.connect();
+      this.ws.emit('SendEmote', { emoteId });
+      return { ok: true };
+    }
+
     return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/emote`, {
       method: 'POST',
       body: { playerId: this.playerId, emoteId }
@@ -452,6 +738,11 @@ export class UnoOnlineClient {
 
   async sendChat(message) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('SendChat', { message }, 'ChatMessage');
+      return { ok: true, message: payload };
+    }
+
     return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/chat`, {
       method: 'POST',
       body: { playerId: this.playerId, message }
@@ -460,6 +751,11 @@ export class UnoOnlineClient {
 
   async surrender() {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('Surrender', undefined, 'RoomState');
+      return payload;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/surrender`, {
       method: 'POST',
       body: { playerId: this.playerId }
@@ -469,6 +765,16 @@ export class UnoOnlineClient {
   }
 
   async listRooms() {
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request(
+        'ListRooms',
+        { game: UNO_Klasik_GAME_ID },
+        'RoomList'
+      );
+      return Array.isArray(payload?.rooms) ? payload.rooms : [];
+    }
+
     const data = await this._request('/api/uno/rooms', {
       method: 'GET',
       useToken: false
@@ -478,6 +784,16 @@ export class UnoOnlineClient {
 
   async requestJoin({ code, guestName, expectedGameId = UNO_Klasik_GAME_ID }) {
     const cleanCode = String(code || '').trim().toUpperCase();
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request(
+        'RequestJoin',
+        { code: cleanCode, guestName, expectedGameId },
+        'JoinRequestCreated'
+      );
+      return payload;
+    }
+
     return this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/request-join`, {
       method: 'POST',
       useToken: false,
@@ -487,6 +803,16 @@ export class UnoOnlineClient {
 
   async getJoinRequestStatus({ code, requestId, requestToken }) {
     const cleanCode = String(code || '').trim().toUpperCase();
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request(
+        'CheckJoinRequest',
+        { code: cleanCode, requestId, requestToken },
+        'JoinRequestStatus'
+      );
+      return payload;
+    }
+
     return this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/request-status`, {
       method: 'POST',
       useToken: false,
@@ -496,6 +822,13 @@ export class UnoOnlineClient {
 
   async cancelJoinRequest({ code, requestId, requestToken }) {
     const cleanCode = String(code || '').trim().toUpperCase();
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      await this.ws.connect();
+      this.ws.emit('CancelJoinRequest', { code: cleanCode, requestId, requestToken });
+      return { ok: true };
+    }
+
     return this._request(`/api/uno/rooms/${encodeURIComponent(cleanCode)}/cancel-request`, {
       method: 'POST',
       useToken: false,
@@ -504,6 +837,15 @@ export class UnoOnlineClient {
   }
 
   async respondJoinRequest({ requestId, accept }) {
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request(
+        'RespondJoinRequest',
+        { requestId, accept: Boolean(accept) },
+        'RoomState'
+      );
+      return payload;
+    }
+
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/respond-request`, {
       method: 'POST',
       body: { playerId: this.playerId, requestId, accept: Boolean(accept) }
@@ -519,6 +861,23 @@ export class UnoOnlineClient {
     this.playerToken = playerToken;
     this.playerIndex = Number.isInteger(room?.viewerIndex) ? room.viewerIndex : null;
     this.saveSession();
+
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      this._syncReconnectSession();
+      await this.ws.request(
+        'JoinRoom',
+        {
+          code: this.code,
+          playerId: this.playerId,
+          playerToken: this.playerToken,
+          expectedGameId: UNO_Klasik_GAME_ID
+        },
+        'RoomJoined'
+      );
+      return room;
+    }
+
     await this.connectEvents();
     this._applyRoom(room);
     return room;
@@ -528,6 +887,15 @@ export class UnoOnlineClient {
     const code = this.code;
     const playerId = this.playerId;
     const token = this.playerToken;
+    if (await this._useWs()) {
+      if (this.ws && this.ws.isOpen() && code && playerId) {
+        this.ws.emit('LeaveRoom');
+      }
+      this.disconnect();
+      this.clearSession();
+      return;
+    }
+
     this.disconnect();
     this.clearSession();
     if (!code || !playerId || !token) return;
@@ -559,6 +927,10 @@ export class UnoOnlineClient {
   disconnect() {
     this.manualDisconnect = true;
     this._closeEventStreamOnly();
+    if (this.ws) {
+      this.ws.clearReconnectSession();
+      this._unbindWsListeners();
+    }
     this.code = null;
     this.playerId = null;
     this.playerToken = null;

@@ -1,3 +1,5 @@
+import { detectBackendTransport, getSharedSocket } from '../../js/core/wsClient.js';
+
 const SESSION_STORAGE_KEY = 'meja-memori-online-session';
 export const MEJA_MEMORI_GAME_ID = 'meja-memori';
 
@@ -31,8 +33,86 @@ export class OnlineClient {
 
     this.code = null;
     this.playerId = null;
+    this.playerToken = null;
     this.playerIndex = null;
     this.eventSource = null;
+
+    this.ws = null;
+    this._wsBound = false;
+    this._onWsState = (room) => {
+      if (!room || (room.gameId && room.gameId !== MEJA_MEMORI_GAME_ID)) return;
+      if (typeof room.yourIndex === 'number' && room.yourIndex >= 0) {
+        if (this.playerIndex !== room.yourIndex) {
+          this.playerIndex = room.yourIndex;
+          this.saveSession();
+        }
+      }
+      this.onRoomState?.(room, this.playerIndex);
+    };
+    this._onWsJoined = (payload) => {
+      if (!payload || payload.gameId !== MEJA_MEMORI_GAME_ID) return;
+      this.code = payload.code;
+      this.playerId = payload.playerId;
+      this.playerToken = payload.playerToken || this.playerToken;
+      this.playerIndex = payload.playerIndex;
+      this.saveSession();
+      this._syncReconnectSession();
+      if (payload.room) {
+        this._onWsState(payload.room);
+      }
+    };
+    this._onWsChat = (payload) => {
+      if (this.code) this.onChat?.(payload);
+    };
+    this._onWsConn = (status) => {
+      if (this.code) this.onConnectionChange?.(status);
+    };
+    this._onWsError = (payload) => {
+      if (!this.code) return;
+      if (payload?.code === 'ROOM_NOT_FOUND' || payload?.code === 'UNAUTHORIZED' || payload?.code === 'FORBIDDEN') {
+        this.onError?.(payload.message || 'Koneksi room terputus.');
+        this.disconnect();
+        this.clearSession();
+      }
+    };
+  }
+
+  async _useWs() {
+    return (await detectBackendTransport()) === 'ws';
+  }
+
+  _bindWsListeners() {
+    if (!this.ws) this.ws = getSharedSocket();
+    if (this._wsBound) return;
+    this._wsBound = true;
+    this.ws.on('RoomState', this._onWsState);
+    this.ws.on('RoomJoined', this._onWsJoined);
+    this.ws.on('ChatMessage', this._onWsChat);
+    this.ws.on('connection', this._onWsConn);
+    this.ws.on('Error', this._onWsError);
+  }
+
+  _unbindWsListeners() {
+    if (!this.ws || !this._wsBound) return;
+    this._wsBound = false;
+    this.ws.off('RoomState', this._onWsState);
+    this.ws.off('RoomJoined', this._onWsJoined);
+    this.ws.off('ChatMessage', this._onWsChat);
+    this.ws.off('connection', this._onWsConn);
+    this.ws.off('Error', this._onWsError);
+  }
+
+  _syncReconnectSession() {
+    if (!this.ws || !this.code || !this.playerId) return;
+    this.ws.setReconnectSession(
+      {
+        code: this.code,
+        playerId: this.playerId,
+        playerToken: this.playerToken,
+        expectedGameId: MEJA_MEMORI_GAME_ID
+      },
+      () => this.clearSession()
+    );
   }
 
   saveSession() {
@@ -44,6 +124,7 @@ export class OnlineClient {
           gameId: MEJA_MEMORI_GAME_ID,
           code: this.code,
           playerId: this.playerId,
+          playerToken: this.playerToken,
           playerIndex: this.playerIndex
         })
       );
@@ -71,6 +152,23 @@ export class OnlineClient {
   }
 
   async createRoom({ hostName, cardCount, peekSeconds, turnSeconds, maxPlayers, skillsEnabled, visibility = 'public' }) {
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request(
+        'CreateRoom',
+        {
+          game: MEJA_MEMORI_GAME_ID,
+          playerName: hostName,
+          visibility,
+          maxPlayers,
+          config: { cardCount, peekSeconds, turnSeconds, skillsEnabled }
+        },
+        'RoomJoined'
+      );
+      this.onConnectionChange?.('connected');
+      return payload.room;
+    }
+
     const data = await apiJson('/api/rooms', {
       method: 'POST',
       body: JSON.stringify({
@@ -97,16 +195,45 @@ export class OnlineClient {
     if (!cleanCode) {
       throw new Error('Masukkan kode room terlebih dahulu.');
     }
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request('GetRoomInfo', { code: cleanCode }, 'RoomInfo');
+      return payload.info;
+    }
+
     const data = await apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/info`, {
       method: 'GET'
     });
     return data.info;
   }
 
-  async joinRoom({ code, guestName, playerId, expectedGameId = MEJA_MEMORI_GAME_ID, viaDirectory = false }) {
+  async joinRoom({ code, guestName, playerId, playerToken = null, expectedGameId = MEJA_MEMORI_GAME_ID, viaDirectory = false }) {
     const cleanCode = String(code || '').trim().toUpperCase();
     if (!cleanCode) {
       throw new Error('Masukkan kode room terlebih dahulu.');
+    }
+
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const saved = this.loadSession();
+      const tokenToSend =
+        playerToken ||
+        this.playerToken ||
+        (saved && saved.code === cleanCode && saved.playerId === playerId ? saved.playerToken : undefined);
+      const { payload } = await this.ws.request(
+        'JoinRoom',
+        {
+          code: cleanCode,
+          guestName,
+          playerId,
+          playerToken: tokenToSend,
+          expectedGameId,
+          viaDirectory
+        },
+        'RoomJoined'
+      );
+      this.onConnectionChange?.('connected');
+      return payload.room;
     }
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/join`, {
@@ -124,6 +251,19 @@ export class OnlineClient {
 
   async updateConfig({ cardCount, peekSeconds, turnSeconds, maxPlayers, skillsEnabled, visibility } = {}) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request(
+        'UpdateConfig',
+        {
+          maxPlayers,
+          visibility,
+          config: { cardCount, peekSeconds, turnSeconds, skillsEnabled }
+        },
+        'RoomState'
+      );
+      return payload;
+    }
+
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/config`, {
       method: 'POST',
       body: JSON.stringify({
@@ -144,6 +284,11 @@ export class OnlineClient {
 
   async setRematchReady(ready = true) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('SetReady', { ready }, 'RoomState');
+      return payload;
+    }
+
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/ready`, {
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, ready })
@@ -156,6 +301,15 @@ export class OnlineClient {
 
   async startGame({ cardCount, peekSeconds, turnSeconds, skillsEnabled } = {}) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request(
+        'StartGame',
+        { config: { cardCount, peekSeconds, turnSeconds, skillsEnabled } },
+        'RoomState'
+      );
+      return payload;
+    }
+
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/start`, {
       method: 'POST',
       body: JSON.stringify({
@@ -174,6 +328,11 @@ export class OnlineClient {
 
   async flipCard(cardIndex) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('FlipCard', { cardIndex }, 'RoomState');
+      return payload;
+    }
+
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/flip`, {
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, cardIndex })
@@ -186,6 +345,11 @@ export class OnlineClient {
 
   async useSkill(skillId) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('UseSkill', { skillId }, 'RoomState');
+      return payload;
+    }
+
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/skill`, {
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, skillId })
@@ -198,6 +362,11 @@ export class OnlineClient {
 
   async surrender() {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('Surrender', undefined, 'RoomState');
+      return payload;
+    }
+
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/surrender`, {
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId })
@@ -210,6 +379,11 @@ export class OnlineClient {
 
   async sendChat(message) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('SendChat', { message }, 'ChatMessage');
+      return { ok: true, message: payload };
+    }
+
     return apiJson(`/api/rooms/${encodeURIComponent(this.code)}/chat`, {
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, message })
@@ -219,6 +393,15 @@ export class OnlineClient {
   async leaveRoom() {
     const code = this.code;
     const playerId = this.playerId;
+    if (await this._useWs()) {
+      if (this.ws && this.ws.isOpen() && code && playerId) {
+        this.ws.emit('LeaveRoom');
+      }
+      this.disconnect();
+      this.clearSession();
+      return;
+    }
+
     this.disconnect();
     this.clearSession();
     if (code && playerId) {
@@ -294,12 +477,32 @@ export class OnlineClient {
   }
 
   async listRooms() {
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request(
+        'ListRooms',
+        { game: MEJA_MEMORI_GAME_ID },
+        'RoomList'
+      );
+      return Array.isArray(payload?.rooms) ? payload.rooms : [];
+    }
+
     const data = await apiJson('/api/rooms', { method: 'GET' });
     return Array.isArray(data?.rooms) ? data.rooms : [];
   }
 
   async requestJoin({ code, guestName, expectedGameId = MEJA_MEMORI_GAME_ID }) {
     const cleanCode = String(code || '').trim().toUpperCase();
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request(
+        'RequestJoin',
+        { code: cleanCode, guestName, expectedGameId },
+        'JoinRequestCreated'
+      );
+      return payload;
+    }
+
     return apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/request-join`, {
       method: 'POST',
       body: JSON.stringify({ guestName, expectedGameId })
@@ -308,6 +511,16 @@ export class OnlineClient {
 
   async getJoinRequestStatus({ code, requestId, requestToken }) {
     const cleanCode = String(code || '').trim().toUpperCase();
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request(
+        'CheckJoinRequest',
+        { code: cleanCode, requestId, requestToken },
+        'JoinRequestStatus'
+      );
+      return payload;
+    }
+
     return apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/request-status`, {
       method: 'POST',
       body: JSON.stringify({ requestId, requestToken })
@@ -316,6 +529,13 @@ export class OnlineClient {
 
   async cancelJoinRequest({ code, requestId, requestToken }) {
     const cleanCode = String(code || '').trim().toUpperCase();
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      await this.ws.connect();
+      this.ws.emit('CancelJoinRequest', { code: cleanCode, requestId, requestToken });
+      return { ok: true };
+    }
+
     return apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/cancel-request`, {
       method: 'POST',
       body: JSON.stringify({ requestId, requestToken })
@@ -324,6 +544,15 @@ export class OnlineClient {
 
   async respondJoinRequest({ requestId, accept }) {
     if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request(
+        'RespondJoinRequest',
+        { requestId, accept: Boolean(accept) },
+        'RoomState'
+      );
+      return payload;
+    }
+
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/respond-request`, {
       method: 'POST',
       body: JSON.stringify({
@@ -338,12 +567,36 @@ export class OnlineClient {
     return data.room;
   }
 
-  applyApprovedJoin({ code, playerId, playerIndex, room }) {
+  applyApprovedJoin({ code, playerId, playerToken = null, playerIndex, room }) {
     this.code = String(code || room?.code || '').trim().toUpperCase();
     this.playerId = playerId;
+    this.playerToken = playerToken || this.playerToken;
     this.playerIndex = playerIndex;
     this.saveSession();
-    this.connectEvents();
+
+    detectBackendTransport().then((t) => {
+      if (t === 'ws') {
+        this._bindWsListeners();
+        this._syncReconnectSession();
+        if (this.playerToken) {
+          this.ws
+            .request(
+              'JoinRoom',
+              {
+                code: this.code,
+                playerId: this.playerId,
+                playerToken: this.playerToken,
+                expectedGameId: MEJA_MEMORI_GAME_ID
+              },
+              'RoomJoined'
+            )
+            .catch(() => {});
+        }
+      } else {
+        this.connectEvents();
+      }
+    });
+
     this.onRoomState?.(room, this.playerIndex);
     return room;
   }
@@ -357,8 +610,13 @@ export class OnlineClient {
 
   disconnect() {
     this.closeStream();
+    if (this.ws) {
+      this.ws.clearReconnectSession();
+      this._unbindWsListeners();
+    }
     this.code = null;
     this.playerId = null;
+    this.playerToken = null;
     this.playerIndex = null;
     this.onConnectionChange?.('idle');
   }

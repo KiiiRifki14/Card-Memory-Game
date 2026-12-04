@@ -1,0 +1,80 @@
+use std::env;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub port: u16,
+    pub max_rooms: usize,
+    pub max_listeners_per_room: usize,
+    pub max_ws_message_bytes: usize,
+    pub grace_period_secs: u64,
+    pub room_idle_ttl_secs: u64,
+    pub allowed_origin: Option<String>,
+    pub public_dir: PathBuf,
+}
+
+impl AppConfig {
+    pub fn from_env() -> Self {
+        let port = env::var("PORT")
+            .ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .unwrap_or(10000);
+
+        let max_rooms = env::var("MAX_ROOMS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(1000);
+
+        let max_listeners_per_room = env::var("MAX_LISTENERS_PER_ROOM")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(12);
+
+        let max_ws_message_bytes = env::var("MAX_WS_MESSAGE_BYTES")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v >= 1024)
+            .unwrap_or(32 * 1024);
+
+        let grace_period_secs = env::var("GRACE_PERIOD_SEC")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|&v| (10..=120).contains(&v))
+            .unwrap_or(45);
+
+        let room_idle_ttl_secs = env::var("ROOM_IDLE_TTL_SEC")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|&v| v >= 60)
+            .unwrap_or(2 * 60 * 60);
+
+        let allowed_origin = env::var("ALLOWED_ORIGIN")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let public_dir = env::var("PUBLIC_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                let direct = PathBuf::from("public");
+                if direct.is_dir() {
+                    direct
+                } else {
+                    PathBuf::from("../public")
+                }
+            });
+
+        Self {
+            port,
+            max_rooms,
+            max_listeners_per_room,
+            max_ws_message_bytes,
+            grace_period_secs,
+            room_idle_ttl_secs,
+            allowed_origin,
+            public_dir,
+        }
+    }
+}

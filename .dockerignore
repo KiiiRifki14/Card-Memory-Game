@@ -3,6 +3,7 @@
 .agents
 .gemini
 node_modules
+backend-rust/target
 tests
 referensi
 *.md
