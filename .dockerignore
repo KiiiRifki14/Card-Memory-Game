@@ -1,9 +1,11 @@
 .git
 .gitignore
 .agents
+.claude
 .gemini
 node_modules
 backend-rust/target
+promo-video
 tests
 referensi
 *.md

@@ -1,3 +1,13 @@
 /.agents
+/.claude
+/.gemini
 /referensi
 /skills-lock.json
+/promo-video
+.hyperframes/
+.thumbnails/
+.waveform-cache/
+node_modules/
+.env
+.env.*
+*.log
