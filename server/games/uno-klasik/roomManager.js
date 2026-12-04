@@ -27,7 +27,9 @@ import {
 } from '../../../public/games/uno-klasik/engine.js';
 import {
   appendRoomChatMessage,
+  clearPlayerChatCursor,
   ensureRoomChatState,
+  markPlayerChatJoined,
   serializeRoomChat
 } from '../../shared/roomChat.js';
 
@@ -642,6 +644,7 @@ export class UnoRoomManager {
 
     this.rooms.set(code, room);
     ensureRoomChatState(room);
+    markPlayerChatJoined(room, hostId);
 
     return {
       room: this.serializeForViewer(room, hostId),
@@ -709,6 +712,7 @@ export class UnoRoomManager {
       consecutiveTimeouts: 0
     });
     room.tokens.set(guestId, guestToken);
+    markPlayerChatJoined(room, guestId);
     room.state.stateVersion += 1;
     room.updatedAt = Date.now();
     this._broadcast(room);
@@ -933,6 +937,7 @@ export class UnoRoomManager {
 
     const [removed] = room.state.players.splice(targetIdx, 1);
     room.tokens.delete(targetId);
+    clearPlayerChatCursor(room, targetId);
 
     // Notify and close any active SSE connections belonging to the kicked player
     for (const [listener, meta] of [...room.listeners.entries()]) {
@@ -1390,6 +1395,7 @@ export class UnoRoomManager {
     const guestId = generateId('p');
     const guestToken = generateSecretToken();
     room.tokens.set(guestId, guestToken);
+    markPlayerChatJoined(room, guestId);
     room.state.players.push({
       id: guestId,
       name: req.name,
@@ -1421,6 +1427,7 @@ export class UnoRoomManager {
 
     const idx = this._requireAuth(room, playerId, playerToken);
     room.tokens.delete(playerId);
+    clearPlayerChatCursor(room, playerId);
 
     for (const [listener, meta] of room.listeners.entries()) {
       if (meta.playerId === playerId) {

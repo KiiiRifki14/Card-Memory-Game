@@ -16,6 +16,8 @@ pub struct AppConfig {
     pub trust_cf_header: bool,
     pub allowed_origin: Option<String>,
     pub public_dir: PathBuf,
+    pub feedback_admin_key: Option<String>,
+    pub feedback_store_path: PathBuf,
 }
 
 impl AppConfig {
@@ -99,6 +101,15 @@ impl AppConfig {
                 }
             });
 
+        let feedback_admin_key = env::var("FEEDBACK_ADMIN_KEY")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let feedback_store_path = env::var("FEEDBACK_STORE_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("./data/feedback.jsonl"));
+
         Self {
             port,
             max_rooms,
@@ -113,6 +124,8 @@ impl AppConfig {
             trust_cf_header,
             allowed_origin,
             public_dir,
+            feedback_admin_key,
+            feedback_store_path,
         }
     }
 }

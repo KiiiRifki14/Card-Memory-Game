@@ -7,6 +7,7 @@ use rand::Rng;
 use tokio::sync::mpsc;
 
 use crate::config::AppConfig;
+use crate::feedback::FeedbackStore;
 use crate::protocol::{GameId, RoomSummary};
 use crate::room::actor::RoomCommand;
 
@@ -31,11 +32,16 @@ pub struct RoomRegistry {
     active_ws_connections: AtomicUsize,
     ws_connections_by_ip: DashMap<String, usize>,
     rate_buckets: DashMap<String, (u32, Instant)>,
+    pub feedback: Arc<FeedbackStore>,
     pub config: AppConfig,
 }
 
 impl RoomRegistry {
     pub fn new(config: AppConfig) -> Self {
+        let feedback = Arc::new(FeedbackStore::new(
+            config.feedback_store_path.clone(),
+            config.feedback_admin_key.clone(),
+        ));
         Self {
             rooms: DashMap::new(),
             summaries: DashMap::new(),
@@ -44,6 +50,7 @@ impl RoomRegistry {
             active_ws_connections: AtomicUsize::new(0),
             ws_connections_by_ip: DashMap::new(),
             rate_buckets: DashMap::new(),
+            feedback,
             config,
         }
     }

@@ -22,6 +22,46 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+pub fn contains_dangerous_code_pattern(raw: &str) -> bool {
+    let lower = raw.to_lowercase();
+    const PATTERNS: &[&str] = &[
+        "<script",
+        "</script",
+        "<iframe",
+        "<svg",
+        "<img",
+        "<object",
+        "<embed",
+        "<style",
+        "<link",
+        "<form",
+        "javascript:",
+        "vbscript:",
+        "data:text/html",
+        "onerror=",
+        "onload=",
+        "onclick=",
+        "onmouseover=",
+        "onfocus=",
+        "eval(",
+        "function(",
+        "document.cookie",
+        "document.write",
+        "window.location",
+        "innerhtml",
+        "outerhtml",
+        "<?php",
+        "drop table",
+        "delete from",
+        "union select",
+        "insert into",
+        ";--",
+        "process.env",
+        "require(",
+    ];
+    PATTERNS.iter().any(|pat| lower.contains(pat))
+}
+
 pub fn sanitize_chat_text(raw: &str) -> String {
     let mut cleaned = String::with_capacity(raw.len().min(MAX_CHAT_MESSAGE_LENGTH));
     let mut prev_space = true;
@@ -35,6 +75,8 @@ pub fn sanitize_chat_text(raw: &str) -> String {
                 | '\u{202A}'..='\u{202E}'
                 | '\u{2066}'..='\u{2069}'
                 | '\u{FEFF}'
+                | '<'
+                | '>'
         );
 
         let normalized = if is_control_or_bidi || ch.is_whitespace() {
@@ -63,8 +105,9 @@ pub fn sanitize_chat_text(raw: &str) -> String {
 
 pub struct RoomChatState {
     salt: [u8; 16],
-    history: VecDeque<ChatMessageDto>,
+    history: VecDeque<(u64, ChatMessageDto)>,
     seq: u64,
+    joined_seq: HashMap<String, u64>,
     cooldowns: HashMap<String, Vec<u64>>,
 }
 
@@ -82,8 +125,22 @@ impl RoomChatState {
             salt,
             history: VecDeque::with_capacity(MAX_CHAT_HISTORY),
             seq: 0,
+            joined_seq: HashMap::new(),
             cooldowns: HashMap::new(),
         }
+    }
+
+    pub fn mark_player_joined(&mut self, player_id: &str) {
+        if !player_id.is_empty() {
+            self.joined_seq
+                .entry(player_id.to_string())
+                .or_insert(self.seq);
+        }
+    }
+
+    pub fn remove_player(&mut self, player_id: &str) {
+        self.joined_seq.remove(player_id);
+        self.cooldowns.remove(player_id);
     }
 
     pub fn player_tag(&self, player_id: &str) -> String {
@@ -109,6 +166,14 @@ impl RoomChatState {
         sender_seat: isize,
         raw_text: &str,
     ) -> Result<ChatMessageDto, (&'static str, &'static str, u16)> {
+        if contains_dangerous_code_pattern(raw_text) {
+            return Err((
+                "UNSAFE_CHAT_INPUT",
+                "Pesan mengandung pola kode atau skrip yang tidak diizinkan.",
+                400,
+            ));
+        }
+
         let clean_text = sanitize_chat_text(raw_text);
         if clean_text.is_empty() {
             return Err(("INVALID_CHAT", "Pesan chat tidak boleh kosong.", 400));
@@ -149,13 +214,23 @@ impl RoomChatState {
         if self.history.len() >= MAX_CHAT_HISTORY {
             self.history.pop_front();
         }
-        self.history.push_back(dto.clone());
+        self.history.push_back((self.seq, dto.clone()));
 
         Ok(dto)
     }
 
-    pub fn history(&self) -> Vec<ChatMessageDto> {
-        self.history.iter().cloned().collect()
+    pub fn history_for_player(&self, player_id: Option<&str>) -> Vec<ChatMessageDto> {
+        let Some(pid) = player_id else {
+            return Vec::new();
+        };
+        let Some(&since_seq) = self.joined_seq.get(pid) else {
+            return Vec::new();
+        };
+        self.history
+            .iter()
+            .filter(|(seq, _)| *seq > since_seq)
+            .map(|(_, dto)| dto.clone())
+            .collect()
     }
 }
 
@@ -177,5 +252,37 @@ mod tests {
         assert!(chat.append_message("p1", "Budi", 0, "hai").is_ok());
         let second = chat.append_message("p1", "Budi", 0, "halo");
         assert!(matches!(second, Err(("CHAT_THROTTLED", _, 429))));
+    }
+
+    #[test]
+    fn blocks_code_and_xss_paste_payloads() {
+        let mut chat = RoomChatState::new();
+        for payload in [
+            "<script>alert(1)</script>",
+            "<img src=x onerror=alert(1)>",
+            "javascript:alert(1)",
+            "DROP TABLE users;",
+        ] {
+            let res = chat.append_message("p1", "Budi", 0, payload);
+            assert!(matches!(res, Err(("UNSAFE_CHAT_INPUT", _, 400))));
+        }
+        assert!(chat.append_message("p1", "Budi", 0, "Gas main 2+2=4! :)").is_ok());
+    }
+
+    #[test]
+    fn new_joiner_cannot_read_old_chat_history() {
+        let mut chat = RoomChatState::new();
+        chat.mark_player_joined("p1");
+        assert!(chat.append_message("p1", "Host", 0, "Pesan lama").is_ok());
+
+        chat.mark_player_joined("p2");
+        assert!(chat.history_for_player(Some("p2")).is_empty());
+        assert_eq!(chat.history_for_player(Some("p1")).len(), 1);
+
+        assert!(chat.append_message("p2", "Tamu", 1, "Pesan baru").is_ok());
+        let p2_hist = chat.history_for_player(Some("p2"));
+        assert_eq!(p2_hist.len(), 1);
+        assert_eq!(p2_hist[0].text, "Pesan baru");
+        assert_eq!(chat.history_for_player(Some("p1")).len(), 2);
     }
 }

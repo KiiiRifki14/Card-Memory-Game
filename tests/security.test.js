@@ -187,4 +187,71 @@ describe('Security Hardening', () => {
       await new Promise((resolve) => server.close(resolve));
     }
   });
+
+  it('stores user feedback safely, blocks XSS/short input, and protects owner inbox with X-Admin-Key', async () => {
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const fs = await import('node:fs');
+    const { createFeedbackStore } = await import('../server/shared/feedbackStore.js');
+
+    const tmpFile = path.join(os.tmpdir(), `mm_fb_test_${Date.now()}.jsonl`);
+    const manager = new RoomManager();
+    const feedbackStore = createFeedbackStore({ storePath: tmpFile, adminKey: 'owner-secret-99' });
+    const server = createAppServer(manager, { disableRateLimit: true, feedbackStore });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    try {
+      const { port } = server.address();
+      const base = `http://127.0.0.1:${port}`;
+
+      const badXss = await fetch(`${base}/api/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'bug', name: 'Tester', message: '<script>alert(1)</script>' })
+      });
+      assert.equal(badXss.status, 400);
+
+      const badShort = await fetch(`${base}/api/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'saran', message: 'hi' })
+      });
+      assert.equal(badShort.status, 400);
+
+      const good = await fetch(`${base}/api/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'ui', name: 'Rifki', message: 'Landing page mobile makin rapi!', page: 'landing' })
+      });
+      assert.equal(good.status, 201);
+      const created = await good.json();
+      assert.equal(created.ok, true);
+
+      const unauth = await fetch(`${base}/api/feedback/admin`, {
+        headers: { 'X-Admin-Key': 'wrong-key' }
+      });
+      assert.equal(unauth.status, 401);
+
+      const listRes = await fetch(`${base}/api/feedback/admin`, {
+        headers: { 'X-Admin-Key': 'owner-secret-99' }
+      });
+      assert.equal(listRes.status, 200);
+      const listData = await listRes.json();
+      assert.equal(listData.total, 1);
+      assert.equal(listData.items[0].message, 'Landing page mobile makin rapi!');
+
+      const delRes = await fetch(`${base}/api/feedback/admin/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Key': 'owner-secret-99' },
+        body: JSON.stringify({ id: created.entry.id })
+      });
+      assert.equal(delRes.status, 200);
+      const delData = await delRes.json();
+      assert.equal(delData.deleted, true);
+    } finally {
+      manager.dispose();
+      await new Promise((resolve) => server.close(resolve));
+      fs.rmSync(tmpFile, { force: true });
+    }
+  });
 });

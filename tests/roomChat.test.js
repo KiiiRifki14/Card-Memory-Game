@@ -114,7 +114,7 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
       assert.equal(lobbyChatBody.message.senderSeat, 0);
       assert.ok(!JSON.stringify(lobbyChatBody).includes(created.playerId));
 
-      // 2. Guest joins later and receives prior lobby chat in initial snapshot
+      // 2. Guest joins later and must NOT see prior lobby chat in initial snapshot
       const joinRes = await fetch(`${base}/api/rooms/${code}/join`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -122,8 +122,7 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
       });
       assert.equal(joinRes.status, 200);
       const joined = await joinRes.json();
-      assert.equal(joined.room.chatMessages.length, 1);
-      assert.equal(joined.room.chatMessages[0].text, 'Halo lobby Memori!');
+      assert.equal(joined.room.chatMessages.length, 0);
       assert.ok(joined.room.yourChatTag);
       assert.ok(!JSON.stringify(joined.room).includes(created.playerId));
       assert.ok(!JSON.stringify(joined.room).includes(joined.playerId));
@@ -161,13 +160,27 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
       assert.equal(chatEvent.data.senderName, 'Budi');
       assert.equal(chatEvent.data.senderSeat, 1);
 
-      // 4. Rejects unauthorized player, empty chat, and rapid flood spam
+      // 4. Rejects unauthorized player, empty chat, code-paste injection, and rapid flood spam
       const unauthRes = await fetch(`${base}/api/rooms/${code}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerId: 'fake_id', message: 'hack' })
       });
       assert.equal(unauthRes.status, 403);
+
+      for (const payload of [
+        '<script>alert(1)</script>',
+        '<img src=x onerror=alert(1)>',
+        'javascript:alert(1)',
+        'DROP TABLE users;'
+      ]) {
+        const xssRes = await fetch(`${base}/api/rooms/${code}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ playerId: joined.playerId, message: payload })
+        });
+        assert.equal(xssRes.status, 400);
+      }
 
       const emptyRes = await fetch(`${base}/api/rooms/${code}/chat`, {
         method: 'POST',

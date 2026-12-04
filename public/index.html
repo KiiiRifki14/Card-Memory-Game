@@ -14,7 +14,7 @@
     imagesizes="100vw"
     fetchpriority="high"
   />
-  <link rel="modulepreload" href="/js/core/app.js?v=31" />
+  <link rel="modulepreload" href="/js/core/app.js?v=32" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -30,7 +30,7 @@
     />
   </noscript>
   <script src="/js/core/fonts.js?v=1" defer></script>
-  <link rel="stylesheet" href="/styles.css?v=38" />
+  <link rel="stylesheet" href="/styles.css?v=39" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -84,6 +84,14 @@
             aria-controls="rules-modal"
           >
             Aturan
+          </button>
+          <button
+            type="button"
+            id="nav-feedback-btn"
+            class="btn btn-wood-quiet btn-compact"
+            aria-controls="feedback-modal"
+          >
+            Masukan
           </button>
           <div class="nav-dropdown" id="join-room-dropdown">
             <button
@@ -208,6 +216,9 @@
             Suara: Nyala
           </button>
         </div>
+        <button type="button" id="mobile-nav-feedback-btn" class="btn btn-wood-quiet btn-compact mobile-nav-btn">
+          Kirim Masukan &amp; Saran
+        </button>
       </div>
       <div class="mobile-nav-group">
         <span class="mobile-nav-label">Masuk Room Online</span>
@@ -422,88 +433,98 @@
 
             <!-- Secondary Duo Row: UNO Klasik & Urut Kilat (Live Arcade Games) -->
             <div class="catalog-secondary-grid">
-              <article class="game-card-secondary" data-reveal>
-                <div class="secondary-top">
-                  <div class="game-meta-line">
-                    <span class="status-tag is-live">Baru &amp; Bisa Dimainkan</span>
-                    <span class="meta-text">Solo vs Bot &middot; Online Room</span>
+              <article class="game-card-secondary is-uno-card" data-reveal>
+                <div class="uno-card-stage" aria-hidden="true">
+                  <div class="uno-mini-fan">
+                    <span class="uno-fan-card is-red"><em>+2</em></span>
+                    <span class="uno-fan-card is-yellow"><em>7</em></span>
+                    <span class="uno-fan-card is-wild"><em>W</em></span>
+                    <span class="uno-fan-card is-blue"><em>+4</em></span>
                   </div>
-                  <div class="tile-preview-strip" aria-hidden="true">
-                    <span class="tile-swatch is-uno-red">+2</span>
-                    <span class="tile-swatch is-uno-yellow">7</span>
-                    <span class="tile-swatch is-uno-green">W</span>
-                    <span class="tile-swatch is-uno-blue">+4</span>
-                  </div>
+                  <span class="uno-stage-chip">108 &amp; 174 Kartu</span>
                 </div>
-                <h3>UNO Klasik &amp; No Mercy</h3>
-                <p>
-                  Pilih dek 108 kartu Klasik atau 174 kartu No Mercy: dukung Challenge +4, tumpuk kartu penalti (+2 s.d. +25), kartu 0 Pass &amp; 7 Swap, Color Roulette, serta batas eliminasi Mercy.
-                </p>
-                <dl class="secondary-specs">
-                  <div>
-                    <dt>Varian Dek</dt>
-                    <dd>108 / 174 Kartu</dd>
+                <div class="secondary-card-body">
+                  <div class="secondary-top">
+                    <div class="game-meta-line">
+                      <span class="status-tag is-live">Baru &amp; Bisa Dimainkan</span>
+                      <span class="meta-text">Solo vs Bot &middot; Online Room</span>
+                    </div>
                   </div>
-                  <div>
-                    <dt>Mode</dt>
-                    <dd>Quick / Poin</dd>
+                  <h3>UNO Klasik &amp; No Mercy</h3>
+                  <p>
+                    Pilih dek 108 kartu Klasik atau 174 kartu No Mercy: dukung Challenge +4, tumpuk kartu penalti (+2 s.d. +25), kartu 0 Pass &amp; 7 Swap, Color Roulette, serta batas eliminasi Mercy.
+                  </p>
+                  <dl class="secondary-specs">
+                    <div>
+                      <dt>Varian Dek</dt>
+                      <dd>108 / 174 Kartu</dd>
+                    </div>
+                    <div>
+                      <dt>Mode</dt>
+                      <dd>Quick / Poin</dd>
+                    </div>
+                    <div>
+                      <dt>Lawan</dt>
+                      <dd>2-6 Bot &amp; Online</dd>
+                    </div>
+                  </dl>
+                  <div class="card-action-row">
+                    <button type="button" id="catalog-play-uno-btn" class="btn btn-brass">
+                      Buka UNO Klasik
+                      <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                        <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
+                      </svg>
+                    </button>
+                    <button type="button" id="catalog-join-uno-btn" class="btn btn-linen-outline">
+                      Gabung Kode UNO
+                    </button>
                   </div>
-                  <div>
-                    <dt>Lawan</dt>
-                    <dd>2-6 Bot &amp; Online</dd>
-                  </div>
-                </dl>
-                <div class="card-action-row">
-                  <button type="button" id="catalog-play-uno-btn" class="btn btn-brass">
-                    Buka UNO Klasik
-                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                      <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
-                    </svg>
-                  </button>
-                  <button type="button" id="catalog-join-uno-btn" class="btn btn-linen-outline">
-                    Gabung Kode UNO
-                  </button>
                 </div>
               </article>
 
-              <article class="game-card-secondary" data-reveal>
-                <div class="secondary-top">
-                  <div class="game-meta-line">
-                    <span class="status-tag is-live">Bisa Dimainkan</span>
-                    <span class="meta-text">Solo &amp; 2-4 Orang Lokal</span>
+              <article class="game-card-secondary is-seq-card" data-reveal>
+                <div class="seq-card-stage" aria-hidden="true">
+                  <div class="seq-tile-row">
+                    <span class="seq-stage-tile is-ochre">1</span>
+                    <span class="seq-stage-tile is-forest is-lit">2</span>
+                    <span class="seq-stage-tile is-slate">3</span>
+                    <span class="seq-stage-tile is-terracotta">4</span>
                   </div>
-                  <div class="tile-preview-strip" aria-hidden="true">
-                    <span class="tile-swatch is-ochre">1</span>
-                    <span class="tile-swatch is-forest">2</span>
-                    <span class="tile-swatch is-slate">3</span>
-                    <span class="tile-swatch is-terracotta">4</span>
-                  </div>
+                  <span class="seq-stage-chip">4 · 6 · 9 Ubin Nada</span>
                 </div>
-                <h3>Urut Kilat</h3>
-                <p>
-                  Hafalkan urutan ubin kayu dan nada yang menyala di papan kanvas, lalu ulangi secara persis. Di mode 2 hingga 4 orang, setiap pemain punya 2 nyawa untuk bertahan di pola yang makin panjang dan cepat.
-                </p>
-                <dl class="secondary-specs">
-                  <div>
-                    <dt>Papan</dt>
-                    <dd>4, 6, 9 Ubin</dd>
+                <div class="secondary-card-body">
+                  <div class="secondary-top">
+                    <div class="game-meta-line">
+                      <span class="status-tag is-live">Bisa Dimainkan</span>
+                      <span class="meta-text">Solo &amp; 2-4 Orang Lokal</span>
+                    </div>
                   </div>
-                  <div>
-                    <dt>Tempo</dt>
-                    <dd>Santai, Normal, Kilat</dd>
+                  <h3>Urut Kilat</h3>
+                  <p>
+                    Hafalkan urutan ubin kayu dan nada yang menyala di papan kanvas, lalu ulangi secara persis. Di mode 2 hingga 4 orang, setiap pemain punya 2 nyawa untuk bertahan di pola yang makin panjang dan cepat.
+                  </p>
+                  <dl class="secondary-specs">
+                    <div>
+                      <dt>Papan</dt>
+                      <dd>4, 6, 9 Ubin</dd>
+                    </div>
+                    <div>
+                      <dt>Tempo</dt>
+                      <dd>Santai / Normal / Kilat</dd>
+                    </div>
+                    <div>
+                      <dt>Kontrol</dt>
+                      <dd>Klik &amp; Angka 1-9</dd>
+                    </div>
+                  </dl>
+                  <div class="card-action-row">
+                    <button type="button" id="catalog-play-sequence-btn" class="btn btn-forest">
+                      Mainkan Urut Kilat
+                      <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                        <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
+                      </svg>
+                    </button>
                   </div>
-                  <div>
-                    <dt>Kontrol</dt>
-                    <dd>Klik &amp; Angka 1-9</dd>
-                  </div>
-                </dl>
-                <div class="card-action-row">
-                  <button type="button" id="catalog-play-sequence-btn" class="btn btn-forest">
-                    Mainkan Urut Kilat
-                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                      <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
-                    </svg>
-                  </button>
                 </div>
               </article>
             </div>
@@ -657,6 +678,7 @@
               <button type="button" class="footer-btn" id="footer-open-memory-btn">Meja Memori</button>
               <button type="button" class="footer-btn" id="footer-open-uno-btn">UNO Klasik</button>
               <button type="button" class="footer-btn" id="footer-open-sequence-btn">Urut Kilat</button>
+              <button type="button" class="footer-btn is-feedback" id="footer-feedback-btn">Kirim Masukan</button>
             </div>
           </div>
           <div class="band-inner footer-bottom">
@@ -1385,14 +1407,12 @@
 
             <div id="lobby-players-grid" class="lobby-players"></div>
 
-            <div class="lobby-actions">
+            <div class="lobby-actions is-stacked-cta">
+              <span id="lobby-wait-note" class="wait-note">Bagikan kode atau link ke teman.</span>
+              <button type="button" id="lobby-start-btn" class="btn btn-lobby-start" disabled>
+                Mulai Duel
+              </button>
               <button type="button" id="lobby-leave-btn" class="btn btn-leave-room">Keluar Room</button>
-              <div class="lobby-start-wrap">
-                <span id="lobby-wait-note" class="wait-note">Bagikan kode atau link ke teman.</span>
-                <button type="button" id="lobby-start-btn" class="btn btn-brass" disabled>
-                  Mulai Duel
-                </button>
-              </div>
             </div>
           </div>
 
@@ -2404,17 +2424,15 @@
 
             <div id="uno-lobby-players" class="lobby-players"></div>
 
-            <div class="lobby-actions">
+            <div class="lobby-actions is-stacked-cta">
+              <span id="uno-lobby-wait-note" class="wait-note">Menunggu pemain...</span>
+              <button type="button" id="uno-lobby-ready-btn" class="btn btn-lobby-start" hidden>
+                Siap Bermain
+              </button>
+              <button type="button" id="uno-lobby-start-btn" class="btn btn-lobby-start" disabled>
+                Mulai UNO
+              </button>
               <button type="button" id="uno-lobby-leave-btn" class="btn btn-leave-room">Keluar Room</button>
-              <div class="lobby-start-wrap">
-                <span id="uno-lobby-wait-note" class="wait-note">Menunggu pemain...</span>
-                <button type="button" id="uno-lobby-ready-btn" class="btn btn-forest" hidden>
-                  Siap Bermain
-                </button>
-                <button type="button" id="uno-lobby-start-btn" class="btn btn-brass" disabled>
-                  Mulai UNO
-                </button>
-              </div>
             </div>
           </div>
 
@@ -2823,18 +2841,18 @@
             <section class="rules-section">
               <div class="rules-section-head"><h3>12 Skill Acak</h3><span class="rules-tag">3 skill per pemain per ronde</span></div>
               <div class="rule-card-grid">
-                <div class="rule-card-item"><span class="rule-badge is-green">INTIP</span><div class="rule-card-copy"><strong>Radar Pasang</strong><p>Mengintip 1 pasang kartu tertutup yang cocok selama 2,3 detik.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-green">INTIP</span><div class="rule-card-copy"><strong>Kilas Meja</strong><p>Membuka sekilas hingga 4 kartu tertutup acak selama 2,3 detik.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-green">INTIP</span><div class="rule-card-copy"><strong>Intip Sebaris</strong><p>Mengintip hingga 6 kartu tertutup yang berdekatan.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-blue">CARI</span><div class="rule-card-copy"><strong>Magnet Jodoh</strong><p>Jika 1 kartu sudah terbuka, menyorot pasangannya (atau 1 pasang acak).</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-yellow">INSTAN</span><div class="rule-card-copy"><strong>Buka Pasti</strong><p>Langsung mencocokkan 1 pasang dengan poin dan seri penuh.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-yellow">BUFF</span><div class="rule-card-copy"><strong>Poin Ganda 2x</strong><p>Pasangan benar berikutnya di giliran ini bernilai 2 kali lipat.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-blue">BELA</span><div class="rule-card-copy"><strong>Tameng Giliran</strong><p>Melindungi dari 1 kali salah tebak: giliran tidak pindah, seri aman.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-blue">WAKTU</span><div class="rule-card-copy"><strong>Tambah Waktu</strong><p>+8 detik pada timer giliran ini (atau +5 poin jika waktu Bebas).</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-yellow">COMBO</span><div class="rule-card-copy"><strong>Seri Instan</strong><p>Menaikkan seri aktif +2 sehingga tebakan benar berikutnya berpoin besar.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-red">GANGGU</span><div class="rule-card-copy"><strong>Acak Posisi</strong><p>Mengacak ulang semua kartu yang masih tertutup. Hanya mode multi pemain.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-red">CURI</span><div class="rule-card-copy"><strong>Curi Poin</strong><p>Mencuri hingga 10 poin dari lawan berskor tertinggi (atau +5 jika semua 0). Hanya mode multi.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-red">GANGGU</span><div class="rule-card-copy"><strong>Tekanan Waktu</strong><p>Mengurangi 3 detik waktu giliran pemain berikutnya. Hanya mode multi.</p></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="0" data-badge-tag="INTIP" data-badge-tone="green"></canvas><div class="rule-card-copy"><strong>Radar Pasang</strong><div class="rule-card-desc"><p>Mengintip 1 pasang kartu tertutup yang cocok selama 2,3 detik.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="1" data-badge-tag="INTIP" data-badge-tone="green"></canvas><div class="rule-card-copy"><strong>Kilas Meja</strong><div class="rule-card-desc"><p>Membuka sekilas hingga 4 kartu tertutup acak selama 2,3 detik.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="2" data-badge-tag="INTIP" data-badge-tone="green"></canvas><div class="rule-card-copy"><strong>Intip Sebaris</strong><div class="rule-card-desc"><p>Mengintip hingga 6 kartu tertutup yang berdekatan.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="3" data-badge-tag="CARI" data-badge-tone="blue"></canvas><div class="rule-card-copy"><strong>Magnet Jodoh</strong><div class="rule-card-desc"><p>Jika 1 kartu sudah terbuka, menyorot pasangannya (atau 1 pasang acak).</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="4" data-badge-tag="INSTAN" data-badge-tone="yellow"></canvas><div class="rule-card-copy"><strong>Buka Pasti</strong><div class="rule-card-desc"><p>Langsung mencocokkan 1 pasang dengan poin dan seri penuh.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="5" data-badge-tag="BUFF" data-badge-tone="yellow"></canvas><div class="rule-card-copy"><strong>Poin Ganda 2x</strong><div class="rule-card-desc"><p>Pasangan benar berikutnya di giliran ini bernilai 2 kali lipat.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="6" data-badge-tag="BELA" data-badge-tone="blue"></canvas><div class="rule-card-copy"><strong>Tameng Giliran</strong><div class="rule-card-desc"><p>Melindungi dari 1 kali salah tebak: giliran tidak pindah, seri aman.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="7" data-badge-tag="WAKTU" data-badge-tone="blue"></canvas><div class="rule-card-copy"><strong>Tambah Waktu</strong><div class="rule-card-desc"><p>+8 detik pada timer giliran ini (atau +5 poin jika waktu Bebas).</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="8" data-badge-tag="COMBO" data-badge-tone="yellow"></canvas><div class="rule-card-copy"><strong>Seri Instan</strong><div class="rule-card-desc"><p>Menaikkan seri aktif +2 sehingga tebakan benar berikutnya berpoin besar.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="9" data-badge-tag="GANGGU" data-badge-tone="red"></canvas><div class="rule-card-copy"><strong>Acak Posisi</strong><div class="rule-card-desc"><p>Mengacak ulang semua kartu yang masih tertutup. Hanya mode multi pemain.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="10" data-badge-tag="CURI" data-badge-tone="red"></canvas><div class="rule-card-copy"><strong>Curi Poin</strong><div class="rule-card-desc"><p>Mencuri hingga 10 poin dari lawan berskor tertinggi (atau +5 jika semua 0). Hanya mode multi.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="memory" data-symbol-id="11" data-badge-tag="GANGGU" data-badge-tone="red"></canvas><div class="rule-card-copy"><strong>Tekanan Waktu</strong><div class="rule-card-desc"><p>Mengurangi 3 detik waktu giliran pemain berikutnya. Hanya mode multi.</p></div></div></div>
               </div>
             </section>
           </div>
@@ -2851,6 +2869,15 @@
                 <li>Mode solo: bermain sampai salah; skor dan rekor pribadi disimpan.</li>
                 <li>Mode 2 sampai 4 orang: bergiliran, tiap pemain punya <strong>2 nyawa</strong>. Pemain yang nyawanya habis gugur; sisa terakhir menang.</li>
               </ol>
+            </section>
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>Elemen Papan &amp; Tempo</h3><span class="rules-tag">Ubin Kayu Interaktif</span></div>
+              <div class="rule-card-grid">
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="sequence" data-tile-index="0"></canvas><div class="rule-card-copy"><strong>Pola Ubin &amp; Nada</strong><div class="rule-card-desc"><p>Setiap ubin memiliki simbol dan nada unik. Tekan sesuai urutan nyala (bisa juga pakai tombol angka 1-9).</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="sequence" data-tile-index="1"></canvas><div class="rule-card-copy"><strong>3 Pilihan Tempo</strong><div class="rule-card-desc"><p>Santai memberi jeda lebih lega, Normal seimbang, sedangkan Kilat memicu refleks cepat dengan nyala kilat.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="sequence" data-tile-index="2"></canvas><div class="rule-card-copy"><strong>Mode Solo &amp; Rekor</strong><div class="rule-card-desc"><p>Uji daya ingat sampai salah satu kali; skor dan level tertinggi per ukuran papan otomatis disimpan.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="sequence" data-tile-index="3"></canvas><div class="rule-card-copy"><strong>Mode 2-4 Orang (2 Nyawa)</strong><div class="rule-card-desc"><p>Pemain bergiliran menghafal pola yang terus memanjang. Salah langkah mengurangi 1 nyawa; bertahan terakhir menang.</p></div></div></div>
+              </div>
             </section>
           </div>
 
@@ -2871,12 +2898,12 @@
               <div class="rules-section-head"><h3>Isi Dek Klasik (108 Kartu)</h3><span class="rules-tag">4 warna</span></div>
               <p class="modal-subtitle">Per warna: satu 0, dua kartu untuk tiap angka 1-9, dua Skip, dua Reverse, dua +2. Ditambah 4 Wild dan 4 Wild +4.</p>
               <div class="rule-card-grid">
-                <div class="rule-card-item"><span class="rule-badge is-red">0-9</span><div class="rule-card-copy"><strong>Kartu Angka</strong><p>Hanya mengikuti warna atau angka. Tidak ada efek khusus.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-blue">SKP</span><div class="rule-card-copy"><strong>Skip</strong><p>Pemain berikutnya dilewati dan tidak boleh bermain di putaran ini.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-green">REV</span><div class="rule-card-copy"><strong>Reverse</strong><p>Membalik arah putaran. Jika hanya 2 pemain aktif, bekerja seperti Skip.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-yellow">+2</span><div class="rule-card-copy"><strong>Draw Two (+2)</strong><p>Pemain berikutnya mengambil 2 kartu dan dilewati.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-wild">W</span><div class="rule-card-copy"><strong>Wild</strong><p>Bisa dimainkan kapan saja. Pemainnya memilih warna berikutnya.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-wild">+4</span><div class="rule-card-copy"><strong>Wild +4</strong><p>Pilih warna; pemain berikutnya mengambil 4 kartu dan dilewati. Resminya hanya boleh dimainkan bila tidak punya warna yang sedang aktif.</p></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="red" data-value="5"></canvas><div class="rule-card-copy"><strong>Kartu Angka (0-9)</strong><div class="rule-card-desc"><p>Hanya mengikuti warna atau angka yang sama di meja. Tidak ada efek khusus.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="blue" data-value="skip"></canvas><div class="rule-card-copy"><strong>Skip (Lewati)</strong><div class="rule-card-desc"><p>Pemain berikutnya dilewati dan tidak boleh bermain di putaran ini.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="green" data-value="reverse"></canvas><div class="rule-card-copy"><strong>Reverse (Putar Balik)</strong><div class="rule-card-desc"><p>Membalik arah putaran meja. Jika hanya 2 pemain aktif, bekerja seperti Skip.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="yellow" data-value="draw2"></canvas><div class="rule-card-copy"><strong>Draw Two (+2)</strong><div class="rule-card-desc"><p>Pemain berikutnya mengambil 2 kartu dari dek dan gilirannya dilewati.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild"></canvas><div class="rule-card-copy"><strong>Wild (Bebas Warna)</strong><div class="rule-card-desc"><p>Bisa dimainkan kapan saja. Anda bebas memilih warna aktif berikutnya.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild4"></canvas><div class="rule-card-copy"><strong>Wild +4</strong><div class="rule-card-desc"><p>Pilih warna; pemain berikutnya mengambil 4 kartu dan dilewati. Resminya hanya dimainkan bila tidak punya warna yang sedang aktif.</p></div></div></div>
               </div>
             </section>
             <section class="rules-section">
@@ -2912,27 +2939,27 @@
             <section class="rules-section is-mercy-box">
               <div class="rules-section-head"><h3>Kartu Warna (4 warna)</h3><span class="rules-tag is-mercy">37 kartu per warna</span></div>
               <div class="rule-card-grid">
-                <div class="rule-card-item"><span class="rule-badge is-red">0-9</span><div class="rule-card-copy"><strong>Kartu Angka (2 salinan tiap angka)</strong><p>Angka biasa mengikuti warna/angka.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-red">0</span><div class="rule-card-copy"><strong>0 Pass</strong><p>Semua tangan pemain berputar satu posisi searah arah putaran.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-blue">7</span><div class="rule-card-copy"><strong>7 Swap</strong><p>Tukar seluruh kartu di tangan Anda dengan pemain berikutnya.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-blue">SKP</span><div class="rule-card-copy"><strong>Skip (3)</strong><p>Pemain berikutnya dilewati.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-green">REV</span><div class="rule-card-copy"><strong>Reverse (3)</strong><p>Membalik arah. Dengan 2 pemain aktif bekerja seperti Skip.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-yellow">+2</span><div class="rule-card-copy"><strong>Draw Two (3)</strong><p>Penalti +2 yang bisa ditumpuk.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-red">+4</span><div class="rule-card-copy"><strong>Draw Four berwarna (3)</strong><p>Penalti +4 yang bisa ditumpuk.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-mercy">SKP!</span><div class="rule-card-copy"><strong>Skip Everyone (2)</strong><p>Semua lawan dilewati, Anda langsung bermain lagi.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-mercy">ALL</span><div class="rule-card-copy"><strong>Discard All (3)</strong><p>Membuang semua kartu berwarna sama dari tangan Anda sekaligus.</p></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="red" data-value="5"></canvas><div class="rule-card-copy"><strong>Kartu Angka (2 salinan tiap angka)</strong><div class="rule-card-desc"><p>Kartu angka biasa mengikuti warna atau angka di tengah meja.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="red" data-value="0" data-mercy="1"></canvas><div class="rule-card-copy"><strong>0 Pass (Oper Tangan)</strong><div class="rule-card-desc"><p>Semua tangan pemain berputar satu posisi searah arah putaran meja.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="blue" data-value="7" data-mercy="1"></canvas><div class="rule-card-copy"><strong>7 Swap (Tukar Tangan)</strong><div class="rule-card-desc"><p>Tukar seluruh kartu di tangan Anda dengan pemain lain pilihan Anda.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="blue" data-value="skip"></canvas><div class="rule-card-copy"><strong>Skip (3)</strong><div class="rule-card-desc"><p>Pemain berikutnya dilewati satu giliran.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="green" data-value="reverse"></canvas><div class="rule-card-copy"><strong>Reverse (3)</strong><div class="rule-card-desc"><p>Membalik arah putaran. Dengan 2 pemain aktif bekerja seperti Skip.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="yellow" data-value="draw2"></canvas><div class="rule-card-copy"><strong>Draw Two (+2)</strong><div class="rule-card-desc"><p>Penalti +2 yang bisa ditumpuk ke lawan berikutnya.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="red" data-value="draw4"></canvas><div class="rule-card-copy"><strong>Draw Four Berwarna (+4)</strong><div class="rule-card-desc"><p>Penalti +4 berwarna yang dapat membalas +2/+4 dan ditumpuk.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="green" data-value="skip_everyone"></canvas><div class="rule-card-copy"><strong>Skip Everyone (2)</strong><div class="rule-card-desc"><p>Semua lawan dilewati serentak sehingga Anda langsung bermain lagi.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="yellow" data-value="discard_all"></canvas><div class="rule-card-copy"><strong>Discard All (3)</strong><div class="rule-card-desc"><p>Membuang semua kartu berwarna sama dari tangan Anda sekaligus dalam satu langkah.</p></div></div></div>
               </div>
             </section>
             <section class="rules-section is-mercy-box">
               <div class="rules-section-head"><h3>Kartu Wild (26 kartu)</h3><span class="rules-tag is-mercy">Pilih warna</span></div>
               <div class="rule-card-grid">
-                <div class="rule-card-item"><span class="rule-badge is-wild">R+4</span><div class="rule-card-copy"><strong>Wild Reverse +4 (4)</strong><p>Membalik arah, lalu pemain berikutnya terkena +4. Dengan 2 pemain, penalti bisa kembali ke Anda lalu ditumpuk balik.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-wild">+6</span><div class="rule-card-copy"><strong>Wild +6 (4)</strong><p>Penalti 6 kartu yang bisa ditumpuk.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-wild">+8</span><div class="rule-card-copy"><strong>Wild +8 (3)</strong><p>Penalti 8 kartu yang bisa ditumpuk.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-wild">+10</span><div class="rule-card-copy"><strong>Wild +10 (4)</strong><p>Penalti 10 kartu yang bisa ditumpuk.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-wild">+15</span><div class="rule-card-copy"><strong>Wild +15 (2)</strong><p>Penalti 15 kartu yang bisa ditumpuk.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-wild">+25</span><div class="rule-card-copy"><strong>Wild +25 (1)</strong><p>Penalti terbesar: 25 kartu. Hanya bisa dibalas kartu +25 lain.</p></div></div>
-                <div class="rule-card-item"><span class="rule-badge is-wild">RLT</span><div class="rule-card-copy"><strong>Color Roulette (8)</strong><p>Pilih warna. Pemain berikutnya terus mengambil kartu dari dek sampai mendapat warna itu (semua kartunya diambil), lalu ia dilewati.</p></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild_reverse4"></canvas><div class="rule-card-copy"><strong>Wild Reverse +4 (4)</strong><div class="rule-card-desc"><p>Membalik arah lalu pemain berikutnya terkena +4. Dengan 2 pemain, penalti bisa kembali ke Anda lalu ditumpuk balik.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild6"></canvas><div class="rule-card-copy"><strong>Wild +6 (4)</strong><div class="rule-card-desc"><p>Penalti 6 kartu yang bisa ditumpuk oleh +6 atau lebih tinggi.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild8"></canvas><div class="rule-card-copy"><strong>Wild +8 (3)</strong><div class="rule-card-desc"><p>Penalti 8 kartu yang bisa ditumpuk oleh +8 atau lebih tinggi.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild10"></canvas><div class="rule-card-copy"><strong>Wild +10 (4)</strong><div class="rule-card-desc"><p>Penalti 10 kartu yang bisa ditumpuk oleh +10 atau lebih tinggi.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild15"></canvas><div class="rule-card-copy"><strong>Wild +15 (2)</strong><div class="rule-card-desc"><p>Penalti 15 kartu yang sangat mematikan; memaksa lawan menumpuk +15 atau +25.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild25"></canvas><div class="rule-card-copy"><strong>Wild +25 (1)</strong><div class="rule-card-desc"><p>Penalti terbesar: 25 kartu! Hanya bisa dibalas oleh kartu +25 lain.</p></div></div></div>
+                <div class="rule-card-item"><canvas class="rule-visual-canvas" width="66" height="96" aria-hidden="true" data-rule-visual="uno" data-color="wild" data-value="wild_roulette"></canvas><div class="rule-card-copy"><strong>Color Roulette (8)</strong><div class="rule-card-desc"><p>Pilih warna. Pemain berikutnya terus mengambil kartu dari dek sampai mendapat warna itu (semua kartunya masuk tangan), lalu ia dilewati.</p></div></div></div>
               </div>
             </section>
           </div>
@@ -3247,6 +3274,86 @@
     </aside>
   </div>
 
-  <script type="module" src="/js/core/app.js?v=31"></script>
+    <!-- FEEDBACK & OWNER INBOX MODAL -->
+    <div id="feedback-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="feedback-heading" hidden>
+      <div class="modal-card rules-modal-card feedback-modal-card">
+        <div class="rules-head">
+          <h2 id="feedback-heading">Masukan &amp; Saran Meja Main</h2>
+          <button type="button" id="feedback-close-btn" class="btn btn-linen-outline btn-compact">Tutup</button>
+        </div>
+
+        <div class="feedback-tabs" role="tablist" aria-label="Pilih tab masukan">
+          <button type="button" class="rules-tab is-active" role="tab" aria-selected="true" data-feedback-tab="send">
+            Kirim Masukan
+          </button>
+          <button type="button" class="rules-tab" role="tab" aria-selected="false" data-feedback-tab="owner">
+            Lihat Masukan (Owner)
+          </button>
+        </div>
+
+        <div id="feedback-send-panel" class="feedback-panel">
+          <p class="modal-subtitle">
+            Punya ide fitur baru, nemu bug, atau saran tampilan? Tulis langsung di bawah agar saya bisa baca dan perbaiki!
+          </p>
+          <form id="feedback-form" class="feedback-form">
+            <div class="feedback-form-row">
+              <div class="field">
+                <label for="feedback-category">Kategori</label>
+                <select id="feedback-category" class="feedback-select">
+                  <option value="saran">Saran Fitur</option>
+                  <option value="ui">Tampilan / UI</option>
+                  <option value="bug">Lapor Bug</option>
+                  <option value="lainnya">Lainnya</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="feedback-name">Nama (Opsional)</label>
+                <input type="text" id="feedback-name" maxlength="24" placeholder="Anonim" autocomplete="off" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="feedback-message">Isi Masukan (5 - 600 karakter)</label>
+              <textarea
+                id="feedback-message"
+                class="feedback-textarea"
+                rows="4"
+                minlength="5"
+                maxlength="600"
+                placeholder="Ceritakan saran atau kendala yang Anda temui..."
+                required
+              ></textarea>
+            </div>
+            <p id="feedback-status-msg" class="feedback-status-msg" hidden></p>
+            <div class="modal-actions">
+              <button type="submit" id="feedback-submit-btn" class="btn btn-forest">
+                Kirim Masukan
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div id="feedback-owner-panel" class="feedback-panel" hidden>
+          <p class="modal-subtitle">
+            Masukkan <strong>Kunci Admin</strong> (`FEEDBACK_ADMIN_KEY`) untuk melihat &amp; mengelola masukan pengguna.
+          </p>
+          <form id="feedback-admin-form" class="feedback-admin-bar">
+            <input
+              type="password"
+              id="feedback-admin-key-input"
+              placeholder="Masukkan kunci admin..."
+              autocomplete="current-password"
+              aria-label="Kunci admin untuk melihat masukan"
+            />
+            <button type="submit" id="feedback-admin-load-btn" class="btn btn-brass btn-compact">
+              Muat Masukan
+            </button>
+          </form>
+          <p id="feedback-owner-status" class="feedback-status-msg" hidden></p>
+          <div id="feedback-owner-list" class="feedback-owner-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/js/core/app.js?v=32"></script>
 </body>
 </html>

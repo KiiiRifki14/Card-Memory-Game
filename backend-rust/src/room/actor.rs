@@ -188,6 +188,7 @@ pub fn spawn_room_actor(
         updated_at_ms: now_epoch,
         last_activity: now_instant,
     };
+    actor.chat.mark_player_joined(&host_id);
 
     actor.seats.insert(
         host_id.clone(),
@@ -379,7 +380,10 @@ impl RoomActor {
             map.insert("code".into(), json!(self.code));
             map.insert("visibility".into(), json!(self.visibility.as_str()));
             map.insert("hostPlayerId".into(), json!(self.host_player_id));
-            map.insert("chatMessages".into(), json!(self.chat.history()));
+            map.insert(
+                "chatMessages".into(),
+                json!(self.chat.history_for_player(viewer_id)),
+            );
             let chat_tag = viewer_id
                 .map(|vid| self.chat.player_tag(vid))
                 .unwrap_or_default();
@@ -493,6 +497,7 @@ impl RoomActor {
     fn remove_player_seat(&mut self, player_id: &str) {
         self.players.retain(|p| p.id != player_id);
         self.seats.remove(player_id);
+        self.chat.remove_player(player_id);
     }
 
     fn evict_after_grace(&mut self, player_id: &str) {
@@ -714,6 +719,7 @@ impl RoomActor {
             },
         );
         self.engine.on_player_joined(&meta);
+        self.chat.mark_player_joined(&new_id);
 
         self.touch();
         self.broadcast_state();
@@ -1009,6 +1015,7 @@ impl RoomActor {
                     },
                 );
                 self.engine.on_player_joined(&meta);
+                self.chat.mark_player_joined(&guest_id);
 
                 if let Some(entry) = self.join_requests.get_mut(&req_key) {
                     entry.status = RequestStatus::Approved;

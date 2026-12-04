@@ -24,7 +24,9 @@ import {
 } from '../../../public/games/meja-memori/skills.js';
 import {
   appendRoomChatMessage,
+  clearPlayerChatCursor,
   ensureRoomChatState,
+  markPlayerChatJoined,
   serializeRoomChat
 } from '../../shared/roomChat.js';
 
@@ -380,6 +382,7 @@ export class RoomManager {
 
     this.rooms.set(code, room);
     ensureRoomChatState(room);
+    markPlayerChatJoined(room, hostId);
 
     return {
       room: this.serializeRoom(room, 0),
@@ -617,6 +620,7 @@ export class RoomManager {
       skills: [],
       buffs: { doublePoints: false, shield: false }
     });
+    markPlayerChatJoined(room, guestId);
     req.status = 'approved';
     req.updatedAt = Date.now();
     req.approvedAuth = { playerId: guestId, playerIndex: nextIdx };
@@ -688,6 +692,7 @@ export class RoomManager {
       skills: [],
       buffs: { doublePoints: false, shield: false }
     });
+    markPlayerChatJoined(room, guestId);
     room.updatedAt = Date.now();
     room.lastEvent = {
       id: this._nextEventId(room),
@@ -1382,6 +1387,7 @@ export class RoomManager {
     }
 
     room.players.splice(playerIndex, 1);
+    clearPlayerChatCursor(room, playerId);
 
     if (room.players.length === 0) {
       this._clearRoomTimers(room);

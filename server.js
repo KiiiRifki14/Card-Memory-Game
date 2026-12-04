@@ -7,6 +7,7 @@ import { RoomError, RoomManager } from './server/games/meja-memori/roomManager.j
 import { handleMejaMemoriRoutes } from './server/games/meja-memori/routes.js';
 import { UnoRoomError, UnoRoomManager } from './server/games/uno-klasik/roomManager.js';
 import { handleUnoRoutes } from './server/games/uno-klasik/routes.js';
+import { createFeedbackStore } from './server/shared/feedbackStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -248,6 +249,11 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
   const maxSse = Number(options.maxSseConnections) || MAX_SSE_CONNECTIONS;
   const maxSsePerIp = Number(options.maxSsePerIp) || 10;
   const disableRateLimit = Boolean(options.disableRateLimit);
+  const feedbackStore =
+    options.feedbackStore ||
+    createFeedbackStore({
+      adminKey: options.feedbackAdminKey
+    });
 
   const acquireSseSlot = (ip) => {
     if (sseConnections.size >= maxSse) {
@@ -285,6 +291,65 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
 
       if (method === 'GET' && pathname === '/api/health') {
         sendJson(res, 200, { ok: true, rooms: roomManager.rooms.size, unoRooms: unoRoomManager.rooms.size }, req);
+        return;
+      }
+
+      if (pathname === '/api/feedback' && method === 'POST') {
+        if (!isSameOriginAllowed(req)) {
+          sendJson(res, 403, { error: 'Asal permintaan (Origin) tidak diizinkan.' }, req);
+          return;
+        }
+        if (!disableRateLimit && !rateLimiter.allow(`feedback_submit:${ip}`, 5, 600_000)) {
+          sendJson(res, 429, { error: 'Terlalu sering mengirim masukan. Coba lagi nanti.' }, req);
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = feedbackStore.submit({
+          category: body.category,
+          name: body.name,
+          message: body.message,
+          page: body.page
+        });
+        if (!result.ok) {
+          sendJson(res, result.status, { error: result.error }, req);
+          return;
+        }
+        sendJson(res, 201, { ok: true, entry: result.entry }, req);
+        return;
+      }
+
+      if (pathname === '/api/feedback/admin' && method === 'GET') {
+        if (!disableRateLimit && !rateLimiter.allow(`feedback_admin:${ip}`, 20, 300_000)) {
+          sendJson(res, 429, { error: 'Terlalu banyak percobaan akses masukan. Coba lagi nanti.' }, req);
+          return;
+        }
+        const auth = feedbackStore.verifyAdminKey(req.headers['x-admin-key']);
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error }, req);
+          return;
+        }
+        const list = feedbackStore.list();
+        sendJson(res, 200, { ok: true, total: list.length, items: list }, req);
+        return;
+      }
+
+      if (pathname === '/api/feedback/admin/delete' && method === 'POST') {
+        if (!isSameOriginAllowed(req)) {
+          sendJson(res, 403, { error: 'Asal permintaan (Origin) tidak diizinkan.' }, req);
+          return;
+        }
+        if (!disableRateLimit && !rateLimiter.allow(`feedback_admin:${ip}`, 20, 300_000)) {
+          sendJson(res, 429, { error: 'Terlalu banyak percobaan akses masukan. Coba lagi nanti.' }, req);
+          return;
+        }
+        const auth = feedbackStore.verifyAdminKey(req.headers['x-admin-key']);
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error }, req);
+          return;
+        }
+        const body = await readJsonBody(req);
+        const deleted = feedbackStore.remove(body.id);
+        sendJson(res, 200, { ok: true, deleted }, req);
         return;
       }
 

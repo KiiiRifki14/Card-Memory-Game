@@ -1,5 +1,6 @@
 mod chat;
 mod config;
+mod feedback;
 mod games;
 mod protocol;
 mod room;
@@ -8,13 +9,14 @@ mod ws;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
+use serde::Deserialize;
 use serde_json::json;
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::{Any, CorsLayer};
@@ -83,6 +85,15 @@ pub fn build_router(
     let base_router = Router::new()
         .route("/api/health", get(health_handler))
         .route(
+            "/api/feedback",
+            post(feedback_submit_handler).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route("/api/feedback/admin", get(feedback_admin_list_handler))
+        .route(
+            "/api/feedback/admin/delete",
+            post(feedback_admin_delete_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
             "/ws",
             get(ws::ws_handler).route_layer(middleware::from_fn_with_state(
                 registry.clone(),
@@ -136,6 +147,130 @@ async fn health_handler(State(registry): State<Arc<RoomRegistry>>) -> impl IntoR
             "unoRooms": uno_rooms,
             "seqRooms": seq_rooms,
         })),
+    )
+}
+
+#[derive(Deserialize)]
+struct FeedbackSubmitPayload {
+    category: Option<String>,
+    name: Option<String>,
+    message: String,
+    page: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct FeedbackDeletePayload {
+    id: String,
+}
+
+async fn feedback_submit_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Json(payload): Json<FeedbackSubmitPayload>,
+) -> impl IntoResponse {
+    if !ws::is_ws_origin_allowed(&headers, registry.config.allowed_origin.as_deref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": "Asal permintaan (Origin) tidak diizinkan." })),
+        );
+    }
+    if !registry.allow_rate_limit(&format!("feedback_submit:{client_ip}"), 5, 600) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": "Terlalu sering mengirim masukan. Coba lagi nanti." })),
+        );
+    }
+
+    match registry.feedback.submit(
+        payload.category.as_deref(),
+        payload.name.as_deref(),
+        &payload.message,
+        payload.page.as_deref(),
+    ) {
+        Ok(entry) => (
+            StatusCode::CREATED,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "ok": true, "entry": entry })),
+        ),
+        Err((status, msg)) => (
+            status,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": msg })),
+        ),
+    }
+}
+
+async fn feedback_admin_list_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+) -> impl IntoResponse {
+    if !registry.allow_rate_limit(&format!("feedback_admin:{client_ip}"), 20, 300) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": "Terlalu banyak percobaan akses masukan. Coba lagi nanti." })),
+        );
+    }
+    let provided = headers
+        .get("x-admin-key")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if let Err((status, msg)) = registry.feedback.verify_admin_key(provided) {
+        return (
+            status,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": msg })),
+        );
+    }
+    let items = registry.feedback.list();
+    let total = items.len();
+    (
+        StatusCode::OK,
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(json!({ "ok": true, "total": total, "items": items })),
+    )
+}
+
+async fn feedback_admin_delete_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Json(payload): Json<FeedbackDeletePayload>,
+) -> impl IntoResponse {
+    if !ws::is_ws_origin_allowed(&headers, registry.config.allowed_origin.as_deref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": "Asal permintaan (Origin) tidak diizinkan." })),
+        );
+    }
+    if !registry.allow_rate_limit(&format!("feedback_admin:{client_ip}"), 20, 300) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": "Terlalu banyak percobaan akses masukan. Coba lagi nanti." })),
+        );
+    }
+    let provided = headers
+        .get("x-admin-key")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if let Err((status, msg)) = registry.feedback.verify_admin_key(provided) {
+        return (
+            status,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": msg })),
+        );
+    }
+    let deleted = registry.feedback.delete(&payload.id);
+    (
+        StatusCode::OK,
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(json!({ "ok": true, "deleted": deleted })),
     )
 }
 

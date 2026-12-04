@@ -19,6 +19,7 @@ import {
 } from '../shared/rules.js';
 import { getSkillDef } from '../../games/meja-memori/skills.js';
 import { sound } from './sound.js';
+import { renderAllRuleVisuals } from './ruleCardsRenderer.js';
 
 const BAR_COLORS = {
   peek: '#D99B26',
@@ -514,7 +515,26 @@ const el = {
   roomChatQuick: document.getElementById('room-chat-quick'),
   roomChatForm: document.getElementById('room-chat-form'),
   roomChatInput: document.getElementById('room-chat-input'),
-  roomChatSendBtn: document.getElementById('room-chat-send-btn')
+  roomChatSendBtn: document.getElementById('room-chat-send-btn'),
+
+  navFeedbackBtn: document.getElementById('nav-feedback-btn'),
+  mobileNavFeedbackBtn: document.getElementById('mobile-nav-feedback-btn'),
+  footerFeedbackBtn: document.getElementById('footer-feedback-btn'),
+  feedbackModal: document.getElementById('feedback-modal'),
+  feedbackCloseBtn: document.getElementById('feedback-close-btn'),
+  feedbackForm: document.getElementById('feedback-form'),
+  feedbackCategory: document.getElementById('feedback-category'),
+  feedbackName: document.getElementById('feedback-name'),
+  feedbackMessage: document.getElementById('feedback-message'),
+  feedbackStatusMsg: document.getElementById('feedback-status-msg'),
+  feedbackSubmitBtn: document.getElementById('feedback-submit-btn'),
+  feedbackSendPanel: document.getElementById('feedback-send-panel'),
+  feedbackOwnerPanel: document.getElementById('feedback-owner-panel'),
+  feedbackAdminForm: document.getElementById('feedback-admin-form'),
+  feedbackAdminKeyInput: document.getElementById('feedback-admin-key-input'),
+  feedbackAdminLoadBtn: document.getElementById('feedback-admin-load-btn'),
+  feedbackOwnerStatus: document.getElementById('feedback-owner-status'),
+  feedbackOwnerList: document.getElementById('feedback-owner-list')
 };
 
 const appState = {
@@ -1517,6 +1537,22 @@ function renderSkillDock({ skillsEnabled, ownerLabel, skills = [], canUse = fals
     .join('');
 }
 
+const CLIENT_DANGEROUS_CODE_PATTERNS = [
+  '<script', '</script', '<iframe', '<svg', '<img', '<object', '<embed', '<style', '<link', '<form',
+  'javascript:', 'vbscript:', 'data:text/html', 'onerror=', 'onload=', 'onclick=', 'onmouseover=',
+  'onfocus=', 'eval(', 'function(', 'document.cookie', 'document.write', 'window.location',
+  'innerhtml', 'outerhtml', '<?php', 'drop table', 'delete from', 'union select', 'insert into',
+  ';--', 'process.env', 'require('
+];
+
+function containsDangerousCodeClient(raw) {
+  if (typeof raw !== 'string') return false;
+  const lower = raw.toLowerCase();
+  return CLIENT_DANGEROUS_CODE_PATTERNS.some((pat) => lower.includes(pat));
+}
+
+const CHAT_FAB_POS_STORAGE_KEY = 'meja-main-chat-fab-pos';
+
 const roomChatState = {
   roomKey: '',
   gameId: '',
@@ -1526,8 +1562,261 @@ const roomChatState = {
   sending: false,
   messages: [],
   seenIds: new Set(),
-  toastTimer: null
+  toastTimer: null,
+  closeTimer: null,
+  suppressClickUntil: 0,
+  fabPos: { rx: 1, ry: 1, x: 0, y: 0, initialized: false }
 };
+
+function loadChatFabRatios() {
+  try {
+    const raw = localStorage.getItem(CHAT_FAB_POS_STORAGE_KEY);
+    if (!raw) return { rx: 1, ry: 1 };
+    const parsed = JSON.parse(raw);
+    const rx = Number(parsed?.rx);
+    const ry = Number(parsed?.ry);
+    return {
+      rx: Number.isFinite(rx) ? Math.max(0, Math.min(1, rx)) : 1,
+      ry: Number.isFinite(ry) ? Math.max(0, Math.min(1, ry)) : 1
+    };
+  } catch {
+    return { rx: 1, ry: 1 };
+  }
+}
+
+function saveChatFabRatios(rx, ry) {
+  try {
+    localStorage.setItem(
+      CHAT_FAB_POS_STORAGE_KEY,
+      JSON.stringify({ rx: Number(rx.toFixed(4)), ry: Number(ry.toFixed(4)) })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getChatFabBounds() {
+  const vw = window.innerWidth || 390;
+  const vh = window.innerHeight || 844;
+  const fabSize = vw <= 640 ? 52 : 56;
+  const padX = vw <= 640 ? 12 : 20;
+  const padTop = 64;
+  const padBottom = vw <= 640 ? 14 : 20;
+  const minX = padX;
+  const maxX = Math.max(padX, vw - fabSize - padX);
+  const minY = padTop;
+  const maxY = Math.max(padTop, vh - fabSize - padBottom);
+  return { vw, vh, fabSize, minX, maxX, minY, maxY };
+}
+
+function applyChatFabPosition(x, y, { persist = false } = {}) {
+  const bounds = getChatFabBounds();
+  const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, Math.round(x)));
+  const clampedY = Math.max(bounds.minY, Math.min(bounds.maxY, Math.round(y)));
+  const spanX = Math.max(1, bounds.maxX - bounds.minX);
+  const spanY = Math.max(1, bounds.maxY - bounds.minY);
+  roomChatState.fabPos = {
+    rx: (clampedX - bounds.minX) / spanX,
+    ry: (clampedY - bounds.minY) / spanY,
+    x: clampedX,
+    y: clampedY,
+    initialized: true
+  };
+  if (el.roomChatFab) {
+    el.roomChatFab.classList.add('is-custom-pos');
+    el.roomChatFab.style.transform = `translate3d(${clampedX}px, ${clampedY}px, 0)`;
+  }
+  if (persist) {
+    saveChatFabRatios(roomChatState.fabPos.rx, roomChatState.fabPos.ry);
+  }
+}
+
+function syncChatFabToViewport() {
+  if (!el.roomChatFab) return;
+  const bounds = getChatFabBounds();
+  const { rx, ry } = roomChatState.fabPos.initialized ? roomChatState.fabPos : loadChatFabRatios();
+  const x = bounds.minX + rx * (bounds.maxX - bounds.minX);
+  const y = bounds.minY + ry * (bounds.maxY - bounds.minY);
+  applyChatFabPosition(x, y, { persist: false });
+}
+
+function clearFloatingChatPositionStyles() {
+  if (el.roomChatDrawer) {
+    el.roomChatDrawer.classList.remove('is-fab-positioned', 'is-dragging-follow');
+    el.roomChatDrawer.style.left = '';
+    el.roomChatDrawer.style.top = '';
+    el.roomChatDrawer.style.width = '';
+    el.roomChatDrawer.style.maxHeight = '';
+    el.roomChatDrawer.style.removeProperty('--chat-origin-x');
+    el.roomChatDrawer.style.removeProperty('--chat-origin-y');
+    el.roomChatDrawer.style.removeProperty('--chat-shift-x');
+    el.roomChatDrawer.style.removeProperty('--chat-shift-y');
+  }
+  if (el.roomChatToast) {
+    el.roomChatToast.style.left = '';
+    el.roomChatToast.style.top = '';
+    el.roomChatToast.style.right = '';
+    el.roomChatToast.style.bottom = '';
+  }
+}
+
+function positionRoomChatFromFab() {
+  const ctx = getActiveOnlineChatContext();
+  if (!ctx || ctx.isPlayAnchor || ctx.isUnoPlayAnchor) {
+    clearFloatingChatPositionStyles();
+    return;
+  }
+  if (!roomChatState.fabPos.initialized) {
+    syncChatFabToViewport();
+  }
+  const bounds = getChatFabBounds();
+  const { x: fx, y: fy } = roomChatState.fabPos;
+  const fs = bounds.fabSize;
+  const vw = bounds.vw;
+  const vh = bounds.vh;
+  const margin = 12;
+  const gap = 10;
+
+  if (el.roomChatDrawer) {
+    const dw = Math.min(364, Math.max(260, vw - margin * 2));
+    const fabCenterX = fx + fs / 2;
+    const fabCenterY = fy + fs / 2;
+
+    let left = fabCenterX >= vw / 2 ? fx + fs - dw : fx;
+    left = Math.max(margin, Math.min(vw - dw - margin, Math.round(left)));
+
+    const spaceAbove = fy - margin;
+    const spaceBelow = vh - (fy + fs) - margin;
+    let placeBelow;
+    if (fabCenterY < vh * 0.45) {
+      placeBelow = spaceBelow >= 220 || spaceBelow >= spaceAbove;
+    } else if (fabCenterY > vh * 0.55) {
+      placeBelow = !(spaceAbove >= 220 || spaceAbove >= spaceBelow);
+    } else {
+      placeBelow = spaceBelow >= spaceAbove;
+    }
+
+    const availableSpace = Math.max(210, (placeBelow ? spaceBelow : spaceAbove) - gap);
+    const maxH = Math.min(430, Math.round(availableSpace));
+    const measuredH = el.roomChatDrawer.offsetHeight > 40 ? Math.min(el.roomChatDrawer.offsetHeight, maxH) : Math.min(390, maxH);
+
+    let top = placeBelow ? fy + fs + gap : fy - measuredH - gap;
+    top = Math.max(margin, Math.min(vh - measuredH - margin, Math.round(top)));
+
+    const originX = Math.max(16, Math.min(dw - 16, Math.round(fabCenterX - left)));
+    const originY = placeBelow ? '0%' : '100%';
+    const shiftY = placeBelow ? '-10px' : '10px';
+    const shiftX = fabCenterX >= vw / 2 ? '8px' : '-8px';
+
+    el.roomChatDrawer.classList.add('is-fab-positioned');
+    el.roomChatDrawer.style.left = `${left}px`;
+    el.roomChatDrawer.style.top = `${top}px`;
+    el.roomChatDrawer.style.width = `${dw}px`;
+    el.roomChatDrawer.style.maxHeight = `${maxH}px`;
+    el.roomChatDrawer.style.setProperty('--chat-origin-x', `${originX}px`);
+    el.roomChatDrawer.style.setProperty('--chat-origin-y', originY);
+    el.roomChatDrawer.style.setProperty('--chat-shift-x', shiftX);
+    el.roomChatDrawer.style.setProperty('--chat-shift-y', shiftY);
+  }
+
+  if (el.roomChatToast) {
+    const tw = Math.min(320, vw - margin * 2);
+    const fabCenterX = fx + fs / 2;
+    let tLeft = fabCenterX >= vw / 2 ? fx + fs - tw : fx;
+    tLeft = Math.max(margin, Math.min(vw - tw - margin, Math.round(tLeft)));
+    const toastPlaceBelow = fy < vh * 0.45;
+    let tTop = toastPlaceBelow ? fy + fs + gap : fy - 56 - gap;
+    tTop = Math.max(margin, Math.min(vh - 64 - margin, Math.round(tTop)));
+    el.roomChatToast.style.left = `${tLeft}px`;
+    el.roomChatToast.style.top = `${tTop}px`;
+    el.roomChatToast.style.right = 'auto';
+    el.roomChatToast.style.bottom = 'auto';
+  }
+}
+
+function initDraggableChatFab() {
+  if (!el.roomChatFab) return;
+  syncChatFabToViewport();
+
+  let dragging = false;
+  let moved = false;
+  let pointerId = null;
+  let startPX = 0;
+  let startPY = 0;
+  let startFX = 0;
+  let startFY = 0;
+  let pendingX = 0;
+  let pendingY = 0;
+  let moveRaf = null;
+
+  el.roomChatFab.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    dragging = true;
+    moved = false;
+    pointerId = e.pointerId;
+    startPX = e.clientX;
+    startPY = e.clientY;
+    startFX = roomChatState.fabPos.x;
+    startFY = roomChatState.fabPos.y;
+    try {
+      el.roomChatFab.setPointerCapture(pointerId);
+    } catch {
+      // Ignore synthetic pointer events
+    }
+  });
+
+  el.roomChatFab.addEventListener('pointermove', (e) => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    const dx = e.clientX - startPX;
+    const dy = e.clientY - startPY;
+    if (!moved && Math.hypot(dx, dy) < 6) return;
+    moved = true;
+    el.roomChatFab.classList.add('is-dragging');
+    if (roomChatState.open && el.roomChatDrawer) {
+      el.roomChatDrawer.classList.add('is-dragging-follow');
+    }
+    pendingX = startFX + dx;
+    pendingY = startFY + dy;
+    if (!moveRaf) {
+      moveRaf = requestAnimationFrame(() => {
+        moveRaf = null;
+        applyChatFabPosition(pendingX, pendingY, { persist: false });
+        if (roomChatState.open) {
+          positionRoomChatFromFab();
+        }
+      });
+    }
+  });
+
+  const endDrag = (e) => {
+    if (!dragging || (pointerId !== null && e.pointerId !== pointerId)) return;
+    dragging = false;
+    if (moveRaf) {
+      cancelAnimationFrame(moveRaf);
+      moveRaf = null;
+    }
+    el.roomChatFab.classList.remove('is-dragging');
+    if (el.roomChatDrawer) {
+      el.roomChatDrawer.classList.remove('is-dragging-follow');
+    }
+    if (moved) {
+      roomChatState.suppressClickUntil = Date.now() + 260;
+      applyChatFabPosition(startFX + (e.clientX - startPX), startFY + (e.clientY - startPY), {
+        persist: true
+      });
+      positionRoomChatFromFab();
+    }
+    try {
+      el.roomChatFab.releasePointerCapture(pointerId);
+    } catch {
+      // Ignore synthetic events
+    }
+    pointerId = null;
+  };
+
+  el.roomChatFab.addEventListener('pointerup', endDrag);
+  el.roomChatFab.addEventListener('pointercancel', endDrag);
+}
 
 function formatChatTime(timestamp) {
   const date = new Date(Number(timestamp) || Date.now());
@@ -1695,7 +1984,6 @@ function syncRoomChatUI() {
     const showDrawer = Boolean(ctx && roomChatState.open);
     el.roomChatDrawer.classList.toggle('is-play-anchor', Boolean(ctx?.isPlayAnchor && !ctx?.isUnoPlayAnchor));
     el.roomChatDrawer.classList.toggle('is-uno-play-anchor', Boolean(ctx?.isUnoPlayAnchor));
-    el.roomChatDrawer.hidden = !showDrawer;
     el.roomChatDrawer.setAttribute('aria-hidden', String(!showDrawer));
     if (ctx) {
       if (el.roomChatTitle) el.roomChatTitle.textContent = `Chat ${ctx.gameName}`;
@@ -1703,11 +1991,47 @@ function syncRoomChatUI() {
         el.roomChatSubtitle.textContent = `Room ${ctx.code} · ${ctx.playerCount} Pemain`;
       }
     }
+    if (showDrawer) {
+      if (roomChatState.closeTimer) {
+        clearTimeout(roomChatState.closeTimer);
+        roomChatState.closeTimer = null;
+      }
+      const wasHidden = el.roomChatDrawer.hidden;
+      el.roomChatDrawer.hidden = false;
+      positionRoomChatFromFab();
+      if (wasHidden) {
+        requestAnimationFrame(() => {
+          if (roomChatState.open && el.roomChatDrawer) {
+            positionRoomChatFromFab();
+            el.roomChatDrawer.classList.add('is-open');
+          }
+        });
+      } else {
+        el.roomChatDrawer.classList.add('is-open');
+      }
+    } else {
+      el.roomChatDrawer.classList.remove('is-open');
+      if (!ctx) {
+        if (roomChatState.closeTimer) {
+          clearTimeout(roomChatState.closeTimer);
+          roomChatState.closeTimer = null;
+        }
+        el.roomChatDrawer.hidden = true;
+      } else if (!el.roomChatDrawer.hidden && !roomChatState.closeTimer) {
+        roomChatState.closeTimer = setTimeout(() => {
+          roomChatState.closeTimer = null;
+          if (!roomChatState.open && el.roomChatDrawer) {
+            el.roomChatDrawer.hidden = true;
+          }
+        }, 190);
+      }
+    }
   }
 
   if (el.roomChatToast && ctx) {
     el.roomChatToast.classList.toggle('is-play-anchor', Boolean(ctx.isPlayAnchor && !ctx.isUnoPlayAnchor));
     el.roomChatToast.classList.toggle('is-uno-play-anchor', Boolean(ctx.isUnoPlayAnchor));
+    positionRoomChatFromFab();
   }
 
   const hasUnread = Boolean(ctx && !roomChatState.open && roomChatState.unread > 0);
@@ -1839,7 +2163,13 @@ function handleIncomingRoomChat(msg, gameId) {
 async function submitRoomChatText(rawText, { clearInput = false, source = 'drawer' } = {}) {
   const ctx = getActiveOnlineChatContext();
   if (!ctx || roomChatState.sending) return;
-  const clean = typeof rawText === 'string' ? rawText.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  if (containsDangerousCodeClient(rawText)) {
+    showAlert('Pesan chat mengandung pola kode atau skrip yang tidak diizinkan.');
+    return;
+  }
+  const clean = typeof rawText === 'string'
+    ? rawText.replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
+    : '';
   if (!clean) return;
 
   roomChatState.sending = true;
@@ -4823,6 +5153,7 @@ function setRulesTab(tab) {
   });
   const scroller = el.rulesModal.querySelector('.rules-body-scroll');
   if (scroller) scroller.scrollTop = 0;
+  renderAllRuleVisuals(el.rulesModal);
 }
 
 function openRulesModal(requestedTab) {
@@ -4839,7 +5170,124 @@ function openRulesModal(requestedTab) {
   }
   setRulesTab(tab);
   el.rulesModal.hidden = false;
+  renderAllRuleVisuals(el.rulesModal);
   el.rulesToggleBtn.setAttribute('aria-expanded', 'true');
+}
+
+function setFeedbackTab(tab = 'send') {
+  const isOwner = tab === 'owner';
+  el.feedbackModal?.querySelectorAll('[data-feedback-tab]').forEach((btn) => {
+    const active = btn.dataset.feedbackTab === (isOwner ? 'owner' : 'send');
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if (el.feedbackSendPanel) el.feedbackSendPanel.hidden = isOwner;
+  if (el.feedbackOwnerPanel) el.feedbackOwnerPanel.hidden = !isOwner;
+}
+
+function setFeedbackStatus(elTarget, message, isError = false) {
+  if (!elTarget) return;
+  if (!message) {
+    elTarget.hidden = true;
+    elTarget.textContent = '';
+    elTarget.classList.remove('is-error');
+    return;
+  }
+  elTarget.textContent = message;
+  elTarget.classList.toggle('is-error', Boolean(isError));
+  elTarget.hidden = false;
+}
+
+function openFeedbackModal(tab = 'send') {
+  if (!el.feedbackModal) return;
+  setFeedbackTab(tab);
+  setFeedbackStatus(el.feedbackStatusMsg, '');
+  setFeedbackStatus(el.feedbackOwnerStatus, '');
+  el.feedbackModal.hidden = false;
+}
+
+function closeFeedbackModal() {
+  if (!el.feedbackModal) return;
+  el.feedbackModal.hidden = true;
+}
+
+function renderOwnerFeedbackList(items = []) {
+  if (!el.feedbackOwnerList) return;
+  el.feedbackOwnerList.textContent = '';
+  if (!Array.isArray(items) || items.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'modal-subtitle';
+    empty.textContent = 'Belum ada masukan yang masuk.';
+    el.feedbackOwnerList.appendChild(empty);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const item of items) {
+    const card = document.createElement('div');
+    card.className = 'feedback-owner-item';
+
+    const meta = document.createElement('div');
+    meta.className = 'feedback-owner-meta';
+    const left = document.createElement('strong');
+    const dt = new Date(Number(item.createdAt) || Date.now());
+    left.textContent = `[${String(item.category || 'saran').toUpperCase()}] ${item.name || 'Anonim'} · ${dt.toLocaleString('id-ID')}`;
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-danger-quiet btn-compact';
+    delBtn.textContent = 'Hapus';
+    delBtn.addEventListener('click', async () => {
+      const key = el.feedbackAdminKeyInput?.value?.trim() || '';
+      if (!key) return;
+      try {
+        const res = await fetch('/api/feedback/admin/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key },
+          body: JSON.stringify({ id: item.id })
+        });
+        if (res.ok) {
+          card.remove();
+        }
+      } catch {
+        // Ignore transient failure
+      }
+    });
+
+    meta.append(left, delBtn);
+    const body = document.createElement('p');
+    body.className = 'feedback-owner-msg';
+    body.textContent = item.message || '';
+
+    card.append(meta, body);
+    frag.appendChild(card);
+  }
+  el.feedbackOwnerList.appendChild(frag);
+}
+
+async function loadOwnerFeedback() {
+  const key = el.feedbackAdminKeyInput?.value?.trim() || '';
+  if (!key) {
+    setFeedbackStatus(el.feedbackOwnerStatus, 'Masukkan kunci admin terlebih dahulu.', true);
+    return;
+  }
+  if (el.feedbackAdminLoadBtn) el.feedbackAdminLoadBtn.disabled = true;
+  setFeedbackStatus(el.feedbackOwnerStatus, '');
+  try {
+    const res = await fetch('/api/feedback/admin', {
+      headers: { 'X-Admin-Key': key }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setFeedbackStatus(el.feedbackOwnerStatus, data.error || 'Gagal memuat masukan.', true);
+      return;
+    }
+    setFeedbackStatus(el.feedbackOwnerStatus, `Berhasil memuat ${data.total || 0} masukan.`);
+    renderOwnerFeedbackList(data.items || []);
+  } catch {
+    setFeedbackStatus(el.feedbackOwnerStatus, 'Gagal terhubung ke server.', true);
+  } finally {
+    if (el.feedbackAdminLoadBtn) el.feedbackAdminLoadBtn.disabled = false;
+  }
 }
 
 function closeRulesModal() {
@@ -5506,6 +5954,69 @@ function init() {
   });
   el.rulesModal.addEventListener('click', (e) => {
     if (e.target === el.rulesModal) closeRulesModal();
+  });
+
+  // Feedback & Owner Inbox Modal
+  el.navFeedbackBtn?.addEventListener('click', () => openFeedbackModal('send'));
+  el.mobileNavFeedbackBtn?.addEventListener('click', () => {
+    closeMobileNavDrawer({ restoreFocus: false });
+    openFeedbackModal('send');
+  });
+  el.footerFeedbackBtn?.addEventListener('click', () => openFeedbackModal('send'));
+  el.feedbackCloseBtn?.addEventListener('click', closeFeedbackModal);
+  el.feedbackModal?.addEventListener('click', (e) => {
+    if (e.target === el.feedbackModal) closeFeedbackModal();
+  });
+  el.feedbackModal?.querySelectorAll('[data-feedback-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => setFeedbackTab(btn.dataset.feedbackTab));
+  });
+  el.feedbackForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const category = el.feedbackCategory?.value || 'saran';
+    const name = el.feedbackName?.value?.trim() || '';
+    const rawMsg = el.feedbackMessage?.value || '';
+    if (containsDangerousCodeClient(rawMsg) || containsDangerousCodeClient(name)) {
+      setFeedbackStatus(
+        el.feedbackStatusMsg,
+        'Masukan mengandung pola kode atau skrip yang tidak diizinkan.',
+        true
+      );
+      return;
+    }
+    const cleanMsg = rawMsg.replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (cleanMsg.length < 5) {
+      setFeedbackStatus(el.feedbackStatusMsg, 'Isi masukan minimal 5 karakter.', true);
+      return;
+    }
+    if (el.feedbackSubmitBtn) el.feedbackSubmitBtn.disabled = true;
+    setFeedbackStatus(el.feedbackStatusMsg, '');
+    try {
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category,
+          name,
+          message: cleanMsg,
+          page: appState.view || 'landing'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFeedbackStatus(el.feedbackStatusMsg, data.error || 'Gagal mengirim masukan.', true);
+        return;
+      }
+      if (el.feedbackMessage) el.feedbackMessage.value = '';
+      setFeedbackStatus(el.feedbackStatusMsg, 'Terima kasih! Masukan Anda berhasil dikirim.');
+    } catch {
+      setFeedbackStatus(el.feedbackStatusMsg, 'Gagal menghubungi server saat mengirim masukan.', true);
+    } finally {
+      if (el.feedbackSubmitBtn) el.feedbackSubmitBtn.disabled = false;
+    }
+  });
+  el.feedbackAdminForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    loadOwnerFeedback();
   });
 
   el.globalAlertClose.addEventListener('click', hideAlert);
@@ -6857,9 +7368,23 @@ function init() {
   });
 
   // Unified Room Chat events (all lobbies & online play stages)
+  initDraggableChatFab();
+  window.addEventListener('resize', () => {
+    syncChatFabToViewport();
+    if (roomChatState.open) positionRoomChatFromFab();
+  });
+  window.addEventListener('orientationchange', () => {
+    syncChatFabToViewport();
+    if (roomChatState.open) positionRoomChatFromFab();
+  });
+
   document.addEventListener('click', (e) => {
     const trigger = e.target.closest('[data-room-chat-trigger]');
     if (!trigger) return;
+    if (trigger.id === 'room-chat-fab' && Date.now() < roomChatState.suppressClickUntil) {
+      e.preventDefault();
+      return;
+    }
     e.preventDefault();
     setRoomChatOpen(!roomChatState.open, { focusInput: true });
   });
@@ -7107,6 +7632,10 @@ function init() {
       );
     } else {
       setView('landing');
+      const params = new URLSearchParams(window.location.search || '');
+      if (params.get('admin') === 'masukan') {
+        openFeedbackModal('owner');
+      }
     }
   }
 }
