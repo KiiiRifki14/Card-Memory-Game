@@ -147,4 +147,44 @@ describe('Security Hardening', () => {
       await new Promise((resolve) => server.close(resolve));
     }
   });
+
+  it('uses rightmost X-Forwarded-For IP against spoofing and enforces per-IP SSE limit', async () => {
+    const manager = new RoomManager();
+    const server = createAppServer(manager, { maxSsePerIp: 2 });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+    const openReaders = [];
+    try {
+      const { port } = server.address();
+      const base = `http://127.0.0.1:${port}`;
+      const createRes = await fetch(`${base}/api/rooms`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hostName: 'HostSSE' })
+      });
+      const created = await createRes.json();
+      const code = created.room.code;
+      const pid = created.playerId;
+
+      for (let i = 0; i < 2; i += 1) {
+        const res = await fetch(`${base}/api/rooms/${code}/events?playerId=${encodeURIComponent(pid)}`, {
+          headers: { 'X-Forwarded-For': `1.1.1.${i}, 203.0.113.77` }
+        });
+        assert.equal(res.status, 200);
+        openReaders.push(res.body?.getReader?.());
+      }
+
+      // Same rightmost proxy IP (203.0.113.77) even with spoofed leftmost IP must hit 429
+      const blocked = await fetch(`${base}/api/rooms/${code}/events?playerId=${encodeURIComponent(pid)}`, {
+        headers: { 'X-Forwarded-For': '8.8.8.8, 203.0.113.77' }
+      });
+      assert.equal(blocked.status, 429);
+    } finally {
+      for (const r of openReaders) {
+        await r?.cancel?.().catch(() => {});
+      }
+      manager.dispose();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
 });

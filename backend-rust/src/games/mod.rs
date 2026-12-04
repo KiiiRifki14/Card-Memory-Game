@@ -64,6 +64,14 @@ pub trait GameEngine: Send {
     fn on_player_renamed(&mut self, player_id: &str, new_name: &str);
     fn on_player_left_lobby(&mut self, player_id: &str);
     fn on_player_surrender(&mut self, player_id: &str, players: &mut [RoomPlayerMeta]) -> EngineStepResult;
+    fn on_player_leave(&mut self, player_id: &str, players: &mut [RoomPlayerMeta]) -> EngineStepResult {
+        if self.is_lobby() {
+            self.on_player_left_lobby(player_id);
+            EngineStepResult::changed()
+        } else {
+            self.on_player_surrender(player_id, players)
+        }
+    }
     fn on_host_reset_to_lobby(&mut self, players: &mut Vec<RoomPlayerMeta>);
 
     fn update_config(&mut self, config: &Value, max_players: usize) -> Result<(), GameError>;

@@ -26,6 +26,8 @@ impl Drop for WsConnectionGuard {
 pub struct RoomRegistry {
     rooms: DashMap<String, mpsc::Sender<RoomCommand>>,
     summaries: DashMap<String, RoomSummary>,
+    rooms_by_ip: DashMap<String, usize>,
+    room_owners: DashMap<String, String>,
     active_ws_connections: AtomicUsize,
     ws_connections_by_ip: DashMap<String, usize>,
     rate_buckets: DashMap<String, (u32, Instant)>,
@@ -37,6 +39,8 @@ impl RoomRegistry {
         Self {
             rooms: DashMap::new(),
             summaries: DashMap::new(),
+            rooms_by_ip: DashMap::new(),
+            room_owners: DashMap::new(),
             active_ws_connections: AtomicUsize::new(0),
             ws_connections_by_ip: DashMap::new(),
             rate_buckets: DashMap::new(),
@@ -82,10 +86,28 @@ impl RoomRegistry {
         }
     }
 
+    pub fn can_create_room_for_ip(&self, ip: &str) -> bool {
+        let count = self.rooms_by_ip.get(ip).map(|v| *v).unwrap_or(0);
+        count < self.config.max_rooms_per_ip
+    }
+
     pub fn allow_rate_limit(&self, key: &str, max_hits: u32, window_secs: u64) -> bool {
         let now = Instant::now();
         if self.rate_buckets.len() > 5000 {
             self.rate_buckets.retain(|_, (_, reset_at)| now < *reset_at);
+            // Hard cap against distributed IP-flood memory exhaustion
+            if self.rate_buckets.len() >= 20_000 {
+                let to_drop = self.rate_buckets.len().saturating_sub(15_000);
+                let victim_keys: Vec<String> = self
+                    .rate_buckets
+                    .iter()
+                    .take(to_drop)
+                    .map(|e| e.key().clone())
+                    .collect();
+                for k in victim_keys {
+                    self.rate_buckets.remove(&k);
+                }
+            }
         }
         let window = Duration::from_secs(window_secs.max(1));
         let mut entry = self
@@ -124,9 +146,19 @@ impl RoomRegistry {
         None
     }
 
-    pub fn insert_room(&self, code: String, tx: mpsc::Sender<RoomCommand>, summary: RoomSummary) {
+    pub fn insert_room(
+        &self,
+        code: String,
+        tx: mpsc::Sender<RoomCommand>,
+        summary: RoomSummary,
+        creator_ip: &str,
+    ) {
         self.summaries.insert(code.clone(), summary);
-        self.rooms.insert(code, tx);
+        self.rooms.insert(code.clone(), tx);
+        let owner = creator_ip.to_string();
+        self.room_owners.insert(code, owner.clone());
+        let mut cnt = self.rooms_by_ip.entry(owner).or_insert(0);
+        *cnt += 1;
     }
 
     pub fn update_summary(&self, summary: RoomSummary) {
@@ -142,6 +174,16 @@ impl RoomRegistry {
         let normalized = Self::normalize_code(code);
         self.rooms.remove(&normalized);
         self.summaries.remove(&normalized);
+        if let Some((_, owner_ip)) = self.room_owners.remove(&normalized) {
+            if let Some(mut entry) = self.rooms_by_ip.get_mut(&owner_ip) {
+                if *entry <= 1 {
+                    drop(entry);
+                    self.rooms_by_ip.remove(&owner_ip);
+                } else {
+                    *entry -= 1;
+                }
+            }
+        }
     }
 
     pub fn room_count(&self) -> usize {

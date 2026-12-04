@@ -3675,6 +3675,44 @@ impl GameEngine for UnoEngine {
         }
     }
 
+    fn on_player_leave(&mut self, player_id: &str, players_meta: &mut [RoomPlayerMeta]) -> EngineStepResult {
+        if matches!(
+            self.status.as_str(),
+            "PLAYING" | "CHOOSING_COLOR" | "WAITING_DRAWN_ACTION" | "CHALLENGE_WD4"
+        ) {
+            self.surrender_player(player_id);
+        }
+
+        let cur_id = self
+            .players
+            .get(self.current_player_index)
+            .map(|p| p.id.clone());
+        let dealer_id = self.players.get(self.dealer_index).map(|p| p.id.clone());
+
+        self.players.retain(|p| p.id != player_id);
+        self.uno_vulnerable_ids.retain(|id| id != player_id);
+        self.finish_order.retain(|id| id != player_id);
+
+        if self.players.is_empty() {
+            self.current_player_index = 0;
+            self.dealer_index = 0;
+        } else {
+            self.current_player_index = cur_id
+                .as_deref()
+                .and_then(|id| self.players.iter().position(|p| p.id == id))
+                .unwrap_or(0);
+            self.dealer_index = dealer_id
+                .as_deref()
+                .and_then(|id| self.players.iter().position(|p| p.id == id))
+                .unwrap_or(0);
+        }
+
+        self.sync_meta_flags(players_meta);
+        self.sync_timers();
+        self.bump_version();
+        EngineStepResult::changed()
+    }
+
     fn on_host_reset_to_lobby(&mut self, players_meta: &mut Vec<RoomPlayerMeta>) {
         self.clear_all_timers();
         for p in &self.players {

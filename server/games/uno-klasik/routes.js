@@ -22,6 +22,7 @@ export async function handleUnoRoutes({
   mejaMemoriRoomManager = null,
   sseConnections,
   maxSseConnections = 500,
+  acquireSseSlot = null,
   securityHeaders = {},
   sendJson,
   readJsonBody
@@ -64,14 +65,19 @@ export async function handleUnoRoutes({
   const action = roomMatch[2] || '';
 
   if (method === 'GET' && action === 'events') {
-    if (sseConnections.size >= maxSseConnections) {
-      sendJson(res, 503, { error: 'Koneksi live server sedang penuh. Coba lagi sebentar.' });
-      return true;
-    }
-
     // Security rule: never accept long-lived playerToken in URL query string
     if (url.searchParams.has('token') || url.searchParams.has('playerToken')) {
       sendJson(res, 401, { error: 'Gunakan tiket SSE sekali pakai, bukan playerToken di URL.' });
+      return true;
+    }
+
+    const sseSlot = acquireSseSlot
+      ? acquireSseSlot()
+      : sseConnections.size >= maxSseConnections
+        ? { ok: false, status: 503, error: 'Koneksi live server sedang penuh. Coba lagi sebentar.' }
+        : { ok: true, release: () => {} };
+    if (!sseSlot.ok) {
+      sendJson(res, sseSlot.status, { error: sseSlot.error });
       return true;
     }
 
@@ -105,6 +111,7 @@ export async function handleUnoRoutes({
     try {
       subscription = unoRoomManager.subscribeWithTicket(code, ticket, listener);
     } catch (err) {
+      sseSlot.release();
       const status = err instanceof UnoRoomError ? err.statusCode : 401;
       writeSse('error', { message: err.message, status });
       res.end();
@@ -123,6 +130,7 @@ export async function handleUnoRoutes({
     const closeHandler = () => {
       clearInterval(heartbeat);
       sseConnections.delete(connRecord);
+      sseSlot.release();
       unoRoomManager.unsubscribe(code, listener);
     };
     connRecord.closeHandler = closeHandler;

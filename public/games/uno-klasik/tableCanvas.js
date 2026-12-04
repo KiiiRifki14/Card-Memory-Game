@@ -53,15 +53,15 @@ function formatShortCard(card) {
 }
 
 const UNO_EMOTE_CATALOG = {
-  mock: { face: '😜', img: '/assets/emotes/mock.png', text: 'Wleee!', bg: '#FFF8EA', border: '#E8A825', ink: '#2B1A0F' },
-  laugh: { face: '😂', img: '/assets/emotes/laugh.png', text: 'Hahaha!', bg: '#FFF8EA', border: '#F5B83D', ink: '#2B1A0F' },
-  smug: { face: '😎', img: '/assets/emotes/smug.png', text: 'Santai~', bg: '#F2F7FC', border: '#225D94', ink: '#1B3B5A' },
-  sweat: { face: '😅', img: '/assets/emotes/sweat.png', text: 'Gawat!', bg: '#F2F7FC', border: '#2E73B0', ink: '#1B3B5A' },
-  angry: { face: '😤', img: '/assets/emotes/angry.png', text: 'Awas Ya!', bg: '#FFF1EE', border: '#C8362B', ink: '#6E1C16' },
-  clap: { face: '✨', img: '/assets/emotes/clap.png', text: 'GG!', bg: '#EEF9F2', border: '#1E7A46', ink: '#144F2E' },
-  cry: { face: '😭', img: '/assets/emotes/cry.png', text: 'Hiks!', bg: '#F2F7FC', border: '#3876AE', ink: '#1B3B5A' },
-  gloom: { face: '😞', img: '/assets/emotes/gloom.png', text: 'Pasrah...', bg: '#F4F1EC', border: '#6A5B4B', ink: '#2B1A0F' },
-  star: { face: '🤩', img: '/assets/emotes/star.png', text: 'Mantap!', bg: '#FFF9E8', border: '#D99418', ink: '#3D2412' }
+  mock: { face: '😜', img: '/assets/emotes/mock.webp', text: 'Wleee!', bg: '#FFF8EA', border: '#E8A825', ink: '#2B1A0F' },
+  laugh: { face: '😂', img: '/assets/emotes/laugh.webp', text: 'Hahaha!', bg: '#FFF8EA', border: '#F5B83D', ink: '#2B1A0F' },
+  smug: { face: '😎', img: '/assets/emotes/smug.webp', text: 'Santai~', bg: '#F2F7FC', border: '#225D94', ink: '#1B3B5A' },
+  sweat: { face: '😅', img: '/assets/emotes/sweat.webp', text: 'Gawat!', bg: '#F2F7FC', border: '#2E73B0', ink: '#1B3B5A' },
+  angry: { face: '😤', img: '/assets/emotes/angry.webp', text: 'Awas Ya!', bg: '#FFF1EE', border: '#C8362B', ink: '#6E1C16' },
+  clap: { face: '✨', img: '/assets/emotes/clap.webp', text: 'GG!', bg: '#EEF9F2', border: '#1E7A46', ink: '#144F2E' },
+  cry: { face: '😭', img: '/assets/emotes/cry.webp', text: 'Hiks!', bg: '#F2F7FC', border: '#3876AE', ink: '#1B3B5A' },
+  gloom: { face: '😞', img: '/assets/emotes/gloom.webp', text: 'Pasrah...', bg: '#F4F1EC', border: '#6A5B4B', ink: '#2B1A0F' },
+  star: { face: '🤩', img: '/assets/emotes/star.webp', text: 'Mantap!', bg: '#FFF9E8', border: '#D99418', ink: '#3D2412' }
 };
 
 export class UnoTableCanvas {
@@ -135,11 +135,11 @@ export class UnoTableCanvas {
     this._dirty = true;
     this.lastFrameTime = performance.now();
     this.rafId = null;
+    this.paused = true;
     this.feltPattern = this._buildFeltPattern();
 
     this._bindEvents();
     this._resize();
-    this._startLoop();
   }
 
   _buildFeltPattern() {
@@ -1887,8 +1887,31 @@ export class UnoTableCanvas {
     }
   }
 
+  setPaused(paused) {
+    const next = Boolean(paused);
+    if (this.paused === next) return;
+    this.paused = next;
+    if (next) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      return;
+    }
+    this._dirty = true;
+    this.lastFrameTime = performance.now();
+    if (!this.rafId) {
+      this._startLoop();
+    }
+  }
+
   _startLoop() {
+    if (this.paused || this.rafId) return;
     const step = (now) => {
+      if (this.paused) {
+        this.rafId = null;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
 
@@ -1910,7 +1933,11 @@ export class UnoTableCanvas {
         this._draw(now);
         this._dirty = false;
       }
-      this.rafId = requestAnimationFrame(step);
+      if (!this.paused) {
+        this.rafId = requestAnimationFrame(step);
+      } else {
+        this.rafId = null;
+      }
     };
     this.rafId = requestAnimationFrame(step);
   }
@@ -2648,7 +2675,7 @@ export class UnoTableCanvas {
 
         let lift = 0;
         if (isPlayable) {
-          lift = isActiveFocus ? (isCompactLandscape ? 14 : 18) : isCompactLandscape ? 7 : isMobile ? 8 : 11;
+          lift = isActiveFocus ? (isCompactLandscape ? 16 : 20) : isCompactLandscape ? 9 : isMobile ? 10 : 13;
         } else if (isActiveFocus) {
           lift = isTouchPeek ? 16 : 10;
         } else if (isNewlyDrawn) {

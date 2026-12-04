@@ -10,6 +10,7 @@ export async function handleMejaMemoriRoutes({
   unoRoomManager = null,
   sseConnections,
   maxSseConnections = 500,
+  acquireSseSlot = null,
   securityHeaders = {},
   sendJson,
   readJsonBody
@@ -44,8 +45,13 @@ export async function handleMejaMemoriRoutes({
   const action = roomMatch[2] || '';
 
   if (method === 'GET' && action === 'events') {
-    if (sseConnections.size >= maxSseConnections) {
-      sendJson(res, 503, { error: 'Koneksi live server sedang penuh. Coba lagi sebentar.' });
+    const sseSlot = acquireSseSlot
+      ? acquireSseSlot()
+      : sseConnections.size >= maxSseConnections
+        ? { ok: false, status: 503, error: 'Koneksi live server sedang penuh. Coba lagi sebentar.' }
+        : { ok: true, release: () => {} };
+    if (!sseSlot.ok) {
+      sendJson(res, sseSlot.status, { error: sseSlot.error });
       return true;
     }
 
@@ -76,6 +82,7 @@ export async function handleMejaMemoriRoutes({
     try {
       subscription = roomManager.subscribe(code, playerId, listener);
     } catch (err) {
+      sseSlot.release();
       const status = err instanceof RoomError ? err.statusCode : 400;
       writeSse('error', { message: err.message, status });
       res.end();
@@ -94,6 +101,7 @@ export async function handleMejaMemoriRoutes({
     const closeHandler = () => {
       clearInterval(heartbeat);
       sseConnections.delete(connRecord);
+      sseSlot.release();
       roomManager.unsubscribe(code, playerId, listener);
     };
     connRecord.closeHandler = closeHandler;

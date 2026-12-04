@@ -5,12 +5,15 @@ use std::path::PathBuf;
 pub struct AppConfig {
     pub port: u16,
     pub max_rooms: usize,
+    pub max_rooms_per_ip: usize,
     pub max_listeners_per_room: usize,
     pub max_ws_connections: usize,
     pub max_ws_per_ip: usize,
     pub max_ws_message_bytes: usize,
+    pub ws_idle_timeout_secs: u64,
     pub grace_period_secs: u64,
     pub room_idle_ttl_secs: u64,
+    pub trust_cf_header: bool,
     pub allowed_origin: Option<String>,
     pub public_dir: PathBuf,
 }
@@ -28,6 +31,12 @@ impl AppConfig {
             .filter(|&v| v > 0)
             .unwrap_or(1000);
 
+        let max_rooms_per_ip = env::var("MAX_ROOMS_PER_IP")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(5);
+
         let max_listeners_per_room = env::var("MAX_LISTENERS_PER_ROOM")
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
@@ -44,13 +53,19 @@ impl AppConfig {
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&v| v > 0)
-            .unwrap_or(24);
+            .unwrap_or(12);
 
         let max_ws_message_bytes = env::var("MAX_WS_MESSAGE_BYTES")
             .ok()
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&v| v >= 1024)
-            .unwrap_or(32 * 1024);
+            .unwrap_or(16 * 1024);
+
+        let ws_idle_timeout_secs = env::var("WS_IDLE_TIMEOUT_SEC")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|&v| (15..=300).contains(&v))
+            .unwrap_or(75);
 
         let grace_period_secs = env::var("GRACE_PERIOD_SEC")
             .ok()
@@ -63,6 +78,10 @@ impl AppConfig {
             .and_then(|v| v.parse::<u64>().ok())
             .filter(|&v| v >= 60)
             .unwrap_or(2 * 60 * 60);
+
+        let trust_cf_header = env::var("TRUST_CF_HEADER")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
 
         let allowed_origin = env::var("ALLOWED_ORIGIN")
             .ok()
@@ -83,12 +102,15 @@ impl AppConfig {
         Self {
             port,
             max_rooms,
+            max_rooms_per_ip,
             max_listeners_per_room,
             max_ws_connections,
             max_ws_per_ip,
             max_ws_message_bytes,
+            ws_idle_timeout_secs,
             grace_period_secs,
             room_idle_ttl_secs,
+            trust_cf_header,
             allowed_origin,
             public_dir,
         }

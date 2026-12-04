@@ -3,15 +3,34 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Meja Main — koleksi permainan meja &amp; adu otak online dan lokal: UNO Klasik, UNO No Mercy, Meja Memori, dan Urut Kilat langsung di browser tanpa instalasi." />
   <title>Meja Main | Koleksi Permainan Meja &amp; Adu Otak</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-meja-main.svg" />
+  <link
+    rel="preload"
+    as="image"
+    href="assets/Bocah%20Chibi/hero-banner.webp?v=3"
+    imagesrcset="assets/Bocah%20Chibi/hero-banner-mobile.webp?v=3 900w, assets/Bocah%20Chibi/hero-banner.webp?v=3 1994w"
+    imagesizes="100vw"
+    fetchpriority="high"
+  />
+  <link rel="modulepreload" href="/js/core/app.js?v=31" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
+    id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
     rel="stylesheet"
+    media="print"
   />
-  <link rel="stylesheet" href="/styles.css?v=37" />
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </noscript>
+  <script src="/js/core/fonts.js?v=1" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=38" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -19,7 +38,7 @@
     <header class="site-header" id="main-topbar">
       <div class="site-header-inner">
         <button type="button" class="brand-home-btn" id="brand-home-btn" aria-label="Kembali ke beranda Meja Main">
-          <img src="assets/logo-meja-main.svg" alt="" class="brand-logo-img" width="40" height="40" />
+          <img src="assets/logo-meja-main.svg" alt="" class="brand-logo-img" width="40" height="40" decoding="async" />
           <span class="brand-text">
             <strong class="brand-name">Meja Main</strong>
             <span class="brand-sub">Koleksi Permainan Meja</span>
@@ -231,11 +250,14 @@
         <section id="beranda-hero" class="hero-band" aria-labelledby="hero-heading">
           <div class="hero-backdrop-art" aria-hidden="true">
             <img
-              src="assets/Bocah%20Chibi/hero-banner.webp?v=2"
+              src="assets/Bocah%20Chibi/hero-banner.webp?v=3"
+              srcset="assets/Bocah%20Chibi/hero-banner-mobile.webp?v=3 900w, assets/Bocah%20Chibi/hero-banner.webp?v=3 1994w"
+              sizes="100vw"
               alt=""
               class="hero-mascot-bg"
               width="1994"
               height="789"
+              decoding="async"
               fetchpriority="high"
             />
           </div>
@@ -504,12 +526,14 @@
                 </div>
               </div>
               <img
-                src="assets/Bocah%20Chibi/boardgame-corner.png"
+                src="assets/Bocah%20Chibi/boardgame-corner.webp?v=2"
                 alt=""
                 aria-hidden="true"
                 class="upcoming-board-art"
                 width="144"
                 height="129"
+                loading="lazy"
+                decoding="async"
               />
             </article>
           </div>
@@ -527,11 +551,13 @@
               </div>
               <div class="perks-mascot-wrap">
                 <img
-                  src="assets/Bocah%20Chibi/perks-mascot-transparent.png"
+                  src="assets/Bocah%20Chibi/perks-mascot-transparent.webp?v=2"
                   alt="Ilustrasi maskot Meja Main bersantai di meja kayu"
                   class="perks-mascot-art"
                   width="546"
                   height="474"
+                  loading="lazy"
+                  decoding="async"
                 />
               </div>
             </div>
@@ -615,7 +641,7 @@
         <footer class="site-footer">
           <div class="band-inner footer-inner">
             <div class="footer-brand">
-              <img src="assets/logo-meja-main.svg" alt="" class="brand-logo-img is-sm" width="34" height="34" />
+              <img src="assets/logo-meja-main.svg" alt="" class="brand-logo-img is-sm" width="34" height="34" loading="lazy" decoding="async" />
               <div>
                 <strong>Meja Main</strong>
                 <span>Koleksi Permainan Meja</span>
@@ -716,11 +742,13 @@
                 <path d="M32 34L18 39" stroke="#FFD046" stroke-width="4.5" stroke-linecap="round" />
               </svg>
               <img
-                src="assets/Bocah%20Chibi/hub-mascot-transparent.png"
+                src="assets/Bocah%20Chibi/hub-mascot-transparent.webp?v=2"
                 alt=""
                 class="hub-mascot-img"
                 width="451"
                 height="387"
+                loading="lazy"
+                decoding="async"
               />
             </div>
 
@@ -866,7 +894,7 @@
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-soon">Segera Hadir</span>
                   <div class="hub-card-art" aria-hidden="true">
-                    <img src="assets/Bocah%20Chibi/boardgame-corner.png" alt="" class="hub-art-img" width="144" height="129" />
+                    <img src="assets/Bocah%20Chibi/boardgame-corner.webp?v=2" alt="" class="hub-art-img" width="144" height="129" loading="lazy" decoding="async" />
                   </div>
                   <div class="hub-card-info">
                     <h3>Ular Tangga</h3>
@@ -886,7 +914,7 @@
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-soon">Segera Hadir</span>
                   <div class="hub-card-art" aria-hidden="true">
-                    <img src="assets/Bocah%20Chibi/hub-icon-trophy.png" alt="" class="hub-art-img is-trophy" width="195" height="198" />
+                    <img src="assets/Bocah%20Chibi/hub-icon-trophy.webp?v=2" alt="" class="hub-art-img is-trophy" width="195" height="198" loading="lazy" decoding="async" />
                   </div>
                   <div class="hub-card-info">
                     <h3>Ludo Kayu</h3>
@@ -1016,6 +1044,7 @@
                   <input
                     type="text"
                     id="input-p1-name"
+                    minlength="4"
                     maxlength="8"
                     placeholder="Nama Anda"
                     autocomplete="off"
@@ -1023,15 +1052,15 @@
                 </div>
                 <div class="field player-field is-p2" id="field-p2-wrap" hidden>
                   <label for="input-p2-name">Pemain 2 (P2)</label>
-                  <input type="text" id="input-p2-name" maxlength="8" placeholder="Pemain 2" autocomplete="off" />
+                  <input type="text" id="input-p2-name" minlength="4" maxlength="8" placeholder="Pemain 2" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p3" id="field-p3-wrap" hidden>
                   <label for="input-p3-name">Pemain 3 (P3)</label>
-                  <input type="text" id="input-p3-name" maxlength="8" placeholder="Pemain 3" autocomplete="off" />
+                  <input type="text" id="input-p3-name" minlength="4" maxlength="8" placeholder="Pemain 3" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p4" id="field-p4-wrap" hidden>
                   <label for="input-p4-name">Pemain 4 (P4)</label>
-                  <input type="text" id="input-p4-name" maxlength="8" placeholder="Pemain 4" autocomplete="off" />
+                  <input type="text" id="input-p4-name" minlength="4" maxlength="8" placeholder="Pemain 4" autocomplete="off" />
                 </div>
               </div>
 
@@ -1077,7 +1106,7 @@
 
                 <div class="field">
                   <label for="input-host-name">Nama Anda (Host P1)</label>
-                  <input type="text" id="input-host-name" maxlength="8" placeholder="Nama Host" autocomplete="off" />
+                  <input type="text" id="input-host-name" minlength="4" maxlength="8" placeholder="Nama Host" autocomplete="off" />
                 </div>
 
                 <div class="player-count-row">
@@ -1231,7 +1260,7 @@
             <form id="join-room-form" class="join-room-form-body">
               <div class="field">
                 <label for="input-guest-name">Nama Tampilan Anda</label>
-                <input type="text" id="input-guest-name" maxlength="8" placeholder="Contoh: Budi" autocomplete="off" />
+                <input type="text" id="input-guest-name" minlength="4" maxlength="8" placeholder="Contoh: Budi" autocomplete="off" />
               </div>
 
               <div class="field">
@@ -1284,7 +1313,7 @@
 
             <div class="field browse-name-field">
               <label for="mem-browse-guest-name">Nama Tampilan Anda</label>
-              <input type="text" id="mem-browse-guest-name" maxlength="8" placeholder="Contoh: Budi" autocomplete="off" />
+              <input type="text" id="mem-browse-guest-name" minlength="4" maxlength="8" placeholder="Contoh: Budi" autocomplete="off" />
             </div>
 
             <div id="mem-request-wait-card" class="request-wait-banner" hidden>
@@ -1654,19 +1683,19 @@
               <div id="seq-names-grid" class="fields-grid-players is-single">
                 <div class="field player-field is-p1">
                   <label for="seq-p1-name" id="seq-label-p1">Nama Pemain</label>
-                  <input type="text" id="seq-p1-name" maxlength="8" placeholder="Nama Anda" autocomplete="off" />
+                  <input type="text" id="seq-p1-name" minlength="4" maxlength="8" placeholder="Nama Anda" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p2" id="seq-p2-wrap" hidden>
                   <label for="seq-p2-name">Pemain 2 (P2)</label>
-                  <input type="text" id="seq-p2-name" maxlength="8" placeholder="Pemain 2" autocomplete="off" />
+                  <input type="text" id="seq-p2-name" minlength="4" maxlength="8" placeholder="Pemain 2" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p3" id="seq-p3-wrap" hidden>
                   <label for="seq-p3-name">Pemain 3 (P3)</label>
-                  <input type="text" id="seq-p3-name" maxlength="8" placeholder="Pemain 3" autocomplete="off" />
+                  <input type="text" id="seq-p3-name" minlength="4" maxlength="8" placeholder="Pemain 3" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p4" id="seq-p4-wrap" hidden>
                   <label for="seq-p4-name">Pemain 4 (P4)</label>
-                  <input type="text" id="seq-p4-name" maxlength="8" placeholder="Pemain 4" autocomplete="off" />
+                  <input type="text" id="seq-p4-name" minlength="4" maxlength="8" placeholder="Pemain 4" autocomplete="off" />
                 </div>
               </div>
 
@@ -1883,7 +1912,7 @@
 
               <div class="field player-field is-p1">
                 <label for="uno-input-p1-name">Nama Anda (P1)</label>
-                <input type="text" id="uno-input-p1-name" maxlength="8" placeholder="Nama Anda" autocomplete="off" />
+                <input type="text" id="uno-input-p1-name" minlength="4" maxlength="8" placeholder="Nama Anda" autocomplete="off" />
               </div>
 
               <div class="match-ticket">
@@ -1941,7 +1970,7 @@
 
                 <div class="field">
                   <label for="uno-input-host-name">Nama Anda (Host)</label>
-                  <input type="text" id="uno-input-host-name" maxlength="8" placeholder="Nama Host" autocomplete="off" />
+                  <input type="text" id="uno-input-host-name" minlength="4" maxlength="8" placeholder="Nama Host" autocomplete="off" />
                 </div>
 
                 <div class="player-count-row">
@@ -2227,7 +2256,7 @@
             <form id="uno-join-form" class="join-room-form-body">
               <div class="field">
                 <label for="uno-input-guest-name">Nama Tampilan Anda</label>
-                <input type="text" id="uno-input-guest-name" maxlength="8" placeholder="Contoh: Raka" autocomplete="off" />
+                <input type="text" id="uno-input-guest-name" minlength="4" maxlength="8" placeholder="Contoh: Raka" autocomplete="off" />
               </div>
 
               <div class="field">
@@ -2270,7 +2299,7 @@
 
             <div class="field browse-name-field">
               <label for="uno-browse-guest-name">Nama Tampilan Anda</label>
-              <input type="text" id="uno-browse-guest-name" maxlength="8" placeholder="Contoh: Raka" autocomplete="off" />
+              <input type="text" id="uno-browse-guest-name" minlength="4" maxlength="8" placeholder="Contoh: Raka" autocomplete="off" />
             </div>
 
             <div id="uno-request-wait-card" class="request-wait-banner" hidden>
@@ -2652,39 +2681,39 @@
               <div class="uno-emote-wrap">
                 <div id="uno-emote-picker" class="uno-emote-picker" role="menu" aria-label="Pilih emote untuk lawan" hidden>
                   <button type="button" class="uno-emote-item" data-emote="mock" role="menuitem">
-                    <img src="/assets/emotes/mock.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/mock.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>Wleee!</span>
                   </button>
                   <button type="button" class="uno-emote-item" data-emote="laugh" role="menuitem">
-                    <img src="/assets/emotes/laugh.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/laugh.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>Hahaha!</span>
                   </button>
                   <button type="button" class="uno-emote-item" data-emote="smug" role="menuitem">
-                    <img src="/assets/emotes/smug.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/smug.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>Santai~</span>
                   </button>
                   <button type="button" class="uno-emote-item" data-emote="sweat" role="menuitem">
-                    <img src="/assets/emotes/sweat.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/sweat.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>Gawat!</span>
                   </button>
                   <button type="button" class="uno-emote-item" data-emote="angry" role="menuitem">
-                    <img src="/assets/emotes/angry.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/angry.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>Awas Ya!</span>
                   </button>
                   <button type="button" class="uno-emote-item" data-emote="clap" role="menuitem">
-                    <img src="/assets/emotes/clap.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/clap.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>GG!</span>
                   </button>
                   <button type="button" class="uno-emote-item" data-emote="cry" role="menuitem">
-                    <img src="/assets/emotes/cry.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/cry.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>Hiks!</span>
                   </button>
                   <button type="button" class="uno-emote-item" data-emote="gloom" role="menuitem">
-                    <img src="/assets/emotes/gloom.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/gloom.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>Pasrah...</span>
                   </button>
                   <button type="button" class="uno-emote-item" data-emote="star" role="menuitem">
-                    <img src="/assets/emotes/star.png" alt="" class="uno-emote-img" width="38" height="38" />
+                    <img src="/assets/emotes/star.webp?v=2" alt="" class="uno-emote-img" width="38" height="38" loading="lazy" decoding="async" />
                     <span>Mantap!</span>
                   </button>
                 </div>
@@ -2932,7 +2961,7 @@
       <div class="modal-card result-modal-card">
         <div class="result-hero-banner" id="result-hero-banner">
           <div class="result-trophy-badge" aria-hidden="true">
-            <img src="assets/Bocah%20Chibi/hub-icon-trophy.png" alt="" class="result-trophy-img" width="64" height="64" />
+            <img src="assets/Bocah%20Chibi/hub-icon-trophy.webp?v=2" alt="" class="result-trophy-img" width="64" height="64" loading="lazy" decoding="async" />
           </div>
           <div class="result-hero-copy">
             <span id="result-mode-badge" class="result-mode-badge">Mode Solo</span>
@@ -3032,7 +3061,7 @@
       <div class="modal-card modal-sm result-modal-card">
         <div class="result-hero-banner" id="seq-result-hero-banner">
           <div class="result-trophy-badge" aria-hidden="true">
-            <img src="assets/Bocah%20Chibi/hub-icon-trophy.png" alt="" class="result-trophy-img" width="64" height="64" />
+            <img src="assets/Bocah%20Chibi/hub-icon-trophy.webp?v=2" alt="" class="result-trophy-img" width="64" height="64" loading="lazy" decoding="async" />
           </div>
           <div class="result-hero-copy">
             <span id="seq-result-mode-badge" class="result-mode-badge">Mode Solo</span>
@@ -3117,7 +3146,7 @@
       <div class="modal-card result-modal-card">
         <div class="result-hero-banner">
           <div class="result-trophy-badge" aria-hidden="true">
-            <img src="assets/Bocah%20Chibi/hub-icon-trophy.png" alt="" class="result-trophy-img" width="64" height="64" />
+            <img src="assets/Bocah%20Chibi/hub-icon-trophy.webp?v=2" alt="" class="result-trophy-img" width="64" height="64" loading="lazy" decoding="async" />
           </div>
           <div class="result-hero-copy">
             <span id="uno-result-mode-badge" class="result-mode-badge">UNO Klasik</span>
@@ -3218,6 +3247,6 @@
     </aside>
   </div>
 
-  <script type="module" src="/js/core/app.js?v=30"></script>
+  <script type="module" src="/js/core/app.js?v=31"></script>
 </body>
 </html>

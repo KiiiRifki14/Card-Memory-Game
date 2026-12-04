@@ -810,24 +810,31 @@ export function drawUnoCardFace(
 
   ctx.drawImage(sprite, x, y, w, h);
 
-  // Softly distinguish resting off-turn cards without hiding corner symbols; dim unplayable cards on your turn
+  // Clearly sink unplayable cards into shadow while keeping corner symbols legible; brighten playable cards
   const unplayableOnTurn = isViewerTurn && !playable;
   const shouldDim = dimmed || unplayableOnTurn;
   if (unplayableOnTurn) {
     drawRoundedRect(ctx, x, y, w, h, r);
-    ctx.fillStyle = 'rgba(18, 11, 6, 0.36)';
+    ctx.fillStyle = 'rgba(10, 8, 7, 0.62)';
     ctx.fill();
+    ctx.lineWidth = Math.max(1.2, w * 0.02);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.stroke();
   } else if (dimmed) {
     drawRoundedRect(ctx, x, y, w, h, r);
-    ctx.fillStyle = 'rgba(18, 11, 6, 0.12)';
+    ctx.fillStyle = 'rgba(14, 10, 8, 0.26)';
     ctx.fill();
   }
 
   if ((selected && !shouldDim) || (isViewerTurn && playable)) {
+    ctx.save();
+    ctx.shadowColor = selected ? 'rgba(255, 214, 96, 0.72)' : 'rgba(255, 214, 96, 0.48)';
+    ctx.shadowBlur = selected ? 14 : 9;
     drawRoundedRect(ctx, x - 1, y - 1, w + 2, h + 2, Math.max(7, Math.min(15, w * 0.14)));
-    ctx.lineWidth = selected ? 3.2 : 2.2;
-    ctx.strokeStyle = selected ? '#FFD067' : 'rgba(255, 224, 130, 0.88)';
+    ctx.lineWidth = selected ? 3.4 : 2.6;
+    ctx.strokeStyle = selected ? '#FFE68A' : 'rgba(255, 226, 132, 0.94)';
     ctx.stroke();
+    ctx.restore();
   }
 
   ctx.restore();

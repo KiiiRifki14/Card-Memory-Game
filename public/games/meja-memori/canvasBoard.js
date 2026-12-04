@@ -93,11 +93,11 @@ export class CanvasBoard {
     this._bgKey = '';
     this._dirty = true;
     this.rafId = null;
+    this.paused = true;
     this.lastFrameTime = performance.now();
 
     this._bindEvents();
     this._resize();
-    this._startLoop();
   }
 
   _buildFeltPattern() {
@@ -482,8 +482,31 @@ export class CanvasBoard {
     }
   }
 
+  setPaused(paused) {
+    const next = Boolean(paused);
+    if (this.paused === next) return;
+    this.paused = next;
+    if (next) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      return;
+    }
+    this._dirty = true;
+    this.lastFrameTime = performance.now();
+    if (!this.rafId) {
+      this._startLoop();
+    }
+  }
+
   _startLoop() {
+    if (this.paused || this.rafId) return;
     const tick = (now) => {
+      if (this.paused) {
+        this.rafId = null;
+        return;
+      }
       const dtMs = Math.min(48, Math.max(1, now - this.lastFrameTime));
       this.lastFrameTime = now;
       const animating = this._update(dtMs);
@@ -492,7 +515,11 @@ export class CanvasBoard {
         this._dirty = false;
         this._render(now);
       }
-      this.rafId = requestAnimationFrame(tick);
+      if (!this.paused) {
+        this.rafId = requestAnimationFrame(tick);
+      } else {
+        this.rafId = null;
+      }
     };
     this.rafId = requestAnimationFrame(tick);
   }

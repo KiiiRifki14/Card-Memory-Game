@@ -779,11 +779,13 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
       unoManager.chooseColor({ code: r2Host.room.code, playerId: r2Host.playerId, playerToken: r2Host.playerToken, color: 'green' });
       assert.equal(room2.state.status, 'CHALLENGE_WD4');
 
-      // Host leaves mid-CHALLENGE_WD4 -> H2 becomes new Host, CHALLENGE_WD4 cancels with 0 penalty for H2!
+      // Host leaves mid-CHALLENGE_WD4 -> H2 becomes new Host, CHALLENGE_WD4 cancels with 0 penalty for H2, and Host is removed from room players!
       unoManager.leaveRoom({ code: r2Host.room.code, playerId: r2Host.playerId, playerToken: r2Host.playerToken });
       assert.equal(room2.state.status, 'PLAYING');
-      assert.equal(room2.state.currentPlayerIndex, 1); // Victim H2 plays!
-      assert.equal(room2.state.players[1].hand.length, 2); // No penalty taken!
+      assert.equal(room2.state.players.some((p) => p.id === r2Host.playerId), false);
+      assert.equal(room2.state.players.length, 2);
+      assert.equal(room2.state.players[room2.state.currentPlayerIndex].id, r2P2.playerId); // Victim H2 plays!
+      assert.equal(room2.state.players[0].hand.length, 2); // No penalty taken!
       assert.equal(room2.hostPlayerId, r2P2.playerId); // Host migrated to H2!
 
       // Non-host H3 cannot start nextRound or rematch; promoted Host H2 can!
@@ -795,8 +797,14 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
       const nextR = unoManager.nextRound({ code: r2Host.room.code, playerId: r2P2.playerId, playerToken: r2P2.playerToken });
       assert.equal(nextR.roundNumber, 2);
 
+      // In 2-player live match (round 2 already PLAYING), leaving counts as surrender (survivor wins -> GAME_OVER) AND removes leaver from room players
+      unoManager.leaveRoom({ code: r2Host.room.code, playerId: r2P3.playerId, playerToken: r2P3.playerToken });
+      assert.equal(room2.state.status, 'GAME_OVER');
+      assert.equal(room2.state.winnerId, r2P2.playerId);
+      assert.equal(room2.state.players.length, 1);
+      assert.equal(room2.state.players[0].id, r2P2.playerId);
+
       // End game -> rematch transitions GAME_OVER -> LOBBY
-      room2.state.status = 'GAME_OVER';
       const backToLobby = unoManager.rematch({ code: r2Host.room.code, playerId: r2P2.playerId, playerToken: r2P2.playerToken });
       assert.equal(backToLobby.status, 'LOBBY');
     } finally {

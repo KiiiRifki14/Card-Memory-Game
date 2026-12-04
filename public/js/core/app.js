@@ -665,14 +665,15 @@ function sanitizeInputText(text, maxLen = 24) {
     .slice(0, maxLen);
 }
 
+const PLAYER_NAME_MIN = 4;
 const PLAYER_NAME_MAX = 8;
 const UNO_LIVE_STATUSES = ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'];
 const UNO_SOLO_SNAPSHOT_KEY = 'uno-klasik-solo-snapshot';
 
 function readPlayerName(inputEl, label = 'Nama Anda') {
   const name = sanitizeInputText(inputEl?.value || '', PLAYER_NAME_MAX);
-  if (!name) {
-    showAlert(`${label} wajib diisi (maksimal ${PLAYER_NAME_MAX} karakter).`);
+  if (name.length < PLAYER_NAME_MIN) {
+    showAlert(`${label} wajib diisi (minimal ${PLAYER_NAME_MIN}, maksimal ${PLAYER_NAME_MAX} karakter).`);
     inputEl?.focus();
     return null;
   }
@@ -939,23 +940,26 @@ function setView(viewName) {
   el.appShell.classList.toggle('is-landing', isLanding);
   el.appShell.classList.toggle('is-desk', isDesk);
   el.appShell.classList.toggle('is-playing', isPlaying);
+  el.appShell.classList.toggle('is-uno-play', viewName === 'uno_play');
   document.body.classList.toggle('is-viewport-locked', isPlaying);
 
   el.mainTopbar.hidden = isPlaying;
-  if (isPlaying && typeof closeMobileNavDrawer === 'function') {
-    closeMobileNavDrawer({ restoreFocus: false });
-  }
-  if (typeof closeAllPlayMenus === 'function') {
-    closeAllPlayMenus();
-  }
-  if (!isPlaying && typeof releaseAutoFullscreenLandscape === 'function') {
-    releaseAutoFullscreenLandscape();
-  }
-  if (typeof syncPlayOrientation === 'function') {
-    syncPlayOrientation();
-  }
-  if (isPlaying && typeof window.__syncSettledPlayCanvas === 'function') {
-    window.__syncSettledPlayCanvas();
+  if (changed) {
+    if (isPlaying && typeof closeMobileNavDrawer === 'function') {
+      closeMobileNavDrawer({ restoreFocus: false });
+    }
+    if (typeof closeAllPlayMenus === 'function') {
+      closeAllPlayMenus();
+    }
+    if (!isPlaying && typeof releaseAutoFullscreenLandscape === 'function') {
+      releaseAutoFullscreenLandscape();
+    }
+    if (typeof syncPlayOrientation === 'function') {
+      syncPlayOrientation();
+    }
+    if (isPlaying && typeof window.__syncSettledPlayCanvas === 'function') {
+      window.__syncSettledPlayCanvas();
+    }
   }
 
   el.viewLanding.hidden = !isLanding;
@@ -1005,21 +1009,26 @@ function setView(viewName) {
   }
 
   sound.setBgmDucked(isPlaying);
-  if (viewName === 'uno_play') {
+  board.setPaused(viewName !== 'play');
+  sequenceGame.setPaused(viewName !== 'seq_play');
+  unoCanvas.setPaused(viewName !== 'uno_play');
+  if (changed && viewName === 'uno_play') {
     sound.preloadUnoVoices();
   }
 
-  if ((isLanding || isDesk) && changed) {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  } else if (viewName === 'play') {
-    requestAnimationFrame(() => board.forceResize());
-    setTimeout(() => board.forceResize(), 110);
-  } else if (viewName === 'seq_play') {
-    requestAnimationFrame(() => sequenceGame.forceResize());
-    setTimeout(() => sequenceGame.forceResize(), 110);
-  } else if (viewName === 'uno_play') {
-    requestAnimationFrame(() => unoCanvas.forceResize());
-    setTimeout(() => unoCanvas.forceResize(), 110);
+  if (changed) {
+    if (isLanding || isDesk) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } else if (viewName === 'play') {
+      requestAnimationFrame(() => board.forceResize());
+      setTimeout(() => board.forceResize(), 110);
+    } else if (viewName === 'seq_play') {
+      requestAnimationFrame(() => sequenceGame.forceResize());
+      setTimeout(() => sequenceGame.forceResize(), 110);
+    } else if (viewName === 'uno_play') {
+      requestAnimationFrame(() => unoCanvas.forceResize());
+      setTimeout(() => unoCanvas.forceResize(), 110);
+    }
   }
 }
 
@@ -2725,9 +2734,11 @@ function createServerBrowser({
   async function handleAction(code, visibility, roomStatus = 'lobby') {
     hideAlert();
     const guestName = sanitizeInputText(nameInputEl?.value || '', PLAYER_NAME_MAX);
-    if (!guestName) {
+    if (guestName.length < PLAYER_NAME_MIN) {
       nameInputEl?.focus();
-      throw new Error(`Isi nama Anda dulu (maksimal ${PLAYER_NAME_MAX} karakter) sebelum masuk room.`);
+      throw new Error(
+        `Isi nama Anda dulu (minimal ${PLAYER_NAME_MIN}, maksimal ${PLAYER_NAME_MAX} karakter) sebelum masuk room.`
+      );
     }
     if (visibility === 'private' || roomStatus !== 'lobby') {
       stopPolling(true);
@@ -4890,7 +4901,7 @@ function openSurrenderModal(target = 'memory') {
     el.surrenderTitle.textContent = 'Yakin mau keluar ke Menu?';
     el.surrenderDesc.textContent =
       appState.unoActiveMode === 'online'
-        ? 'Anda akan keluar dari room UNO saat ini dan kembali ke menu pengaturan.'
+        ? 'Anda akan keluar dari room UNO saat ini, terhitung menyerah, dan nama Anda otomatis dihapus dari room.'
         : 'Permainan UNO yang sedang berjalan akan dihentikan dan Anda akan kembali ke menu.';
     if (el.surrenderConfirmBtn) {
       el.surrenderConfirmBtn.textContent = 'Ya, Keluar';
@@ -4982,6 +4993,16 @@ function startSequenceFromSetup() {
 }
 
 function init() {
+  const gfonts = document.getElementById('gfonts-stylesheet');
+  if (gfonts) {
+    if (gfonts.sheet) {
+      gfonts.media = 'all';
+    } else {
+      gfonts.addEventListener('load', () => {
+        gfonts.media = 'all';
+      }, { once: true });
+    }
+  }
   sound.initAutoBgm();
   updateSoundLabels();
   refreshSetupDisplays();

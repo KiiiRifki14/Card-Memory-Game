@@ -66,7 +66,13 @@ export function getSecurityHeaders(req) {
 function getClientIp(req) {
   const forwarded = req?.headers?.['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim().slice(0, 64);
+    const parts = forwarded
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      return parts[parts.length - 1].slice(0, 64);
+    }
   }
   return req?.socket?.remoteAddress || 'unknown';
 }
@@ -81,6 +87,15 @@ function createRateLimiter() {
       if (buckets.size > 5000) {
         for (const [k, v] of buckets.entries()) {
           if (now >= v.resetAt) buckets.delete(k);
+        }
+        if (buckets.size >= 20_000) {
+          const dropCount = buckets.size - 15_000;
+          let dropped = 0;
+          for (const k of buckets.keys()) {
+            buckets.delete(k);
+            dropped += 1;
+            if (dropped >= dropCount) break;
+          }
         }
       }
       entry = { count: 1, resetAt: now + windowMs };
@@ -133,6 +148,10 @@ function sendJson(res, statusCode, data, req = null) {
 }
 
 async function readJsonBody(req) {
+  const declaredLength = Number(req?.headers?.['content-length']);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_BYTES) {
+    throw new RoomError('Ukuran permintaan terlalu besar.', 413);
+  }
   const chunks = [];
   let totalSize = 0;
   for await (const chunk of req) {
@@ -191,14 +210,25 @@ async function serveStatic(req, res, pathname) {
     const ext = path.extname(resolved).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const content = await fs.readFile(resolved);
-    res.writeHead(200, {
+    const isImmutableMedia = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2', '.mp3', '.ogg', '.wav'].includes(ext);
+    const hasVersionQuery = typeof req.url === 'string' && req.url.includes('?v=');
+    let cacheControl = 'public, max-age=3600';
+    if (ext === '.html') {
+      cacheControl = 'no-cache, must-revalidate';
+    } else if (isImmutableMedia || ((ext === '.js' || ext === '.css') && hasVersionQuery)) {
+      cacheControl = 'public, max-age=31536000, immutable';
+    }
+    const headers = {
       ...getSecurityHeaders(req),
       'Content-Type': contentType,
       'Content-Length': content.length,
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
-      Pragma: 'no-cache',
-      Expires: '0'
-    });
+      'Cache-Control': cacheControl
+    };
+    if (ext === '.html') {
+      headers.Pragma = 'no-cache';
+      headers.Expires = '0';
+    }
+    res.writeHead(200, headers);
     res.end(content);
   } catch (err) {
     if (err.code === 'ENOENT') {
@@ -213,29 +243,58 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
   const unoRoomManager = options.unoRoomManager || new UnoRoomManager();
   const ownsUnoManager = !options.unoRoomManager;
   const sseConnections = new Set();
+  const sseByIp = new Map();
   const rateLimiter = createRateLimiter();
   const maxSse = Number(options.maxSseConnections) || MAX_SSE_CONNECTIONS;
+  const maxSsePerIp = Number(options.maxSsePerIp) || 10;
   const disableRateLimit = Boolean(options.disableRateLimit);
+
+  const acquireSseSlot = (ip) => {
+    if (sseConnections.size >= maxSse) {
+      return { ok: false, status: 503, error: 'Koneksi live server sedang penuh. Coba lagi sebentar.' };
+    }
+    if (!disableRateLimit && (sseByIp.get(ip) || 0) >= maxSsePerIp) {
+      return { ok: false, status: 429, error: 'Terlalu banyak koneksi live dari alamat IP Anda.' };
+    }
+    sseByIp.set(ip, (sseByIp.get(ip) || 0) + 1);
+    let released = false;
+    return {
+      ok: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        const cur = sseByIp.get(ip) || 0;
+        if (cur <= 1) sseByIp.delete(ip);
+        else sseByIp.set(ip, cur - 1);
+      }
+    };
+  };
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost');
     const pathname = url.pathname;
     const method = req.method || 'GET';
+    const ip = getClientIp(req);
 
     try {
+      if (!disableRateLimit && !rateLimiter.allow(`http:${ip}`, 300, 60_000)) {
+        res.setHeader('Retry-After', '10');
+        sendJson(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }, req);
+        return;
+      }
+
       if (method === 'GET' && pathname === '/api/health') {
         sendJson(res, 200, { ok: true, rooms: roomManager.rooms.size, unoRooms: unoRoomManager.rooms.size }, req);
         return;
       }
 
       if (pathname.startsWith('/api/')) {
-        if (method === 'POST' && !isSameOriginAllowed(req)) {
+        if (method !== 'GET' && method !== 'HEAD' && !isSameOriginAllowed(req)) {
           sendJson(res, 403, { error: 'Asal permintaan (Origin) tidak diizinkan.' }, req);
           return;
         }
 
         if (!disableRateLimit) {
-          const ip = getClientIp(req);
           const isCreateRoom =
             method === 'POST' && (pathname === '/api/rooms' || pathname === '/api/uno/rooms');
           const isLookupOrJoin =
@@ -278,6 +337,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         unoRoomManager,
         sseConnections,
         maxSseConnections: maxSse,
+        acquireSseSlot: () => acquireSseSlot(ip),
         securityHeaders: getSecurityHeaders(req),
         sendJson: (targetRes, status, payload) => sendJson(targetRes, status, payload, req),
         readJsonBody
@@ -296,6 +356,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         mejaMemoriRoomManager: roomManager,
         sseConnections,
         maxSseConnections: maxSse,
+        acquireSseSlot: () => acquireSseSlot(ip),
         securityHeaders: getSecurityHeaders(req),
         sendJson: (targetRes, status, payload) => sendJson(targetRes, status, payload, req),
         readJsonBody

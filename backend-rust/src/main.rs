@@ -8,7 +8,7 @@ mod ws;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::extract::{Request, State};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
@@ -90,7 +90,10 @@ pub fn build_router(
             )),
         )
         .fallback_service(static_service)
-        .layer(middleware::from_fn(security_and_cache_headers))
+        .layer(middleware::from_fn_with_state(
+            registry.clone(),
+            security_and_cache_headers,
+        ))
         .layer(CompressionLayer::new());
 
     let cors_router = match allowed_origin.map(str::trim).filter(|s| !s.is_empty()) {
@@ -155,14 +158,49 @@ fn is_unsafe_request_path(raw_uri: &str, decoded_path: &str) -> bool {
         .any(|seg| !seg.is_empty() && seg.starts_with('.'))
 }
 
-async fn security_and_cache_headers(req: Request, next: Next) -> Response {
+async fn security_and_cache_headers(
+    State(registry): State<Arc<RoomRegistry>>,
+    req: Request,
+    next: Next,
+) -> Response {
     let raw_uri = req.uri().to_string();
     let path = req.uri().path().to_string();
+    let has_query = req.uri().query().is_some_and(|q| !q.is_empty());
+    let is_https_proxy = req
+        .headers()
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| {
+            v.split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .eq_ignore_ascii_case("https")
+        });
+    let peer = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0);
+    let client_ip = ws::extract_client_ip(req.headers(), peer, registry.config.trust_cf_header);
+
     let mut res = if is_unsafe_request_path(&raw_uri, &path) {
         (
             StatusCode::FORBIDDEN,
             [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
             Json(json!({ "error": "Akses ditolak." })),
+        )
+            .into_response()
+    } else if !registry.allow_rate_limit(&format!("http:{client_ip}"), 300, 60) {
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            [
+                (CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                (
+                    HeaderName::from_static("retry-after"),
+                    HeaderValue::from_static("10"),
+                ),
+            ],
+            Json(json!({ "error": "Terlalu banyak permintaan. Coba lagi sebentar." })),
         )
             .into_response()
     } else {
@@ -198,17 +236,27 @@ async fn security_and_cache_headers(req: Request, next: Next) -> Response {
         HeaderName::from_static("content-security-policy"),
         HeaderValue::from_static(CSP_POLICY),
     );
+    if is_https_proxy {
+        headers.insert(
+            HeaderName::from_static("strict-transport-security"),
+            HeaderValue::from_static("max-age=31536000; includeSubDomains"),
+        );
+    }
 
     // Apply Cache-Control only if route didn't explicitly set one (like /api/health)
     if !headers.contains_key(CACHE_CONTROL) {
-        let cache_val = cache_control_for_path(&path, headers.get(CONTENT_TYPE));
+        let cache_val = cache_control_for_path(&path, has_query, headers.get(CONTENT_TYPE));
         headers.insert(CACHE_CONTROL, HeaderValue::from_static(cache_val));
     }
 
     res
 }
 
-fn cache_control_for_path(path: &str, _content_type: Option<&HeaderValue>) -> &'static str {
+fn cache_control_for_path(
+    path: &str,
+    has_query: bool,
+    _content_type: Option<&HeaderValue>,
+) -> &'static str {
     let lower = path.to_ascii_lowercase();
     if lower.ends_with(".webp")
         || lower.ends_with(".png")
@@ -222,9 +270,13 @@ fn cache_control_for_path(path: &str, _content_type: Option<&HeaderValue>) -> &'
         || lower.ends_with(".m4a")
         || lower.ends_with(".woff2")
     {
-        "public, max-age=604800"
+        "public, max-age=31536000, immutable"
     } else if lower.ends_with(".css") || lower.ends_with(".js") {
-        "public, max-age=3600"
+        if has_query {
+            "public, max-age=31536000, immutable"
+        } else {
+            "public, max-age=2592000, stale-while-revalidate=86400"
+        }
     } else {
         "no-cache, no-store, must-revalidate"
     }
@@ -287,6 +339,27 @@ mod tests {
             "nosniff"
         );
         assert!(health_res.headers().get("access-control-allow-origin").is_none());
+        assert!(health_res.headers().get("strict-transport-security").is_none());
+
+        let https_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/health")
+                    .header("x-forwarded-proto", "https")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(https_res.status(), StatusCode::OK);
+        assert_eq!(
+            https_res
+                .headers()
+                .get("strict-transport-security")
+                .unwrap(),
+            "max-age=31536000; includeSubDomains"
+        );
 
         for bad in ["/.env", "/.git/config", "/%2e%2e/Cargo.toml", "/assets/%00a.png"] {
             let res = app

@@ -61,17 +61,34 @@ pub fn is_ws_origin_allowed(headers: &HeaderMap, allowed_origin: Option<&str>) -
     extract_origin_host(&origin_clean).is_some_and(|origin_host| origin_host == host_val)
 }
 
-fn extract_client_ip(headers: &HeaderMap, peer: Option<SocketAddr>) -> String {
-    let header_ip = headers
-        .get("cf-connecting-ip")
-        .or_else(|| headers.get("x-real-ip"))
-        .or_else(|| headers.get("x-forwarded-for"))
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+pub fn extract_client_ip(
+    headers: &HeaderMap,
+    peer: Option<SocketAddr>,
+    trust_cf_header: bool,
+) -> String {
+    let cf_ip = if trust_cf_header {
+        headers
+            .get("cf-connecting-ip")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
 
-    let raw = header_ip
+    // Use the rightmost X-Forwarded-For hop (appended by the trusted reverse proxy) to prevent client header spoofing.
+    let forwarded_ip = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| {
+            s.split(',')
+                .rev()
+                .map(str::trim)
+                .find(|part| !part.is_empty())
+        });
+
+    let raw = cf_ip
+        .or(forwarded_ip)
         .map(ToString::to_string)
         .or_else(|| peer.map(|a| a.ip().to_string()))
         .unwrap_or_else(|| "unknown".to_string());
@@ -80,15 +97,22 @@ fn extract_client_ip(headers: &HeaderMap, peer: Option<SocketAddr>) -> String {
 
 pub struct ClientIp(pub String);
 
-impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
+impl FromRequestParts<Arc<RoomRegistry>> for ClientIp {
     type Rejection = std::convert::Infallible;
 
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<RoomRegistry>,
+    ) -> Result<Self, Self::Rejection> {
         let peer = parts
             .extensions
             .get::<ConnectInfo<SocketAddr>>()
             .map(|c| c.0);
-        Ok(Self(extract_client_ip(&parts.headers, peer)))
+        Ok(Self(extract_client_ip(
+            &parts.headers,
+            peer,
+            state.config.trust_cf_header,
+        )))
     }
 }
 
@@ -121,6 +145,14 @@ pub async fn ws_handler(
             .into_response();
     }
 
+    if !registry.allow_rate_limit(&format!("ws_upgrade:{client_ip}"), 30, 60) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "Terlalu sering membuka koneksi WebSocket. Tunggu sebentar ya.",
+        )
+            .into_response();
+    }
+
     let guard = match registry.try_acquire_ws(&client_ip) {
         Ok(g) => g,
         Err((_code, msg, status)) => {
@@ -143,15 +175,21 @@ async fn handle_socket(
 ) {
     let conn_id = NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed);
     let (mut ws_sender, mut ws_receiver) = socket.split();
-    let (out_tx, mut out_rx) = mpsc::unbounded_channel::<ServerMessage>();
+    let (out_tx, mut out_rx) = mpsc::channel::<ServerMessage>(128);
 
     let write_task = tokio::spawn(async move {
         while let Some(msg) = out_rx.recv().await {
             let Ok(text) = serde_json::to_string(&msg) else {
                 continue;
             };
-            if ws_sender.send(Message::Text(text.into())).await.is_err() {
-                break;
+            match tokio::time::timeout(
+                Duration::from_secs(15),
+                ws_sender.send(Message::Text(text.into())),
+            )
+            .await
+            {
+                Ok(Ok(())) => {}
+                _ => break,
             }
         }
         let _ = ws_sender.close().await;
@@ -161,8 +199,9 @@ async fn handle_socket(
     let mut socket_window_start = Instant::now();
     let mut socket_frames_in_window: u32 = 0;
     let mut socket_abuse_strikes: u32 = 0;
+    let idle_timeout = Duration::from_secs(registry.config.ws_idle_timeout_secs);
 
-    while let Some(Ok(frame)) = ws_receiver.next().await {
+    while let Ok(Some(Ok(frame))) = tokio::time::timeout(idle_timeout, ws_receiver.next()).await {
         match frame {
             Message::Text(text) => {
                 let now = Instant::now();
@@ -186,22 +225,30 @@ async fn handle_socket(
                 }
 
                 if text.len() > registry.config.max_ws_message_bytes {
-                    let _ = out_tx.send(ServerMessage::Error {
+                    socket_abuse_strikes = socket_abuse_strikes.saturating_add(1);
+                    let _ = out_tx.try_send(ServerMessage::Error {
                         code: "PAYLOAD_TOO_LARGE".to_string(),
                         message: "Ukuran pesan melebihi batas maksimum.".to_string(),
                         status: Some(413),
                     });
+                    if socket_abuse_strikes >= 5 {
+                        break;
+                    }
                     continue;
                 }
 
                 let parsed: ClientMessage = match serde_json::from_str(&text) {
                     Ok(m) => m,
                     Err(_) => {
-                        let _ = out_tx.send(ServerMessage::Error {
+                        socket_abuse_strikes = socket_abuse_strikes.saturating_add(1);
+                        let _ = out_tx.try_send(ServerMessage::Error {
                             code: "INVALID_JSON".to_string(),
                             message: "Format pesan WebSocket tidak valid.".to_string(),
                             status: Some(400),
                         });
+                        if socket_abuse_strikes >= 5 {
+                            break;
+                        }
                         continue;
                     }
                 };
@@ -217,7 +264,13 @@ async fn handle_socket(
                 .await;
             }
             Message::Close(_) => break,
-            Message::Ping(_) | Message::Pong(_) | Message::Binary(_) => {}
+            Message::Binary(_) => {
+                socket_abuse_strikes = socket_abuse_strikes.saturating_add(1);
+                if socket_abuse_strikes >= 5 {
+                    break;
+                }
+            }
+            Message::Ping(_) | Message::Pong(_) => {}
         }
     }
 
@@ -238,16 +291,25 @@ async fn process_client_message(
     conn_id: u64,
     client_ip: &str,
     registry: &Arc<RoomRegistry>,
-    out_tx: &mpsc::UnboundedSender<ServerMessage>,
+    out_tx: &mpsc::Sender<ServerMessage>,
     active_session: &mut Option<(String, String)>,
 ) {
     match msg {
         ClientMessage::Ping => {
-            let _ = out_tx.send(ServerMessage::Pong);
+            let _ = out_tx.try_send(ServerMessage::Pong);
         }
         ClientMessage::ListRooms { game } => {
+            if !registry.allow_rate_limit(&format!("list:{client_ip}"), 30, 60) {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu sering memuat daftar room. Tunggu sebentar ya.",
+                    429,
+                );
+                return;
+            }
             let rooms = registry.list_rooms(game);
-            let _ = out_tx.send(ServerMessage::RoomList { game, rooms });
+            let _ = out_tx.try_send(ServerMessage::RoomList { game, rooms });
         }
         ClientMessage::GetRoomInfo { code } => {
             if !registry.allow_rate_limit(&format!("lookup:{client_ip}"), 30, 60) {
@@ -270,7 +332,7 @@ async fn process_client_message(
             }
             match rx.await {
                 Ok(info) => {
-                    let _ = out_tx.send(ServerMessage::RoomInfo { info });
+                    let _ = out_tx.try_send(ServerMessage::RoomInfo { info });
                 }
                 Err(_) => send_err(out_tx, "ROOM_NOT_FOUND", "Room tidak ditemukan.", 404),
             }
@@ -306,10 +368,11 @@ async fn process_client_message(
                 config,
                 conn_id,
                 out_tx.clone(),
+                client_ip,
             ) {
                 Ok(launched) => {
                     *active_session = Some((launched.code.clone(), launched.player_id.clone()));
-                    let _ = out_tx.send(ServerMessage::RoomJoined {
+                    let _ = out_tx.try_send(ServerMessage::RoomJoined {
                         code: launched.code,
                         game_id: game,
                         player_id: launched.player_id,
@@ -379,7 +442,7 @@ async fn process_client_message(
                         .unwrap_or(game_id);
 
                     *active_session = Some((normalized.clone(), pid.clone()));
-                    let _ = out_tx.send(ServerMessage::RoomJoined {
+                    let _ = out_tx.try_send(ServerMessage::RoomJoined {
                         code: normalized,
                         game_id: resolved_game,
                         player_id: pid,
@@ -425,7 +488,7 @@ async fn process_client_message(
             }
             match rx.await {
                 Ok(Ok(reply_msg)) => {
-                    let _ = out_tx.send(reply_msg);
+                    let _ = out_tx.try_send(reply_msg);
                 }
                 Ok(Err((err_code, msg, status))) => send_err(out_tx, err_code, &msg, status),
                 Err(_) => send_err(out_tx, "ROOM_UNAVAILABLE", "Room tidak merespons.", 503),
@@ -436,8 +499,17 @@ async fn process_client_message(
             request_id,
             request_token,
         } => {
+            if !registry.allow_rate_limit(&format!("reqpoll:{client_ip}"), 120, 60) {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu sering memeriksa status permintaan masuk.",
+                    429,
+                );
+                return;
+            }
             let Some(sender) = registry.get_sender(&code) else {
-                let _ = out_tx.send(ServerMessage::JoinRequestStatus {
+                let _ = out_tx.try_send(ServerMessage::JoinRequestStatus {
                     status: "expired".to_string(),
                     code: None,
                     player_id: None,
@@ -463,7 +535,7 @@ async fn process_client_message(
             }
             match rx.await {
                 Ok(Ok(reply_msg)) => {
-                    let _ = out_tx.send(reply_msg);
+                    let _ = out_tx.try_send(reply_msg);
                 }
                 Ok(Err((err_code, msg, status))) => send_err(out_tx, err_code, &msg, status),
                 Err(_) => send_err(out_tx, "ROOM_UNAVAILABLE", "Room tidak merespons.", 503),
@@ -474,6 +546,15 @@ async fn process_client_message(
             request_id,
             request_token,
         } => {
+            if !registry.allow_rate_limit(&format!("reqpoll:{client_ip}"), 120, 60) {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu sering membatalkan permintaan masuk.",
+                    429,
+                );
+                return;
+            }
             let Some(sender) = registry.get_sender(&code) else {
                 return;
             };
@@ -547,12 +628,12 @@ async fn detach_previous_session(
 }
 
 fn send_err(
-    out_tx: &mpsc::UnboundedSender<ServerMessage>,
+    out_tx: &mpsc::Sender<ServerMessage>,
     code: &str,
     message: &str,
     status: u16,
 ) {
-    let _ = out_tx.send(ServerMessage::Error {
+    let _ = out_tx.try_send(ServerMessage::Error {
         code: code.to_string(),
         message: message.to_string(),
         status: Some(status),
@@ -601,5 +682,14 @@ mod tests {
             assert!(reg.allow_rate_limit("create:1.2.3.4", 15, 60));
         }
         assert!(!reg.allow_rate_limit("create:1.2.3.4", 15, 60));
+    }
+
+    #[test]
+    fn extract_client_ip_uses_rightmost_xff_and_ignores_spoofed_cf_by_default() {
+        let mut h = HeaderMap::new();
+        h.insert("x-forwarded-for", "9.9.9.9, 203.0.113.5".parse().unwrap());
+        h.insert("cf-connecting-ip", "1.1.1.1".parse().unwrap());
+        assert_eq!(extract_client_ip(&h, None, false), "203.0.113.5");
+        assert_eq!(extract_client_ip(&h, None, true), "1.1.1.1");
     }
 }

@@ -93,10 +93,10 @@ export class SequenceCanvasGame {
 
     this.timers = new Set();
     this.rafId = null;
+    this.paused = true;
 
     this._bindEvents();
     this._resize();
-    this._startLoop();
   }
 
   _bindEvents() {
@@ -300,6 +300,7 @@ export class SequenceCanvasGame {
     this.litErrorTile = -1;
 
     this._computeLayout();
+    this.setPaused(false);
 
     // Start with 2 initial steps so round 1 is immediately engaging
     this._appendStep();
@@ -547,6 +548,7 @@ export class SequenceCanvasGame {
     this.litErrorTile = -1;
 
     this._resize();
+    this.setPaused(false);
     this._emit();
     this._playSequence();
     return true;
@@ -556,10 +558,35 @@ export class SequenceCanvasGame {
     this.onStateChange?.(this.getState());
   }
 
+  setPaused(paused) {
+    const next = Boolean(paused);
+    if (this.paused === next) return;
+    this.paused = next;
+    if (next) {
+      if (this.rafId) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      return;
+    }
+    if (!this.rafId) {
+      this._startLoop();
+    }
+  }
+
   _startLoop() {
+    if (this.paused || this.rafId) return;
     const tick = () => {
+      if (this.paused) {
+        this.rafId = null;
+        return;
+      }
       this._render();
-      this.rafId = requestAnimationFrame(tick);
+      if (!this.paused) {
+        this.rafId = requestAnimationFrame(tick);
+      } else {
+        this.rafId = null;
+      }
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -639,6 +666,7 @@ export class SequenceCanvasGame {
   stop() {
     this._clearTimers();
     this.phase = 'idle';
+    this.setPaused(true);
   }
 
   destroy() {

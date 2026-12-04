@@ -1432,8 +1432,34 @@ export class UnoRoomManager {
       room.state.players.splice(idx, 1);
       room.state.stateVersion += 1;
     } else {
-      surrenderPlayer(room.state, playerId, this.rng);
-      room.state.players[idx].connected = false;
+      if (['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(room.state.status)) {
+        surrenderPlayer(room.state, playerId, this.rng);
+      }
+      const curId = room.state.players[room.state.currentPlayerIndex]?.id || null;
+      const dealerId = room.state.players[room.state.dealerIndex]?.id || null;
+      const removeIdx = room.state.players.findIndex((p) => p.id === playerId);
+      if (removeIdx !== -1) {
+        room.state.players.splice(removeIdx, 1);
+      }
+      if (Array.isArray(room.state.finishOrder)) {
+        room.state.finishOrder = room.state.finishOrder.filter((id) => id !== playerId);
+      }
+      if (Array.isArray(room.state.unoVulnerablePlayerIds)) {
+        room.state.unoVulnerablePlayerIds = room.state.unoVulnerablePlayerIds.filter((id) => id !== playerId);
+        room.state.unoVulnerablePlayerId = room.state.unoVulnerablePlayerIds[0] || null;
+      } else if (room.state.unoVulnerablePlayerId === playerId) {
+        room.state.unoVulnerablePlayerId = null;
+      }
+      if (room.state.players.length === 0) {
+        room.state.currentPlayerIndex = 0;
+        room.state.dealerIndex = 0;
+      } else {
+        const nextCurIdx = curId ? room.state.players.findIndex((p) => p.id === curId) : -1;
+        const nextDealerIdx = dealerId ? room.state.players.findIndex((p) => p.id === dealerId) : -1;
+        room.state.currentPlayerIndex = nextCurIdx !== -1 ? nextCurIdx : 0;
+        room.state.dealerIndex = nextDealerIdx !== -1 ? nextDealerIdx : 0;
+      }
+      room.state.stateVersion += 1;
     }
 
     if (!this._hasAnyHumans(room)) {

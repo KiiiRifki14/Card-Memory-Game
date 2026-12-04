@@ -45,7 +45,7 @@ struct JoinRequestEntry {
 struct SeatConnection {
     token: String,
     active_conn_id: Option<u64>,
-    outbound: Option<mpsc::UnboundedSender<ServerMessage>>,
+    outbound: Option<mpsc::Sender<ServerMessage>>,
     grace_deadline: Option<Instant>,
     last_emote_ms: u64,
 }
@@ -56,7 +56,7 @@ pub enum RoomCommand {
     },
     Join {
         conn_id: u64,
-        outbound: mpsc::UnboundedSender<ServerMessage>,
+        outbound: mpsc::Sender<ServerMessage>,
         guest_name: Option<String>,
         player_id: Option<String>,
         player_token: Option<String>,
@@ -91,15 +91,23 @@ pub enum RoomCommand {
     Shutdown,
 }
 
+pub fn clamp_max_players(game_id: GameId, raw: usize) -> usize {
+    match game_id {
+        GameId::UnoKlasik => raw.clamp(2, 6),
+        GameId::MejaMemori | GameId::UrutKilat => raw.clamp(2, 4),
+    }
+}
+
 pub fn create_engine(
     game_id: GameId,
     max_players: usize,
     config: &Value,
 ) -> Result<Box<dyn GameEngine>, GameError> {
+    let clamped = clamp_max_players(game_id, max_players);
     match game_id {
-        GameId::MejaMemori => Ok(Box::new(MejaMemoriEngine::new(max_players, config)?)),
-        GameId::UnoKlasik => Ok(Box::new(UnoEngine::new(max_players, config)?)),
-        GameId::UrutKilat => Ok(Box::new(UrutKilatEngine::new(max_players, config)?)),
+        GameId::MejaMemori => Ok(Box::new(MejaMemoriEngine::new(clamped, config)?)),
+        GameId::UnoKlasik => Ok(Box::new(UnoEngine::new(clamped, config)?)),
+        GameId::UrutKilat => Ok(Box::new(UrutKilatEngine::new(clamped, config)?)),
     }
 }
 
@@ -110,6 +118,7 @@ pub struct RoomLaunchResult {
     pub room_snapshot: Value,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_room_actor(
     registry: Arc<RoomRegistry>,
     game_id: GameId,
@@ -118,7 +127,8 @@ pub fn spawn_room_actor(
     max_players: usize,
     config: Value,
     host_conn_id: u64,
-    host_outbound: mpsc::UnboundedSender<ServerMessage>,
+    host_outbound: mpsc::Sender<ServerMessage>,
+    creator_ip: &str,
 ) -> Result<RoomLaunchResult, (&'static str, String, u16)> {
     if registry.room_count() >= registry.config.max_rooms {
         return Err((
@@ -127,7 +137,15 @@ pub fn spawn_room_actor(
             503,
         ));
     }
+    if !registry.can_create_room_for_ip(creator_ip) {
+        return Err((
+            "TOO_MANY_ROOMS",
+            "Batas maksimum room aktif per koneksi sudah tercapai. Tutup room lama dulu.".to_string(),
+            429,
+        ));
+    }
 
+    let max_players = clamp_max_players(game_id, max_players);
     let code = registry.generate_code().ok_or((
         "CODE_GEN_FAILED",
         "Gagal membuat kode room baru. Silakan coba lagi.".to_string(),
@@ -185,7 +203,7 @@ pub fn spawn_room_actor(
     let snapshot = actor.serialize_for_viewer(Some(&host_id));
     let summary = actor.build_summary();
     let (tx, rx) = mpsc::channel(128);
-    registry.insert_room(code.clone(), tx, summary);
+    registry.insert_room(code.clone(), tx, summary, creator_ip);
 
     tokio::spawn(async move {
         actor.run(rx).await;
@@ -391,7 +409,7 @@ impl RoomActor {
     }
 
     fn broadcast_state(&mut self) {
-        let targets: Vec<(String, mpsc::UnboundedSender<ServerMessage>)> = self
+        let targets: Vec<(String, mpsc::Sender<ServerMessage>)> = self
             .seats
             .iter()
             .filter_map(|(pid, seat)| seat.outbound.as_ref().map(|tx| (pid.clone(), tx.clone())))
@@ -399,14 +417,14 @@ impl RoomActor {
 
         for (pid, tx) in targets {
             let snapshot = self.serialize_for_viewer(Some(&pid));
-            let _ = tx.send(ServerMessage::RoomState(snapshot));
+            let _ = tx.try_send(ServerMessage::RoomState(snapshot));
         }
     }
 
     fn broadcast_msg(&self, msg: &ServerMessage) {
         for seat in self.seats.values() {
             if let Some(tx) = &seat.outbound {
-                let _ = tx.send(msg.clone());
+                let _ = tx.try_send(msg.clone());
             }
         }
     }
@@ -576,7 +594,7 @@ impl RoomActor {
     fn handle_join(
         &mut self,
         conn_id: u64,
-        outbound: mpsc::UnboundedSender<ServerMessage>,
+        outbound: mpsc::Sender<ServerMessage>,
         guest_name: Option<String>,
         player_id: Option<String>,
         player_token: Option<String>,
@@ -1023,7 +1041,8 @@ impl RoomActor {
                         true,
                     );
                 }
-                let next_max = max_players.unwrap_or(self.max_players);
+                let raw_max = max_players.unwrap_or(self.max_players);
+                let next_max = clamp_max_players(self.engine.game_id(), raw_max);
                 if next_max < self.players.len() {
                     return (
                         Err((
@@ -1096,7 +1115,7 @@ impl RoomActor {
 
                 if let Some(seat) = self.seats.get(target) {
                     if let Some(tx) = &seat.outbound {
-                        let _ = tx.send(ServerMessage::Kicked {
+                        let _ = tx.try_send(ServerMessage::Kicked {
                             code: self.code.clone(),
                             player_id: target.to_string(),
                             message: "Anda telah dikeluarkan dari room oleh Host.".to_string(),
@@ -1204,11 +1223,7 @@ impl RoomActor {
                     self.reassign_host_if_needed();
                     self.engine.on_host_reset_to_lobby(&mut self.players);
                 } else {
-                    if self.engine.is_lobby() {
-                        self.engine.on_player_left_lobby(player_id);
-                    } else {
-                        let _ = self.engine.on_player_surrender(player_id, &mut self.players);
-                    }
+                    let _ = self.engine.on_player_leave(player_id, &mut self.players);
                     if was_host {
                         self.reassign_host_if_needed();
                     }
@@ -1253,7 +1268,7 @@ mod tests {
         cfg.grace_period_secs = 45;
         let registry = Arc::new(RoomRegistry::new(cfg));
 
-        let (tx1, _rx1) = mpsc::unbounded_channel();
+        let (tx1, _rx1) = mpsc::channel(16);
         let launch = spawn_room_actor(
             registry.clone(),
             GameId::MejaMemori,
@@ -1263,13 +1278,14 @@ mod tests {
             json!({}),
             1,
             tx1,
+            "10.0.0.1",
         )
         .unwrap();
 
         let sender = registry.get_sender(&launch.code).unwrap();
 
         // Simulate new socket (conn_id = 2) reconnecting with same playerId & playerToken
-        let (tx2, _rx2) = mpsc::unbounded_channel();
+        let (tx2, _rx2) = mpsc::channel(16);
         let (rep_tx, rep_rx) = oneshot::channel();
         sender
             .send(RoomCommand::Join {
@@ -1297,7 +1313,7 @@ mod tests {
             .unwrap();
 
         // Send a chat to inspect latest state snapshot
-        let (tx3, mut rx3) = mpsc::unbounded_channel();
+        let (tx3, _rx3) = mpsc::channel(16);
         let (rep2_tx, rep2_rx) = oneshot::channel();
         sender
             .send(RoomCommand::Join {
@@ -1314,7 +1330,6 @@ mod tests {
             .unwrap();
         let (_, _, _, snap_final) = rep2_rx.await.unwrap().unwrap();
         assert_eq!(snap_final["players"][0]["connected"], json!(true));
-        drop(rx3);
 
         let _ = sender.send(RoomCommand::Shutdown).await;
     }
@@ -1324,7 +1339,7 @@ mod tests {
         let cfg = AppConfig::from_env();
         let registry = Arc::new(RoomRegistry::new(cfg));
 
-        let (tx, _rx) = mpsc::unbounded_channel();
+        let (tx, _rx) = mpsc::channel(16);
         let launch = spawn_room_actor(
             registry.clone(),
             GameId::MejaMemori,
@@ -1334,6 +1349,7 @@ mod tests {
             json!({}),
             10,
             tx,
+            "10.0.0.2",
         )
         .unwrap();
 
@@ -1360,7 +1376,7 @@ mod tests {
         let cfg = AppConfig::from_env();
         let registry = Arc::new(RoomRegistry::new(cfg));
 
-        let (tx_host, _rx_host) = mpsc::unbounded_channel();
+        let (tx_host, _rx_host) = mpsc::channel(16);
         let launch = spawn_room_actor(
             registry.clone(),
             GameId::UnoKlasik,
@@ -1370,13 +1386,14 @@ mod tests {
             json!({ "variant": "classic" }),
             10,
             tx_host,
+            "10.0.0.3",
         )
         .unwrap();
 
         let sender = registry.get_sender(&launch.code).unwrap();
 
         // Direct join MUST be blocked for Private rooms even with via_directory: false
-        let (tx_dir, _rx_dir) = mpsc::unbounded_channel();
+        let (tx_dir, _rx_dir) = mpsc::channel(16);
         let (rep_dir_tx, rep_dir_rx) = oneshot::channel();
         sender
             .send(RoomCommand::Join {
@@ -1522,5 +1539,165 @@ mod tests {
         }
 
         let _ = sender.send(RoomCommand::Shutdown).await;
+    }
+
+    #[tokio::test]
+    async fn uno_leave_room_midgame_surrenders_and_removes_player_name() {
+        let cfg = AppConfig::from_env();
+        let registry = Arc::new(RoomRegistry::new(cfg));
+
+        let (tx_host, _rx_host) = mpsc::channel(16);
+        let host = spawn_room_actor(
+            registry.clone(),
+            GameId::UnoKlasik,
+            Some("HostLeave"),
+            Visibility::Public,
+            3,
+            json!({ "variant": "classic" }),
+            10,
+            tx_host,
+            "10.0.0.4",
+        )
+        .unwrap();
+
+        let sender = registry.get_sender(&host.code).unwrap();
+
+        // P2 joins
+        let (tx_p2, _rx_p2) = mpsc::channel(16);
+        let (rep_p2, rx_p2) = oneshot::channel();
+        sender
+            .send(RoomCommand::Join {
+                conn_id: 11,
+                outbound: tx_p2,
+                guest_name: Some("GuestTwo".to_string()),
+                player_id: None,
+                player_token: None,
+                expected_game_id: Some(GameId::UnoKlasik),
+                via_directory: false,
+                reply: rep_p2,
+            })
+            .await
+            .unwrap();
+        let (p2_id, p2_tok, _, _) = rx_p2.await.unwrap().unwrap();
+
+        // P2 sets ready and host starts 2-player game
+        let (rep_rdy, rx_rdy) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: p2_id.clone(),
+                msg: ClientMessage::SetReady { ready: Some(true) },
+                reply: rep_rdy,
+            })
+            .await
+            .unwrap();
+        rx_rdy.await.unwrap().unwrap();
+
+        let (rep_start, rx_start) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: host.player_id.clone(),
+                msg: ClientMessage::StartGame { config: json!({}) },
+                reply: rep_start,
+            })
+            .await
+            .unwrap();
+        rx_start.await.unwrap().unwrap();
+
+        // P2 leaves mid-game -> should trigger GAME_OVER win for Host AND remove GuestTwo from players list
+        let (rep_lv, rx_lv) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: p2_id.clone(),
+                msg: ClientMessage::LeaveRoom,
+                reply: rep_lv,
+            })
+            .await
+            .unwrap();
+        rx_lv.await.unwrap().unwrap();
+
+        let (tx_host2, _rx_host2) = mpsc::channel(16);
+        let (rep_snap, rx_snap) = oneshot::channel();
+        sender
+            .send(RoomCommand::Join {
+                conn_id: 12,
+                outbound: tx_host2,
+                guest_name: None,
+                player_id: Some(host.player_id.clone()),
+                player_token: Some(host.player_token.clone()),
+                expected_game_id: Some(GameId::UnoKlasik),
+                via_directory: false,
+                reply: rep_snap,
+            })
+            .await
+            .unwrap();
+        let (_, _, _, snap) = rx_snap.await.unwrap().unwrap();
+        assert_eq!(snap["status"], json!("GAME_OVER"));
+        assert_eq!(snap["winnerId"], json!(host.player_id));
+        let players_arr = snap["players"].as_array().unwrap();
+        assert_eq!(players_arr.len(), 1);
+        assert_eq!(players_arr[0]["name"], json!("HostLeave"));
+        assert!(!players_arr.iter().any(|p| p["id"] == json!(p2_id)));
+
+        drop(p2_tok);
+        let _ = sender.send(RoomCommand::Shutdown).await;
+    }
+
+    #[tokio::test]
+    async fn clamps_max_players_and_enforces_per_ip_room_limit() {
+        let mut cfg = AppConfig::from_env();
+        cfg.max_rooms_per_ip = 2;
+        let registry = Arc::new(RoomRegistry::new(cfg));
+
+        let (tx1, _rx1) = mpsc::channel(8);
+        let r1 = spawn_room_actor(
+            registry.clone(),
+            GameId::MejaMemori,
+            Some("HostOne"),
+            Visibility::Public,
+            999,
+            json!({}),
+            1,
+            tx1,
+            "192.0.2.10",
+        )
+        .unwrap();
+        assert_eq!(r1.room_snapshot["maxPlayers"], json!(4));
+
+        let (tx2, _rx2) = mpsc::channel(8);
+        let r2 = spawn_room_actor(
+            registry.clone(),
+            GameId::UnoKlasik,
+            Some("HostTwo"),
+            Visibility::Public,
+            999,
+            json!({}),
+            2,
+            tx2,
+            "192.0.2.10",
+        )
+        .unwrap();
+        assert_eq!(r2.room_snapshot["maxPlayers"], json!(6));
+
+        let (tx3, _rx3) = mpsc::channel(8);
+        let err = spawn_room_actor(
+            registry.clone(),
+            GameId::UnoKlasik,
+            Some("HostThree"),
+            Visibility::Public,
+            4,
+            json!({}),
+            3,
+            tx3,
+            "192.0.2.10",
+        )
+        .err()
+        .unwrap();
+        assert_eq!(err.0, "TOO_MANY_ROOMS");
+
+        for code in [r1.code, r2.code] {
+            if let Some(s) = registry.get_sender(&code) {
+                let _ = s.send(RoomCommand::Shutdown).await;
+            }
+        }
     }
 }
