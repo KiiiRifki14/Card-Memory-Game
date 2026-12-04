@@ -908,6 +908,11 @@ function navigateWithTransition(titleText, actionFn, durationMs = 360) {
   }, durationMs);
 }
 
+let closeMobileNavDrawer = null;
+let closeAllPlayMenus = null;
+let syncPlayOrientation = null;
+let releaseAutoFullscreenLandscape = null;
+
 function setView(viewName) {
   const prevView = appState.view;
   const changed = prevView !== viewName;
@@ -4544,6 +4549,132 @@ async function copyText(text, btn, originalLabel) {
   }
 }
 
+const inlineJoinWaiters = [];
+
+function cancelAllInlineJoinWaits() {
+  for (const w of inlineJoinWaiters) {
+    w.stop(true);
+  }
+}
+
+function createInlineJoinWaiter({ client, gameId, waitCardEl, detailEl, cancelBtnEl, onApproved }) {
+  let pending = null;
+  let timer = null;
+
+  function sync() {
+    if (!waitCardEl) return;
+    if (!pending) {
+      waitCardEl.hidden = true;
+      return;
+    }
+    waitCardEl.hidden = false;
+    if (detailEl) {
+      detailEl.textContent = `Room ${pending.code} (Host ${pending.hostName || 'Host'}). Menunggu Host menekan ACC...`;
+    }
+  }
+
+  function stop(cancelServer = false) {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    const prev = pending;
+    pending = null;
+    sync();
+    if (cancelServer && prev) {
+      client.cancelJoinRequest(prev).catch(() => {});
+    }
+  }
+
+  function schedulePoll() {
+    if (!pending) return;
+    timer = setTimeout(async () => {
+      if (!pending) return;
+      const req = pending;
+      try {
+        const res = await client.getJoinRequestStatus(req);
+        if (!pending || pending.requestId !== req.requestId) return;
+        if (res.status === 'approved') {
+          stop(false);
+          onApproved?.();
+          await client.applyApprovedJoin(res);
+          return;
+        }
+        if (res.status === 'rejected' || res.status === 'expired') {
+          stop(false);
+          showAlert(res.message || 'Permintaan masuk ditolak oleh Host.');
+          return;
+        }
+        schedulePoll();
+      } catch (err) {
+        if (!pending) return;
+        if (err.statusCode === 404 || err.statusCode === 410) {
+          stop(false);
+          showAlert(err.message);
+          return;
+        }
+        schedulePoll();
+      }
+    }, 1200);
+  }
+
+  cancelBtnEl?.addEventListener('click', () => stop(true));
+
+  const api = {
+    stop,
+    async request(code, guestName) {
+      stop(true);
+      const res = await client.requestJoin({
+        code,
+        guestName,
+        expectedGameId: gameId
+      });
+      pending = {
+        code: res.code || code,
+        requestId: res.requestId,
+        requestToken: res.requestToken,
+        hostName: res.hostName || 'Host'
+      };
+      sync();
+      schedulePoll();
+    }
+  };
+  inlineJoinWaiters.push(api);
+  return api;
+}
+
+function shouldConvertJoinToRequest(err) {
+  if (!err) return false;
+  if (err.code === 'PRIVATE_ROOM_REQUIRES_APPROVAL' || err.code === 'ALREADY_STARTED') return true;
+  if (err.statusCode === 403 && /Privat|persetujuan/i.test(err.message || '')) return true;
+  if (err.statusCode === 409 && /berlangsung|sudah dimulai/i.test(err.message || '')) return true;
+  return false;
+}
+
+const memInlineJoinWaiter = createInlineJoinWaiter({
+  client: onlineClient,
+  gameId: MEJA_MEMORI_GAME_ID,
+  waitCardEl: el.memJoinWaitCard,
+  detailEl: el.memJoinWaitDetail,
+  cancelBtnEl: el.memJoinCancelBtn,
+  onApproved: () => {
+    appState.activeMode = 'online';
+    appState.lastOnlineEventId = null;
+  }
+});
+
+const unoInlineJoinWaiter = createInlineJoinWaiter({
+  client: unoOnlineClient,
+  gameId: UNO_GAME_ID,
+  waitCardEl: el.unoJoinWaitCard,
+  detailEl: el.unoJoinWaitDetail,
+  cancelBtnEl: el.unoJoinCancelBtn,
+  onApproved: () => {
+    appState.unoActiveMode = 'online';
+    appState.unoLastEventId = 0;
+  }
+});
+
 async function cleanupActiveSessions() {
   hideAlert();
   el.resultModal.hidden = true;
@@ -4703,6 +4834,27 @@ function openRulesModal(requestedTab) {
 function closeRulesModal() {
   el.rulesModal.hidden = true;
   el.rulesToggleBtn.setAttribute('aria-expanded', 'false');
+}
+
+function restartUnoSoloMatch() {
+  if (appState.unoActiveMode === 'online') return;
+  appState.unoLastEventId = 0;
+  const cfg = getEffectiveUnoSetupValues();
+  unoLocalRunner.start({
+    playerName: sanitizeInputText(el.unoInputP1Name.value, PLAYER_NAME_MAX) || 'Anda',
+    seatCount: appState.unoSeatCount,
+    variant: cfg.variant,
+    deckType: cfg.deckType,
+    gameMode: cfg.gameMode,
+    wildDraw4Rule: cfg.wildDraw4Rule,
+    allowStacking: cfg.allowStacking,
+    initialHandSize: cfg.handSize,
+    finishMode: appState.unoFinishMode,
+    turnSeconds: cfg.turnSec,
+    mercyLimit: cfg.mercyLimit,
+    enable07Rules: cfg.enable07Rules,
+    plusCardScale: cfg.plusCardScale
+  });
 }
 
 function openSurrenderModal(target = 'memory') {
@@ -5129,7 +5281,7 @@ function init() {
   }
   syncViewportMetrics();
 
-  function syncPlayOrientation() {
+  syncPlayOrientation = function syncPlayOrientationImpl() {
     if (document.body.classList.contains('is-keyboard-typing')) return;
     const isPlaying = appState.view === 'play' || appState.view === 'seq_play' || appState.view === 'uno_play';
     const vw = window.visualViewport?.width || window.innerWidth;
@@ -5174,7 +5326,7 @@ function init() {
     scheduleSettledPlayCanvasResize();
   }
 
-  async function releaseAutoFullscreenLandscape() {
+  releaseAutoFullscreenLandscape = async function releaseAutoFullscreenLandscapeImpl() {
     try {
       if (typeof screen.orientation?.unlock === 'function') {
         screen.orientation.unlock();
@@ -5242,7 +5394,7 @@ function init() {
     requestAnimationFrame(() => el.mobileNavCloseBtn?.focus());
   }
 
-  function closeMobileNavDrawer({ restoreFocus = true } = {}) {
+  closeMobileNavDrawer = function closeMobileNavDrawerImpl({ restoreFocus = true } = {}) {
     if (!el.mobileNavDrawer || el.mobileNavDrawer.hidden) return;
     el.mobileNavDrawer.hidden = true;
     if (el.mobileNavBackdrop) el.mobileNavBackdrop.hidden = true;
@@ -5273,7 +5425,7 @@ function init() {
 
   el.mobileNavHubBtn?.addEventListener('click', () => {
     closeMobileNavDrawer({ restoreFocus: false });
-    openHub();
+    openGameHub();
   });
   el.mobileNavRulesBtn?.addEventListener('click', () => {
     closeMobileNavDrawer({ restoreFocus: false });
@@ -5294,7 +5446,7 @@ function init() {
     { toggle: el.unoPlayMenuToggle, list: el.unoPlayMenuList }
   ].filter((p) => p.toggle && p.list);
 
-  function closeAllPlayMenus() {
+  closeAllPlayMenus = function closeAllPlayMenusImpl() {
     playMenuPairs.forEach(({ toggle, list }) => {
       list.classList.remove('is-open');
       toggle.setAttribute('aria-expanded', 'false');
@@ -5675,132 +5827,6 @@ function init() {
       el.createRoomBtn.textContent = 'Buat Room & Dapatkan Kode';
     }
   });
-
-const inlineJoinWaiters = [];
-
-function cancelAllInlineJoinWaits() {
-  for (const w of inlineJoinWaiters) {
-    w.stop(true);
-  }
-}
-
-function createInlineJoinWaiter({ client, gameId, waitCardEl, detailEl, cancelBtnEl, onApproved }) {
-  let pending = null;
-  let timer = null;
-
-  function sync() {
-    if (!waitCardEl) return;
-    if (!pending) {
-      waitCardEl.hidden = true;
-      return;
-    }
-    waitCardEl.hidden = false;
-    if (detailEl) {
-      detailEl.textContent = `Room ${pending.code} (Host ${pending.hostName || 'Host'}). Menunggu Host menekan ACC...`;
-    }
-  }
-
-  function stop(cancelServer = false) {
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    const prev = pending;
-    pending = null;
-    sync();
-    if (cancelServer && prev) {
-      client.cancelJoinRequest(prev).catch(() => {});
-    }
-  }
-
-  function schedulePoll() {
-    if (!pending) return;
-    timer = setTimeout(async () => {
-      if (!pending) return;
-      const req = pending;
-      try {
-        const res = await client.getJoinRequestStatus(req);
-        if (!pending || pending.requestId !== req.requestId) return;
-        if (res.status === 'approved') {
-          stop(false);
-          onApproved?.();
-          await client.applyApprovedJoin(res);
-          return;
-        }
-        if (res.status === 'rejected' || res.status === 'expired') {
-          stop(false);
-          showAlert(res.message || 'Permintaan masuk ditolak oleh Host.');
-          return;
-        }
-        schedulePoll();
-      } catch (err) {
-        if (!pending) return;
-        if (err.statusCode === 404 || err.statusCode === 410) {
-          stop(false);
-          showAlert(err.message);
-          return;
-        }
-        schedulePoll();
-      }
-    }, 1200);
-  }
-
-  cancelBtnEl?.addEventListener('click', () => stop(true));
-
-  const api = {
-    stop,
-    async request(code, guestName) {
-      stop(true);
-      const res = await client.requestJoin({
-        code,
-        guestName,
-        expectedGameId: gameId
-      });
-      pending = {
-        code: res.code || code,
-        requestId: res.requestId,
-        requestToken: res.requestToken,
-        hostName: res.hostName || 'Host'
-      };
-      sync();
-      schedulePoll();
-    }
-  };
-  inlineJoinWaiters.push(api);
-  return api;
-}
-
-function shouldConvertJoinToRequest(err) {
-  if (!err) return false;
-  if (err.code === 'PRIVATE_ROOM_REQUIRES_APPROVAL' || err.code === 'ALREADY_STARTED') return true;
-  if (err.statusCode === 403 && /Privat|persetujuan/i.test(err.message || '')) return true;
-  if (err.statusCode === 409 && /berlangsung|sudah dimulai/i.test(err.message || '')) return true;
-  return false;
-}
-
-const memInlineJoinWaiter = createInlineJoinWaiter({
-  client: onlineClient,
-  gameId: MEJA_MEMORI_GAME_ID,
-  waitCardEl: el.memJoinWaitCard,
-  detailEl: el.memJoinWaitDetail,
-  cancelBtnEl: el.memJoinCancelBtn,
-  onApproved: () => {
-    appState.activeMode = 'online';
-    appState.lastOnlineEventId = null;
-  }
-});
-
-const unoInlineJoinWaiter = createInlineJoinWaiter({
-  client: unoOnlineClient,
-  gameId: UNO_GAME_ID,
-  waitCardEl: el.unoJoinWaitCard,
-  detailEl: el.unoJoinWaitDetail,
-  cancelBtnEl: el.unoJoinCancelBtn,
-  onApproved: () => {
-    appState.unoActiveMode = 'online';
-    appState.unoLastEventId = 0;
-  }
-});
 
   el.joinRoomForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -6588,27 +6614,6 @@ const unoInlineJoinWaiter = createInlineJoinWaiter({
       el.unoLobbyStartBtn.disabled = false;
     }
   });
-
-  function restartUnoSoloMatch() {
-    if (appState.unoActiveMode === 'online') return;
-    appState.unoLastEventId = 0;
-    const cfg = getEffectiveUnoSetupValues();
-    unoLocalRunner.start({
-      playerName: sanitizeInputText(el.unoInputP1Name.value, PLAYER_NAME_MAX) || 'Anda',
-      seatCount: appState.unoSeatCount,
-      variant: cfg.variant,
-      deckType: cfg.deckType,
-      gameMode: cfg.gameMode,
-      wildDraw4Rule: cfg.wildDraw4Rule,
-      allowStacking: cfg.allowStacking,
-      initialHandSize: cfg.handSize,
-      finishMode: appState.unoFinishMode,
-      turnSeconds: cfg.turnSec,
-      mercyLimit: cfg.mercyLimit,
-      enable07Rules: cfg.enable07Rules,
-      plusCardScale: cfg.plusCardScale
-    });
-  }
 
   el.unoLobbyLeaveBtn.addEventListener('click', returnToUnoSetup);
   el.unoMenuBtn.addEventListener('click', () => openSurrenderModal('uno_exit'));
