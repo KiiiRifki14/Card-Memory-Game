@@ -19,7 +19,7 @@ import {
 } from '../shared/rules.js';
 import { getSkillDef } from '../../games/meja-memori/skills.js';
 import { sound } from './sound.js';
-import { renderAllRuleVisuals } from './ruleCardsRenderer.js';
+import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js';
 
 const BAR_COLORS = {
   peek: '#D99B26',
@@ -67,8 +67,15 @@ const el = {
   catalogPlayMemoryBtn: document.getElementById('catalog-play-memory-btn'),
   catalogJoinRoomBtn: document.getElementById('catalog-join-room-btn'),
   catalogPlayUnoBtn: document.getElementById('catalog-play-uno-btn'),
+  catalogPlayNoMercyBtn: document.getElementById('catalog-play-nomercy-btn'),
+  catalogJoinNoMercyBtn: document.getElementById('catalog-join-nomercy-btn'),
   catalogJoinUnoBtn: document.getElementById('catalog-join-uno-btn'),
   catalogPlaySequenceBtn: document.getElementById('catalog-play-sequence-btn'),
+  catalogOpenHubBtn: document.getElementById('catalog-open-hub-btn'),
+  popularCarouselTrack: document.getElementById('popular-carousel-track'),
+  popularCarouselDots: document.getElementById('popular-carousel-dots'),
+  flowLocalBtn: document.getElementById('flow-local-btn'),
+  flowOnlineBtn: document.getElementById('flow-online-btn'),
   footerOpenMemoryBtn: document.getElementById('footer-open-memory-btn'),
   footerOpenUnoBtn: document.getElementById('footer-open-uno-btn'),
   footerOpenSequenceBtn: document.getElementById('footer-open-sequence-btn'),
@@ -934,10 +941,44 @@ let closeAllPlayMenus = null;
 let syncPlayOrientation = null;
 let releaseAutoFullscreenLandscape = null;
 
-function setView(viewName) {
+const VIEW_DEPTH = Object.freeze({
+  landing: 0,
+  hub: 1,
+  setup: 2,
+  uno_setup: 2,
+  seq_setup: 2,
+  lobby: 3,
+  uno_lobby: 3,
+  play: 4,
+  uno_play: 4,
+  seq_play: 4
+});
+
+function syncViewHistory(prevView, nextView, { fromPopState = false, replaceHistory = false } = {}) {
+  if (fromPopState || typeof window === 'undefined' || !window.history?.replaceState) return;
+  const targetUrl = window.location.pathname || '/';
+  const payload = { mejaView: nextView };
+  if (replaceHistory || nextView === 'landing') {
+    window.history.replaceState(payload, '', `${targetUrl}${window.location.search || ''}`);
+    return;
+  }
+  const prevDepth = VIEW_DEPTH[prevView] ?? 0;
+  const nextDepth = VIEW_DEPTH[nextView] ?? 0;
+  if (nextDepth > prevDepth && typeof window.history.pushState === 'function') {
+    window.history.pushState(payload, '', targetUrl);
+  } else {
+    window.history.replaceState(payload, '', targetUrl);
+  }
+}
+
+function setView(viewName, options = {}) {
   const prevView = appState.view;
   const changed = prevView !== viewName;
   appState.view = viewName;
+
+  if (changed) {
+    syncViewHistory(prevView, viewName, options);
+  }
 
   const isLanding = viewName === 'landing';
   const isDesk =
@@ -1008,6 +1049,13 @@ function setView(viewName) {
     lastMultiHudKey = '';
     lastBuffsKey = '';
     lastSkillDockKey = '';
+  }
+
+  if (viewName !== 'setup' && typeof memServerBrowser !== 'undefined') {
+    memServerBrowser.stop(false);
+  }
+  if (viewName !== 'uno_setup' && typeof unoServerBrowser !== 'undefined') {
+    unoServerBrowser.stop(false);
   }
 
   if (viewName !== 'seq_play') {
@@ -5056,28 +5104,28 @@ async function cleanupActiveSessions() {
   appState.activeMode = 'solo';
 
   if (window.location.search.includes('room=') || window.location.search.includes('game=')) {
-    window.history.replaceState({}, '', window.location.pathname);
+    window.history.replaceState({ mejaView: appState.view }, '', window.location.pathname);
   }
 }
 
-async function returnToUnoSetup() {
+async function returnToUnoSetup(options = {}) {
   await cleanupActiveSessions();
-  setView('uno_setup');
+  setView('uno_setup', options);
 }
 
-async function returnToMemorySetup() {
+async function returnToMemorySetup(options = {}) {
   await cleanupActiveSessions();
-  setView('setup');
+  setView('setup', options);
 }
 
-async function returnToHub() {
+async function returnToHub(options = {}) {
   await cleanupActiveSessions();
-  setView('hub');
+  setView('hub', options);
 }
 
-async function returnToLanding(scrollHash = '') {
+async function returnToLanding(scrollHash = '', options = {}) {
   await cleanupActiveSessions();
-  setView('landing');
+  setView('landing', options);
   if (scrollHash) {
     const target = document.querySelector(scrollHash);
     if (target) {
@@ -5358,6 +5406,44 @@ function openSurrenderModal(target = 'memory') {
     return;
   }
 
+  if (target === 'memory_exit') {
+    const isFinished =
+      appState.activeMode === 'online'
+        ? !appState.room || (appState.room.status !== 'playing' && appState.room.status !== 'peeking')
+        : !localEngine.getState() ||
+          (localEngine.getState().status !== 'playing' && localEngine.getState().status !== 'peeking');
+    if (isFinished) {
+      returnToMemorySetup();
+      return;
+    }
+    el.surrenderTitle.textContent = 'Yakin mau keluar dari permainan?';
+    el.surrenderDesc.textContent =
+      appState.activeMode === 'online'
+        ? 'Anda akan keluar dari room Meja Memori saat ini dan otomatis meninggalkan kursi.'
+        : 'Permainan Meja Memori yang sedang berjalan akan dihentikan dan Anda kembali ke menu.';
+    if (el.surrenderConfirmBtn) {
+      el.surrenderConfirmBtn.textContent = 'Ya, Keluar';
+    }
+    el.surrenderModal.hidden = false;
+    return;
+  }
+
+  if (target === 'seq_exit') {
+    const seqState = sequenceGame.getState();
+    if (!seqState || seqState.phase === 'idle' || seqState.phase === 'finished') {
+      sequenceGame.stop();
+      setView('seq_setup');
+      return;
+    }
+    el.surrenderTitle.textContent = 'Keluar dari Urut Kilat?';
+    el.surrenderDesc.textContent = 'Permainan Urut Kilat yang sedang berjalan akan dihentikan dan kembali ke menu.';
+    if (el.surrenderConfirmBtn) {
+      el.surrenderConfirmBtn.textContent = 'Ya, Keluar';
+    }
+    el.surrenderModal.hidden = false;
+    return;
+  }
+
   if (target === 'uno') {
     const state = appState.unoState;
     if (!state || state.status === 'ROUND_OVER' || state.status === 'GAME_OVER') return;
@@ -5616,8 +5702,14 @@ function init() {
     closeJoinMenu();
     openUnoLobby('online_join');
   });
-  el.catalogPlayUnoBtn.addEventListener('click', () => openUnoLobby('solo'));
-  el.catalogJoinUnoBtn.addEventListener('click', () => openUnoLobby('online_join'));
+  el.catalogPlayUnoBtn.addEventListener('click', () => {
+    appState.unoVariant = 'classic';
+    openUnoLobby('solo');
+  });
+  el.catalogJoinUnoBtn.addEventListener('click', () => {
+    appState.unoVariant = 'classic';
+    openUnoLobby('online_join');
+  });
   el.footerOpenUnoBtn.addEventListener('click', () => openUnoLobby('solo'));
   el.hubPlayUnoBtn.addEventListener('click', () => openUnoLobby('solo'));
   el.hubCreateUnoBtn.addEventListener('click', () => openUnoLobby('online_create'));
@@ -5645,9 +5737,54 @@ function init() {
       setView('seq_setup');
     });
   };
-  el.catalogPlaySequenceBtn.addEventListener('click', openSequenceDesk);
-  el.footerOpenSequenceBtn.addEventListener('click', openSequenceDesk);
-  el.hubPlaySequenceBtn.addEventListener('click', openSequenceDesk);
+  el.catalogPlaySequenceBtn?.addEventListener('click', openSequenceDesk);
+  el.footerOpenSequenceBtn?.addEventListener('click', openSequenceDesk);
+  el.hubPlaySequenceBtn?.addEventListener('click', openSequenceDesk);
+
+  // Quick Launcher, Horizontal Carousel & Two-Track Landing Flows
+  el.catalogOpenHubBtn?.addEventListener('click', openGameHub);
+  el.flowLocalBtn?.addEventListener('click', openGameHub);
+  el.flowOnlineBtn?.addEventListener('click', async () => {
+    await cleanupActiveSessions();
+    navigateWithTransition('Membuka Room Online...', () => {
+      applyHubFilter('online');
+      setView('hub');
+    });
+  });
+
+  el.catalogPlayNoMercyBtn?.addEventListener('click', async () => {
+    appState.unoVariant = 'no_mercy';
+    appState.unoInitialHandSize = 7;
+    await openUnoLobby('solo');
+  });
+  el.catalogJoinNoMercyBtn?.addEventListener('click', async () => {
+    appState.unoVariant = 'no_mercy';
+    await openUnoLobby('online_join');
+  });
+
+  if (el.popularCarouselTrack && el.popularCarouselDots) {
+    const syncPopularDots = () => {
+      const cards = el.popularCarouselTrack.querySelectorAll('.pop-game-card');
+      if (!cards.length) return;
+      const firstCard = cards[0];
+      const step = (firstCard.offsetWidth || 220) + 12;
+      const idx = Math.max(0, Math.min(cards.length - 1, Math.round(el.popularCarouselTrack.scrollLeft / step)));
+      el.popularCarouselDots.querySelectorAll('.pop-dot').forEach((dot, i) => {
+        dot.classList.toggle('is-active', i === idx);
+      });
+    };
+    el.popularCarouselTrack.addEventListener('scroll', syncPopularDots, { passive: true });
+    el.popularCarouselDots.addEventListener('click', (e) => {
+      const dot = e.target.closest('.pop-dot');
+      if (!dot) return;
+      const slideIdx = Number(dot.dataset.slide) || 0;
+      const cards = el.popularCarouselTrack.querySelectorAll('.pop-game-card');
+      const targetCard = cards[slideIdx];
+      if (targetCard && typeof targetCard.scrollIntoView === 'function') {
+        targetCard.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+      }
+    });
+  }
 
   el.setupBackLandingBtn.addEventListener('click', () => returnToHub());
   el.seqBackLandingBtn.addEventListener('click', () => returnToHub());
@@ -6482,6 +6619,16 @@ function init() {
     }
     if (appState.surrenderTarget === 'uno_exit') {
       await returnToUnoSetup();
+      return;
+    }
+    if (appState.surrenderTarget === 'memory_exit') {
+      await returnToMemorySetup();
+      return;
+    }
+    if (appState.surrenderTarget === 'seq_exit') {
+      sequenceGame.stop();
+      clearSeqLocalSnapshot();
+      setView('seq_setup');
       return;
     }
     if (appState.surrenderTarget === 'uno') {
@@ -7471,6 +7618,155 @@ function init() {
   });
 
   setupLandingChoreography();
+  renderLandingCardVisuals(el.viewLanding);
+  document.fonts?.ready?.then?.(() => {
+    renderLandingCardVisuals(el.viewLanding);
+  });
+
+  // Pause audio, game canvas RAF loops, and background polling when hidden/minimized (battery saver)
+  const suspendBackgroundActivity = () => {
+    sound.pauseForBackground();
+    board.setPaused(true);
+    sequenceGame.setPaused(true);
+    unoCanvas.setPaused(true);
+    stopOnlineCountdown();
+    stopUnoCountdown();
+    memServerBrowser.stop(false);
+    unoServerBrowser.stop(false);
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      suspendBackgroundActivity();
+      return;
+    }
+    sound.resumeFromBackground();
+    board.setPaused(appState.view !== 'play');
+    sequenceGame.setPaused(appState.view !== 'seq_play');
+    unoCanvas.setPaused(appState.view !== 'uno_play');
+    if (appState.view === 'play') {
+      requestAnimationFrame(() => board.forceResize());
+      if (appState.activeMode === 'online' && appState.room) {
+        renderOnlinePlay(appState.room, appState.playerIndex);
+      }
+    } else if (appState.view === 'uno_play') {
+      requestAnimationFrame(() => unoCanvas.forceResize());
+      if (appState.unoState) {
+        renderUnoPlay(appState.unoState, appState.unoState.viewerPlayerId);
+      }
+    } else if (appState.view === 'seq_play') {
+      requestAnimationFrame(() => sequenceGame.forceResize());
+    } else if (appState.view === 'setup' && el.memBrowseStage && !el.memBrowseStage.hidden) {
+      memServerBrowser.start();
+    } else if (appState.view === 'uno_setup' && el.unoBrowseStage && !el.unoBrowseStage.hidden) {
+      unoServerBrowser.start();
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    suspendBackgroundActivity();
+  });
+
+  // Hardware Mobile Back Button (History API + popstate) with overlay closing & room auto-leave
+  window.addEventListener('popstate', async (event) => {
+    const keepCurrentHistoryGuard = () => {
+      if (typeof window.history?.pushState === 'function') {
+        window.history.pushState({ mejaView: appState.view }, '', window.location.pathname || '/');
+      }
+    };
+
+    if (el.surrenderModal && !el.surrenderModal.hidden) {
+      closeSurrenderModal();
+      keepCurrentHistoryGuard();
+      return;
+    }
+    if (el.rulesModal && !el.rulesModal.hidden) {
+      closeRulesModal();
+      keepCurrentHistoryGuard();
+      return;
+    }
+    if (el.feedbackModal && !el.feedbackModal.hidden) {
+      closeFeedbackModal();
+      keepCurrentHistoryGuard();
+      return;
+    }
+    if (el.unoLobbyConfigPane?.classList.contains('is-mobile-popup-open')) {
+      closeUnoLobbyConfigPopup();
+      keepCurrentHistoryGuard();
+      return;
+    }
+    if (el.mobileNavDrawer && !el.mobileNavDrawer.hidden) {
+      closeMobileNavDrawer({ restoreFocus: false });
+      keepCurrentHistoryGuard();
+      return;
+    }
+    if (roomChatState.open) {
+      setRoomChatOpen(false);
+      keepCurrentHistoryGuard();
+      return;
+    }
+    if (playMenuPairs.some(({ list }) => list.classList.contains('is-open'))) {
+      closeAllPlayMenus();
+      keepCurrentHistoryGuard();
+      return;
+    }
+
+    const cur = appState.view;
+    if (cur === 'uno_play') {
+      if (el.unoResultModal && !el.unoResultModal.hidden) {
+        await returnToUnoSetup({ fromPopState: true });
+      } else {
+        keepCurrentHistoryGuard();
+        openSurrenderModal('uno_exit');
+      }
+      return;
+    }
+    if (cur === 'play') {
+      if (el.resultModal && !el.resultModal.hidden) {
+        await returnToMemorySetup({ fromPopState: true });
+      } else {
+        keepCurrentHistoryGuard();
+        openSurrenderModal('memory_exit');
+      }
+      return;
+    }
+    if (cur === 'seq_play') {
+      if (el.seqResultModal && !el.seqResultModal.hidden) {
+        sequenceGame.stop();
+        clearSeqLocalSnapshot();
+        setView('seq_setup', { fromPopState: true });
+      } else {
+        keepCurrentHistoryGuard();
+        openSurrenderModal('seq_exit');
+      }
+      return;
+    }
+
+    if (cur === 'lobby') {
+      const target = event?.state?.mejaView === 'hub' ? 'hub' : 'setup';
+      await cleanupActiveSessions();
+      setView(target, { fromPopState: true });
+      showAlert('Anda telah keluar dari room.', 'info', 2600);
+      return;
+    }
+    if (cur === 'uno_lobby') {
+      const target = event?.state?.mejaView === 'hub' ? 'hub' : 'uno_setup';
+      await cleanupActiveSessions();
+      setView(target, { fromPopState: true });
+      showAlert('Anda telah keluar dari room UNO.', 'info', 2600);
+      return;
+    }
+
+    if (cur === 'setup' || cur === 'uno_setup' || cur === 'seq_setup') {
+      const target = event?.state?.mejaView === 'landing' ? 'landing' : 'hub';
+      await cleanupActiveSessions();
+      setView(target, { fromPopState: true });
+      return;
+    }
+    if (cur === 'hub') {
+      await returnToLanding('', { fromPopState: true });
+    }
+  });
 
   // Initial route resolution (validates gameId so room codes never cross into the wrong game)
   const params = new URLSearchParams(window.location.search);
@@ -7631,13 +7927,14 @@ function init() {
         }
       );
     } else {
-      setView('landing');
+      setView('landing', { replaceHistory: true });
       const params = new URLSearchParams(window.location.search || '');
       if (params.get('admin') === 'masukan') {
         openFeedbackModal('owner');
       }
     }
   }
+  syncViewHistory(appState.view, appState.view, { replaceHistory: true });
 }
 
 init();

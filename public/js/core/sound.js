@@ -2,6 +2,7 @@ const STORAGE_KEY = 'meja-memori-muted';
 const BGM_PLAYLIST = [
   'assets/Audio/Afternoon_at_the_Oak_Desk.mp3',
   'assets/Audio/Coffee_and_Hardcover.mp3',
+  'assets/Audio/Lazy_Porch_Swing.mp3',
   'assets/Audio/Midnight_Desk_Lamp.mp3'
 ];
 
@@ -76,6 +77,7 @@ class SoundEffects {
     this.voiceLoading = new Map();
     this.activeVoiceSource = null;
     this.activeVoiceAudio = null;
+    this.pausedByVisibility = false;
 
     try {
       this.muted = localStorage.getItem(STORAGE_KEY) === 'true';
@@ -375,6 +377,47 @@ class SoundEffects {
       const now = this.ctx.currentTime;
       this.bgmMaster.gain.cancelScheduledValues(now);
       this.bgmMaster.gain.setTargetAtTime(0.0001, now, 0.12);
+    }
+  }
+
+  pauseForBackground() {
+    this.pausedByVisibility = true;
+    this._stopActiveVoice();
+    if (this.bgmVoiceDipTimer) {
+      clearTimeout(this.bgmVoiceDipTimer);
+      this.bgmVoiceDipTimer = null;
+    }
+    this.bgmVoiceDipActive = false;
+    if (this.bgmAudio) {
+      try {
+        this.bgmAudio.pause();
+      } catch {
+        // Ignore media pause error
+      }
+    }
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+    if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resumeFromBackground() {
+    if (!this.pausedByVisibility) return;
+    this.pausedByVisibility = false;
+    if (this.muted) return;
+
+    if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (!this.bgmRunning) return;
+
+    if (this.bgmAudio && !this.bgmAudioFailed) {
+      this._playCurrentBgmTrack();
+    } else {
+      this._startSynthBgm();
     }
   }
 

@@ -134,6 +134,7 @@ export class UnoTableCanvas {
 
     this._dirty = true;
     this.lastFrameTime = performance.now();
+    this._lastIdleDrawAt = 0;
     this.rafId = null;
     this.paused = true;
     this.feltPattern = this._buildFeltPattern();
@@ -1915,19 +1916,44 @@ export class UnoTableCanvas {
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
 
+      this._updateAnimations(now, dt);
+
       const isActive =
         this.state &&
         ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(this.state.status);
 
-      if (isActive && (!this.reducedMotion || this.turnCooldownEndsAt > now)) {
-        if (!this.reducedMotion) {
+      const hasLiveFx =
+        this._dirty ||
+        this.flights.length > 0 ||
+        this.handTransfers.length > 0 ||
+        this.ripples.length > 0 ||
+        this.seatEffects.size > 0 ||
+        this.emoteBubbles.size > 0 ||
+        Boolean(this.centerBanner) ||
+        Boolean(this.activeDraggedCard) ||
+        Boolean(this.dragReturnCard) ||
+        Math.abs(this.handScrollSlidePx) > 0.5 ||
+        this.spinBoost > 0.01 ||
+        this.reverseFlash > 0.01 ||
+        this.discardBump > 0.01 ||
+        this.drawBump > 0.01 ||
+        this.turnCooldownEndsAt > now ||
+        this.dealEndsAt > now ||
+        this.viewerHandSwapFlashUntil > now ||
+        this.newlyDrawnUntil > now;
+
+      if (hasLiveFx) {
+        if (isActive && !this.reducedMotion) {
           const dir = this.state.direction >= 0 ? 1 : -1;
           this.spinAngle = (this.spinAngle + dir * dt * 0.55) % (Math.PI * 2);
         }
         this._dirty = true;
+      } else if (isActive && !this.reducedMotion && now - this._lastIdleDrawAt >= 40) {
+        const dir = this.state.direction >= 0 ? 1 : -1;
+        this.spinAngle = (this.spinAngle + dir * Math.max(dt, 0.04) * 0.55) % (Math.PI * 2);
+        this._lastIdleDrawAt = now;
+        this._dirty = true;
       }
-
-      this._updateAnimations(now, dt);
 
       if (this._dirty) {
         this._draw(now);

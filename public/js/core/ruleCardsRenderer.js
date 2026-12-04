@@ -1,5 +1,5 @@
 import { drawUnoCardFace } from '../../games/uno-klasik/cards.js';
-import { drawSymbol } from '../shared/symbols.js';
+import { drawCardBack, drawCardFront, drawSymbol } from '../shared/symbols.js';
 
 const MEMORY_TONES = {
   green: { accent: '#1F7A4C', ink: '#FFF9EC', bg: '#EDF7F0' },
@@ -172,5 +172,173 @@ export function renderAllRuleVisuals(containerEl, { force = false } = {}) {
     }
 
     canvas.dataset.rendered = '1';
+  });
+}
+
+function drawUnoSpotlightVisual(ctx, cssW, cssH, dpr) {
+  const glow = ctx.createRadialGradient(cssW * 0.5, cssH * 0.52, 12, cssW * 0.5, cssH * 0.52, cssW * 0.48);
+  glow.addColorStop(0, 'rgba(255, 214, 110, 0.34)');
+  glow.addColorStop(1, 'rgba(255, 214, 110, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const cardW = Math.round(cssW * 0.435);
+  const cardH = Math.round(cardW * 1.46);
+  const cy = cssH * 0.52;
+
+  const cards = [
+    { color: 'red', value: 'draw2', x: cssW * 0.37, y: cy + 3, angle: -0.17 },
+    { color: 'wild', value: 'wild4', x: cssW * 0.64, y: cy - 2, angle: 0.14 }
+  ];
+
+  cards.forEach((item) => {
+    ctx.save();
+    ctx.translate(item.x, item.y);
+    ctx.rotate(item.angle);
+    drawUnoCardFace(ctx, { color: item.color, value: item.value }, -cardW / 2, -cardH / 2, cardW, cardH, {
+      playable: true,
+      isViewerTurn: false,
+      dpr
+    });
+    ctx.restore();
+  });
+}
+
+function drawMemoryFanVisual(ctx, cssW, cssH) {
+  const cardW = 46;
+  const cardH = 68;
+  const cy = cssH * 0.53;
+
+  const specs = [
+    { kind: 'back', x: cssW * 0.31, y: cy + 4, angle: -0.22 },
+    { kind: 'front', pairId: 2, x: cssW * 0.5, y: cy - 2, angle: -0.02 },
+    { kind: 'front', pairId: 1, x: cssW * 0.69, y: cy + 4, angle: 0.2 }
+  ];
+
+  specs.forEach((item) => {
+    ctx.save();
+    ctx.translate(item.x, item.y);
+    ctx.rotate(item.angle);
+    if (item.kind === 'back') {
+      drawCardBack(ctx, -cardW / 2, -cardH / 2, cardW, cardH, { isHovered: false });
+    } else {
+      drawCardFront(ctx, -cardW / 2, -cardH / 2, cardW, cardH, item.pairId, { isMatched: false });
+    }
+    ctx.restore();
+  });
+}
+
+function drawUnoMercyFanVisual(ctx, cssW, cssH, dpr) {
+  const cardW = 46;
+  const cardH = 68;
+  const cy = cssH * 0.53;
+
+  const cards = [
+    { color: 'red', value: 'draw4', x: cssW * 0.31, y: cy + 4, angle: -0.22 },
+    { color: 'wild', value: 'wild_roulette', x: cssW * 0.5, y: cy - 2, angle: 0 },
+    { color: 'wild', value: 'wild25', x: cssW * 0.69, y: cy + 4, angle: 0.22 }
+  ];
+
+  cards.forEach((item) => {
+    ctx.save();
+    ctx.translate(item.x, item.y);
+    ctx.rotate(item.angle);
+    drawUnoCardFace(ctx, { color: item.color, value: item.value }, -cardW / 2, -cardH / 2, cardW, cardH, {
+      playable: true,
+      isViewerTurn: false,
+      enable07Rules: true,
+      dpr
+    });
+    ctx.restore();
+  });
+}
+
+function drawSequenceFanVisual(ctx, cssW, cssH) {
+  const trayW = 152;
+  const trayH = 54;
+  const trayX = (cssW - trayW) / 2;
+  const trayY = (cssH - trayH) / 2;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(20, 10, 4, 0.58)';
+  drawRoundedRect(ctx, trayX, trayY + 2, trayW, trayH, 12);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(245, 184, 61, 0.42)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  const size = 32;
+  const gap = 5;
+  const startX = (cssW - (size * 4 + gap * 3)) / 2;
+  const tileY = (cssH - size) / 2 - 1;
+
+  SEQ_TILE_SPECS.forEach((spec, idx) => {
+    const x = startX + idx * (size + gap);
+    const y = tileY;
+    const r = 8;
+
+    ctx.save();
+    if (idx === 1) {
+      ctx.shadowColor = 'rgba(245, 184, 61, 0.65)';
+      ctx.shadowBlur = 10;
+    }
+    ctx.fillStyle = '#18100A';
+    drawRoundedRect(ctx, x, y + 3, size, size, r);
+    ctx.fill();
+
+    const grad = ctx.createRadialGradient(x + size * 0.35, y + size * 0.28, 2, x + size / 2, y + size / 2, size * 0.72);
+    grad.addColorStop(0, spec.lit);
+    grad.addColorStop(1, spec.fill);
+    ctx.fillStyle = grad;
+    drawRoundedRect(ctx, x, y, size, size, r);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = idx === 1 ? '#FFE599' : 'rgba(255, 245, 220, 0.55)';
+    ctx.lineWidth = idx === 1 ? 1.8 : 1.2;
+    ctx.stroke();
+
+    drawSymbol(ctx, spec.symbolId, x + size / 2, y + size * 0.54, size * 0.52);
+
+    ctx.fillStyle = spec.ink;
+    ctx.font = '800 8px Nunito, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(spec.label, x + 4.5, y + 3.5);
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+export function renderLandingCardVisuals(containerEl = typeof document !== 'undefined' ? document : null) {
+  if (!containerEl || typeof containerEl.querySelectorAll !== 'function') return;
+  const canvases = containerEl.querySelectorAll('canvas[data-landing-visual]');
+  const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+
+  canvases.forEach((canvas) => {
+    if (typeof canvas.getContext !== 'function') return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const cssW = Number(canvas.getAttribute('width')) || 176;
+    const cssH = Number(canvas.getAttribute('height')) || 96;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    if (typeof ctx.setTransform === 'function') {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const kind = canvas.dataset.landingVisual;
+    if (kind === 'uno-spotlight') {
+      drawUnoSpotlightVisual(ctx, cssW, cssH, dpr);
+    } else if (kind === 'memory-fan') {
+      drawMemoryFanVisual(ctx, cssW, cssH);
+    } else if (kind === 'uno-mercy-fan') {
+      drawUnoMercyFanVisual(ctx, cssW, cssH, dpr);
+    } else if (kind === 'sequence-fan') {
+      drawSequenceFanVisual(ctx, cssW, cssH);
+    }
   });
 }

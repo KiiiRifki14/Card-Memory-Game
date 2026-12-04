@@ -9,12 +9,18 @@
   <link
     rel="preload"
     as="image"
-    href="assets/Bocah%20Chibi/hero-banner.webp?v=3"
-    imagesrcset="assets/Bocah%20Chibi/hero-banner-mobile.webp?v=3 900w, assets/Bocah%20Chibi/hero-banner.webp?v=3 1994w"
-    imagesizes="100vw"
+    href="assets/Bocah%20Chibi/hero-banner-portrait.webp?v=5"
+    media="(max-width: 979px)"
     fetchpriority="high"
   />
-  <link rel="modulepreload" href="/js/core/app.js?v=32" />
+  <link
+    rel="preload"
+    as="image"
+    href="assets/Bocah%20Chibi/hero-banner.webp?v=4"
+    media="(min-width: 980px)"
+    fetchpriority="high"
+  />
+  <link rel="modulepreload" href="/js/core/app.js?v=35" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -30,7 +36,7 @@
     />
   </noscript>
   <script src="/js/core/fonts.js?v=1" defer></script>
-  <link rel="stylesheet" href="/styles.css?v=39" />
+  <link rel="stylesheet" href="/styles.css?v=46" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -257,20 +263,21 @@
            VIEW 0: LANDING PAGE (Petualangan Kartu Kayu)
            ============================================================ -->
       <div id="view-landing" class="landing-page">
-        <!-- Band 1: Full-Bleed Cozy Tavern Hero (No Box Around Character!) -->
+        <!-- Band 1: Full-Bleed Tavern Hero (Full 1-screen Portrait on Mobile, Landscape on Desktop) -->
         <section id="beranda-hero" class="hero-band" aria-labelledby="hero-heading">
           <div class="hero-backdrop-art" aria-hidden="true">
-            <img
-              src="assets/Bocah%20Chibi/hero-banner.webp?v=3"
-              srcset="assets/Bocah%20Chibi/hero-banner-mobile.webp?v=3 900w, assets/Bocah%20Chibi/hero-banner.webp?v=3 1994w"
-              sizes="100vw"
-              alt=""
-              class="hero-mascot-bg"
-              width="1994"
-              height="789"
-              decoding="async"
-              fetchpriority="high"
-            />
+            <picture>
+              <source media="(max-width: 979px)" srcset="assets/Bocah%20Chibi/hero-banner-portrait.webp?v=5" />
+              <img
+                src="assets/Bocah%20Chibi/hero-banner.webp?v=4"
+                alt=""
+                class="hero-mascot-bg"
+                width="1994"
+                height="789"
+                decoding="async"
+                fetchpriority="high"
+              />
+            </picture>
           </div>
 
           <div class="band-inner hero-grid">
@@ -290,9 +297,12 @@
                 <span class="hero-word" style="--w:9">teman.</span>
               </h1>
               <p class="hero-lead">
-                Meja Main menghadirkan permainan kartu dan pola berbasis kanvas yang seru, mudah dimainkan, dan cocok untuk semua kalangan. Yuk, kumpul, main, dan buktikan siapa yang paling fokus!
+                Meja Main menghadirkan permainan kartu dan pola berbasis kanvas yang seru, mudah dimainkan, dan cocok untuk semua kalangan.
               </p>
               <div class="hero-cta-row">
+                <svg class="hero-cta-spark" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M5 17L2 11M11 11L9 3M17 14L22 9" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+                </svg>
                 <button type="button" id="hero-open-memory-btn" class="btn btn-brass btn-lg">
                   Main Sekarang
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
@@ -309,7 +319,7 @@
                     <circle cx="16.8" cy="9.2" r="2.6" fill="currentColor" opacity="0.82" />
                     <path d="M15.8 14C18.6 14.3 21 16 21 19H16.5" fill="currentColor" opacity="0.82" />
                   </svg>
-                  2-4 Pemain
+                  2-6 Pemain
                 </li>
                 <li>
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -334,311 +344,278 @@
             </div>
           </div>
 
+          <a href="#katalog-game" class="hero-scroll-cue" aria-label="Gulir ke bawah untuk melihat pilihan game">
+            <span>Geser untuk pilih meja</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </a>
           <div class="hero-ledge" aria-hidden="true"></div>
         </section>
 
-        <!-- Band 2: Warm Woven Linen Game Catalog -->
-        <section id="katalog-game" class="catalog-band" aria-labelledby="catalog-heading">
-          <div class="band-inner">
-            <div class="section-head is-with-icon" data-reveal>
-              <span class="heading-icon-badge is-cards" aria-hidden="true">
-                <svg width="58" height="58" viewBox="0 0 56 56" fill="none">
-                  <rect x="7" y="11" width="26" height="36" rx="5" transform="rotate(-11 7 11)" fill="#1F4D36" stroke="#F5B83D" stroke-width="2.4" />
-                  <path d="M20 23L25 29L20 35L15 29L20 23Z" fill="#F5B83D" transform="rotate(-11 20 29)" />
-                  <rect x="23" y="10" width="26" height="36" rx="5" transform="rotate(8 23 10)" fill="#27384D" stroke="#F5B83D" stroke-width="2.4" />
-                  <path d="M36 22L41 28L36 34L31 28L36 22Z" fill="#F5B83D" transform="rotate(8 36 28)" />
-                </svg>
-              </span>
-              <div>
-                <h2 id="catalog-heading">Pilih Meja Permainan</h2>
-                <p>Semua permainan berjalan langsung di papan kanvas penuh tanpa unduh aplikasi tambahan.</p>
+        <!-- Band 2: Warm Linen Featured Spotlight + Horizontal Game Row -->
+        <section id="katalog-game" class="catalog-band" aria-labelledby="popular-heading">
+          <div class="band-inner catalog-flow">
+            <!-- Block A: Featured Spotlight Card (UNO Klasik) -->
+            <article class="featured-spotlight-card" data-reveal>
+              <div class="spotlight-copy">
+                <span class="spotlight-badge">&#9733; Game Unggulan</span>
+                <h3>UNO Klasik</h3>
+                <p>
+                  Habiskan kartu di tangan, tantang Wild +4, dan adu strategi Cepat atau 500 Poin!
+                </p>
+                <div class="spotlight-meta">
+                  <span>2-6 Pemain</span>
+                  <span>&middot;</span>
+                  <span>108 Kartu</span>
+                  <span>&middot;</span>
+                  <span>Online &amp; Bot</span>
+                </div>
               </div>
-            </div>
 
-            <!-- Flagship Game 1: Meja Memori -->
-            <article class="game-feature-flagship" data-reveal>
-              <div class="flagship-plate" aria-hidden="true">
+              <div class="spotlight-visual" aria-hidden="true">
                 <span class="sparkle-star s1"></span>
                 <span class="sparkle-star s2"></span>
                 <span class="sparkle-star s3"></span>
-                <div class="plate-card-stack">
-                  <div class="plate-mini-card is-back">
-                    <span class="mini-diamond"></span>
-                  </div>
-                  <div class="plate-mini-card is-mid">
-                    <span class="mini-top-bar is-pinus"></span>
-                    <span class="mini-num is-pinus">07</span>
-                    <svg width="42" height="42" viewBox="0 0 46 46" fill="none">
-                      <path d="M23 7L35 23L23 39L11 23L23 7Z" fill="#1F5945" fill-opacity="0.16" stroke="#1F5945" stroke-width="2.4" />
-                      <circle cx="23" cy="23" r="4" fill="#1F5945" />
-                    </svg>
-                  </div>
-                  <div class="plate-mini-card is-front">
-                    <span class="mini-top-bar"></span>
-                    <span class="mini-num">18</span>
-                    <svg width="48" height="48" viewBox="0 0 46 46" fill="none">
-                      <circle cx="23" cy="23" r="9" fill="#D6452F" />
-                      <path d="M23 5V11M23 35V41M5 23H11M35 23H41M10.3 10.3L14.5 14.5M31.5 31.5L35.7 35.7M35.7 10.3L31.5 14.5M14.5 31.5L10.3 35.7" stroke="#D6452F" stroke-width="2.6" stroke-linecap="round" />
-                    </svg>
-                  </div>
-                </div>
-                <div class="plate-caption">
-                  <span class="plate-cap-item">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3.5" fill="currentColor"/><path d="M2.5 19C2.5 15.5 5.4 13.5 9 13.5C12.6 13.5 15.5 15.5 15.5 19" fill="currentColor"/><circle cx="17" cy="9" r="2.5" fill="currentColor" opacity="0.8"/><path d="M16 14C18.8 14.3 21 16 21 19H16.5" fill="currentColor" opacity="0.8"/></svg>
-                    4 hingga 200 Kartu
-                  </span>
-                  <span class="plate-cap-item">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><rect x="5" y="3" width="14" height="18" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M12 8L15 12L12 16L9 12L12 8Z" fill="currentColor"/></svg>
-                    12 Skill Taktis Acak
-                  </span>
-                </div>
+                <canvas
+                  class="landing-card-canvas is-spotlight-uno"
+                  data-landing-visual="uno-spotlight"
+                  width="210"
+                  height="168"
+                ></canvas>
               </div>
 
-              <div class="flagship-body">
-                <div class="game-meta-line">
-                  <span class="status-tag is-live">Bisa Dimainkan</span>
-                  <span class="meta-text">Solo, Lokal 2-4 Orang, Online Room</span>
-                </div>
-                <h3>Meja Memori</h3>
-                <p>
-                  Cocokkan pasangan simbol klasik di atas kain felt hijau. Jawab benar terus mendapat giliran dan mereset batas waktu berpikir, lengkap dengan fase intip awal, 3 skill acak per pemain, serta tombol menyerah.
-                </p>
-                <dl class="flagship-specs">
-                  <div>
-                    <dt>Dek Kartu</dt>
-                    <dd>4-200 Kartu</dd>
-                  </div>
-                  <div>
-                    <dt>Intip Awal</dt>
-                    <dd>0,5-30 Detik</dd>
-                  </div>
-                  <div>
-                    <dt>Taktik</dt>
-                    <dd>12 Skill Acak</dd>
-                  </div>
-                </dl>
-                <div class="card-action-row">
-                  <button type="button" id="catalog-play-memory-btn" class="btn btn-brass">
-                    Buka Meja Memori
-                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                      <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
-                    </svg>
-                  </button>
-                  <button type="button" id="catalog-join-room-btn" class="btn btn-linen-outline">
-                    Gabung Kode Room
-                  </button>
-                </div>
+              <div class="spotlight-actions">
+                <button type="button" id="catalog-play-uno-btn" class="btn btn-brass">
+                  Mainkan Sekarang &rarr;
+                </button>
+                <button type="button" id="catalog-join-uno-btn" class="btn btn-spotlight-ghost">
+                  Gabung Kode
+                </button>
               </div>
             </article>
 
-            <!-- Secondary Duo Row: UNO Klasik & Urut Kilat (Live Arcade Games) -->
-            <div class="catalog-secondary-grid">
-              <article class="game-card-secondary is-uno-card" data-reveal>
-                <div class="uno-card-stage" aria-hidden="true">
-                  <div class="uno-mini-fan">
-                    <span class="uno-fan-card is-red"><em>+2</em></span>
-                    <span class="uno-fan-card is-yellow"><em>7</em></span>
-                    <span class="uno-fan-card is-wild"><em>W</em></span>
-                    <span class="uno-fan-card is-blue"><em>+4</em></span>
-                  </div>
-                  <span class="uno-stage-chip">108 &amp; 174 Kartu</span>
+            <!-- Block B: Horizontal Swipe Other Games Shelf -->
+            <div class="popular-games-section" data-reveal>
+              <div class="popular-head">
+                <div class="popular-title-wrap">
+                  <span class="popular-crown-ico" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M3 18h18v2H3v-2Zm0-2L5 7l4.5 4L12 5l2.5 6L19 7l2 9H3Z" />
+                    </svg>
+                  </span>
+                  <h2 id="popular-heading">Permainan Lainnya</h2>
                 </div>
-                <div class="secondary-card-body">
-                  <div class="secondary-top">
-                    <div class="game-meta-line">
-                      <span class="status-tag is-live">Baru &amp; Bisa Dimainkan</span>
-                      <span class="meta-text">Solo vs Bot &middot; Online Room</span>
-                    </div>
-                  </div>
-                  <h3>UNO Klasik &amp; No Mercy</h3>
-                  <p>
-                    Pilih dek 108 kartu Klasik atau 174 kartu No Mercy: dukung Challenge +4, tumpuk kartu penalti (+2 s.d. +25), kartu 0 Pass &amp; 7 Swap, Color Roulette, serta batas eliminasi Mercy.
-                  </p>
-                  <dl class="secondary-specs">
-                    <div>
-                      <dt>Varian Dek</dt>
-                      <dd>108 / 174 Kartu</dd>
-                    </div>
-                    <div>
-                      <dt>Mode</dt>
-                      <dd>Quick / Poin</dd>
-                    </div>
-                    <div>
-                      <dt>Lawan</dt>
-                      <dd>2-6 Bot &amp; Online</dd>
-                    </div>
-                  </dl>
-                  <div class="card-action-row">
-                    <button type="button" id="catalog-play-uno-btn" class="btn btn-brass">
-                      Buka UNO Klasik
-                      <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                        <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
-                      </svg>
-                    </button>
-                    <button type="button" id="catalog-join-uno-btn" class="btn btn-linen-outline">
-                      Gabung Kode UNO
-                    </button>
-                  </div>
-                </div>
-              </article>
+                <button type="button" id="catalog-open-hub-btn" class="popular-all-link">
+                  Lihat Semua &rarr;
+                </button>
+              </div>
 
-              <article class="game-card-secondary is-seq-card" data-reveal>
-                <div class="seq-card-stage" aria-hidden="true">
-                  <div class="seq-tile-row">
-                    <span class="seq-stage-tile is-ochre">1</span>
-                    <span class="seq-stage-tile is-forest is-lit">2</span>
-                    <span class="seq-stage-tile is-slate">3</span>
-                    <span class="seq-stage-tile is-terracotta">4</span>
+              <div id="popular-carousel-track" class="popular-carousel-track" role="region" aria-label="Daftar permainan meja">
+                <!-- Card 1: Meja Memori -->
+                <article class="pop-game-card">
+                  <div class="pop-thumb is-memory" aria-hidden="true">
+                    <span class="pop-seat-pill">2-4 Pemain</span>
+                    <canvas
+                      class="landing-card-canvas is-pop-thumb"
+                      data-landing-visual="memory-fan"
+                      width="176"
+                      height="96"
+                    ></canvas>
                   </div>
-                  <span class="seq-stage-chip">4 · 6 · 9 Ubin Nada</span>
-                </div>
-                <div class="secondary-card-body">
-                  <div class="secondary-top">
-                    <div class="game-meta-line">
-                      <span class="status-tag is-live">Bisa Dimainkan</span>
-                      <span class="meta-text">Solo &amp; 2-4 Orang Lokal</span>
+                  <div class="pop-card-body">
+                    <div class="pop-card-meta">
+                      <strong>Meja Memori</strong>
+                      <span>4-200 Kartu &middot; 12 Skill Acak</span>
+                      <button type="button" id="catalog-join-room-btn" class="pop-sub-link">
+                        Gabung Kode Room
+                      </button>
                     </div>
-                  </div>
-                  <h3>Urut Kilat</h3>
-                  <p>
-                    Hafalkan urutan ubin kayu dan nada yang menyala di papan kanvas, lalu ulangi secara persis. Di mode 2 hingga 4 orang, setiap pemain punya 2 nyawa untuk bertahan di pola yang makin panjang dan cepat.
-                  </p>
-                  <dl class="secondary-specs">
-                    <div>
-                      <dt>Papan</dt>
-                      <dd>4, 6, 9 Ubin</dd>
-                    </div>
-                    <div>
-                      <dt>Tempo</dt>
-                      <dd>Santai / Normal / Kilat</dd>
-                    </div>
-                    <div>
-                      <dt>Kontrol</dt>
-                      <dd>Klik &amp; Angka 1-9</dd>
-                    </div>
-                  </dl>
-                  <div class="card-action-row">
-                    <button type="button" id="catalog-play-sequence-btn" class="btn btn-forest">
-                      Mainkan Urut Kilat
-                      <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                        <path d="M2.5 1.5L10.5 6L2.5 10.5V1.5Z" fill="currentColor" />
-                      </svg>
+                    <button type="button" id="catalog-play-memory-btn" class="pop-go-btn" aria-label="Buka Meja Memori">
+                      &rarr;
                     </button>
                   </div>
-                </div>
-              </article>
+                </article>
+
+                <!-- Card 2: UNO No Mercy -->
+                <article class="pop-game-card">
+                  <div class="pop-thumb is-uno-mercy" aria-hidden="true">
+                    <span class="pop-seat-pill is-mercy">Brutal 174</span>
+                    <canvas
+                      class="landing-card-canvas is-pop-thumb"
+                      data-landing-visual="uno-mercy-fan"
+                      width="176"
+                      height="96"
+                    ></canvas>
+                  </div>
+                  <div class="pop-card-body">
+                    <div class="pop-card-meta">
+                      <strong>UNO No Mercy</strong>
+                      <span>Tumpuk +25 &middot; 0/7 &middot; Mercy</span>
+                      <button type="button" id="catalog-join-nomercy-btn" class="pop-sub-link">
+                        Gabung Kode Room
+                      </button>
+                    </div>
+                    <button type="button" id="catalog-play-nomercy-btn" class="pop-go-btn" aria-label="Buka UNO No Mercy">
+                      &rarr;
+                    </button>
+                  </div>
+                </article>
+
+                <!-- Card 3: Urut Kilat -->
+                <article class="pop-game-card">
+                  <div class="pop-thumb is-sequence" aria-hidden="true">
+                    <span class="pop-seat-pill">1-4 Orang</span>
+                    <canvas
+                      class="landing-card-canvas is-pop-thumb"
+                      data-landing-visual="sequence-fan"
+                      width="176"
+                      height="96"
+                    ></canvas>
+                  </div>
+                  <div class="pop-card-body">
+                    <div class="pop-card-meta">
+                      <strong>Urut Kilat</strong>
+                      <span>4, 6, 9 Ubin &middot; 2 Nyawa</span>
+                      <small class="pop-sub-note">Mode Solo &amp; Lokal 1 Layar</small>
+                    </div>
+                    <button type="button" id="catalog-play-sequence-btn" class="pop-go-btn" aria-label="Mainkan Urut Kilat">
+                      &rarr;
+                    </button>
+                  </div>
+                </article>
+
+                <!-- Card 4: Segera Hadir -->
+                <article class="pop-game-card is-soon">
+                  <div class="pop-thumb is-upcoming" aria-hidden="true">
+                    <span class="pop-seat-pill is-soon">Segera</span>
+                    <img
+                      src="assets/Bocah%20Chibi/boardgame-corner.webp?v=2"
+                      alt=""
+                      class="pop-upcoming-img"
+                      width="144"
+                      height="129"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                  <div class="pop-card-body">
+                    <div class="pop-card-meta">
+                      <strong>Ular Tangga &amp; Ludo</strong>
+                      <span>Slot Boardgame Berikutnya</span>
+                      <small class="pop-sub-note">Segera Hadir</small>
+                    </div>
+                    <button type="button" class="pop-go-btn" disabled aria-label="Segera Hadir">
+                      &bull;
+                    </button>
+                  </div>
+                </article>
+              </div>
+
+              <div id="popular-carousel-dots" class="popular-carousel-dots" aria-hidden="true">
+                <button type="button" class="pop-dot is-active" data-slide="0" aria-label="Kartu 1"></button>
+                <button type="button" class="pop-dot" data-slide="1" aria-label="Kartu 2"></button>
+                <button type="button" class="pop-dot" data-slide="2" aria-label="Kartu 3"></button>
+                <button type="button" class="pop-dot" data-slide="3" aria-label="Kartu 4"></button>
+              </div>
             </div>
-
-            <!-- TODO: Implementasi game papan berikutnya (Ular Tangga / Ludo) di folder public/games/ dan server/games/ (R-26 / R-38) -->
-            <article class="game-card-upcoming is-full-row" data-reveal>
-              <div class="upcoming-full-copy">
-                <div class="game-meta-line">
-                  <span class="status-tag is-soon">Segera Hadir</span>
-                  <span class="meta-text">Slot Game Papan Berikutnya</span>
-                </div>
-                <h3>Ular Tangga &amp; Ludo Kayu</h3>
-                <p>
-                  Slot khusus di katalog Meja Main untuk permainan dadu dan bidak klasik bergiliran. Disiapkan pada struktur folder terpisah agar mudah ditambahkan bersama dukungan room online.
-                </p>
-                <div class="card-action-row">
-                  <button type="button" class="btn btn-linen-outline" disabled>
-                    Segera Hadir
-                  </button>
-                </div>
-              </div>
-              <img
-                src="assets/Bocah%20Chibi/boardgame-corner.webp?v=2"
-                alt=""
-                aria-hidden="true"
-                class="upcoming-board-art"
-                width="144"
-                height="129"
-                loading="lazy"
-                decoding="async"
-              />
-            </article>
           </div>
         </section>
 
-        <!-- Band 3: Deep Forest Felt Highlights + Cozy Mascot & Trophy -->
+        <!-- Band 3: Compact Emerald Highlight Banner -->
         <section id="sorotan-meja" class="highlights-band" aria-labelledby="highlights-heading">
-          <div class="band-inner highlights-grid">
-            <div class="highlights-intro" data-reveal>
-              <div class="highlights-copy">
-                <h2 id="highlights-heading">Dibangun untuk main berulang bersama teman tanpa ribet.</h2>
-                <p>
-                  Setiap bagian dari Meja Main dirancang seperti meja permainan sungguhan: kontras terbaca jelas, ritme ronde cepat, dan seluruh tombol merespons tanpa memuat ulang halaman.
-                </p>
-              </div>
-              <div class="perks-mascot-wrap">
+          <div class="band-inner">
+            <div class="highlights-card" data-reveal>
+              <div class="highlights-visual" aria-hidden="true">
                 <img
                   src="assets/Bocah%20Chibi/perks-mascot-transparent.webp?v=2"
-                  alt="Ilustrasi maskot Meja Main bersantai di meja kayu"
+                  alt=""
                   class="perks-mascot-art"
                   width="546"
                   height="474"
                   loading="lazy"
                   decoding="async"
                 />
+                <img
+                  src="assets/Bocah%20Chibi/hub-icon-trophy.webp?v=2"
+                  alt=""
+                  class="perks-trophy-art"
+                  width="195"
+                  height="198"
+                  loading="lazy"
+                  decoding="async"
+                />
               </div>
+              <div class="highlights-copy">
+                <h2 id="highlights-heading">Dibangun untuk main <em>berulang</em> bersama teman tanpa ribet.</h2>
+                <p class="highlights-lead">
+                  Kontras terbaca jelas, ritme ronde cepat, dan seluruh tombol merespons instan tanpa memuat ulang halaman.
+                </p>
+              </div>
+              <ul class="highlights-checks">
+                <li>
+                  <span class="chk-badge" aria-hidden="true">&#10003;</span>
+                  <div>
+                    <strong>Permainan seru &amp; fleksibel</strong>
+                    <span>4-200 kartu Memori, UNO 108/174 kartu, &amp; Urut Kilat</span>
+                  </div>
+                </li>
+                <li>
+                  <span class="chk-badge" aria-hidden="true">&#10003;</span>
+                  <div>
+                    <strong>Aturan bebas &amp; 12 skill acak</strong>
+                    <span>Timer adaptif, Quick/Poin, &amp; mode Brutal No Mercy</span>
+                  </div>
+                </li>
+                <li>
+                  <span class="chk-badge" aria-hidden="true">&#10003;</span>
+                  <div>
+                    <strong>Main online kapan saja</strong>
+                    <span>Bagikan link room instan atau duel 1 layar bergiliran</span>
+                  </div>
+                </li>
+              </ul>
             </div>
-
-            <ol class="highlights-list">
-              <li data-reveal>
-                <h3>Papan kanvas memenuhi satu layar penuh</h3>
-                <p>Ukuran kartu dan ubin dihitung otomatis mengikuti rasio layar monitor maupun ponsel, dari 4 hingga 200 kartu tanpa scrollbar yang mengganggu.</p>
-              </li>
-              <li data-reveal>
-                <h3>Main bareng lewat kode room atau satu perangkat</h3>
-                <p>Buat room online untuk 2 sampai 4 orang dengan link undangan instan, atau langsung adu fokus di satu layar bergiliran.</p>
-              </li>
-              <li data-reveal>
-                <h3>Aturan fleksibel dengan 12 skill acak</h3>
-                <p>Sesuaikan durasi intip awal, batas waktu jawab yang ter-reset setiap tebakan benar, dan 3 skill acak berbeda di tiap ronde Meja Memori.</p>
-              </li>
-              <li data-reveal>
-                <h3>Palet kayu &amp; felt yang tenang di mata</h3>
-                <p>Kombinasi kayu walnut, kain felt hijau hutan, linen hangat, dan aksen kuningan oker menjaga keterbacaan tinggi tanpa warna neon menyilaukan.</p>
-              </li>
-            </ol>
           </div>
-          <div class="perks-table-ledge" aria-hidden="true"></div>
         </section>
 
-        <!-- Band 4: Two-Track Play Flow with Circular Sage Medallions -->
+        <!-- Band 4: Two-Track Flow Cards -->
         <section id="alur-main" class="flow-band" aria-labelledby="flow-heading">
           <div class="band-inner">
             <div class="section-head is-with-icon" data-reveal>
               <span class="heading-icon-badge is-flag" aria-hidden="true">
-                <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+                <svg width="26" height="26" viewBox="0 0 36 36" fill="none">
                   <path d="M8 6V31" stroke="#3A2415" stroke-width="3.2" stroke-linecap="round" />
                   <path d="M9.5 7.5H27.5L23.5 14L27.5 20.5H9.5V7.5Z" fill="#5A3A21" stroke="#3A2415" stroke-width="2" stroke-linejoin="round" />
                 </svg>
               </span>
               <div>
-                <h2 id="flow-heading">Dua cara mulai bermain</h2>
-                <p>Pilih alur yang paling sesuai dengan situasi Anda saat ini.</p>
+                <h2 id="flow-heading">Dua Cara Mulai Bermain</h2>
+                <p>Pilih alur yang paling sesuai dengan situasi Anda.</p>
               </div>
             </div>
 
             <div class="flow-two-col">
               <div class="flow-track" data-reveal>
                 <span class="flow-medallion" aria-hidden="true">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
                     <rect x="2.5" y="4" width="19" height="12.5" rx="2.2" stroke="currentColor" stroke-width="2.1" />
                     <path d="M8 20H16M12 16.5V20" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
                   </svg>
                 </span>
                 <div class="flow-track-body">
-                  <h3>Main Sendiri atau 1 Layar (2-4 Orang)</h3>
+                  <h3>Main Sendiri atau 1 Layar</h3>
                   <p>
-                    Buka Meja Memori atau Urut Kilat dari katalog, isi nama pemain, atur tingkat kesulitan meja, lalu langsung bermain bergiliran di satu perangkat tanpa memuat ulang tab.
+                    Buka game dari katalog atau hub, lalu langsung main bergiliran di satu perangkat.
                   </p>
                 </div>
+                <button type="button" id="flow-local-btn" class="flow-go-btn" aria-label="Buka menu pilih game">
+                  &rarr;
+                </button>
               </div>
               <div class="flow-track" data-reveal>
                 <span class="flow-medallion" aria-hidden="true">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
                     <circle cx="12" cy="8" r="3.4" fill="currentColor" />
                     <path d="M6.2 19.5C6.2 16.2 8.7 14 12 14C15.3 14 17.8 16.2 17.8 19.5" fill="currentColor" />
                     <circle cx="5.4" cy="10" r="2.3" fill="currentColor" opacity="0.78" />
@@ -648,11 +625,14 @@
                   </svg>
                 </span>
                 <div class="flow-track-body">
-                  <h3>Duel Online Pakai Kode Room (2-4 Orang)</h3>
+                  <h3>Duel Online Pakai Kode Room</h3>
                   <p>
-                    Di Meja Memori, pilih tab Online lalu buat room berkapasitas 2, 3, atau 4 orang. Salin link undangan ke teman Anda untuk langsung duel secara real-time.
+                    Buat room atau salin kode undangan teman untuk main real-time lengkap dengan chat.
                   </p>
                 </div>
+                <button type="button" id="flow-online-btn" class="flow-go-btn" aria-label="Gabung room online">
+                  &rarr;
+                </button>
               </div>
             </div>
           </div>
@@ -3354,6 +3334,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=32"></script>
+    <script type="module" src="/js/core/app.js?v=35"></script>
 </body>
 </html>
