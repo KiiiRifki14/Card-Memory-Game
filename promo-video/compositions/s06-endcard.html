@@ -1,0 +1,153 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Baloo 2";
+      font-style: normal;
+      font-weight: 400 800;
+      src: url("assets/fonts/baloo2-latin.woff2") format("woff2");
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #3A2415;
+      font-family: "Nunito", sans-serif;
+    }
+    .wood-ground {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 60% 45%, #5A3A21 0%, #3A2415 74%);
+    }
+    .felt-sash {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 280px;
+      background: #1F4D36;
+      border-top: 10px solid #8A5A30;
+      box-shadow: inset 0 12px 30px rgba(8, 22, 14, 0.45);
+    }
+    .end-stage {
+      position: absolute;
+      inset: 108px 192px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 64px;
+      z-index: 5;
+    }
+    .mascot-end {
+      width: 520px;
+      height: 680px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .mascot-end img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 22px 32px rgba(15, 7, 2, 0.65));
+    }
+    .lockup-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 26px;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+    .brand-mark {
+      width: 128px;
+      height: 128px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 12px 24px rgba(15, 7, 2, 0.55));
+    }
+    .brand-wordmark {
+      font-family: "Baloo 2", sans-serif;
+      font-weight: 800;
+      font-size: 92px;
+      line-height: 1;
+      color: #FBF1DE;
+      letter-spacing: -0.02em;
+    }
+    .end-tagline {
+      font-family: "Baloo 2", sans-serif;
+      font-weight: 700;
+      font-size: 46px;
+      line-height: 1.2;
+      color: #FBF1DE;
+    }
+    .cta-btn {
+      margin-top: 8px;
+      background: #F5B83D;
+      color: #2B1A0F;
+      border: 5px solid #2B1A0F;
+      box-shadow: 0 9px 0 #C68A14, 0 22px 36px rgba(15, 7, 2, 0.55);
+      border-radius: 22px;
+      padding: 24px 48px;
+      font-family: "Baloo 2", sans-serif;
+      font-weight: 800;
+      font-size: 48px;
+      letter-spacing: 0.01em;
+    }
+    .cta-note {
+      font-size: 30px;
+      font-weight: 700;
+      color: #E8D9BF;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s06-endcard" data-width="1920" data-height="1080">
+    <div class="wood-ground" data-layout-ignore="true"></div>
+    <div class="felt-sash" data-layout-ignore="true"></div>
+
+    <div id="s06-stage-clip" class="clip" data-start="0" data-duration="6.4">
+      <div class="end-stage">
+        <div class="mascot-end">
+          <img id="s06-mascot" src="assets/mascot/mascot-wave.png" alt="Maskot Meja Main melambai" />
+        </div>
+
+        <div class="lockup-col">
+          <div class="brand-row">
+            <img id="s06-mark" class="brand-mark" src="assets/brand/logo-meja-main.svg" alt="Logo Meja Main" />
+            <div id="s06-wordmark" class="brand-wordmark" data-var-text="brandName">Meja Main</div>
+          </div>
+
+          <div id="s06-tagline" class="end-tagline" data-var-text="tagline">
+            Satu meja kayu, semua seru.
+          </div>
+
+          <div id="s06-cta" class="cta-btn" data-var-text="brandUrl">
+            mejamain.web.id
+          </div>
+
+          <div id="s06-note" class="cta-note">
+            Main gratis di browser • Solo, 1 Layar, atau Kode Room
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    // Start populated from frame 0 of endcard so seam 5 never shows bare wood
+    tl.fromTo("#s06-mascot", { x: -80, opacity: 0.7 }, { x: 0, opacity: 1, duration: 0.45, ease: "back.out(1.4)" }, 0);
+    tl.fromTo("#s06-mark", { scale: 0.78, rotation: -10, opacity: 0.65 }, { scale: 1, rotation: 0, opacity: 1, duration: 0.4, ease: "back.out(1.5)" }, 0.05);
+    tl.fromTo("#s06-wordmark", { opacity: 0, filter: "blur(8px)", x: 24 }, { opacity: 1, filter: "blur(0px)", x: 0, duration: 0.32, ease: "expo.out" }, 0.22);
+
+    tl.fromTo("#s06-cta", { y: 24, scale: 0.9, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 0.4, ease: "expo.out" }, 1.35);
+    tl.fromTo("#s06-tagline", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.28, ease: "power4.out" }, 1.95);
+    tl.fromTo("#s06-note", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, 2.45);
+
+    window.__timelines["s06-endcard"] = tl;
+  </script>
+</template>

@@ -1,0 +1,240 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Baloo 2";
+      font-style: normal;
+      font-weight: 400 800;
+      src: url("assets/fonts/baloo2-latin.woff2") format("woff2");
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #3A2415;
+      font-family: "Nunito", sans-serif;
+    }
+    .tavern-bg {
+      position: absolute;
+      inset: -40px;
+      width: 2000px;
+      height: 1160px;
+      object-fit: cover;
+      filter: brightness(0.86) saturate(0.95);
+    }
+    .table-fg {
+      position: absolute;
+      left: -40px;
+      bottom: -20px;
+      width: 2000px;
+      height: auto;
+      z-index: 6;
+      pointer-events: none;
+    }
+    .headline-box {
+      position: absolute;
+      top: 120px;
+      left: 192px;
+      width: 780px;
+      z-index: 8;
+    }
+    .headline-main {
+      font-family: "Baloo 2", sans-serif;
+      font-weight: 800;
+      font-size: 74px;
+      line-height: 1.06;
+      color: #FBF1DE;
+      letter-spacing: -0.02em;
+      text-shadow: 0 6px 24px rgba(22, 11, 4, 0.72);
+    }
+    .headline-accent {
+      color: #F5B83D;
+    }
+    .dl-card {
+      position: absolute;
+      left: 192px;
+      top: 430px;
+      width: 600px;
+      background: #2C2F36;
+      border: 3px solid #4A5160;
+      border-radius: 22px;
+      padding: 32px 36px;
+      box-shadow: 0 18px 40px rgba(10, 12, 16, 0.55);
+      z-index: 5;
+      color: #E2E6ED;
+    }
+    .dl-title {
+      font-family: "Baloo 2", sans-serif;
+      font-weight: 700;
+      font-size: 36px;
+      color: #F2F5F9;
+      margin-bottom: 10px;
+    }
+    .dl-meta {
+      font-size: 28px;
+      font-weight: 700;
+      color: #C7CFDC;
+      margin-bottom: 18px;
+    }
+    .dl-track {
+      width: 100%;
+      height: 22px;
+      background: #1B1E23;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 2px solid #3D434F;
+    }
+    .dl-fill {
+      width: 22%;
+      height: 100%;
+      background: #8D99AE;
+      border-radius: 999px;
+    }
+    .dl-stall {
+      margin-top: 16px;
+      font-size: 28px;
+      font-weight: 800;
+      color: #F5B83D;
+    }
+    .mascot-stage {
+      position: absolute;
+      right: 210px;
+      bottom: 205px;
+      width: 490px;
+      height: 600px;
+      z-index: 4;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .mascot-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 18px 26px rgba(18, 9, 3, 0.55));
+    }
+    .sweat-emote {
+      position: absolute;
+      right: 175px;
+      top: 250px;
+      width: 112px;
+      height: 112px;
+      z-index: 9;
+    }
+    .hero-card-wrap {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      margin-left: -180px;
+      margin-top: -250px;
+      width: 360px;
+      height: 500px;
+      z-index: 12;
+      pointer-events: none;
+    }
+    .hero-card {
+      width: 100%;
+      height: 100%;
+      border-radius: 28px;
+      background: #1F4D36;
+      border: 10px solid #FBF1DE;
+      box-shadow: 0 24px 60px rgba(20, 10, 4, 0.72), inset 0 0 0 6px #F5B83D;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+    }
+    .hero-card img {
+      width: 150px;
+      height: 150px;
+    }
+    .hero-card-label {
+      font-family: "Baloo 2", sans-serif;
+      font-weight: 800;
+      font-size: 40px;
+      color: #F5B83D;
+      letter-spacing: -0.01em;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s01-hook" data-width="1920" data-height="1080">
+    <div id="s01-bg-wrap" data-layout-ignore="true">
+      <img id="s01-bg" class="tavern-bg" src="assets/bg/hub-tavern-bg.webp" alt="" />
+    </div>
+
+    <div id="s01-headline-clip" class="clip" data-start="0" data-duration="9.2">
+      <div class="headline-box">
+        <div id="s01-h1" class="headline-main">
+          Kumpul bareng, kok <span class="headline-accent">sibuk sendiri?</span>
+        </div>
+        <div id="s01-h2" class="headline-main" style="position: absolute; top: 0; left: 0; opacity: 0">
+          Udah, <span class="headline-accent">sini merapat!</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="s01-dl-clip" class="clip" data-start="0" data-duration="8.4">
+      <div id="s01-dl-card" class="dl-card">
+        <div class="dl-title">Unduh Game Berat.apk</div>
+        <div id="s01-dl-meta" class="dl-meta">2.4 GB • Mengunduh 14%...</div>
+        <div class="dl-track">
+          <div id="s01-dl-fill" class="dl-fill"></div>
+        </div>
+        <div id="s01-dl-stall" class="dl-stall">Males ribet nunggu install?</div>
+      </div>
+    </div>
+
+    <div id="s01-mascot-bored-clip" class="clip" data-start="0" data-duration="7.35">
+      <div class="mascot-stage">
+        <img id="s01-mascot-bored" class="mascot-img" src="assets/mascot/mascot-bored.png" alt="Maskot bosan" />
+      </div>
+      <img id="s01-sweat" class="sweat-emote" src="assets/emotes/sweat.png" alt="" />
+    </div>
+
+    <div id="s01-mascot-awake-clip" class="clip" data-start="7.25" data-duration="1.95">
+      <div class="mascot-stage">
+        <img id="s01-mascot-awake" class="mascot-img" src="assets/mascot/hub-mascot.png" alt="Maskot semangat" />
+      </div>
+    </div>
+
+    <img class="table-fg" src="assets/bg/hub-tavern-table-fg.png" alt="" data-layout-ignore="true" />
+
+    <div id="s01-card-clip" class="clip" data-start="7.8" data-duration="1.4" data-layout-allow-overflow="true">
+      <div id="s01-hero-card-wrap" class="hero-card-wrap">
+        <div class="hero-card">
+          <img src="assets/brand/logo-meja-main.svg" alt="" />
+          <div class="hero-card-label">Meja Main</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo("#s01-bg", { scale: 1.0, x: 0 }, { scale: 1.04, x: -18, duration: 9.2, ease: "none" }, 0);
+    tl.fromTo("#s01-h1", { opacity: 0.94, filter: "blur(2px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 0);
+
+    tl.fromTo("#s01-dl-card", { y: 12, opacity: 0.92 }, { y: 0, opacity: 1, duration: 0.35, ease: "power3.out" }, 0);
+    tl.fromTo("#s01-dl-fill", { scaleX: 0.35, transformOrigin: "left center" }, { scaleX: 1, duration: 5.5, ease: "power1.out" }, 0.3);
+    tl.fromTo("#s01-dl-stall", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.35, ease: "expo.out" }, 4.2);
+
+    tl.fromTo("#s01-mascot-bored", { y: 0, rotation: 0 }, { y: 8, rotation: -1.8, duration: 4.5, ease: "power1.inOut" }, 0.2);
+    tl.fromTo("#s01-sweat", { y: -8, scale: 0.85, opacity: 0.7 }, { y: 6, scale: 1.06, opacity: 1, duration: 0.8, ease: "back.out(1.4)" }, 1.2);
+    tl.fromTo("#s01-sweat", { y: 6, scale: 1.06 }, { y: 12, scale: 0.96, duration: 0.9, ease: "power1.inOut", immediateRender: false }, 4.9);
+
+    // At 7.15s ("Udah, sini merapat!"): swap headline & mascot snaps awake
+    tl.fromTo("#s01-h1", { opacity: 1, filter: "blur(0px)" }, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power2.in", immediateRender: false }, 7.15);
+    tl.fromTo("#s01-h2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.22, ease: "power4.out" }, 7.3);
+
+    tl.fromTo("#s01-mascot-awake", { y: 50, scaleX: 1.12, scaleY: 0.86 }, { y: 0, scaleX: 1, scaleY: 1, duration: 0.42, ease: "back.out(1.7)" }, 7.25);
+
+    tl.fromTo("#s01-dl-card", { x: 0, rotation: 0, opacity: 1 }, { x: -950, rotation: -14, opacity: 0, duration: 0.4, ease: "power3.in", immediateRender: false }, 7.75);
+
+    // Golden card pops and scales cleanly into the browser frame at seam 9.2s (no blank brown wall!)
+    tl.fromTo("#s01-hero-card-wrap", { scale: 0.25, y: 240, rotation: -10, opacity: 0 }, { scale: 1.05, y: 0, rotation: 0, opacity: 1, duration: 0.45, ease: "back.out(1.4)" }, 7.85);
+    tl.fromTo("#s01-hero-card-wrap", { scale: 1.05 }, { scale: 5.8, duration: 0.65, ease: "power3.in", immediateRender: false }, 8.52);
+
+    window.__timelines["s01-hook"] = tl;
+  </script>
+</template>
