@@ -1,4 +1,4 @@
-import { drawUnoCardFace } from '../../games/uno-klasik/cards.js';
+import { drawUnoCardFace } from '../../games/uno-klasik/cards.js?v=36';
 import { drawCardBack, drawCardFront, drawSymbol } from '../shared/symbols.js';
 
 const MEMORY_TONES = {

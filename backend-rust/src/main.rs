@@ -410,7 +410,7 @@ fn cache_control_for_path(
         if has_query {
             "public, max-age=31536000, immutable"
         } else {
-            "public, max-age=2592000, stale-while-revalidate=86400"
+            "no-cache, must-revalidate"
         }
     } else {
         "no-cache, no-store, must-revalidate"
@@ -522,5 +522,29 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(ws_evil.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn never_caches_unversioned_js_or_css_without_revalidation() {
+        assert_eq!(
+            cache_control_for_path("/js/core/ruleCardsRenderer.js", false, None),
+            "no-cache, must-revalidate"
+        );
+        assert_eq!(
+            cache_control_for_path("/styles.css", false, None),
+            "no-cache, must-revalidate"
+        );
+        assert_eq!(
+            cache_control_for_path("/js/core/app.js", true, None),
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(
+            cache_control_for_path("/assets/logo-meja-main.svg", false, None),
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(
+            cache_control_for_path("/", false, None),
+            "no-cache, no-store, must-revalidate"
+        );
     }
 }

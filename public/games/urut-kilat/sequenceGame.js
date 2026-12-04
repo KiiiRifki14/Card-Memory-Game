@@ -1,6 +1,6 @@
 import { PLAYER_PALETTES, computeWinners, findNextActivePlayer, getCanvasPointerPos } from '../../js/shared/rules.js';
 import { drawSymbol } from '../../js/shared/symbols.js';
-import { sound } from '../../js/core/sound.js';
+import { sound } from '../../js/core/sound.js?v=36';
 
 // 9 distinct non-neon woodblock heritage tile inks & pitches (for 2x2, 3x2, and 3x3 boards)
 const TILE_SPECS = [

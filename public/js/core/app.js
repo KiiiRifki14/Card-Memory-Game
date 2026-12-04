@@ -1,11 +1,11 @@
-import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js';
-import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js';
-import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js';
-import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js';
-import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js';
-import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js';
-import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js';
-import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js';
+import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=36';
+import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=36';
+import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=36';
+import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=36';
+import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js?v=36';
+import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=36';
+import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=36';
+import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=36';
 import {
   DEFAULT_CARD_COUNT,
   DEFAULT_MULTI_PLAYERS,
@@ -16,10 +16,10 @@ import {
   normalizeMaxPlayers,
   normalizePeekSeconds,
   normalizeTurnSeconds
-} from '../shared/rules.js';
-import { getSkillDef } from '../../games/meja-memori/skills.js';
-import { sound } from './sound.js';
-import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js';
+} from '../shared/rules.js?v=36';
+import { getSkillDef } from '../../games/meja-memori/skills.js?v=36';
+import { sound } from './sound.js?v=36';
+import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=36';
 
 const BAR_COLORS = {
   peek: '#D99B26',
@@ -5172,6 +5172,8 @@ function setupLandingChoreography() {
     revealNodes.forEach((node) => node.classList.add('is-visible'));
     return;
   }
+
+  document.documentElement.classList.add('js-reveal-ready');
 
   const observer = new IntersectionObserver(
     (entries) => {

@@ -213,7 +213,7 @@ async function serveStatic(req, res, pathname) {
     const content = await fs.readFile(resolved);
     const isImmutableMedia = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2', '.mp3', '.ogg', '.wav'].includes(ext);
     const hasVersionQuery = typeof req.url === 'string' && req.url.includes('?v=');
-    let cacheControl = 'public, max-age=3600';
+    let cacheControl = 'no-cache, must-revalidate';
     if (ext === '.html') {
       cacheControl = 'no-cache, must-revalidate';
     } else if (isImmutableMedia || ((ext === '.js' || ext === '.css') && hasVersionQuery)) {

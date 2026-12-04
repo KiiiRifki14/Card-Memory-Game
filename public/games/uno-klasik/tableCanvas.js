@@ -4,7 +4,7 @@ import {
   drawUnoCardBack,
   drawUnoCardFace,
   getActiveColorDisplay
-} from './cards.js';
+} from './cards.js?v=36';
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
   const radius = Math.min(r, w / 2, h / 2);

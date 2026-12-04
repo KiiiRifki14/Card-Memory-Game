@@ -733,7 +733,7 @@ input:disabled {
   }
 }
 
-[data-reveal] {
+html.js-reveal-ready [data-reveal] {
   opacity: 0;
   transform: translateY(18px);
   transition:
@@ -741,7 +741,7 @@ input:disabled {
     transform 0.46s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
 }
 
-[data-reveal].is-visible {
+html.js-reveal-ready [data-reveal].is-visible {
   opacity: 1;
   transform: translateY(0);
 }
