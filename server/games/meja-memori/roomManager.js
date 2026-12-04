@@ -33,10 +33,11 @@ export const MEJA_MEMORI_GAME_ID = 'meja-memori';
 export const MEJA_MEMORI_GAME_NAME = 'Meja Memori';
 
 export class RoomError extends Error {
-  constructor(message, statusCode = 400) {
+  constructor(message, statusCode = 400, code = 'ROOM_ERROR') {
     super(message);
     this.name = 'RoomError';
     this.statusCode = statusCode;
+    this.code = code;
   }
 }
 
@@ -486,9 +487,6 @@ export class RoomManager {
         400
       );
     }
-    if (room.status !== 'waiting') {
-      throw new RoomError('Pertandingan sedang berlangsung. Hanya room di lobi yang dapat menerima permintaan.', 409);
-    }
     if (room.players.length >= room.maxPlayers) {
       throw new RoomError(`Room sudah penuh (maksimal ${room.maxPlayers} pemain).`, 409);
     }
@@ -554,9 +552,9 @@ export class RoomManager {
         message: req.reason || 'Host menolak permintaan masuk Anda.'
       };
     }
-    if (room.status !== 'waiting') {
+    if (room.players.length >= room.maxPlayers) {
       req.status = 'rejected';
-      req.reason = 'Pertandingan sudah dimulai oleh Host.';
+      req.reason = 'Kursi room sudah penuh.';
       req.updatedAt = Date.now();
       return {
         status: 'rejected',
@@ -587,9 +585,6 @@ export class RoomManager {
     if (playerIndex !== 0) {
       throw new RoomError('Hanya host yang dapat memproses permintaan masuk.', 403);
     }
-    if (room.status !== 'waiting') {
-      throw new RoomError('Permintaan hanya dapat diproses saat di ruang tunggu.', 409);
-    }
     this._pruneJoinRequests(room);
     const req = room.joinRequests.get(typeof requestId === 'string' ? requestId.trim() : '');
     if (!req || req.status !== 'pending') {
@@ -606,6 +601,7 @@ export class RoomManager {
     if (room.players.length >= room.maxPlayers) {
       throw new RoomError(`Room sudah penuh (maksimal ${room.maxPlayers} pemain).`, 409);
     }
+    const midGame = room.status === 'playing' || room.status === 'peeking';
     const nextIdx = room.players.length;
     const guestId = generateId(12);
     room.players.push({
@@ -617,6 +613,7 @@ export class RoomManager {
       connected: true,
       rematchReady: false,
       surrendered: false,
+      waitingNextRound: midGame,
       skills: [],
       buffs: { doublePoints: false, shield: false }
     });
@@ -639,13 +636,8 @@ export class RoomManager {
     if (expectedGameId && expectedGameId !== room.gameId) {
       throw new RoomError(
         `Kode room ${room.code} adalah milik permainan ${room.gameName}, bukan permainan yang sedang Anda buka.`,
-        400
-      );
-    }
-    if (viaDirectory && room.visibility === 'private') {
-      throw new RoomError(
-        'Room ini bersifat Privat. Kirim permintaan masuk dan tunggu persetujuan Host.',
-        403
+        400,
+        'WRONG_GAME'
       );
     }
     const existingIdx = this._findPlayerIndex(room, playerId);
@@ -666,12 +658,20 @@ export class RoomManager {
       };
     }
 
+    if (room.visibility === 'private') {
+      throw new RoomError(
+        'Room ini bersifat Privat. Kirim permintaan masuk dan tunggu persetujuan Host.',
+        403,
+        'PRIVATE_ROOM_REQUIRES_APPROVAL'
+      );
+    }
+
     if (room.players.length >= room.maxPlayers) {
-      throw new RoomError(`Room sudah penuh (maksimal ${room.maxPlayers} pemain).`, 409);
+      throw new RoomError(`Room sudah penuh (maksimal ${room.maxPlayers} pemain).`, 409, 'ROOM_FULL');
     }
 
     if (room.status === 'playing' || room.status === 'peeking') {
-      throw new RoomError('Pertandingan sedang berlangsung.', 409);
+      throw new RoomError('Pertandingan sedang berlangsung.', 409, 'ALREADY_STARTED');
     }
 
     const nextIdx = room.players.length;
@@ -834,7 +834,9 @@ export class RoomManager {
     }
 
     this._clearRoomTimers(room);
-    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
+    if (room.players.length >= room.maxPlayers) {
+      this._rejectPendingRequests(room, 'Kursi room sudah penuh.');
+    }
 
     const nextRound = room.round + 1;
     const nextStarter =
@@ -859,6 +861,7 @@ export class RoomManager {
       p.maxStreak = 0;
       p.rematchReady = false;
       p.surrendered = false;
+      p.waitingNextRound = false;
       p.buffs = { doublePoints: false, shield: false };
       p.skills = room.skillsEnabled
         ? dealRandomSkills({ isSolo: false, rng: this.rng })
@@ -972,7 +975,9 @@ export class RoomManager {
     if (matchedPairs >= totalPairs) {
       room.status = 'finished';
       this._clearRoomTimers(room);
-    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
+    if (room.players.length >= room.maxPlayers) {
+      this._rejectPendingRequests(room, 'Kursi room sudah penuh.');
+    }
       const outcome = computeWinners(room.players);
       room.winner = outcome.winner;
       room.winners = outcome.winners;
@@ -994,7 +999,7 @@ export class RoomManager {
     if (room.resolving) {
       throw new RoomError('Sedang menampilkan pasangan kartu sebelumnya.', 409);
     }
-    if (room.players[playerIndex]?.surrendered) {
+    if (room.players[playerIndex]?.surrendered || room.players[playerIndex]?.waitingNextRound) {
       throw new RoomError('Anda sudah menyerah pada ronde ini.', 403);
     }
     if (playerIndex !== room.currentTurn) {
@@ -1112,8 +1117,8 @@ export class RoomManager {
       throw new RoomError('Tunggu kartu selesai ditutup sebelum memakai skill.', 409);
     }
     const player = room.players[playerIndex];
-    if (player.surrendered) {
-      throw new RoomError('Anda sudah menyerah pada ronde ini.', 403);
+    if (player.surrendered || player.waitingNextRound) {
+      throw new RoomError('Anda tidak dapat memakai skill saat ini.', 403);
     }
     if (playerIndex !== room.currentTurn) {
       throw new RoomError('Skill hanya bisa dipakai saat giliran Anda.', 403);
@@ -1236,7 +1241,7 @@ export class RoomManager {
     } else if (skillId === 'curi_poin') {
       let topOpp = null;
       room.players.forEach((p, idx) => {
-        if (idx !== playerIndex && !p.surrendered) {
+        if (idx !== playerIndex && !p.surrendered && !p.waitingNextRound) {
           if (!topOpp || p.score > topOpp.score) {
             topOpp = p;
           }
@@ -1288,8 +1293,8 @@ export class RoomManager {
       throw new RoomError('Menyerah hanya dapat dilakukan saat pertandingan berlangsung.', 409);
     }
     const player = room.players[playerIndex];
-    if (player.surrendered) {
-      throw new RoomError('Anda sudah menyerah pada ronde ini.', 409);
+    if (player.surrendered || player.waitingNextRound) {
+      throw new RoomError('Anda tidak sedang aktif pada ronde ini.', 409);
     }
 
     player.surrendered = true;
@@ -1301,12 +1306,14 @@ export class RoomManager {
 
     const activeIndices = [];
     room.players.forEach((p, idx) => {
-      if (!p.surrendered) activeIndices.push(idx);
+      if (!p.surrendered && !p.waitingNextRound) activeIndices.push(idx);
     });
 
     if (activeIndices.length <= 1) {
       this._clearRoomTimers(room);
-    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
+    if (room.players.length >= room.maxPlayers) {
+      this._rejectPendingRequests(room, 'Kursi room sudah penuh.');
+    }
       for (const card of room.deck) {
         card.faceUp = true;
       }
@@ -1378,7 +1385,9 @@ export class RoomManager {
 
     if (room.players.length === 0) {
       this._clearRoomTimers(room);
-    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
+    if (room.players.length >= room.maxPlayers) {
+      this._rejectPendingRequests(room, 'Kursi room sudah penuh.');
+    }
       room.listeners.clear();
       this.rooms.delete(normalized);
       return { removed: true };
@@ -1386,7 +1395,9 @@ export class RoomManager {
 
     if (wasActiveMatch || wasHost) {
       this._clearRoomTimers(room);
-    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
+    if (room.players.length >= room.maxPlayers) {
+      this._rejectPendingRequests(room, 'Kursi room sudah penuh.');
+    }
       room.status = 'waiting';
       room.peekEndsAt = null;
       room.peekDurationMs = 0;
@@ -1407,6 +1418,7 @@ export class RoomManager {
         p.maxStreak = 0;
         p.rematchReady = false;
         p.surrendered = false;
+        p.waitingNextRound = false;
         p.skills = [];
         p.buffs = { doublePoints: false, shield: false };
       }
@@ -1532,6 +1544,7 @@ export class RoomManager {
         connected: p.connected,
         rematchReady: p.rematchReady,
         surrendered: Boolean(p.surrendered),
+        waitingNextRound: Boolean(p.waitingNextRound),
         skills: (p.skills || []).map((s) => ({ id: s.id, used: Boolean(s.used) })),
         buffs: {
           doublePoints: Boolean(p.buffs?.doublePoints),
@@ -1558,7 +1571,9 @@ export class RoomManager {
     for (const [code, room] of this.rooms.entries()) {
       if (room.listeners.size === 0 && room.updatedAt < cutoff) {
         this._clearRoomTimers(room);
-    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
+    if (room.players.length >= room.maxPlayers) {
+      this._rejectPendingRequests(room, 'Kursi room sudah penuh.');
+    }
         this.rooms.delete(code);
       }
     }

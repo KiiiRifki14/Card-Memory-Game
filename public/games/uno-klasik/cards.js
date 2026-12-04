@@ -810,18 +810,23 @@ export function drawUnoCardFace(
 
   ctx.drawImage(sprite, x, y, w, h);
 
-  // Dim cards whenever it is not your turn or the card cannot be played
-  const shouldDim = dimmed || (isViewerTurn && !playable);
-  if (shouldDim) {
+  // Softly distinguish resting off-turn cards without hiding corner symbols; dim unplayable cards on your turn
+  const unplayableOnTurn = isViewerTurn && !playable;
+  const shouldDim = dimmed || unplayableOnTurn;
+  if (unplayableOnTurn) {
     drawRoundedRect(ctx, x, y, w, h, r);
-    ctx.fillStyle = 'rgba(22, 14, 8, 0.48)';
+    ctx.fillStyle = 'rgba(18, 11, 6, 0.36)';
+    ctx.fill();
+  } else if (dimmed) {
+    drawRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = 'rgba(18, 11, 6, 0.12)';
     ctx.fill();
   }
 
   if ((selected && !shouldDim) || (isViewerTurn && playable)) {
     drawRoundedRect(ctx, x - 1, y - 1, w + 2, h + 2, Math.max(7, Math.min(15, w * 0.14)));
-    ctx.lineWidth = selected ? 3.2 : 2;
-    ctx.strokeStyle = selected ? '#FFD067' : 'rgba(255, 224, 130, 0.72)';
+    ctx.lineWidth = selected ? 3.2 : 2.2;
+    ctx.strokeStyle = selected ? '#FFD067' : 'rgba(255, 224, 130, 0.88)';
     ctx.stroke();
   }
 

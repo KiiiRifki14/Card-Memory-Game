@@ -47,6 +47,7 @@ export async function handleUnoRoutes({
       turnSeconds: body.turnSeconds,
       mercyLimit: body.mercyLimit,
       enable07Rules: body.enable07Rules,
+      plusCardScale: body.plusCardScale,
       fillWithBots: body.fillWithBots,
       visibility: body.visibility
     });
@@ -205,6 +206,7 @@ export async function handleUnoRoutes({
       turnSeconds: body.turnSeconds,
       mercyLimit: body.mercyLimit,
       enable07Rules: body.enable07Rules,
+      plusCardScale: body.plusCardScale,
       fillWithBots: body.fillWithBots,
       visibility: body.visibility
     });

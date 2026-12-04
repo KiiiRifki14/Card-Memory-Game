@@ -581,7 +581,7 @@ impl RoomActor {
         player_id: Option<String>,
         player_token: Option<String>,
         expected_game_id: Option<GameId>,
-        via_directory: bool,
+        _via_directory: bool,
     ) -> Result<(String, String, usize, Value), (&'static str, String, u16)> {
         if let Some(exp) = expected_game_id {
             if exp != self.engine.game_id() {
@@ -640,7 +640,7 @@ impl RoomActor {
             return Ok((pid.to_string(), token_copy, idx, snapshot));
         }
 
-        if via_directory && self.visibility == Visibility::Private {
+        if self.visibility == Visibility::Private {
             return Err((
                 "PRIVATE_ROOM_REQUIRES_APPROVAL",
                 "Room ini bersifat Privat. Kirim permintaan masuk dan tunggu persetujuan Host."
@@ -740,14 +740,6 @@ impl RoomActor {
                     400,
                 ));
             }
-        }
-        if !self.engine.is_lobby() {
-            return Err((
-                "ALREADY_STARTED",
-                "Pertandingan sedang berlangsung. Hanya room di lobi yang dapat menerima permintaan."
-                    .to_string(),
-                409,
-            ));
         }
         if self.players.len() >= self.max_players {
             return Err(("ROOM_FULL", "Room sudah penuh.".to_string(), 409));
@@ -860,10 +852,10 @@ impl RoomActor {
                 ),
             }),
             RequestStatus::Pending => {
-                if !self.engine.is_lobby() {
+                if self.players.len() >= self.max_players {
                     if let Some(entry) = self.join_requests.get_mut(request_id.trim()) {
                         entry.status = RequestStatus::Rejected;
-                        entry.reason = Some("Pertandingan sudah dimulai oleh Host.".to_string());
+                        entry.reason = Some("Kursi room sudah penuh.".to_string());
                         entry.updated_at_ms = now_ms();
                     }
                     return Ok(ServerMessage::JoinRequestStatus {
@@ -873,7 +865,7 @@ impl RoomActor {
                         player_token: None,
                         player_index: None,
                         room: None,
-                        message: Some("Pertandingan sudah dimulai oleh Host.".to_string()),
+                        message: Some("Kursi room sudah penuh.".to_string()),
                     });
                 }
                 Ok(ServerMessage::JoinRequestStatus {
@@ -934,16 +926,6 @@ impl RoomActor {
                 if let Err(e) = self.require_host(player_id) {
                     return (Err(e), true);
                 }
-                if !self.engine.is_lobby() {
-                    return (
-                        Err((
-                            "INVALID_STATE",
-                            "Permintaan hanya dapat diproses saat di ruang tunggu.".to_string(),
-                            409,
-                        )),
-                        true,
-                    );
-                }
                 self.prune_join_requests();
                 let req_key = request_id.trim().to_string();
                 let Some(existing) = self.join_requests.get(&req_key).cloned() else {
@@ -991,7 +973,7 @@ impl RoomActor {
                     name: existing.name.clone(),
                     is_bot: false,
                     connected: false,
-                    ready: false,
+                    ready: !self.engine.is_lobby(),
                     surrendered: false,
                 };
                 self.players.push(meta.clone());
@@ -1135,7 +1117,9 @@ impl RoomActor {
                 if let Err(e) = self.engine.start_game(&mut self.players, &config) {
                     return (Err((e.code, e.message, e.status)), true);
                 }
-                self.reject_all_pending("Pertandingan sudah dimulai oleh Host.");
+                if self.players.len() >= self.max_players {
+                    self.reject_all_pending("Kursi room sudah penuh.");
+                }
                 self.touch();
                 self.broadcast_state();
                 self.registry.update_summary(self.build_summary());
@@ -1369,5 +1353,174 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(30)).await;
         assert_eq!(registry.room_count(), 0);
         assert!(registry.list_rooms(None).is_empty());
+    }
+
+    #[tokio::test]
+    async fn private_room_blocks_direct_join_and_allows_midgame_host_acc() {
+        let cfg = AppConfig::from_env();
+        let registry = Arc::new(RoomRegistry::new(cfg));
+
+        let (tx_host, _rx_host) = mpsc::unbounded_channel();
+        let launch = spawn_room_actor(
+            registry.clone(),
+            GameId::UnoKlasik,
+            Some("HostPriv"),
+            Visibility::Private,
+            4,
+            json!({ "variant": "classic" }),
+            10,
+            tx_host,
+        )
+        .unwrap();
+
+        let sender = registry.get_sender(&launch.code).unwrap();
+
+        // Direct join MUST be blocked for Private rooms even with via_directory: false
+        let (tx_dir, _rx_dir) = mpsc::unbounded_channel();
+        let (rep_dir_tx, rep_dir_rx) = oneshot::channel();
+        sender
+            .send(RoomCommand::Join {
+                conn_id: 2,
+                outbound: tx_dir,
+                guest_name: Some("Sneaky".to_string()),
+                player_id: None,
+                player_token: None,
+                expected_game_id: Some(GameId::UnoKlasik),
+                via_directory: false,
+                reply: rep_dir_tx,
+            })
+            .await
+            .unwrap();
+        let dir_err = rep_dir_rx.await.unwrap().unwrap_err();
+        assert_eq!(dir_err.0, "PRIVATE_ROOM_REQUIRES_APPROVAL");
+
+        // Approve P2 in lobby so game can start with 2 players
+        let (rep_rq1, rx_rq1) = oneshot::channel();
+        sender
+            .send(RoomCommand::RequestJoin {
+                guest_name: Some("P2".to_string()),
+                expected_game_id: Some(GameId::UnoKlasik),
+                reply: rep_rq1,
+            })
+            .await
+            .unwrap();
+        let req1 = rx_rq1.await.unwrap().unwrap();
+        let (req1_id, req1_tok) = match req1 {
+            ServerMessage::JoinRequestCreated {
+                request_id,
+                request_token,
+                ..
+            } => (request_id, request_token),
+            other => panic!("unexpected msg: {other:?}"),
+        };
+
+        let (rep_acc1, rx_acc1) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: launch.player_id.clone(),
+                msg: ClientMessage::RespondJoinRequest {
+                    request_id: req1_id.clone(),
+                    accept: true,
+                },
+                reply: rep_acc1,
+            })
+            .await
+            .unwrap();
+        rx_acc1.await.unwrap().unwrap();
+
+        let (rep_chk1, rx_chk1) = oneshot::channel();
+        sender
+            .send(RoomCommand::CheckJoinRequest {
+                request_id: req1_id,
+                request_token: req1_tok,
+                reply: rep_chk1,
+            })
+            .await
+            .unwrap();
+        let p2_id = match rx_chk1.await.unwrap().unwrap() {
+            ServerMessage::JoinRequestStatus { player_id, .. } => player_id.unwrap(),
+            other => panic!("unexpected msg: {other:?}"),
+        };
+
+        let (rep_rdy, rx_rdy) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: p2_id,
+                msg: ClientMessage::SetReady { ready: Some(true) },
+                reply: rep_rdy,
+            })
+            .await
+            .unwrap();
+        rx_rdy.await.unwrap().unwrap();
+
+        let (rep_start, rx_start) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: launch.player_id.clone(),
+                msg: ClientMessage::StartGame {
+                    config: json!({}),
+                },
+                reply: rep_start,
+            })
+            .await
+            .unwrap();
+        rx_start.await.unwrap().unwrap();
+
+        // Mid-game: 3rd player sends RequestJoin for open seat (2/4)
+        let (rep_rq2, rx_rq2) = oneshot::channel();
+        sender
+            .send(RoomCommand::RequestJoin {
+                guest_name: Some("LateP3".to_string()),
+                expected_game_id: Some(GameId::UnoKlasik),
+                reply: rep_rq2,
+            })
+            .await
+            .unwrap();
+        let req2 = rx_rq2.await.unwrap().unwrap();
+        let (req2_id, req2_tok) = match req2 {
+            ServerMessage::JoinRequestCreated {
+                request_id,
+                request_token,
+                ..
+            } => (request_id, request_token),
+            other => panic!("unexpected msg: {other:?}"),
+        };
+
+        // Host ACCs P3 mid-game!
+        let (rep_acc2, rx_acc2) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: launch.player_id.clone(),
+                msg: ClientMessage::RespondJoinRequest {
+                    request_id: req2_id.clone(),
+                    accept: true,
+                },
+                reply: rep_acc2,
+            })
+            .await
+            .unwrap();
+        rx_acc2.await.unwrap().unwrap();
+
+        let (rep_chk, rx_chk) = oneshot::channel();
+        sender
+            .send(RoomCommand::CheckJoinRequest {
+                request_id: req2_id,
+                request_token: req2_tok,
+                reply: rep_chk,
+            })
+            .await
+            .unwrap();
+        let chk = rx_chk.await.unwrap().unwrap();
+        match chk {
+            ServerMessage::JoinRequestStatus { status, room, .. } => {
+                assert_eq!(status, "approved");
+                let r = room.unwrap();
+                assert_eq!(r["players"].as_array().unwrap().len(), 3);
+                assert_eq!(r["players"][2]["waitingNextRound"], json!(true));
+            }
+            other => panic!("unexpected msg: {other:?}"),
+        }
+
+        let _ = sender.send(RoomCommand::Shutdown).await;
     }
 }

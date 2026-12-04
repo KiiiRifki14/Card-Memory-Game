@@ -42,7 +42,7 @@ describe('Security Hardening', () => {
 
     try {
       const { port } = server.address();
-      for (const badPath of ['/../server.js', '/%2e%2e/server.js', '/assets/%00test.png']) {
+      for (const badPath of ['/../server.js', '/%2e%2e/server.js', '/assets/%00test.png', '/.env', '/.git/config']) {
         const status = await new Promise((resolve, reject) => {
           const req = http.request(
             { host: '127.0.0.1', port, path: badPath, method: 'GET' },

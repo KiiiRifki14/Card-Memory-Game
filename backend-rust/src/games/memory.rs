@@ -47,6 +47,7 @@ pub struct MemoryPlayerState {
     pub score: u32,
     pub pairs: u32,
     pub max_streak: u32,
+    pub waiting_next_round: bool,
     pub skills: Vec<SkillSlot>,
     pub buffs: PlayerBuffs,
 }
@@ -86,6 +87,7 @@ struct SerializedMemoryPlayer {
     connected: bool,
     rematch_ready: bool,
     surrendered: bool,
+    waiting_next_round: bool,
     skills: Vec<SkillSlot>,
     buffs: PlayerBuffs,
 }
@@ -247,14 +249,22 @@ impl MejaMemoriEngine {
         self.turn_ends_at = Some(Instant::now() + Duration::from_millis(ms));
     }
 
-    fn find_next_active_player(players: &[RoomPlayerMeta], from_index: usize) -> usize {
+    fn is_active_player(&self, player: &RoomPlayerMeta) -> bool {
+        !player.surrendered
+            && !self
+                .player_states
+                .get(&player.id)
+                .is_some_and(|s| s.waiting_next_round)
+    }
+
+    fn find_next_active_player(&self, players: &[RoomPlayerMeta], from_index: usize) -> usize {
         if players.is_empty() {
             return 0;
         }
         let len = players.len();
         for step in 1..=len {
             let candidate = (from_index + step) % len;
-            if !players[candidate].surrendered {
+            if self.is_active_player(&players[candidate]) {
                 return candidate;
             }
         }
@@ -268,7 +278,7 @@ impl MejaMemoriEngine {
         let mut pool: Vec<(usize, u32)> = players
             .iter()
             .enumerate()
-            .filter(|(_, p)| !p.surrendered)
+            .filter(|(_, p)| self.is_active_player(p))
             .map(|(i, p)| {
                 let score = self.player_states.get(&p.id).map(|s| s.score).unwrap_or(0);
                 (i, score)
@@ -426,9 +436,10 @@ impl MejaMemoriEngine {
             "streak": self.streak,
         });
         if let Some((via, msg)) = extra_via_skill {
-            let map = ev.as_object_mut().unwrap();
-            map.insert("viaSkill".into(), json!(via));
-            map.insert("message".into(), json!(msg));
+            if let Some(map) = ev.as_object_mut() {
+                map.insert("viaSkill".into(), json!(via));
+                map.insert("message".into(), json!(msg));
+            }
         }
         self.last_event = ev;
 
@@ -471,10 +482,10 @@ impl MejaMemoriEngine {
                 409,
             ));
         }
-        if players[player_idx].surrendered {
+        if !self.is_active_player(&players[player_idx]) {
             return Err(GameError::new(
                 "SURRENDERED",
-                "Anda sudah menyerah pada ronde ini.",
+                "Anda tidak sedang aktif pada ronde ini.",
                 403,
             ));
         }
@@ -566,10 +577,10 @@ impl MejaMemoriEngine {
                 409,
             ));
         }
-        if players[player_idx].surrendered {
+        if !self.is_active_player(&players[player_idx]) {
             return Err(GameError::new(
                 "SURRENDERED",
-                "Anda sudah menyerah pada ronde ini.",
+                "Anda tidak sedang aktif pada ronde ini.",
                 403,
             ));
         }
@@ -790,7 +801,7 @@ impl MejaMemoriEngine {
                 let top_opp_id = players
                     .iter()
                     .enumerate()
-                    .filter(|(idx, p)| *idx != player_idx && !p.surrendered)
+                    .filter(|(idx, p)| *idx != player_idx && self.is_active_player(p))
                     .max_by_key(|(_, p)| {
                         self.player_states.get(&p.id).map(|s| s.score).unwrap_or(0)
                     })
@@ -845,7 +856,9 @@ impl MejaMemoriEngine {
             "message": message,
         });
         if extra_shuffled {
-            ev.as_object_mut().unwrap().insert("shuffled".into(), json!(true));
+            if let Some(map) = ev.as_object_mut() {
+                map.insert("shuffled".into(), json!(true));
+            }
         }
         self.last_event = ev;
 
@@ -884,7 +897,14 @@ impl GameEngine for MejaMemoriEngine {
     }
 
     fn on_player_joined(&mut self, player: &RoomPlayerMeta) {
-        self.player_states.entry(player.id.clone()).or_default();
+        let mid_game = self.status != "waiting" && self.status != "finished";
+        self.player_states.insert(
+            player.id.clone(),
+            MemoryPlayerState {
+                waiting_next_round: mid_game,
+                ..MemoryPlayerState::default()
+            },
+        );
         let id = self.next_event_id();
         self.last_event = json!({
             "id": id,
@@ -911,6 +931,9 @@ impl GameEngine for MejaMemoriEngine {
         let Some(player_idx) = players.iter().position(|p| p.id == player_id) else {
             return EngineStepResult::unchanged();
         };
+        if self.player_states.get(player_id).is_some_and(|s| s.waiting_next_round) {
+            return EngineStepResult::unchanged();
+        }
 
         players[player_idx].surrendered = true;
         if let Some(st) = self.player_states.get_mut(player_id) {
@@ -920,7 +943,7 @@ impl GameEngine for MejaMemoriEngine {
         let active_indices: Vec<usize> = players
             .iter()
             .enumerate()
-            .filter(|(_, p)| !p.surrendered)
+            .filter(|(_, p)| self.is_active_player(p))
             .map(|(i, _)| i)
             .collect();
 
@@ -960,10 +983,10 @@ impl GameEngine for MejaMemoriEngine {
                 }
                 self.open_indices.clear();
                 self.streak = 0;
-                self.current_turn = Self::find_next_active_player(players, player_idx);
+                self.current_turn = self.find_next_active_player(players, player_idx);
                 self.start_turn_timer(true);
             } else {
-                self.current_turn = Self::find_next_active_player(players, player_idx);
+                self.current_turn = self.find_next_active_player(players, player_idx);
             }
         }
 
@@ -1087,6 +1110,7 @@ impl GameEngine for MejaMemoriEngine {
                     max_streak: 0,
                     skills,
                     buffs: PlayerBuffs::default(),
+                    waiting_next_round: false,
                 },
             );
         }
@@ -1215,7 +1239,7 @@ impl GameEngine for MejaMemoriEngine {
                         }
                     }
                     self.streak = 0;
-                    self.current_turn = Self::find_next_active_player(players, cur_idx);
+                    self.current_turn = self.find_next_active_player(players, cur_idx);
                     let id = self.next_event_id();
                     self.last_event = json!({
                         "id": id,
@@ -1250,7 +1274,7 @@ impl GameEngine for MejaMemoriEngine {
                         st.buffs = PlayerBuffs::default();
                     }
                 }
-                self.current_turn = Self::find_next_active_player(players, timed_out);
+                self.current_turn = self.find_next_active_player(players, timed_out);
                 let id = self.next_event_id();
                 self.last_event = json!({
                     "id": id,
@@ -1343,6 +1367,7 @@ impl GameEngine for MejaMemoriEngine {
                     connected: p.connected,
                     rematch_ready: p.ready,
                     surrendered: p.surrendered,
+                    waiting_next_round: st.waiting_next_round,
                     skills: st.skills,
                     buffs: st.buffs,
                 }

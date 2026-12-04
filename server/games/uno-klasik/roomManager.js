@@ -572,6 +572,7 @@ export class UnoRoomManager {
     turnSeconds,
     mercyLimit,
     enable07Rules,
+    plusCardScale,
     fillWithBots = false,
     visibility = 'public'
   } = {}) {
@@ -610,7 +611,8 @@ export class UnoRoomManager {
         finishMode,
         turnSeconds,
         mercyLimit,
-        enable07Rules
+        enable07Rules,
+        plusCardScale
       })
     });
 
@@ -674,15 +676,15 @@ export class UnoRoomManager {
       };
     }
 
-    if (room.state.status !== 'LOBBY') {
-      throw new UnoRuleError('Pertandingan UNO sudah dimulai.', 409);
-    }
-    if (viaDirectory && room.visibility === 'private') {
+    if (room.visibility === 'private') {
       throw new UnoRuleError(
         'Room ini bersifat Privat. Kirim permintaan masuk dan tunggu persetujuan Host.',
         403,
         'PRIVATE_ROOM_REQUIRES_APPROVAL'
       );
+    }
+    if (room.state.status !== 'LOBBY') {
+      throw new UnoRuleError('Pertandingan UNO sudah dimulai.', 409, 'ALREADY_STARTED');
     }
     if (room.state.players.length >= room.maxPlayers) {
       throw new UnoRuleError(`Room sudah penuh (maksimal ${room.maxPlayers} pemain).`, 409);
@@ -829,6 +831,7 @@ export class UnoRoomManager {
     turnSeconds,
     mercyLimit,
     enable07Rules,
+    plusCardScale,
     fillWithBots,
     visibility
   } = {}) {
@@ -882,7 +885,8 @@ export class UnoRoomManager {
       finishMode: resolvedFinishMode,
       turnSeconds: turnSeconds !== undefined ? turnSeconds : prevCfg.turnSeconds,
       mercyLimit: mercyLimit !== undefined ? mercyLimit : prevCfg.mercyLimit,
-      enable07Rules: enable07Rules !== undefined ? enable07Rules : prevCfg.enable07Rules
+      enable07Rules: enable07Rules !== undefined ? enable07Rules : prevCfg.enable07Rules,
+      plusCardScale: plusCardScale !== undefined ? plusCardScale : prevCfg.plusCardScale
     });
 
     room.state.stateVersion += 1;
@@ -1015,8 +1019,10 @@ export class UnoRoomManager {
       );
     }
 
-    // Reject any lingering join requests once match starts
-    this._rejectPendingRequests(room, 'Pertandingan sudah dimulai oleh Host.');
+    // Accept/reject pending requests unless room is already full
+    if (room.state.players.length >= room.maxPlayers) {
+      this._rejectPendingRequests(room, 'Kursi room sudah penuh.');
+    }
 
     // Reset dealerIndex to last seat for round 1 so seat 0 plays first (unless opener overrides)
     room.state.dealerIndex = room.state.players.length - 1;
@@ -1268,9 +1274,6 @@ export class UnoRoomManager {
       throw new UnoRuleError(`Kode room ini bukan untuk permainan UNO (${UNO_GAME_ID}).`, 400, 'WRONG_GAME');
     }
     const room = this._getRoom(code);
-    if (room.state.status !== 'LOBBY') {
-      throw new UnoRuleError('Pertandingan sedang berlangsung. Hanya room di lobi yang dapat menerima permintaan.', 409, 'ALREADY_STARTED');
-    }
     if (room.state.players.length >= room.maxPlayers) {
       throw new UnoRuleError('Room sudah penuh.', 409, 'ROOM_FULL');
     }
@@ -1337,9 +1340,9 @@ export class UnoRoomManager {
         message: req.reason || 'Host menolak permintaan masuk Anda.'
       };
     }
-    if (room.state.status !== 'LOBBY') {
+    if (room.state.players.length >= room.maxPlayers) {
       req.status = 'rejected';
-      req.reason = 'Pertandingan sudah dimulai oleh Host.';
+      req.reason = 'Kursi room sudah penuh.';
       req.updatedAt = Date.now();
       return {
         status: 'rejected',
@@ -1367,9 +1370,6 @@ export class UnoRoomManager {
   respondJoinRequest({ code, playerId, playerToken, requestId, accept } = {}) {
     const room = this._getRoom(code);
     this._requireHost(room, playerId, playerToken);
-    if (room.state.status !== 'LOBBY') {
-      throw new UnoRuleError('Permintaan hanya dapat diproses saat di ruang tunggu.', 409, 'INVALID_STATE');
-    }
     this._pruneJoinRequests(room);
     const req = room.joinRequests.get(typeof requestId === 'string' ? requestId.trim() : '');
     if (!req || req.status !== 'pending') {
@@ -1386,6 +1386,7 @@ export class UnoRoomManager {
     if (room.state.players.length >= room.maxPlayers) {
       throw new UnoRuleError('Kursi room sudah penuh.', 409, 'ROOM_FULL');
     }
+    const midGame = room.state.status !== 'LOBBY';
     const guestId = generateId('p');
     const guestToken = generateSecretToken();
     room.tokens.set(guestId, guestToken);
@@ -1398,9 +1399,10 @@ export class UnoRoomManager {
       score: 0,
       wins: 0,
       surrendered: false,
+      waitingNextRound: midGame,
       finished: false,
       finishRank: null,
-      ready: false,
+      ready: midGame,
       connected: true,
       consecutiveTimeouts: 0
     });

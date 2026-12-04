@@ -165,12 +165,16 @@ async function serveStatic(req, res, pathname) {
     return;
   }
 
-  if (decodedPath.includes('\0')) {
+  if (decodedPath.includes('\0') || decodedPath.includes('\\')) {
     sendJson(res, 400, { error: 'Path URL tidak valid.' }, req);
     return;
   }
 
   const cleanPath = decodedPath === '/' ? '/index.html' : decodedPath;
+  if (cleanPath.split('/').some((seg) => seg && seg.startsWith('.'))) {
+    sendJson(res, 403, { error: 'Akses ditolak.' }, req);
+    return;
+  }
   const resolved = path.resolve(PUBLIC_DIR, `.${cleanPath}`);
   const rel = path.relative(PUBLIC_DIR, resolved);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {

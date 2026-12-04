@@ -91,6 +91,14 @@ export class UnoTableCanvas {
     this.showFocusRing = false;
 
     this.handHitBoxes = [];
+    this.handAreaBox = null;
+    this.handPageStep = 12;
+    this.handScrollSlidePx = 0;
+    this.handDragOffsetPx = 0;
+    this.handGesture = null;
+    this.touchPeekIndex = -1;
+    this.activeDraggedCard = null;
+    this.dragReturnCard = null;
     this.drawHitBox = null;
     this.scrollLeftBox = null;
     this.scrollRightBox = null;
@@ -1393,56 +1401,22 @@ export class UnoTableCanvas {
     return null;
   }
 
-  _scrollHand(delta) {
+  _scrollHand(delta, { animate = true } = {}) {
     const hand = this._getViewerHand();
-    if (!hand.length) {
-      const viewerSeat = state.players?.find((p) => p.id === this.viewerId);
-      if (viewerSeat?.eliminated && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
-        const bw = Math.min(this.width - 48, 410);
-        const bh = 48;
-        const bx = (this.width - bw) / 2;
-        const by = this.height - bh - 24;
-        ctx.save();
-        drawRoundedRect(ctx, bx, by, bw, bh, 16);
-        ctx.fillStyle = 'rgba(110, 24, 18, 0.94)';
-        ctx.fill();
-        ctx.lineWidth = 2.4;
-        ctx.strokeStyle = '#FF755D';
-        ctx.stroke();
-        ctx.fillStyle = '#FFF7E4';
-        ctx.font = '800 14px "Baloo 2", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`ANDA TERSINGKIR (NO MERCY) · MENONTON SISA PEMAIN`, bx + bw / 2, by + bh / 2 + 1, bw - 24);
-        ctx.restore();
-      } else if (viewerSeat?.finished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
-        const bw = Math.min(this.width - 48, 390);
-        const bh = 48;
-        const bx = (this.width - bw) / 2;
-        const by = this.height - bh - 24;
-        ctx.save();
-        drawRoundedRect(ctx, bx, by, bw, bh, 16);
-        ctx.fillStyle = 'rgba(21, 70, 44, 0.94)';
-        ctx.fill();
-        ctx.lineWidth = 2.4;
-        ctx.strokeStyle = '#FFD067';
-        ctx.stroke();
-        ctx.fillStyle = '#FFD067';
-        ctx.font = '800 14.5px "Baloo 2", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`ANDA JUARA ${viewerSeat.finishRank || 1}! · MENONTON SISA PEMAIN`, bx + bw / 2, by + bh / 2 + 1, bw - 24);
-        ctx.restore();
-      }
-      return;
-    }
-    const maxOffset = Math.max(0, hand.length - 1);
+    if (!hand.length) return 0;
+    const maxOffset = Math.max(0, hand.length - Math.max(2, this.handPageSize || 2));
     const next = Math.max(0, Math.min(maxOffset, this.handScrollOffset + delta));
-    if (next !== this.handScrollOffset) {
+    const applied = next - this.handScrollOffset;
+    if (applied !== 0) {
       this.handScrollOffset = next;
+      if (animate) {
+        const nudge = applied * Math.min(34, this.handStepPx || 24);
+        this.handScrollSlidePx = Math.max(-150, Math.min(150, this.handScrollSlidePx + nudge));
+      }
       this.onScrollHand?.(next);
       this._dirty = true;
     }
+    return applied;
   }
 
   _bindEvents() {
@@ -1454,8 +1428,89 @@ export class UnoTableCanvas {
       this._resizeObserver.observe(this.canvas.parentElement);
     }
 
+    const updateDragTarget = (g, pt) => {
+      const totalDx = pt.x - g.startX;
+      const totalDy = pt.y - g.startY;
+      const clampedY = Math.max(-(this.height * 0.72), Math.min(28, totalDy));
+      g.dragX = totalDx;
+      g.dragY = clampedY;
+      const dropThresh = this.height <= 490 ? -38 : -46;
+      this.activeDraggedCard = {
+        cardId: g.card.id,
+        handIndex: g.handIndex,
+        dragX: g.dragX,
+        dragY: g.dragY,
+        playable: g.playable,
+        readyToDrop: Boolean(g.playable && g.dragY <= dropThresh)
+      };
+      this.hoverHandIndex = g.handIndex;
+      this.selectedCardIndex = g.handIndex;
+      this.canvas.style.cursor = g.playable ? 'grabbing' : 'default';
+      this._dirty = true;
+    };
+
     this._onPointerMove = (e) => {
       const pt = this._canvasPoint(e);
+      const g = this.handGesture;
+      if (g && e.pointerId === g.pointerId) {
+        const totalDx = pt.x - g.startX;
+        const totalDy = pt.y - g.startY;
+        const dist = Math.hypot(totalDx, totalDy);
+
+        if (g.mode === 'undecided' && dist > 9) {
+          g.moved = true;
+          try {
+            this.canvas.setPointerCapture?.(e.pointerId);
+          } catch {
+            // Ignore pointer capture errors
+          }
+          if (g.card && totalDy < -8 && Math.abs(totalDy) >= Math.abs(totalDx) * 0.78) {
+            g.mode = 'drag';
+          } else {
+            g.mode = 'swipe';
+          }
+        }
+
+        if (g.mode === 'drag') {
+          updateDragTarget(g, pt);
+          return;
+        }
+
+        if (g.mode === 'swipe') {
+          const dx = pt.x - g.lastX;
+          g.lastX = pt.x;
+          if (this.handNeedScroll) {
+            const stepPx = Math.max(18, this.handStepPx || 24);
+            this.handDragOffsetPx += dx;
+            if (Math.abs(this.handDragOffsetPx) >= stepPx) {
+              const stepDelta = -Math.trunc(this.handDragOffsetPx / stepPx);
+              const movedSteps = this._scrollHand(stepDelta, { animate: false });
+              if (movedSteps !== 0) {
+                this.handDragOffsetPx += movedSteps * stepPx;
+              }
+            }
+            // Rubber-band clamp if at edge or lingering remainder
+            this.handDragOffsetPx = Math.max(-42, Math.min(42, this.handDragOffsetPx));
+          } else if (g.isTouch) {
+            // Slide finger over cards to inspect corner symbols and whole card clearly
+            const peekHit = this._hitTestHand({ x: pt.x, y: g.startY });
+            this.touchPeekIndex = peekHit ? peekHit.handIndex : -1;
+          }
+          this.canvas.style.cursor = this.handNeedScroll ? 'grabbing' : 'default';
+          this._dirty = true;
+          return;
+        }
+        return;
+      }
+
+      if (e.pointerType === 'touch') {
+        if (this.hoverHandIndex !== -1) {
+          this.hoverHandIndex = -1;
+          this._dirty = true;
+        }
+        return;
+      }
+
       const hitCard = this._hitTestHand(pt);
       const nextHoverCard = hitCard ? hitCard.handIndex : -1;
       const drawLocked = Boolean(this.state?.hasDrawnThisTurn && !this.state?.isStackingActive);
@@ -1472,10 +1527,11 @@ export class UnoTableCanvas {
         this._insideBox(pt, this.scrollLeftBox) ||
         this._insideBox(pt, this.scrollRightBox) ||
         Boolean(nextHoverDraw);
-      this.canvas.style.cursor = clickable ? 'pointer' : 'default';
+      this.canvas.style.cursor = clickable ? 'pointer' : hitCard && this.handNeedScroll ? 'grab' : 'default';
     };
 
     this._onPointerLeave = () => {
+      if (this.handGesture) return;
       if (this.hoverHandIndex !== -1 || this.hoverDrawPile) {
         this.hoverHandIndex = -1;
         this.hoverDrawPile = false;
@@ -1488,20 +1544,37 @@ export class UnoTableCanvas {
       const pt = this._canvasPoint(e);
 
       if (this._insideBox(pt, this.scrollLeftBox)) {
-        this._scrollHand(-3);
+        this._scrollHand(-(this.handPageStep || 8));
         return;
       }
       if (this._insideBox(pt, this.scrollRightBox)) {
-        this._scrollHand(3);
+        this._scrollHand(this.handPageStep || 8);
         return;
       }
 
       const hitCard = this._hitTestHand(pt);
-      if (hitCard) {
-        this.selectedCardIndex = hitCard.handIndex;
-        this._dirty = true;
-        if (hitCard.playable) {
-          this.onPlayCard?.(hitCard.card);
+      if (hitCard || (this.handNeedScroll && this._insideBox(pt, this.handAreaBox))) {
+        this.dragReturnCard = null;
+        this.handGesture = {
+          pointerId: e.pointerId,
+          isTouch: e.pointerType === 'touch',
+          startX: pt.x,
+          startY: pt.y,
+          lastX: pt.x,
+          moved: false,
+          mode: 'undecided',
+          card: hitCard?.card || null,
+          handIndex: hitCard ? hitCard.handIndex : -1,
+          playable: Boolean(hitCard?.playable),
+          dragX: 0,
+          dragY: 0
+        };
+        if (hitCard) {
+          this.selectedCardIndex = hitCard.handIndex;
+          if (e.pointerType === 'touch') {
+            this.touchPeekIndex = hitCard.handIndex;
+          }
+          this._dirty = true;
         }
         return;
       }
@@ -1511,6 +1584,66 @@ export class UnoTableCanvas {
           this.onDrawClick?.();
         }
       }
+    };
+
+    this._onPointerUp = (e) => {
+      const g = this.handGesture;
+      if (!g || e.pointerId !== g.pointerId) return;
+      this.handGesture = null;
+      this.touchPeekIndex = -1;
+      try {
+        if (this.canvas.hasPointerCapture?.(e.pointerId)) {
+          this.canvas.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+
+      if (g.mode === 'drag') {
+        const dropThresh = this.height <= 490 ? -38 : -46;
+        const shouldDrop = e.type !== 'pointercancel' && g.playable && g.dragY <= dropThresh;
+        const returnSnap = !shouldDrop
+          ? { cardId: g.card.id, offsetX: g.dragX, offsetY: g.dragY }
+          : null;
+        this.activeDraggedCard = null;
+        if (shouldDrop) {
+          this.selectedCardIndex = g.handIndex;
+          this.onPlayCard?.(g.card);
+        } else if (returnSnap) {
+          this.dragReturnCard = returnSnap;
+        }
+        this.canvas.style.cursor = 'default';
+        this._dirty = true;
+        return;
+      }
+
+      if (g.mode === 'swipe') {
+        this.handScrollSlidePx += this.handDragOffsetPx;
+        this.handDragOffsetPx = 0;
+        this.canvas.style.cursor = 'default';
+        this._dirty = true;
+        return;
+      }
+
+      // Clean click / tap without dragging
+      this.activeDraggedCard = null;
+      if (e.type !== 'pointercancel' && g.card) {
+        this.selectedCardIndex = g.handIndex;
+        this._dirty = true;
+        if (g.playable) {
+          this.onPlayCard?.(g.card);
+        }
+      }
+    };
+
+    this._onWheel = (e) => {
+      if (!this.handNeedScroll) return;
+      const pt = this._canvasPoint(e);
+      if (!this._insideBox(pt, this.handAreaBox)) return;
+      const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!rawDelta) return;
+      e.preventDefault();
+      this._scrollHand(rawDelta > 0 ? 4 : -4);
     };
 
     this._onKeyDown = (e) => {
@@ -1564,6 +1697,9 @@ export class UnoTableCanvas {
     this.canvas.addEventListener('pointermove', this._onPointerMove);
     this.canvas.addEventListener('pointerleave', this._onPointerLeave);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointerup', this._onPointerUp);
+    this.canvas.addEventListener('pointercancel', this._onPointerUp);
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
     this.canvas.addEventListener('keydown', this._onKeyDown);
     this.canvas.addEventListener('focus', this._onFocus);
     this.canvas.addEventListener('blur', this._onBlur);
@@ -1593,6 +1729,31 @@ export class UnoTableCanvas {
 
     if (this.drawBump > 0) {
       this.drawBump = Math.max(0, this.drawBump - dt * 4.5);
+      this._dirty = true;
+    }
+
+    // Smooth horizontal swipe/scroll glide & drag snap-back
+    if (Math.abs(this.handScrollSlidePx) > 0.35) {
+      this.handScrollSlidePx *= Math.exp(-15 * dt);
+      if (Math.abs(this.handScrollSlidePx) <= 0.35) {
+        this.handScrollSlidePx = 0;
+      }
+      this._dirty = true;
+    } else if (this.handScrollSlidePx !== 0) {
+      this.handScrollSlidePx = 0;
+    }
+
+    if (this.dragReturnCard) {
+      const k = Math.exp(-18 * dt);
+      this.dragReturnCard.offsetX *= k;
+      this.dragReturnCard.offsetY *= k;
+      if (Math.hypot(this.dragReturnCard.offsetX, this.dragReturnCard.offsetY) < 0.8) {
+        this.dragReturnCard = null;
+      }
+      this._dirty = true;
+    }
+
+    if (this.activeDraggedCard?.playable) {
       this._dirty = true;
     }
 
@@ -1759,7 +1920,8 @@ export class UnoTableCanvas {
     const isSurrendered = Boolean(p.surrendered);
     const isEliminated = Boolean(p.eliminated);
     const isFinished = Boolean(p.finished);
-    const isOut = isSurrendered || isEliminated || isFinished;
+    const isWaiting = Boolean(p.waitingNextRound);
+    const isOut = isSurrendered || isEliminated || isFinished || isWaiting;
     const slot = anchor.slot || (anchor.compact ? 'mobile_top' : 'top');
     const isTopSlot = slot === 'top' || slot === 'top_left' || slot === 'top_right';
     const compact = slot === 'mobile_top';
@@ -1799,7 +1961,8 @@ export class UnoTableCanvas {
     const tagName = p.name.length > 12 ? `${p.name.slice(0, 11)}...` : p.name;
     const countUnit = mercyLimit > 0 ? `${displayCount}/${mercyLimit}` : `${displayCount} kartu`;
     let countLabel = countUnit;
-    if (isSurrendered) countLabel = 'Menyerah';
+    if (isWaiting) countLabel = 'Menunggu';
+    else if (isSurrendered) countLabel = 'Menyerah';
     else if (isEliminated) countLabel = 'Tersingkir';
     else if (isFinished) countLabel = `Juara ${p.finishRank || 1}`;
     else if (!p.connected && !p.isBot) countLabel = `${displayCount} krt · Off`;
@@ -2304,12 +2467,45 @@ export class UnoTableCanvas {
       });
       ctx.restore();
     });
+
+    if (this.activeDraggedCard?.playable) {
+      const pulse = 0.55 + 0.45 * Math.sin(this.pulseClock * 9);
+      const ready = this.activeDraggedCard.readyToDrop;
+      ctx.save();
+      drawRoundedRect(ctx, discardX - 6, pileY - 6, cardW + 12, cardH + 12, Math.max(10, cardW * 0.16));
+      ctx.strokeStyle = ready ? '#7BFFB5' : `rgba(255, 212, 103, ${0.45 + pulse * 0.4})`;
+      ctx.lineWidth = ready ? 3.4 : 2.2;
+      ctx.setLineDash([7, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (ready) {
+        ctx.font = metrics.isMobile ? '800 10px "Nunito", sans-serif' : '800 11px "Nunito", sans-serif';
+        const pillText = 'LEPAS UNTUK MAIN';
+        const pw = ctx.measureText(pillText).width + 18;
+        const ph = 20;
+        const px = discardX + cardW / 2 - pw / 2;
+        const py = pileY - ph - 8;
+        drawRoundedRect(ctx, px, py, pw, ph, 999);
+        ctx.fillStyle = 'rgba(18, 72, 44, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = '#7BFFB5';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = '#E8FFF2';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pillText, discardX + cardW / 2, py + ph / 2 + 0.5);
+      }
+      ctx.restore();
+    }
   }
 
   _drawViewerHand(ctx, state, rawHand, isViewerTurn, metrics, now) {
     this.handHitBoxes = [];
     this.scrollLeftBox = null;
     this.scrollRightBox = null;
+    this.handAreaBox = null;
+    this.handNeedScroll = false;
     this.lastHandCardPositions.clear();
 
     const isDealing = Boolean(this.dealRevealCounts);
@@ -2318,133 +2514,188 @@ export class UnoTableCanvas {
 
     if (!hand.length) {
       const viewerSeat = state.players?.find((p) => p.id === this.viewerId);
-      if (viewerSeat?.eliminated && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
-        const bw = Math.min(this.width - 48, 410);
-        const bh = 48;
+      const isLivePhase = ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status);
+      if (isLivePhase && (viewerSeat?.eliminated || viewerSeat?.finished || viewerSeat?.surrendered || viewerSeat?.waitingNextRound)) {
+        const bw = Math.min(this.width - 48, 440);
+        const bh = 46;
         const bx = (this.width - bw) / 2;
-        const by = this.height - bh - 24;
+        const by = this.height - bh - 22;
+        const style = viewerSeat.waitingNextRound
+          ? { bg: 'rgba(20, 62, 46, 0.94)', border: '#7CE3A6', ink: '#E9FFF2', text: 'BARU BERGABUNG · MENUNGGU RONDE BERIKUTNYA' }
+          : viewerSeat.finished
+            ? { bg: 'rgba(21, 70, 44, 0.94)', border: '#FFD067', ink: '#FFD067', text: `ANDA JUARA ${viewerSeat.finishRank || 1}! · MENONTON SISA PEMAIN` }
+            : viewerSeat.eliminated
+              ? { bg: 'rgba(110, 24, 18, 0.94)', border: '#FF755D', ink: '#FFF7E4', text: 'ANDA TERSINGKIR (NO MERCY) · MENONTON SISA PEMAIN' }
+              : { bg: 'rgba(54, 34, 22, 0.94)', border: '#E8B84B', ink: '#FFF3DA', text: 'ANDA MENYERAH · MENONTON SISA PEMAIN' };
         ctx.save();
-        drawRoundedRect(ctx, bx, by, bw, bh, 16);
-        ctx.fillStyle = 'rgba(110, 24, 18, 0.94)';
+        drawRoundedRect(ctx, bx, by, bw, bh, 15);
+        ctx.fillStyle = style.bg;
         ctx.fill();
         ctx.lineWidth = 2.4;
-        ctx.strokeStyle = '#FF755D';
+        ctx.strokeStyle = style.border;
         ctx.stroke();
-        ctx.fillStyle = '#FFF7E4';
-        ctx.font = '800 14px "Baloo 2", sans-serif';
+        ctx.fillStyle = style.ink;
+        ctx.font = '800 13.5px "Baloo 2", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`ANDA TERSINGKIR (NO MERCY) · MENONTON SISA PEMAIN`, bx + bw / 2, by + bh / 2 + 1, bw - 24);
-        ctx.restore();
-      } else if (viewerSeat?.finished && ['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4'].includes(state.status)) {
-        const bw = Math.min(this.width - 48, 390);
-        const bh = 48;
-        const bx = (this.width - bw) / 2;
-        const by = this.height - bh - 24;
-        ctx.save();
-        drawRoundedRect(ctx, bx, by, bw, bh, 16);
-        ctx.fillStyle = 'rgba(21, 70, 44, 0.94)';
-        ctx.fill();
-        ctx.lineWidth = 2.4;
-        ctx.strokeStyle = '#FFD067';
-        ctx.stroke();
-        ctx.fillStyle = '#FFD067';
-        ctx.font = '800 14.5px "Baloo 2", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`ANDA JUARA ${viewerSeat.finishRank || 1}! · MENONTON SISA PEMAIN`, bx + bw / 2, by + bh / 2 + 1, bw - 24);
+        ctx.fillText(style.text, bx + bw / 2, by + bh / 2 + 1, bw - 24);
         ctx.restore();
       }
       return;
     }
 
-    const { isMobile, isCompactLandscape, handCardW: cardW, handCardH: cardH, handBottomInset } = metrics;
+    const { isMobile, isMobilePortrait, isCompactLandscape, handBottomInset, pileY, centerCardH } = metrics;
     const playableSet = new Set(isDealing ? [] : state.playableCardIds || []);
+    const cornerMinStep = (w) => Math.max(isMobile ? 22 : 28, Math.round(w * 0.38));
+
     const marginX = isCompactLandscape
-      ? Math.max(160, Math.round(this.width * 0.195))
-      : isMobile
-        ? 16
-        : Math.max(272, Math.round(this.width * 0.22));
+      ? Math.max(166, Math.round(this.width * 0.195))
+      : isMobilePortrait
+        ? 14
+        : Math.max(216, Math.round(this.width * 0.165));
     const availW = Math.max(160, this.width - marginX * 2);
-    const minStep = isCompactLandscape ? 9 : isMobile ? 5 : 14;
 
-    const maxVisible = Math.max(2, Math.floor((availW - cardW) / minStep) + 1);
-    const needScroll = hand.length > maxVisible;
+    // Check if 1 full-size row fits with every top-left corner rank/icon clearly exposed
+    const singleRowW = metrics.handCardW;
+    const singleMinStep = cornerMinStep(singleRowW);
+    const singleCap = Math.max(2, Math.floor((availW - singleRowW) / singleMinStep) + 1);
+    const useMultiRow = hand.length > singleCap;
 
-    const startIdx = needScroll ? Math.min(this.handScrollOffset, hand.length - maxVisible) : 0;
+    let cardH = metrics.handCardH;
+    let cardW = metrics.handCardW;
+    let bottomInset = handBottomInset;
+    let numRows = 1;
+    let rowGapY = 0;
+
+    if (useMultiRow) {
+      numRows = 2;
+      const centerBottom = pileY + centerCardH + (isCompactLandscape ? 14 : 22);
+      const availHandH = Math.max(88, this.height - centerBottom);
+      const scaleTarget = isCompactLandscape
+        ? Math.round(metrics.handCardH * 0.76)
+        : isMobilePortrait
+          ? Math.round(metrics.handCardH * 0.84)
+          : Math.round(metrics.handCardH * 0.78);
+      const maxHBySpace = Math.floor((availHandH - (isCompactLandscape ? 10 : 18)) / 1.56);
+      cardH = Math.max(isCompactLandscape ? 54 : isMobilePortrait ? 64 : 80, Math.min(scaleTarget, maxHBySpace));
+      cardW = Math.max(38, Math.round(cardH * 0.68));
+      rowGapY = Math.round(cardH * 0.56);
+      bottomInset = isCompactLandscape ? 8 : isMobilePortrait ? 14 : Math.max(16, Math.round(handBottomInset * 0.68));
+    }
+
+    const minStep = cornerMinStep(cardW);
+    const maxPerRowNoBtn = Math.max(2, Math.floor((availW - cardW) / minStep) + 1);
+    const perRowNeededAll = Math.ceil(hand.length / numRows);
+    const needScroll = perRowNeededAll > maxPerRowNoBtn;
+
+    const arrowSideReserve = needScroll && isMobilePortrait ? 38 : 0;
+    const rowAvailW = Math.max(130, availW - arrowSideReserve * 2);
+    const maxPerRow = needScroll ? Math.max(2, Math.floor((rowAvailW - cardW) / minStep) + 1) : maxPerRowNoBtn;
+    const pageCapacity = maxPerRow * numRows;
+
+    const startIdx = needScroll ? Math.min(this.handScrollOffset, Math.max(0, hand.length - pageCapacity)) : 0;
     this.handScrollOffset = startIdx;
-    const visibleCount = needScroll ? maxVisible : hand.length;
+    const visibleCount = needScroll ? Math.min(pageCapacity, hand.length - startIdx) : hand.length;
     const visibleCards = hand.slice(startIdx, startIdx + visibleCount);
 
-    const stepX =
-      visibleCards.length <= 1
-        ? 0
-        : Math.min(cardW + 8, Math.max(minStep, (availW - cardW) / (visibleCards.length - 1)));
-    const totalFanW = cardW + stepX * Math.max(0, visibleCards.length - 1);
-    const startX = (this.width - totalFanW) / 2;
-    const baseY = this.height - cardH - handBottomInset;
+    this.handNeedScroll = needScroll;
+    this.handPageSize = pageCapacity;
+    this.handPageStep = Math.max(4, Math.floor(pageCapacity / 2));
 
-    const isCrowded = visibleCards.length > 1 && stepX < cardW * 0.72;
-    const isVeryCrowded = visibleCards.length > 1 && stepX < cardW * 0.48;
+    // Balance visible cards cleanly across 1 or 2 rows (Row 0 = back/upper row, Row 1 = front/lower row)
+    const rowSlices = [];
+    if (numRows === 1 || visibleCards.length <= maxPerRow) {
+      rowSlices.push({ rowIdx: numRows === 2 ? 1 : 0, cards: visibleCards, offsetInVisible: 0 });
+    } else {
+      const row0Count = Math.min(maxPerRow, Math.ceil(visibleCards.length / 2));
+      rowSlices.push({ rowIdx: 0, cards: visibleCards.slice(0, row0Count), offsetInVisible: 0 });
+      rowSlices.push({ rowIdx: 1, cards: visibleCards.slice(row0Count), offsetInVisible: row0Count });
+    }
 
-    const items = visibleCards.map((card, i) => {
-      const handIndex = startIdx + i;
-      const isPlayable = isViewerTurn && playableSet.has(card.id);
-      const isHovered = this.hoverHandIndex === handIndex;
-      const isFocused = this.showFocusRing && this.selectedCardIndex === handIndex;
-      const isActiveFocus = isHovered || isFocused;
-      const isNewlyDrawn = this.newlyDrawnCardId === card.id && now < this.newlyDrawnUntil;
-      const isDimmed = !isViewerTurn || !isPlayable;
+    const frontBaseY = this.height - cardH - bottomInset;
+    const topRowY = frontBaseY - (rowSlices.length > 1 ? rowGapY : 0);
+    const items = [];
+    let minRowX = this.width;
+    let maxRowRight = 0;
+    let representativeStepX = minStep;
 
-      let lift = 0;
-      if (isPlayable) {
-        if (isActiveFocus) {
-          lift = isMobile ? 24 : isVeryCrowded ? 38 : isCrowded ? 28 : 18;
-        } else {
-          lift = isMobile ? (isCrowded ? 18 : 10) : isVeryCrowded ? 28 : isCrowded ? 19 : 9;
+    const slideShiftX = this.handScrollSlidePx + this.handDragOffsetPx;
+
+    for (const slice of rowSlices) {
+      const rCards = slice.cards;
+      if (!rCards.length) continue;
+      const stepX =
+        rCards.length <= 1
+          ? 0
+          : Math.min(cardW + 8, Math.max(minStep, (rowAvailW - cardW) / (rCards.length - 1)));
+      if (stepX > 0) representativeStepX = stepX;
+      const rowW = cardW + stepX * Math.max(0, rCards.length - 1);
+      const rowStartX = (this.width - rowW) / 2;
+      const rowY = slice.rowIdx === 0 && rowSlices.length > 1 ? topRowY : frontBaseY;
+
+      minRowX = Math.min(minRowX, rowStartX);
+      maxRowRight = Math.max(maxRowRight, rowStartX + rowW);
+
+      rCards.forEach((card, j) => {
+        const handIndex = startIdx + slice.offsetInVisible + j;
+        const isPlayable = isViewerTurn && playableSet.has(card.id);
+        const isHovered = !isMobile && this.hoverHandIndex === handIndex;
+        const isTouchPeek = this.touchPeekIndex === handIndex;
+        const isFocused = this.showFocusRing && this.selectedCardIndex === handIndex;
+        const isActiveFocus = isHovered || isFocused || isTouchPeek;
+        const isNewlyDrawn = this.newlyDrawnCardId === card.id && now < this.newlyDrawnUntil;
+        const isDimmed = !isViewerTurn || !isPlayable;
+
+        let lift = 0;
+        if (isPlayable) {
+          lift = isActiveFocus ? (isCompactLandscape ? 14 : 18) : isCompactLandscape ? 7 : isMobile ? 8 : 11;
+        } else if (isActiveFocus) {
+          lift = isTouchPeek ? 16 : 10;
+        } else if (isNewlyDrawn) {
+          lift = 6;
         }
-      } else if (isNewlyDrawn && !isVeryCrowded) {
-        lift = 10;
-      } else if (isActiveFocus && isCrowded && !isViewerTurn) {
-        lift = 14;
+
+        const cx = rowStartX + j * stepX + slideShiftX;
+        const cy = rowY - lift;
+
+        items.push({
+          rowIdx: slice.rowIdx,
+          card,
+          handIndex,
+          isPlayable,
+          isActiveFocus,
+          isTouchPeek,
+          isNewlyDrawn,
+          isDimmed,
+          lift,
+          cx,
+          cy
+        });
+      });
+    }
+
+    this.handStepPx = Math.max(18, representativeStepX);
+    this.handAreaBox = {
+      x: Math.max(0, minRowX - 18),
+      y: Math.max(0, topRowY - 22),
+      w: Math.min(this.width, maxRowRight - minRowX + 36),
+      h: Math.min(this.height, cardH + (rowSlices.length > 1 ? rowGapY : 0) + 32)
+    };
+
+    // Paint strictly in natural row-and-left-to-right order so playable cards NEVER bury neighbors' corners
+    let focusedOverlayItem = null;
+    let draggedOverlayItem = null;
+    const draggedId = this.activeDraggedCard?.cardId;
+    const returningId = this.dragReturnCard?.cardId;
+
+    for (const it of items) {
+      if (it.card.id === draggedId || it.card.id === returningId) {
+        draggedOverlayItem = it;
+        continue;
       }
-
-      const cx = startX + i * stepX;
-      const cy = baseY - lift;
-
-      // Layer 0: dimmed/base cards, Layer 1: popped-up playable cards when crowded, Layer 2: hovered/focused card on top
-      let layer = 0;
-      if (isCrowded && isPlayable) {
-        layer = 1;
+      if (it.isActiveFocus && (!isMobile || it.isTouchPeek)) {
+        focusedOverlayItem = it;
       }
-      if (isActiveFocus && (isPlayable || (isCrowded && !isViewerTurn))) {
-        layer = 2;
-      }
-
-      return {
-        i,
-        card,
-        handIndex,
-        isPlayable,
-        isActiveFocus,
-        isNewlyDrawn,
-        isDimmed,
-        lift,
-        rot: 0,
-        cx,
-        cy,
-        layer
-      };
-    });
-
-    // Paint strictly in layer order (base -> playable pop-ups -> hovered/focused) so playable cards emerge clearly above dense stacks
-    const paintOrder = [
-      ...items.filter((it) => it.layer === 0),
-      ...items.filter((it) => it.layer === 1),
-      ...items.filter((it) => it.layer === 2)
-    ];
-
-    for (const it of paintOrder) {
       this.lastHandCardPositions.set(it.card.id, { x: it.cx, y: it.cy, w: cardW, h: cardH });
 
       drawUnoCardFace(ctx, it.card, it.cx, it.cy, cardW, cardH, {
@@ -2464,7 +2715,7 @@ export class UnoTableCanvas {
         ctx.stroke();
       }
 
-      // Push card hitbox in paint order; _hitTestHand scans in reverse
+      // Push card hitbox in exact paint order; _hitTestHand scans in reverse
       this.handHitBoxes.push({
         handIndex: it.handIndex,
         card: it.card,
@@ -2472,9 +2723,60 @@ export class UnoTableCanvas {
         x: it.cx,
         y: it.cy,
         w: cardW,
-        h: cardH + it.lift
+        h: cardH
       });
     }
+
+    // Repaint only actively desktop-hovered / touch-peeked / keyboard-focused single card on top for crystal inspection
+    if (focusedOverlayItem) {
+      const it = focusedOverlayItem;
+      drawUnoCardFace(ctx, it.card, it.cx, it.cy, cardW, cardH, {
+        playable: it.isPlayable,
+        isViewerTurn,
+        selected: true,
+        dimmed: it.isDimmed,
+        enable07Rules: Boolean(state.config?.enable07Rules),
+        dpr: this.dpr
+      });
+      this.handHitBoxes.push({
+        handIndex: it.handIndex,
+        card: it.card,
+        playable: it.isPlayable,
+        x: it.cx,
+        y: it.cy,
+        w: cardW,
+        h: cardH
+      });
+    }
+
+    // Render pulled/dragged or snapping-back card floating above hand & table
+    if (draggedOverlayItem) {
+      const it = draggedOverlayItem;
+      const offX = this.activeDraggedCard ? this.activeDraggedCard.dragX : this.dragReturnCard.offsetX;
+      const offY = this.activeDraggedCard ? this.activeDraggedCard.dragY : this.dragReturnCard.offsetY;
+      const scale = this.activeDraggedCard ? (this.activeDraggedCard.readyToDrop ? 1.12 : 1.07) : 1.02;
+      const dx = it.cx + offX;
+      const dy = it.cy + offY;
+      this.lastHandCardPositions.set(it.card.id, { x: dx, y: dy, w: cardW, h: cardH });
+      ctx.save();
+      ctx.translate(dx + cardW / 2, dy + cardH / 2);
+      ctx.scale(scale, scale);
+      drawUnoCardFace(ctx, it.card, -cardW / 2, -cardH / 2, cardW, cardH, {
+        playable: it.isPlayable,
+        isViewerTurn,
+        selected: true,
+        dimmed: !it.isPlayable && isViewerTurn,
+        enable07Rules: Boolean(state.config?.enable07Rules),
+        dpr: this.dpr
+      });
+      ctx.restore();
+    }
+
+    const baseY = topRowY;
+    const totalFanW = Math.max(cardW, maxRowRight - minRowX);
+    const startX = minRowX;
+    const isCrowded = useMultiRow || (visibleCards.length > 1 && representativeStepX < cardW * 0.72);
+    const isVeryCrowded = useMultiRow && visibleCards.length >= 24;
 
     // Viewer hand swap/pass highlight banner & glow frame so card swaps are unmistakable
     if (this.viewerHandSwapFlashUntil > now && items.length > 0) {
@@ -2486,7 +2788,7 @@ export class UnoTableCanvas {
       const frameX = Math.max(8, startX - padX);
       const frameW = Math.min(this.width - 16, totalFanW + padX * 2);
       const frameY = baseY - padY;
-      const frameH = cardH + padY * 2;
+      const frameH = (rowSlices.length > 1 ? rowGapY : 0) + cardH + padY * 2;
 
       ctx.save();
       ctx.globalAlpha = flashAlpha;
@@ -2504,7 +2806,7 @@ export class UnoTableCanvas {
         const pw = Math.min(this.width - 28, Math.max(170, lw + 32));
         const ph = 26;
         const px = this.width / 2 - pw / 2;
-        const py = baseY - (isVeryCrowded ? 60 : isCrowded ? 52 : 38);
+        const py = baseY - (isVeryCrowded ? 42 : isCrowded ? 36 : 30);
         drawRoundedRect(ctx, px, py, pw, ph, 999);
         ctx.fillStyle = 'rgba(20, 48, 72, 0.96)';
         ctx.fill();
@@ -2520,7 +2822,6 @@ export class UnoTableCanvas {
     }
 
     // Viewer seat feedback badge (e.g. +1 AMBIL KARTU / UNO! / DI-SKIP!) just above viewer hand
-    // Skip duplicate badge while the dedicated Swap/Pass viewer hand banner is active
     const rawViewerEff = this.viewerHandSwapFlashUntil > now ? null : this.seatEffects.get(this.viewerId);
     const viewerEff = rawViewerEff && now >= rawViewerEff.startTime ? rawViewerEff : null;
     if (viewerEff) {
@@ -2535,7 +2836,7 @@ export class UnoTableCanvas {
       const tw = ctx.measureText(viewerEff.label).width;
       const bw = Math.max(104, tw + 26);
       const bh = 25;
-      ctx.translate(this.width / 2, baseY - (isVeryCrowded ? 52 : isCrowded ? 42 : 24));
+      ctx.translate(this.width / 2, baseY - (isVeryCrowded ? 34 : isCrowded ? 28 : 22));
       ctx.scale(pop, pop);
       drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, 999);
       ctx.fillStyle = viewerEff.bg;
@@ -2551,40 +2852,65 @@ export class UnoTableCanvas {
     }
 
     if (needScroll) {
-      const btnSize = 44;
-      const btnY = baseY + cardH / 2 - btnSize / 2;
+      const btnSize = isCompactLandscape ? 36 : 42;
+      const groupMidY = (topRowY + frontBaseY + cardH) / 2;
+      const btnY = groupMidY - btnSize / 2;
+      const hasLeftPlayable =
+        isViewerTurn && hand.slice(0, startIdx).some((c) => playableSet.has(c.id));
+      const hasRightPlayable =
+        isViewerTurn && hand.slice(startIdx + visibleCount).some((c) => playableSet.has(c.id));
 
       if (startIdx > 0) {
-        const lx = Math.max(8, startX - btnSize - 10);
+        const lx = Math.max(6, startX - btnSize - 8);
         this.scrollLeftBox = { x: lx, y: btnY, w: btnSize, h: btnSize };
         drawRoundedRect(ctx, lx, btnY, btnSize, btnSize, 12);
-        ctx.fillStyle = '#3A2415';
+        ctx.fillStyle = hasLeftPlayable ? '#683E10' : '#3A2415';
         ctx.fill();
-        ctx.strokeStyle = '#F5B83D';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = hasLeftPlayable ? '#FFE27A' : '#F5B83D';
+        ctx.lineWidth = hasLeftPlayable ? 2.6 : 2;
         ctx.stroke();
         ctx.fillStyle = '#FFF7E4';
-        ctx.font = '800 20px "Baloo 2", sans-serif';
+        ctx.font = '800 19px "Baloo 2", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('<', lx + btnSize / 2, btnY + btnSize / 2 + 1);
       }
 
       if (startIdx + visibleCount < hand.length) {
-        const rx = Math.min(this.width - btnSize - 8, startX + totalFanW + 10);
+        const rx = Math.min(this.width - btnSize - 6, maxRowRight + 8);
         this.scrollRightBox = { x: rx, y: btnY, w: btnSize, h: btnSize };
         drawRoundedRect(ctx, rx, btnY, btnSize, btnSize, 12);
-        ctx.fillStyle = '#3A2415';
+        ctx.fillStyle = hasRightPlayable ? '#683E10' : '#3A2415';
         ctx.fill();
-        ctx.strokeStyle = '#F5B83D';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = hasRightPlayable ? '#FFE27A' : '#F5B83D';
+        ctx.lineWidth = hasRightPlayable ? 2.6 : 2;
         ctx.stroke();
         ctx.fillStyle = '#FFF7E4';
-        ctx.font = '800 20px "Baloo 2", sans-serif';
+        ctx.font = '800 19px "Baloo 2", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('>', rx + btnSize / 2, btnY + btnSize / 2 + 1);
       }
+
+      // Page pill showing exact visible range & off-page playable cue
+      const rangeText = `${startIdx + 1}-${startIdx + visibleCount} / ${hand.length} kartu`;
+      ctx.save();
+      ctx.font = isCompactLandscape ? '800 10px "Nunito", sans-serif' : '800 11px "Nunito", sans-serif';
+      const rw = ctx.measureText(rangeText).width + 20;
+      const rh = 20;
+      const rpx = this.width / 2 - rw / 2;
+      const rpy = topRowY - rh - 6;
+      drawRoundedRect(ctx, rpx, rpy, rw, rh, 999);
+      ctx.fillStyle = 'rgba(28, 17, 9, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(245, 184, 61, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#FFE4A3';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(rangeText, this.width / 2, rpy + rh / 2 + 0.5);
+      ctx.restore();
     }
   }
 
@@ -2732,7 +3058,8 @@ export class UnoTableCanvas {
       let tailDir = 'down';
       if (anchor.isViewer) {
         bx = metrics.isMobile ? metrics.centerX : Math.max(138, metrics.centerX - 110);
-        by = this.height - metrics.handCardH - (metrics.isCompactLandscape ? 32 : metrics.isMobile ? 46 : 56);
+        const handTop = this.handAreaBox ? this.handAreaBox.y : this.height - metrics.handCardH;
+        by = Math.max(54, handTop - (metrics.isCompactLandscape ? 26 : metrics.isMobile ? 38 : 48));
         tailDir = 'down';
       } else if (anchor.slot === 'top' || anchor.slot === 'top_left' || anchor.slot === 'top_right') {
         bx = anchor.x;
@@ -2901,9 +3228,10 @@ export class UnoTableCanvas {
     const boxW = Math.max(metrics.isCompactLandscape ? 210 : metrics.isMobile ? 245 : 330, cardsW + 28);
     const boxH = ch + (metrics.isCompactLandscape ? 28 : 38);
     const bx = Math.max(12, Math.min(this.width - boxW - 12, metrics.centerX - boxW / 2));
+    const handLimitY = (this.handAreaBox ? this.handAreaBox.y : this.height - metrics.handCardH) - boxH - 10;
     const rawBy = metrics.isCompactLandscape
-      ? Math.min(this.height - metrics.handCardH - boxH - 12, metrics.centerY + metrics.centerCardH * 0.44)
-      : metrics.centerY + metrics.centerCardH * 0.66;
+      ? Math.min(handLimitY, metrics.centerY + metrics.centerCardH * 0.44)
+      : Math.min(handLimitY, metrics.centerY + metrics.centerCardH * 0.66);
     const by = Math.max(metrics.isCompactLandscape ? 42 : 84, rawBy);
 
     ctx.save();
@@ -3465,6 +3793,9 @@ export class UnoTableCanvas {
     this.canvas.removeEventListener('pointermove', this._onPointerMove);
     this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('pointerup', this._onPointerUp);
+    this.canvas.removeEventListener('pointercancel', this._onPointerUp);
+    this.canvas.removeEventListener('wheel', this._onWheel);
     this.canvas.removeEventListener('keydown', this._onKeyDown);
     this.canvas.removeEventListener('focus', this._onFocus);
     this.canvas.removeEventListener('blur', this._onBlur);

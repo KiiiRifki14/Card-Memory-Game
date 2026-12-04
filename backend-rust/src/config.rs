@@ -6,6 +6,8 @@ pub struct AppConfig {
     pub port: u16,
     pub max_rooms: usize,
     pub max_listeners_per_room: usize,
+    pub max_ws_connections: usize,
+    pub max_ws_per_ip: usize,
     pub max_ws_message_bytes: usize,
     pub grace_period_secs: u64,
     pub room_idle_ttl_secs: u64,
@@ -31,6 +33,18 @@ impl AppConfig {
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&v| v > 0)
             .unwrap_or(12);
+
+        let max_ws_connections = env::var("MAX_WS_CONNECTIONS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(1000);
+
+        let max_ws_per_ip = env::var("MAX_WS_PER_IP")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(24);
 
         let max_ws_message_bytes = env::var("MAX_WS_MESSAGE_BYTES")
             .ok()
@@ -70,6 +84,8 @@ impl AppConfig {
             port,
             max_rooms,
             max_listeners_per_room,
+            max_ws_connections,
+            max_ws_per_ip,
             max_ws_message_bytes,
             grace_period_secs,
             room_idle_ttl_secs,

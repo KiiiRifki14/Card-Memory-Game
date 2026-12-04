@@ -219,6 +219,7 @@ export class UnoOnlineClient {
     turnSeconds = 20,
     mercyLimit = 0,
     enable07Rules = false,
+    plusCardScale = 100,
     fillWithBots = false,
     visibility = 'public'
   }) {
@@ -243,6 +244,7 @@ export class UnoOnlineClient {
             turnSeconds,
             mercyLimit,
             enable07Rules,
+            plusCardScale,
             fillWithBots
           }
         },
@@ -268,6 +270,7 @@ export class UnoOnlineClient {
         turnSeconds,
         mercyLimit,
         enable07Rules,
+        plusCardScale,
         fillWithBots,
         visibility
       }
@@ -482,6 +485,7 @@ export class UnoOnlineClient {
     turnSeconds,
     mercyLimit,
     enable07Rules,
+    plusCardScale,
     fillWithBots,
     visibility
   }) {
@@ -502,6 +506,7 @@ export class UnoOnlineClient {
             turnSeconds,
             mercyLimit,
             enable07Rules,
+            plusCardScale,
             fillWithBots
           }
         },
@@ -525,6 +530,7 @@ export class UnoOnlineClient {
         turnSeconds,
         mercyLimit,
         enable07Rules,
+        plusCardScale,
         fillWithBots,
         visibility
       }

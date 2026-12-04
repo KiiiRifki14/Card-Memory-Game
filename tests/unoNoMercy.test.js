@@ -689,6 +689,47 @@ describe('UNO Online RoomManager 6-Player & Variant Presets', () => {
       assert.equal(patchRes.body.room.config.variant, 'custom');
       assert.equal(patchRes.body.room.config.mercyLimit, 40);
       assert.equal(patchRes.body.room.config.enable07Rules, false);
+
+      // Test plusCardScale over HTTP /config as well as createNoMercyDeck
+      const scalePatch = await new Promise((resolve, reject) => {
+        const req = http.request(
+          `${baseUrl}/api/uno/rooms/${code}/config`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Player-Token': createRes.body.playerToken
+            }
+          },
+          (res) => {
+            let raw = '';
+            res.on('data', (chunk) => {
+              raw += chunk;
+            });
+            res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(raw) }));
+          }
+        );
+        req.on('error', reject);
+        req.end(
+          JSON.stringify({
+            playerId: createRes.body.playerId,
+            variant: 'custom',
+            deckType: 'no_mercy',
+            plusCardScale: 50
+          })
+        );
+      });
+      assert.equal(scalePatch.status, 200);
+      assert.equal(scalePatch.body.room.config.plusCardScale, 50);
+
+      const countPlus = (scale) =>
+        createNoMercyDeck({ deckCount: 1, plusCardScale: scale }).filter(
+          (c) => getDrawCardAmount(c) > 0
+        ).length;
+      assert.equal(countPlus(100), 42);
+      assert.equal(countPlus(80), 34);
+      assert.equal(countPlus(50), 22);
+      assert.equal(countPlus(25), 11);
     } finally {
       memManager.dispose();
       unoManager.dispose();

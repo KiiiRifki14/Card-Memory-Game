@@ -89,7 +89,7 @@ export function findNextActivePlayer(players, fromIndex) {
   const len = players.length;
   for (let step = 1; step <= len; step += 1) {
     const candidate = (fromIndex + step) % len;
-    if (players[candidate] && !players[candidate].surrendered) {
+    if (players[candidate] && !players[candidate].surrendered && !players[candidate].waitingNextRound) {
       return candidate;
     }
   }
@@ -102,7 +102,7 @@ export function computeWinners(players) {
   }
   const active = [];
   players.forEach((p, idx) => {
-    if (p && !p.surrendered) {
+    if (p && !p.surrendered && !p.waitingNextRound) {
       active.push({ p, idx });
     }
   });

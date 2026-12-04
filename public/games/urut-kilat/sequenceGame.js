@@ -499,6 +499,59 @@ export class SequenceCanvasGame {
     };
   }
 
+  getSnapshot() {
+    if (this.phase === 'idle' || this.phase === 'finished' || !this.sequence.length) return null;
+    return {
+      ...this.getState(),
+      sequence: [...this.sequence]
+    };
+  }
+
+  restore(snapshot) {
+    this._clearTimers();
+    if (
+      !snapshot ||
+      typeof snapshot !== 'object' ||
+      !Array.isArray(snapshot.sequence) ||
+      snapshot.sequence.length === 0 ||
+      snapshot.phase === 'idle' ||
+      snapshot.phase === 'finished'
+    ) {
+      return false;
+    }
+
+    this.mode = snapshot.mode === 'multi' ? 'multi' : 'solo';
+    this.tileCount = [4, 6, 9].includes(Number(snapshot.tileCount)) ? Number(snapshot.tileCount) : 6;
+    this.speedMode = ['santai', 'normal', 'kilat'].includes(snapshot.speedMode) ? snapshot.speedMode : 'normal';
+    this.players = Array.isArray(snapshot.players)
+      ? snapshot.players.map((p, i) => ({
+          name: p.name || `Pemain ${i + 1}`,
+          score: Number(p.score) || 0,
+          streak: Number(p.streak) || 0,
+          bestLevel: Number(p.bestLevel) || 0,
+          surrendered: Boolean(p.surrendered)
+        }))
+      : [{ name: 'Anda', score: 0, streak: 0, bestLevel: 0, surrendered: false }];
+    this.currentTurn = Math.max(0, Math.min(this.players.length - 1, Number(snapshot.currentTurn) || 0));
+    this.sequence = snapshot.sequence.map((n) => Number(n) || 0);
+    this.inputIndex = 0;
+    this.roundLevel = Math.max(1, Number(snapshot.roundLevel) || this.sequence.length);
+    this.phase = 'showing';
+    this.bestRecord = this.mode === 'solo' ? loadSeqBest(this.tileCount) : null;
+    this.isNewBest = false;
+    this.winner = null;
+    this.winners = [];
+    this.endedBySurrender = false;
+    this.statusNote = snapshot.statusNote || 'Mengulang urutan ronde ini...';
+    this.litTile = -1;
+    this.litErrorTile = -1;
+
+    this._resize();
+    this._emit();
+    this._playSequence();
+    return true;
+  }
+
   _emit() {
     this.onStateChange?.(this.getState());
   }

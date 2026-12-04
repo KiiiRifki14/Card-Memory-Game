@@ -334,6 +334,7 @@ export class UnoLocalRunner {
     turnSeconds = 20,
     mercyLimit = 0,
     enable07Rules = false,
+    plusCardScale = 100,
     preserveWins = false
   } = {}) {
     this._clearTimers();
@@ -365,7 +366,8 @@ export class UnoLocalRunner {
         finishMode: safeFinishMode,
         turnSeconds,
         mercyLimit,
-        enable07Rules
+        enable07Rules,
+        plusCardScale
       }
     });
     startUnoRound(this.state, this.rng, { rotateDealer: false });
@@ -434,6 +436,13 @@ export class UnoLocalRunner {
     if (!this.state) return;
     this._clearTimers();
     surrenderPlayer(this.state, this.humanId);
+    this._emitAndSchedule();
+  }
+
+  restore(snapshotState) {
+    if (!snapshotState || !Array.isArray(snapshotState.players)) return;
+    this._clearTimers();
+    this.state = snapshotState;
     this._emitAndSchedule();
   }
 

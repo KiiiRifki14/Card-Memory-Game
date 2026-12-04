@@ -53,13 +53,22 @@ describe('Server Browser, Public/Private Visibility & Join Requests', () => {
       });
       assert.equal(joinedPub.room.players.length, 2);
 
-      // Private room rejects direct directory join unless invited by code (viaDirectory: false)
+      // Private room rejects ALL direct joins (both directory and by-code) unless Host approves
       assert.throws(
         () =>
           unoMgr.joinRoom({
             code: privRes.room.code,
             guestName: 'TamuPriv',
             viaDirectory: true
+          }),
+        (err) => err.statusCode === 403 && err.code === 'PRIVATE_ROOM_REQUIRES_APPROVAL'
+      );
+      assert.throws(
+        () =>
+          unoMgr.joinRoom({
+            code: privRes.room.code,
+            guestName: 'TamuCodePriv',
+            viaDirectory: false
           }),
         (err) => err.statusCode === 403 && err.code === 'PRIVATE_ROOM_REQUIRES_APPROVAL'
       );
@@ -150,7 +159,7 @@ describe('Server Browser, Public/Private Visibility & Join Requests', () => {
       });
       assert.equal(rejectedPoll.status, 'rejected');
 
-      // Pending req gets auto-rejected when host starts game
+      // Pending req stays open when host starts game if empty seats remain, and host can ACC mid-game
       const req3 = unoMgr.requestJoin({
         code: privRes.room.code,
         guestName: 'LateGuest'
@@ -171,7 +180,26 @@ describe('Server Browser, Public/Private Visibility & Join Requests', () => {
         requestId: req3.requestId,
         requestToken: req3.requestToken
       });
-      assert.equal(afterStartPoll.status, 'rejected');
+      assert.equal(afterStartPoll.status, 'pending');
+
+      // Host approves LateGuest mid-game -> joins watching until next round
+      const midAcc = unoMgr.respondJoinRequest({
+        code: privRes.room.code,
+        playerId: privRes.playerId,
+        playerToken: privRes.playerToken,
+        requestId: req3.requestId,
+        accept: true
+      });
+      const lateSeat = midAcc.players.find((p) => p.name === 'LateGuest');
+      assert.ok(lateSeat);
+      assert.equal(lateSeat.waitingNextRound, true);
+
+      const midAccPoll = unoMgr.getJoinRequestStatus({
+        code: privRes.room.code,
+        requestId: req3.requestId,
+        requestToken: req3.requestToken
+      });
+      assert.equal(midAccPoll.status, 'approved');
 
       // Listed directory now shows privRes as playing
       const playingList = unoMgr.listRooms();
@@ -232,12 +260,17 @@ describe('Server Browser, Public/Private Visibility & Join Requests', () => {
       assert.equal(unoList.data.rooms[0].code, createUno.data.room.code);
       assert.equal(unoList.data.rooms[0].visibility, 'public');
 
-      // Direct directory join on private Meja Memori room blocked
+      // Direct joins (directory & code) on private Meja Memori room blocked
       const directAttempt = await httpJson(baseUrl, `/api/rooms/${memCode}/join`, {
         method: 'POST',
         body: { guestName: 'IllegalDirect', viaDirectory: true }
       });
       assert.equal(directAttempt.status, 403);
+      const codeAttempt = await httpJson(baseUrl, `/api/rooms/${memCode}/join`, {
+        method: 'POST',
+        body: { guestName: 'IllegalByCode', viaDirectory: false }
+      });
+      assert.equal(codeAttempt.status, 403);
 
       // Request join + cancel flow
       const reqCancel = await httpJson(baseUrl, `/api/rooms/${memCode}/request-join`, {

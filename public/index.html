@@ -11,7 +11,7 @@
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/styles.css?v=35" />
+  <link rel="stylesheet" href="/styles.css?v=37" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -1016,22 +1016,22 @@
                   <input
                     type="text"
                     id="input-p1-name"
-                    maxlength="24"
+                    maxlength="8"
                     placeholder="Nama Anda"
                     autocomplete="off"
                   />
                 </div>
                 <div class="field player-field is-p2" id="field-p2-wrap" hidden>
                   <label for="input-p2-name">Pemain 2 (P2)</label>
-                  <input type="text" id="input-p2-name" maxlength="24" placeholder="Pemain 2" autocomplete="off" />
+                  <input type="text" id="input-p2-name" maxlength="8" placeholder="Pemain 2" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p3" id="field-p3-wrap" hidden>
                   <label for="input-p3-name">Pemain 3 (P3)</label>
-                  <input type="text" id="input-p3-name" maxlength="24" placeholder="Pemain 3" autocomplete="off" />
+                  <input type="text" id="input-p3-name" maxlength="8" placeholder="Pemain 3" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p4" id="field-p4-wrap" hidden>
                   <label for="input-p4-name">Pemain 4 (P4)</label>
-                  <input type="text" id="input-p4-name" maxlength="24" placeholder="Pemain 4" autocomplete="off" />
+                  <input type="text" id="input-p4-name" maxlength="8" placeholder="Pemain 4" autocomplete="off" />
                 </div>
               </div>
 
@@ -1077,7 +1077,7 @@
 
                 <div class="field">
                   <label for="input-host-name">Nama Anda (Host P1)</label>
-                  <input type="text" id="input-host-name" maxlength="24" placeholder="Nama Host" autocomplete="off" />
+                  <input type="text" id="input-host-name" maxlength="8" placeholder="Nama Host" autocomplete="off" />
                 </div>
 
                 <div class="player-count-row">
@@ -1100,7 +1100,7 @@
                 </div>
 
                 <div class="form-actions">
-                  <button type="submit" id="create-room-btn" class="btn btn-brass btn-wide btn-lg">
+                  <button type="submit" id="create-room-btn" class="btn btn-create-room btn-wide btn-lg">
                     Buat Room &amp; Dapatkan Kode
                   </button>
                 </div>
@@ -1231,7 +1231,7 @@
             <form id="join-room-form" class="join-room-form-body">
               <div class="field">
                 <label for="input-guest-name">Nama Tampilan Anda</label>
-                <input type="text" id="input-guest-name" maxlength="24" placeholder="Contoh: Budi" autocomplete="off" />
+                <input type="text" id="input-guest-name" maxlength="8" placeholder="Contoh: Budi" autocomplete="off" />
               </div>
 
               <div class="field">
@@ -1257,6 +1257,14 @@
                 Buat Room Online Baru
               </button>
             </div>
+
+            <div id="mem-join-wait-card" class="request-wait-banner is-inline-join" hidden>
+              <div>
+                <strong>Menunggu ACC Host...</strong>
+                <span id="mem-join-wait-detail">Permintaan masuk dikirim.</span>
+              </div>
+              <button type="button" id="mem-join-cancel-btn" class="btn btn-wood-quiet btn-compact">Batalkan</button>
+            </div>
           </div>
         </div>
 
@@ -1276,7 +1284,7 @@
 
             <div class="field browse-name-field">
               <label for="mem-browse-guest-name">Nama Tampilan Anda</label>
-              <input type="text" id="mem-browse-guest-name" maxlength="24" placeholder="Contoh: Budi" autocomplete="off" />
+              <input type="text" id="mem-browse-guest-name" maxlength="8" placeholder="Contoh: Budi" autocomplete="off" />
             </div>
 
             <div id="mem-request-wait-card" class="request-wait-banner" hidden>
@@ -1330,6 +1338,14 @@
               </div>
             </div>
 
+            <div id="lobby-spectate-banner" class="uno-lobby-spectate-banner" hidden>
+              <div>
+                <strong>Pertandingan sedang berjalan</strong>
+                <p>Anda tetap di room ini. Tonton pemain lain kapan saja.</p>
+              </div>
+              <button type="button" id="lobby-spectate-btn" class="btn btn-spectate-lobby btn-compact">Tonton Pertandingan</button>
+            </div>
+
             <div id="lobby-join-requests-wrap" class="lobby-requests-box" hidden>
               <div class="lobby-requests-head">
                 <strong>Permintaan Masuk (<span id="lobby-requests-count">0</span>)</strong>
@@ -1341,7 +1357,7 @@
             <div id="lobby-players-grid" class="lobby-players"></div>
 
             <div class="lobby-actions">
-              <button type="button" id="lobby-leave-btn" class="btn btn-wood-outline">Keluar Room</button>
+              <button type="button" id="lobby-leave-btn" class="btn btn-leave-room">Keluar Room</button>
               <div class="lobby-start-wrap">
                 <span id="lobby-wait-note" class="wait-note">Bagikan kode atau link ke teman.</span>
                 <button type="button" id="lobby-start-btn" class="btn btn-brass" disabled>
@@ -1556,6 +1572,7 @@
           <div id="table-callout" class="table-callout" role="status" aria-live="polite" hidden>
             <span id="table-callout-text"></span>
           </div>
+          <div id="mem-play-join-req-bar" class="play-join-req-bar" role="region" aria-label="Permintaan masuk pemain" hidden></div>
         </div>
 
         <div class="play-dock" id="play-dock">
@@ -1637,19 +1654,19 @@
               <div id="seq-names-grid" class="fields-grid-players is-single">
                 <div class="field player-field is-p1">
                   <label for="seq-p1-name" id="seq-label-p1">Nama Pemain</label>
-                  <input type="text" id="seq-p1-name" maxlength="24" placeholder="Nama Anda" autocomplete="off" />
+                  <input type="text" id="seq-p1-name" maxlength="8" placeholder="Nama Anda" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p2" id="seq-p2-wrap" hidden>
                   <label for="seq-p2-name">Pemain 2 (P2)</label>
-                  <input type="text" id="seq-p2-name" maxlength="24" placeholder="Pemain 2" autocomplete="off" />
+                  <input type="text" id="seq-p2-name" maxlength="8" placeholder="Pemain 2" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p3" id="seq-p3-wrap" hidden>
                   <label for="seq-p3-name">Pemain 3 (P3)</label>
-                  <input type="text" id="seq-p3-name" maxlength="24" placeholder="Pemain 3" autocomplete="off" />
+                  <input type="text" id="seq-p3-name" maxlength="8" placeholder="Pemain 3" autocomplete="off" />
                 </div>
                 <div class="field player-field is-p4" id="seq-p4-wrap" hidden>
                   <label for="seq-p4-name">Pemain 4 (P4)</label>
-                  <input type="text" id="seq-p4-name" maxlength="24" placeholder="Pemain 4" autocomplete="off" />
+                  <input type="text" id="seq-p4-name" maxlength="8" placeholder="Pemain 4" autocomplete="off" />
                 </div>
               </div>
 
@@ -1866,7 +1883,7 @@
 
               <div class="field player-field is-p1">
                 <label for="uno-input-p1-name">Nama Anda (P1)</label>
-                <input type="text" id="uno-input-p1-name" maxlength="24" placeholder="Nama Anda" autocomplete="off" />
+                <input type="text" id="uno-input-p1-name" maxlength="8" placeholder="Nama Anda" autocomplete="off" />
               </div>
 
               <div class="match-ticket">
@@ -1924,7 +1941,7 @@
 
                 <div class="field">
                   <label for="uno-input-host-name">Nama Anda (Host)</label>
-                  <input type="text" id="uno-input-host-name" maxlength="24" placeholder="Nama Host" autocomplete="off" />
+                  <input type="text" id="uno-input-host-name" maxlength="8" placeholder="Nama Host" autocomplete="off" />
                 </div>
 
                 <div class="player-count-row">
@@ -1935,15 +1952,9 @@
                   </div>
                 </div>
 
-                <div class="skill-toggle-row config-subcard is-skill-card">
-                  <div>
-                    <strong class="block-label">Isi Kursi Kosong dengan Bot</strong>
-                    <span class="block-hint">Jika aktif, Anda bisa langsung mulai meski room belum penuh</span>
-                  </div>
-                  <button type="button" id="uno-bots-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
-                    Bot: Mati
-                  </button>
-                </div>
+                <p class="switch-mode-note" style="color:#F2E2C9;text-align:left;">
+                  Varian, aturan meja, dan opsi Bot diatur oleh Host di <strong>Lobi</strong> setelah room dibuat.
+                </p>
 
                 <div class="match-ticket">
                   <div class="ticket-row">
@@ -1952,12 +1963,12 @@
                   </div>
                   <div class="ticket-row">
                     <span>Aturan Meja</span>
-                    <strong id="uno-create-summary">Quick Match &middot; +4 Challenge &middot; Tumpuk Mati</strong>
+                    <strong id="uno-create-summary">Diatur Host di Lobi</strong>
                   </div>
                 </div>
 
                 <div class="form-actions">
-                  <button type="submit" id="uno-create-room-btn" class="btn btn-brass btn-wide btn-lg">
+                  <button type="submit" id="uno-create-room-btn" class="btn btn-create-room btn-wide btn-lg">
                     Buat Room UNO &amp; Dapatkan Kode
                   </button>
                 </div>
@@ -1990,6 +2001,9 @@
                   <span>Atur Bebas</span>
                 </button>
               </div>
+            </div>
+            <div class="uno-lock-notice" id="uno-lock-notice" hidden>
+              <span><strong>Aturan resmi dikunci.</strong> Pilih <strong>Kustom</strong> untuk mengubah aturan sendiri.</span>
             </div>
 
             <div id="uno-hand-card" class="config-subcard is-span-2">
@@ -2044,6 +2058,31 @@
                 <button type="button" class="count-pill" data-deck="no_mercy">
                   <strong>No Mercy</strong>
                   <span>174 Kartu</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="uno-plus-scale-card" class="config-subcard uno-plus-scale-card is-span-2" hidden>
+              <div class="block-head">
+                <label class="block-label">Kurangi Kartu Plus (+2/+4/+6/+8/+10/+15/+25)</label>
+                <span id="uno-plus-scale-summary" class="block-hint is-pill">Normal (100%)</span>
+              </div>
+              <div id="uno-plus-scale-grid" class="preset-grid cols-4" role="group" aria-label="Jumlah kartu plus UNO">
+                <button type="button" class="count-pill is-selected" data-plus-scale="100">
+                  <strong>Normal</strong>
+                  <span>100% Penuh</span>
+                </button>
+                <button type="button" class="count-pill" data-plus-scale="80">
+                  <strong>-20%</strong>
+                  <span>Lebih Ringan</span>
+                </button>
+                <button type="button" class="count-pill" data-plus-scale="50">
+                  <strong>-50%</strong>
+                  <span>Setengah</span>
+                </button>
+                <button type="button" class="count-pill" data-plus-scale="25">
+                  <strong>-75%</strong>
+                  <span>Minimalis</span>
                 </button>
               </div>
             </div>
@@ -2188,7 +2227,7 @@
             <form id="uno-join-form" class="join-room-form-body">
               <div class="field">
                 <label for="uno-input-guest-name">Nama Tampilan Anda</label>
-                <input type="text" id="uno-input-guest-name" maxlength="24" placeholder="Contoh: Raka" autocomplete="off" />
+                <input type="text" id="uno-input-guest-name" maxlength="8" placeholder="Contoh: Raka" autocomplete="off" />
               </div>
 
               <div class="field">
@@ -2204,6 +2243,14 @@
             <div class="join-room-foot">
               <span>Belum punya kode room?</span>
               <button type="button" id="uno-switch-to-create-btn" class="btn-link">Buat Room UNO Baru</button>
+            </div>
+
+            <div id="uno-join-wait-card" class="request-wait-banner is-inline-join" hidden>
+              <div>
+                <strong>Menunggu ACC Host...</strong>
+                <span id="uno-join-wait-detail">Permintaan masuk dikirim.</span>
+              </div>
+              <button type="button" id="uno-join-cancel-btn" class="btn btn-wood-quiet btn-compact">Batalkan</button>
             </div>
           </div>
         </div>
@@ -2223,7 +2270,7 @@
 
             <div class="field browse-name-field">
               <label for="uno-browse-guest-name">Nama Tampilan Anda</label>
-              <input type="text" id="uno-browse-guest-name" maxlength="24" placeholder="Contoh: Raka" autocomplete="off" />
+              <input type="text" id="uno-browse-guest-name" maxlength="8" placeholder="Contoh: Raka" autocomplete="off" />
             </div>
 
             <div id="uno-request-wait-card" class="request-wait-banner" hidden>
@@ -2314,10 +2361,22 @@
               <div id="uno-lobby-join-requests-list" class="lobby-requests-list"></div>
             </div>
 
+            <div id="uno-lobby-spectate-banner" class="uno-lobby-spectate-banner" hidden>
+              <div>
+                <strong>Pertandingan sedang berjalan</strong>
+                <p>Anda tetap di room ini. Tonton pemain lain kapan saja.</p>
+              </div>
+              <button type="button" id="uno-lobby-spectate-btn" class="btn btn-spectate-lobby btn-compact">Tonton Pertandingan</button>
+            </div>
+
+            <button type="button" id="uno-lobby-mobile-settings-btn" class="btn btn-compact uno-lobby-mobile-settings-btn">
+              &#9881; Pengaturan Meja
+            </button>
+
             <div id="uno-lobby-players" class="lobby-players"></div>
 
             <div class="lobby-actions">
-              <button type="button" id="uno-lobby-leave-btn" class="btn btn-wood-outline">Keluar Room</button>
+              <button type="button" id="uno-lobby-leave-btn" class="btn btn-leave-room">Keluar Room</button>
               <div class="lobby-start-wrap">
                 <span id="uno-lobby-wait-note" class="wait-note">Menunggu pemain...</span>
                 <button type="button" id="uno-lobby-ready-btn" class="btn btn-forest" hidden>
@@ -2330,10 +2389,15 @@
             </div>
           </div>
 
-          <div class="pane pane-config is-uno-compact">
+          <div class="uno-lobby-config-backdrop" id="uno-lobby-config-backdrop"></div>
+          <div id="uno-lobby-config-pane" class="pane pane-config is-uno-compact">
+            <div class="uno-lobby-config-modal-head">
+              <strong>Varian Permainan UNO</strong>
+              <button type="button" id="uno-lobby-config-close-btn" class="btn btn-linen-outline btn-compact">Tutup</button>
+            </div>
             <div class="config-subcard is-featured is-span-2">
               <div class="block-head">
-                <label class="block-label">Varian Permainan</label>
+                <label class="block-label">Varian Permainan UNO</label>
                 <span id="uno-lobby-variant-hint" class="block-hint is-pill">UNO Klasik</span>
               </div>
               <div id="uno-lobby-variant-grid" class="uno-variant-grid" role="group" aria-label="Varian permainan room UNO">
@@ -2341,6 +2405,18 @@
                 <button type="button" class="count-pill uno-variant-pill is-mercy" data-variant="no_mercy">No Mercy</button>
                 <button type="button" class="count-pill uno-variant-pill" data-variant="custom">Kustom</button>
               </div>
+              <div class="uno-variant-bots-row">
+                <div class="uno-variant-bots-copy">
+                  <strong class="block-label">Isi Kursi Kosong dengan Bot</strong>
+                  <span class="block-hint">Host bisa mulai cepat bersama Bot</span>
+                </div>
+                <button type="button" id="uno-lobby-bots-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
+                  Bot: Mati
+                </button>
+              </div>
+            </div>
+            <div class="uno-lock-notice" id="uno-lobby-lock-notice" hidden>
+              <span><strong>Aturan resmi dikunci.</strong> Pilih <strong>Kustom</strong> untuk mengubah aturan sendiri.</span>
             </div>
 
             <div class="config-subcard is-span-2">
@@ -2374,6 +2450,19 @@
                 <button type="button" class="count-pill" data-deck="classic">Klasik (108)</button>
                 <button type="button" class="count-pill" data-deck="extreme">Ekstrem (227)</button>
                 <button type="button" class="count-pill" data-deck="no_mercy">No Mercy (174)</button>
+              </div>
+            </div>
+
+            <div id="uno-lobby-plus-scale-card" class="config-subcard uno-plus-scale-card is-span-2" hidden>
+              <div class="block-head">
+                <label class="block-label">Kurangi Kartu Plus (+)</label>
+                <span id="uno-lobby-plus-scale-summary" class="block-hint is-pill">Normal (100%)</span>
+              </div>
+              <div id="uno-lobby-plus-scale-grid" class="preset-grid cols-4" role="group" aria-label="Kurangi kartu plus UNO room">
+                <button type="button" class="count-pill is-selected" data-plus-scale="100">Normal</button>
+                <button type="button" class="count-pill" data-plus-scale="80">-20%</button>
+                <button type="button" class="count-pill" data-plus-scale="50">-50%</button>
+                <button type="button" class="count-pill" data-plus-scale="25">-75%</button>
               </div>
             </div>
 
@@ -2462,15 +2551,6 @@
               </button>
             </div>
 
-            <div class="skill-toggle-row config-subcard is-skill-card">
-              <div>
-                <strong class="block-label">Isi Kursi dengan Bot</strong>
-                <span class="block-hint">Mulai cepat bersama Bot</span>
-              </div>
-              <button type="button" id="uno-lobby-bots-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
-                Bot: Mati
-              </button>
-            </div>
           </div>
         </div>
       </section>
@@ -2549,6 +2629,7 @@
           <div id="uno-callout" class="table-callout" role="status" aria-live="polite" hidden>
             <span id="uno-callout-text"></span>
           </div>
+          <div id="uno-play-join-req-bar" class="play-join-req-bar" role="region" aria-label="Permintaan masuk UNO" hidden></div>
 
           <div class="uno-bottom-left-hud">
             <div id="uno-viewer-profile" class="uno-viewer-profile is-p1" aria-label="Profil Anda">
@@ -2682,18 +2763,151 @@
 
     <!-- RULES MODAL -->
     <div id="rules-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-heading" hidden>
-      <div class="modal-card modal-sm">
+      <div class="modal-card rules-modal-card">
         <div class="rules-head">
-          <h2 id="rules-heading">Aturan Permainan</h2>
+          <h2 id="rules-heading">Buku Aturan Permainan</h2>
           <button type="button" id="rules-close-btn" class="btn btn-linen-outline btn-compact">Tutup</button>
         </div>
-        <ul class="rules-list">
-          <li><strong>Meja Memori (Intip &amp; Waktu Jawab):</strong> Kartu terbuka selama durasi intip awal, lalu tiap giliran memiliki batas waktu berpikir yang langsung direset penuh saat tebakan benar.</li>
-          <li><strong>UNO Klasik &amp; No Mercy (2-6 Pemain):</strong> Pilih mode Klasik (108 kartu), No Mercy (174 kartu brutal dengan Tumpuk +2/+4/+6/+8/+10/+15/+25, 0 Pass, 7 Swap, Color Roulette, dan batas eliminasi Mercy), atau mode Kustom.</li>
-          <li><strong>3 Skill Acak (dari 12 Skill):</strong> Setiap pemain mendapat 3 skill unik di awal ronde (Radar Pasang, Kilas Meja, Intip Sebaris, Magnet Jodoh, Buka Pasti, Poin Ganda 2x, Tameng Giliran, Tambah Waktu, Seri Instan, Acak Posisi, Curi Poin, dan Tekanan Waktu).</li>
-          <li><strong>Main 2 hingga 4 Orang:</strong> Jawaban benar tetap jalan; salah atau waktu habis memindahkan giliran berurutan (P1, P2, P3, P4).</li>
-          <li><strong>Urut Kilat:</strong> Hafalkan urutan ubin yang menyala dan ulangi persis. Di mode 2 sampai 4 orang, tiap pemain punya 2 nyawa.</li>
-        </ul>
+
+        <div class="rules-tabs" role="tablist" aria-label="Pilih buku aturan">
+          <button type="button" class="rules-tab is-active" role="tab" aria-selected="true" data-rules-tab="memori">Meja Memori</button>
+          <button type="button" class="rules-tab" role="tab" aria-selected="false" data-rules-tab="urut">Urut Kilat</button>
+          <button type="button" class="rules-tab" role="tab" aria-selected="false" data-rules-tab="uno-klasik">UNO Klasik</button>
+          <button type="button" class="rules-tab is-mercy" role="tab" aria-selected="false" data-rules-tab="uno-mercy">UNO No Mercy</button>
+        </div>
+
+        <div class="rules-body-scroll">
+          <!-- MEJA MEMORI -->
+          <div class="rules-panel" data-rules-panel="memori">
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>Cara Bermain</h3><span class="rules-tag">Solo · Lokal 2-4 · Online</span></div>
+              <ol class="rules-steps">
+                <li>Semua kartu diletakkan tertutup. Di awal, kartu terbuka sebentar selama <strong>durasi intip</strong> agar bisa dihafal.</li>
+                <li>Pada gilirannya, pemain membuka <strong>2 kartu</strong>. Jika gambarnya sama, itu satu pasangan dan pemain <strong>jalan lagi</strong>.</li>
+                <li>Jika tidak sama, kartu ditutup kembali dan giliran pindah ke pemain berikutnya (P1, P2, P3, P4).</li>
+                <li>Tebakan benar beruntun membentuk <strong>seri (combo)</strong> yang menambah poin.</li>
+                <li>Setiap giliran punya <strong>batas waktu</strong>. Jika habis, giliran berpindah dan seri putus. Waktu Bebas berarti tanpa batas.</li>
+                <li>Ronde selesai ketika semua pasangan ditemukan. Skor tertinggi menang.</li>
+                <li><strong>Menyerah</strong>: pemain keluar dari ronde. Jika tersisa 1 pemain, ia langsung menang dan semua kartu dibuka.</li>
+              </ol>
+            </section>
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>12 Skill Acak</h3><span class="rules-tag">3 skill per pemain per ronde</span></div>
+              <div class="rule-card-grid">
+                <div class="rule-card-item"><span class="rule-badge is-green">INTIP</span><div class="rule-card-copy"><strong>Radar Pasang</strong><p>Mengintip 1 pasang kartu tertutup yang cocok selama 2,3 detik.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-green">INTIP</span><div class="rule-card-copy"><strong>Kilas Meja</strong><p>Membuka sekilas hingga 4 kartu tertutup acak selama 2,3 detik.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-green">INTIP</span><div class="rule-card-copy"><strong>Intip Sebaris</strong><p>Mengintip hingga 6 kartu tertutup yang berdekatan.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-blue">CARI</span><div class="rule-card-copy"><strong>Magnet Jodoh</strong><p>Jika 1 kartu sudah terbuka, menyorot pasangannya (atau 1 pasang acak).</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-yellow">INSTAN</span><div class="rule-card-copy"><strong>Buka Pasti</strong><p>Langsung mencocokkan 1 pasang dengan poin dan seri penuh.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-yellow">BUFF</span><div class="rule-card-copy"><strong>Poin Ganda 2x</strong><p>Pasangan benar berikutnya di giliran ini bernilai 2 kali lipat.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-blue">BELA</span><div class="rule-card-copy"><strong>Tameng Giliran</strong><p>Melindungi dari 1 kali salah tebak: giliran tidak pindah, seri aman.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-blue">WAKTU</span><div class="rule-card-copy"><strong>Tambah Waktu</strong><p>+8 detik pada timer giliran ini (atau +5 poin jika waktu Bebas).</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-yellow">COMBO</span><div class="rule-card-copy"><strong>Seri Instan</strong><p>Menaikkan seri aktif +2 sehingga tebakan benar berikutnya berpoin besar.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-red">GANGGU</span><div class="rule-card-copy"><strong>Acak Posisi</strong><p>Mengacak ulang semua kartu yang masih tertutup. Hanya mode multi pemain.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-red">CURI</span><div class="rule-card-copy"><strong>Curi Poin</strong><p>Mencuri hingga 10 poin dari lawan berskor tertinggi (atau +5 jika semua 0). Hanya mode multi.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-red">GANGGU</span><div class="rule-card-copy"><strong>Tekanan Waktu</strong><p>Mengurangi 3 detik waktu giliran pemain berikutnya. Hanya mode multi.</p></div></div>
+              </div>
+            </section>
+          </div>
+
+          <!-- URUT KILAT -->
+          <div class="rules-panel" data-rules-panel="urut" hidden>
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>Cara Bermain</h3><span class="rules-tag">Solo · Lokal 2-4</span></div>
+              <ol class="rules-steps">
+                <li>Papan berisi 4, 6, atau 9 ubin. Beberapa ubin menyala berurutan sebagai pola.</li>
+                <li>Hafalkan urutannya, lalu sentuh ubin <strong>persis sama urutannya</strong>.</li>
+                <li>Jika benar, pola bertambah panjang satu langkah di ronde berikutnya.</li>
+                <li>Pilih tempo <strong>Santai</strong>, <strong>Normal</strong>, atau <strong>Kilat</strong> untuk menentukan kecepatan nyala ubin.</li>
+                <li>Mode solo: bermain sampai salah; skor dan rekor pribadi disimpan.</li>
+                <li>Mode 2 sampai 4 orang: bergiliran, tiap pemain punya <strong>2 nyawa</strong>. Pemain yang nyawanya habis gugur; sisa terakhir menang.</li>
+              </ol>
+            </section>
+          </div>
+
+          <!-- UNO KLASIK -->
+          <div class="rules-panel" data-rules-panel="uno-klasik" hidden>
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>Tujuan &amp; Cara Main</h3><span class="rules-tag">108 kartu · 2-6 pemain</span></div>
+              <ol class="rules-steps">
+                <li>Setiap pemain mendapat kartu awal (standar 7). Tujuannya <strong>menghabiskan semua kartu</strong> di tangan.</li>
+                <li>Mainkan kartu yang <strong>warna</strong> atau <strong>angka/simbolnya sama</strong> dengan kartu teratas di tumpukan buang. Kartu yang bisa dimainkan menyala dengan bingkai kuning.</li>
+                <li>Jika tidak ada yang cocok, tekan <strong>Ambil 1 Kartu</strong>. Kartu hasil ambilan boleh langsung dimainkan jika cocok, atau disimpan (lewat giliran).</li>
+                <li>Saat sisa <strong>1 kartu</strong>, tekan tombol <strong>UNO!</strong>. Jika lupa dan ketahuan, lawan bisa menekan <strong>Tangkap UNO!</strong> dan Anda terkena penalti kartu.</li>
+                <li>Setiap giliran punya timer. Jika waktu habis, giliran dilewati; dua kali habis waktu beruntun di room online dianggap menyerah.</li>
+                <li>Kartu klasik <strong>tidak bisa ditumpuk</strong>: korban +2 / +4 langsung mengambil kartu dan dilewati.</li>
+              </ol>
+            </section>
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>Isi Dek Klasik (108 Kartu)</h3><span class="rules-tag">4 warna</span></div>
+              <p class="modal-subtitle">Per warna: satu 0, dua kartu untuk tiap angka 1-9, dua Skip, dua Reverse, dua +2. Ditambah 4 Wild dan 4 Wild +4.</p>
+              <div class="rule-card-grid">
+                <div class="rule-card-item"><span class="rule-badge is-red">0-9</span><div class="rule-card-copy"><strong>Kartu Angka</strong><p>Hanya mengikuti warna atau angka. Tidak ada efek khusus.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-blue">SKP</span><div class="rule-card-copy"><strong>Skip</strong><p>Pemain berikutnya dilewati dan tidak boleh bermain di putaran ini.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-green">REV</span><div class="rule-card-copy"><strong>Reverse</strong><p>Membalik arah putaran. Jika hanya 2 pemain aktif, bekerja seperti Skip.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-yellow">+2</span><div class="rule-card-copy"><strong>Draw Two (+2)</strong><p>Pemain berikutnya mengambil 2 kartu dan dilewati.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-wild">W</span><div class="rule-card-copy"><strong>Wild</strong><p>Bisa dimainkan kapan saja. Pemainnya memilih warna berikutnya.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-wild">+4</span><div class="rule-card-copy"><strong>Wild +4</strong><p>Pilih warna; pemain berikutnya mengambil 4 kartu dan dilewati. Resminya hanya boleh dimainkan bila tidak punya warna yang sedang aktif.</p></div></div>
+              </div>
+            </section>
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>Aturan Wild +4</h3><span class="rules-tag">Pilih di pengaturan</span></div>
+              <ol class="rules-steps">
+                <li><strong>Challenge (Boleh Bluff)</strong>: korban boleh menantang. Jika pemain terbukti bluff (sebenarnya punya warna aktif), ia sendiri mengambil 4 kartu. Jika tantangan gagal, penantang mengambil 6 kartu.</li>
+                <li><strong>Strict (Ketat)</strong>: Wild +4 hanya bisa dimainkan jika memang tidak punya kartu warna yang sedang aktif.</li>
+              </ol>
+            </section>
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>Mode Skor &amp; Akhir Ronde</h3></div>
+              <ol class="rules-steps">
+                <li><strong>Quick Match</strong>: satu ronde cepat; yang habis duluan menang.</li>
+                <li><strong>500 Poin</strong>: ronde berulang; sisa kartu lawan menjadi poin pemenang ronde sampai ada yang mencapai target.</li>
+                <li><strong>1 Pemenang</strong> atau <strong>Sisa 1 Kalah</strong> (min. 3 pemain): permainan berlanjut sampai tinggal satu pemain yang kalah.</li>
+              </ol>
+            </section>
+          </div>
+
+          <!-- UNO NO MERCY -->
+          <div class="rules-panel" data-rules-panel="uno-mercy" hidden>
+            <section class="rules-section is-mercy-box">
+              <div class="rules-section-head"><h3>Tentang No Mercy</h3><span class="rules-tag is-mercy">174 kartu · Brutal</span></div>
+              <ol class="rules-steps">
+                <li>Dasar permainannya sama dengan UNO (cocokkan warna atau angka), tetapi dek jauh lebih kejam dan <strong>penalti bisa ditumpuk</strong>.</li>
+                <li><strong>Tumpuk penalti</strong>: saat diserang +2/+4/+6/..., balas dengan kartu tarik yang nilainya <strong>sama atau lebih besar</strong> agar total penalti pindah ke pemain berikutnya. Jika tidak bisa membalas, ambil seluruh tumpukan.</li>
+                <li><strong>Aturan Mercy</strong>: pemain yang kartunya mencapai batas (standar 25, bisa 15-100) langsung <strong>tersingkir</strong>. Batas ditampilkan di profil Anda (contoh 12/25).</li>
+                <li><strong>0 Pass</strong> dan <strong>7 Swap</strong> aktif (lihat daftar kartu di bawah).</li>
+                <li>Wild +4 klasik tidak ada; semua kartu Wild bebas dimainkan kapan saja.</li>
+                <li>Mode poin memakai target 1000 poin.</li>
+              </ol>
+            </section>
+            <section class="rules-section is-mercy-box">
+              <div class="rules-section-head"><h3>Kartu Warna (4 warna)</h3><span class="rules-tag is-mercy">37 kartu per warna</span></div>
+              <div class="rule-card-grid">
+                <div class="rule-card-item"><span class="rule-badge is-red">0-9</span><div class="rule-card-copy"><strong>Kartu Angka (2 salinan tiap angka)</strong><p>Angka biasa mengikuti warna/angka.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-red">0</span><div class="rule-card-copy"><strong>0 Pass</strong><p>Semua tangan pemain berputar satu posisi searah arah putaran.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-blue">7</span><div class="rule-card-copy"><strong>7 Swap</strong><p>Tukar seluruh kartu di tangan Anda dengan pemain berikutnya.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-blue">SKP</span><div class="rule-card-copy"><strong>Skip (3)</strong><p>Pemain berikutnya dilewati.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-green">REV</span><div class="rule-card-copy"><strong>Reverse (3)</strong><p>Membalik arah. Dengan 2 pemain aktif bekerja seperti Skip.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-yellow">+2</span><div class="rule-card-copy"><strong>Draw Two (3)</strong><p>Penalti +2 yang bisa ditumpuk.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-red">+4</span><div class="rule-card-copy"><strong>Draw Four berwarna (3)</strong><p>Penalti +4 yang bisa ditumpuk.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-mercy">SKP!</span><div class="rule-card-copy"><strong>Skip Everyone (2)</strong><p>Semua lawan dilewati, Anda langsung bermain lagi.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-mercy">ALL</span><div class="rule-card-copy"><strong>Discard All (3)</strong><p>Membuang semua kartu berwarna sama dari tangan Anda sekaligus.</p></div></div>
+              </div>
+            </section>
+            <section class="rules-section is-mercy-box">
+              <div class="rules-section-head"><h3>Kartu Wild (26 kartu)</h3><span class="rules-tag is-mercy">Pilih warna</span></div>
+              <div class="rule-card-grid">
+                <div class="rule-card-item"><span class="rule-badge is-wild">R+4</span><div class="rule-card-copy"><strong>Wild Reverse +4 (4)</strong><p>Membalik arah, lalu pemain berikutnya terkena +4. Dengan 2 pemain, penalti bisa kembali ke Anda lalu ditumpuk balik.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-wild">+6</span><div class="rule-card-copy"><strong>Wild +6 (4)</strong><p>Penalti 6 kartu yang bisa ditumpuk.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-wild">+8</span><div class="rule-card-copy"><strong>Wild +8 (3)</strong><p>Penalti 8 kartu yang bisa ditumpuk.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-wild">+10</span><div class="rule-card-copy"><strong>Wild +10 (4)</strong><p>Penalti 10 kartu yang bisa ditumpuk.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-wild">+15</span><div class="rule-card-copy"><strong>Wild +15 (2)</strong><p>Penalti 15 kartu yang bisa ditumpuk.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-wild">+25</span><div class="rule-card-copy"><strong>Wild +25 (1)</strong><p>Penalti terbesar: 25 kartu. Hanya bisa dibalas kartu +25 lain.</p></div></div>
+                <div class="rule-card-item"><span class="rule-badge is-wild">RLT</span><div class="rule-card-copy"><strong>Color Roulette (8)</strong><p>Pilih warna. Pemain berikutnya terus mengambil kartu dari dek sampai mendapat warna itu (semua kartunya diambil), lalu ia dilewati.</p></div></div>
+              </div>
+            </section>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2804,7 +3018,7 @@
 
         <div class="modal-actions">
           <button type="button" id="result-menu-btn" class="btn btn-linen-outline">
-            Kembali ke Menu
+            Kembali ke Lobi
           </button>
           <button type="button" id="result-rematch-btn" class="btn btn-brass">
             Main Lagi
@@ -2829,7 +3043,7 @@
         <div id="seq-result-summary" class="result-summary"></div>
         <div class="modal-actions">
           <button type="button" id="seq-result-catalog-btn" class="btn btn-linen-outline">
-            Ke Katalog
+            Kembali ke Lobi
           </button>
           <button type="button" id="seq-result-rematch-btn" class="btn btn-brass">
             Main Lagi
@@ -2915,7 +3129,7 @@
         <p id="uno-result-note" class="modal-note" hidden></p>
         <div class="modal-actions">
           <button type="button" id="uno-result-menu-btn" class="btn btn-linen-outline">
-            Kembali ke Menu
+            Kembali ke Lobi
           </button>
           <button type="button" id="uno-result-rematch-btn" class="btn btn-brass">
             Main Lagi
@@ -3004,6 +3218,6 @@
     </aside>
   </div>
 
-  <script type="module" src="/js/core/app.js?v=27"></script>
+  <script type="module" src="/js/core/app.js?v=29"></script>
 </body>
 </html>

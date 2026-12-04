@@ -1,3 +1,7 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use dashmap::DashMap;
 use rand::Rng;
 use tokio::sync::mpsc;
@@ -8,9 +12,23 @@ use crate::room::actor::RoomCommand;
 
 const ROOM_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+pub struct WsConnectionGuard {
+    registry: Arc<RoomRegistry>,
+    ip: String,
+}
+
+impl Drop for WsConnectionGuard {
+    fn drop(&mut self) {
+        self.registry.release_ws(&self.ip);
+    }
+}
+
 pub struct RoomRegistry {
     rooms: DashMap<String, mpsc::Sender<RoomCommand>>,
     summaries: DashMap<String, RoomSummary>,
+    active_ws_connections: AtomicUsize,
+    ws_connections_by_ip: DashMap<String, usize>,
+    rate_buckets: DashMap<String, (u32, Instant)>,
     pub config: AppConfig,
 }
 
@@ -19,8 +37,68 @@ impl RoomRegistry {
         Self {
             rooms: DashMap::new(),
             summaries: DashMap::new(),
+            active_ws_connections: AtomicUsize::new(0),
+            ws_connections_by_ip: DashMap::new(),
+            rate_buckets: DashMap::new(),
             config,
         }
+    }
+
+    pub fn try_acquire_ws(
+        self: &Arc<Self>,
+        ip: &str,
+    ) -> Result<WsConnectionGuard, (&'static str, &'static str, u16)> {
+        let prev = self.active_ws_connections.fetch_add(1, Ordering::AcqRel);
+        if prev >= self.config.max_ws_connections {
+            self.active_ws_connections.fetch_sub(1, Ordering::AcqRel);
+            return Err(("SERVER_BUSY", "Koneksi server sedang penuh. Coba lagi sebentar.", 503));
+        }
+
+        let ip_key = ip.to_string();
+        let mut count_entry = self.ws_connections_by_ip.entry(ip_key.clone()).or_insert(0);
+        if *count_entry >= self.config.max_ws_per_ip {
+            drop(count_entry);
+            self.active_ws_connections.fetch_sub(1, Ordering::AcqRel);
+            return Err(("TOO_MANY_CONNECTIONS", "Terlalu banyak koneksi dari alamat IP Anda.", 429));
+        }
+        *count_entry += 1;
+        drop(count_entry);
+
+        Ok(WsConnectionGuard {
+            registry: self.clone(),
+            ip: ip_key,
+        })
+    }
+
+    fn release_ws(&self, ip: &str) {
+        self.active_ws_connections.fetch_sub(1, Ordering::AcqRel);
+        if let Some(mut entry) = self.ws_connections_by_ip.get_mut(ip) {
+            if *entry <= 1 {
+                drop(entry);
+                self.ws_connections_by_ip.remove(ip);
+            } else {
+                *entry -= 1;
+            }
+        }
+    }
+
+    pub fn allow_rate_limit(&self, key: &str, max_hits: u32, window_secs: u64) -> bool {
+        let now = Instant::now();
+        if self.rate_buckets.len() > 5000 {
+            self.rate_buckets.retain(|_, (_, reset_at)| now < *reset_at);
+        }
+        let window = Duration::from_secs(window_secs.max(1));
+        let mut entry = self
+            .rate_buckets
+            .entry(key.to_string())
+            .or_insert_with(|| (0, now + window));
+        if now >= entry.1 {
+            entry.0 = 1;
+            entry.1 = now + window;
+            return true;
+        }
+        entry.0 = entry.0.saturating_add(1);
+        entry.0 <= max_hits
     }
 
     pub fn normalize_code(raw: &str) -> String {

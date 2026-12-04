@@ -37,6 +37,19 @@ export const UNO_MIN_INITIAL_HAND = 5;
 export const UNO_MAX_INITIAL_HAND = 20;
 export const UNO_DEFAULT_INITIAL_HAND = 7;
 export const UNO_DEFAULT_TURN_SECONDS = 20;
+export const UNO_PLUS_SCALES = Object.freeze([100, 80, 50, 25]);
+
+export function normalizePlusCardScale(rawVal) {
+  const num = Number(rawVal);
+  if (num === 80 || num === 50 || num === 25) return num;
+  return 100;
+}
+
+function scalePlusCount(baseCount, plusCardScale = 100) {
+  const scale = normalizePlusCardScale(plusCardScale);
+  if (scale >= 100) return baseCount;
+  return Math.max(0, Math.round((baseCount * scale) / 100));
+}
 
 export const NO_MERCY_DECK_COUNTS = Object.freeze({
   perColor: Object.freeze({
@@ -78,6 +91,7 @@ export const UNO_CONFIG_DEFAULTS = Object.freeze({
   turnSeconds: UNO_DEFAULT_TURN_SECONDS, // 0 (tanpa batas) atau 10..60 detik
   mercyLimit: 0, // 0 (mati) atau 15..100 kartu
   enable07Rules: false,
+  plusCardScale: 100, // 100 (Normal), 80 (-20%), 50 (-50%), 25 (-75%)
   pointTarget: UNO_POINT_TARGET
 });
 
@@ -158,6 +172,7 @@ export function normalizeUnoConfig(rawConfig = {}) {
     enable07Rules = false;
   }
 
+  const plusCardScale = variant === 'custom' ? normalizePlusCardScale(src.plusCardScale) : 100;
   const uses1000Target = variant === 'no_mercy' || deckType === 'no_mercy' || mercyLimit > 0;
   const pointTarget = uses1000Target ? UNO_NO_MERCY_POINT_TARGET : UNO_POINT_TARGET;
   const wantsPointsMode = src.gameMode === 'points500' || src.gameMode === 'points1000';
@@ -174,13 +189,17 @@ export function normalizeUnoConfig(rawConfig = {}) {
     turnSeconds,
     mercyLimit,
     enable07Rules,
+    plusCardScale,
     pointTarget
   };
 }
 
-export function createNoMercyDeck({ deckCount = 1 } = {}) {
+export function createNoMercyDeck({ deckCount = 1, plusCardScale = 100 } = {}) {
   const copies = Math.max(1, Math.min(3, Math.floor(Number(deckCount) || 1)));
+  const scale = normalizePlusCardScale(plusCardScale);
   const { perColor, wilds } = NO_MERCY_DECK_COUNTS;
+  const plusActionSet = new Set(['draw2', 'draw4']);
+  const plusWildSet = new Set(['wild_reverse4', 'wild6', 'wild8', 'wild10', 'wild15', 'wild25']);
   const deck = [];
   for (let d = 1; d <= copies; d += 1) {
     const prefix = copies === 1 ? 'nm-' : `nm${d}-`;
@@ -192,14 +211,25 @@ export function createNoMercyDeck({ deckCount = 1 } = {}) {
         }
       }
       for (const action of UNO_NO_MERCY_ACTION_VALUES) {
+        if (plusActionSet.has(action)) continue;
         const count = perColor[action] || 0;
         for (let k = 1; k <= count; k += 1) {
           deck.push({ id: `${prefix}${color}-${action}-${k}`, color, value: action });
         }
       }
     }
+    for (const [action, offset] of [['draw2', 0], ['draw4', 2]]) {
+      const total = scalePlusCount((perColor[action] || 0) * UNO_COLORS.length, scale);
+      const colorCounts = { red: 0, yellow: 0, green: 0, blue: 0 };
+      for (let i = 0; i < total; i += 1) {
+        const color = UNO_COLORS[(offset + i) % UNO_COLORS.length];
+        colorCounts[color] += 1;
+        deck.push({ id: `${prefix}${color}-${action}-${colorCounts[color]}`, color, value: action });
+      }
+    }
     for (const [wildVal, count] of Object.entries(wilds)) {
-      for (let k = 1; k <= count; k += 1) {
+      const actualCount = plusWildSet.has(wildVal) ? scalePlusCount(count, scale) : count;
+      for (let k = 1; k <= actualCount; k += 1) {
         deck.push({ id: `${prefix}${wildVal}-${k}`, color: 'wild', value: wildVal });
       }
     }
@@ -207,8 +237,9 @@ export function createNoMercyDeck({ deckCount = 1 } = {}) {
   return deck;
 }
 
-export function createUnoDeck({ deckCount = 1, includeMegaPlus = false } = {}) {
+export function createUnoDeck({ deckCount = 1, includeMegaPlus = false, plusCardScale = 100 } = {}) {
   const copies = Math.max(1, Math.min(3, Math.floor(Number(deckCount) || 1)));
+  const scale = normalizePlusCardScale(plusCardScale);
   const deck = [];
   for (let d = 1; d <= copies; d += 1) {
     const prefix = copies === 1 ? '' : `d${d}-`;
@@ -219,31 +250,33 @@ export function createUnoDeck({ deckCount = 1, includeMegaPlus = false } = {}) {
         deck.push({ id: `${prefix}${color}-${val}-1`, color, value: val });
         deck.push({ id: `${prefix}${color}-${val}-2`, color, value: val });
       }
-      for (const action of UNO_ACTION_VALUES) {
+      for (const action of ['skip', 'reverse']) {
         deck.push({ id: `${prefix}${color}-${action}-1`, color, value: action });
         deck.push({ id: `${prefix}${color}-${action}-2`, color, value: action });
       }
     }
+    const draw2Total = scalePlusCount(2 * UNO_COLORS.length, scale);
+    const draw2Counts = { red: 0, yellow: 0, green: 0, blue: 0 };
+    for (let i = 0; i < draw2Total; i += 1) {
+      const color = UNO_COLORS[i % UNO_COLORS.length];
+      draw2Counts[color] += 1;
+      deck.push({ id: `${prefix}${color}-draw2-${draw2Counts[color]}`, color, value: 'draw2' });
+    }
     for (let i = 1; i <= 4; i += 1) {
       deck.push({ id: `${prefix}wild-${i}`, color: 'wild', value: 'wild' });
     }
-    for (let i = 1; i <= 4; i += 1) {
+    const wild4Count = scalePlusCount(4, scale);
+    for (let i = 1; i <= wild4Count; i += 1) {
       deck.push({ id: `${prefix}wild4-${i}`, color: 'wild', value: 'wild4' });
     }
   }
 
   if (includeMegaPlus) {
-    for (let i = 1; i <= 4; i += 1) {
-      deck.push({ id: `mega-wild6-${i}`, color: 'wild', value: 'wild6' });
-    }
-    for (let i = 1; i <= 3; i += 1) {
-      deck.push({ id: `mega-wild8-${i}`, color: 'wild', value: 'wild8' });
-    }
-    for (let i = 1; i <= 2; i += 1) {
-      deck.push({ id: `mega-wild10-${i}`, color: 'wild', value: 'wild10' });
-    }
-    for (let i = 1; i <= 2; i += 1) {
-      deck.push({ id: `mega-wild25-${i}`, color: 'wild', value: 'wild25' });
+    for (const [val, base] of [['wild6', 4], ['wild8', 3], ['wild10', 2], ['wild25', 2]]) {
+      const count = scalePlusCount(base, scale);
+      for (let i = 1; i <= count; i += 1) {
+        deck.push({ id: `mega-${val}-${i}`, color: 'wild', value: val });
+      }
     }
   }
   return deck;
@@ -263,7 +296,7 @@ export function shuffleDeck(cards, rng = Math.random) {
 }
 
 export function isPlayerPlaying(player) {
-  return Boolean(player && !player.surrendered && !player.finished && !player.eliminated);
+  return Boolean(player && !player.surrendered && !player.finished && !player.eliminated && !player.waitingNextRound);
 }
 
 export function getActivePlayerCount(players) {
@@ -899,6 +932,7 @@ export function resetMatchToLobby(state) {
     p.score = 0;
     p.wins = p.wins || 0;
     p.surrendered = false;
+    p.waitingNextRound = false;
     p.eliminated = false;
     p.finished = false;
     p.finishRank = null;
@@ -920,6 +954,7 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
   for (const p of state.players) {
     p.hand = [];
     p.hasCalledUno = false;
+    p.waitingNextRound = false;
     p.eliminated = false;
     p.finished = false;
     p.finishRank = null;
@@ -951,16 +986,17 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
 
   const initialHandSize = state.config?.initialHandSize || UNO_DEFAULT_INITIAL_HAND;
   const deckType = state.config?.deckType || (state.config?.allowStacking ? 'extreme' : 'classic');
+  const plusCardScale = normalizePlusCardScale(state.config?.plusCardScale);
   let deck;
   if (deckType === 'no_mercy') {
     state.deckCount = activeCount * initialHandSize > 110 ? 2 : 1;
-    deck = shuffleDeck(createNoMercyDeck({ deckCount: state.deckCount }), rng);
+    deck = shuffleDeck(createNoMercyDeck({ deckCount: state.deckCount, plusCardScale }), rng);
   } else if (deckType === 'extreme') {
     state.deckCount = 2;
-    deck = shuffleDeck(createUnoDeck({ deckCount: 2, includeMegaPlus: true }), rng);
+    deck = shuffleDeck(createUnoDeck({ deckCount: 2, includeMegaPlus: true, plusCardScale }), rng);
   } else {
     state.deckCount = activeCount * initialHandSize > 56 ? 2 : 1;
-    deck = shuffleDeck(createUnoDeck({ deckCount: state.deckCount, includeMegaPlus: false }), rng);
+    deck = shuffleDeck(createUnoDeck({ deckCount: state.deckCount, includeMegaPlus: false, plusCardScale }), rng);
   }
 
   // Deal initialHandSize cards (5..20) only to active (!surrendered) players
@@ -2883,6 +2919,7 @@ export function sanitizeViewerState(state, viewerId = null) {
         score: p.score,
         wins: p.wins || 0,
         surrendered: Boolean(p.surrendered),
+        waitingNextRound: Boolean(p.waitingNextRound),
         eliminated: Boolean(p.eliminated),
         finished: Boolean(p.finished),
         finishRank: p.finishRank || null,

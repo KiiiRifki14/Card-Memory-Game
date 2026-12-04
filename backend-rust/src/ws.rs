@@ -1,29 +1,146 @@
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::State;
-use axum::response::IntoResponse;
+use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
+use axum::http::header::{HOST, ORIGIN};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::protocol::{ClientMessage, ServerMessage, Visibility};
 use crate::room::actor::{spawn_room_actor, RoomCommand};
-use crate::room::registry::RoomRegistry;
+use crate::room::registry::{RoomRegistry, WsConnectionGuard};
 
 static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
 
+fn extract_origin_host(raw: &str) -> Option<String> {
+    let uri: Uri = raw.trim().parse().ok()?;
+    uri.authority().map(|a| a.as_str().to_ascii_lowercase())
+}
+
+pub fn is_ws_origin_allowed(headers: &HeaderMap, allowed_origin: Option<&str>) -> bool {
+    if allowed_origin == Some("*") {
+        return true;
+    }
+    let Some(raw_origin) = headers.get(ORIGIN).and_then(|v| v.to_str().ok()) else {
+        // Non-browser clients do not carry Origin; browsers always attach Origin on WS upgrades.
+        return true;
+    };
+    let origin_clean = raw_origin.trim().trim_end_matches('/').to_ascii_lowercase();
+    if origin_clean.is_empty() || origin_clean == "null" {
+        return false;
+    }
+
+    if let Some(cfg_origin) = allowed_origin.map(str::trim).filter(|s| !s.is_empty()) {
+        let cfg_clean = cfg_origin.trim_end_matches('/').to_ascii_lowercase();
+        if origin_clean == cfg_clean {
+            return true;
+        }
+        return extract_origin_host(&origin_clean)
+            .zip(extract_origin_host(&cfg_clean))
+            .is_some_and(|(a, b)| a == b);
+    }
+
+    let req_host = headers
+        .get("x-forwarded-host")
+        .or_else(|| headers.get(HOST))
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty());
+
+    let Some(host_val) = req_host else {
+        return false;
+    };
+    extract_origin_host(&origin_clean).is_some_and(|origin_host| origin_host == host_val)
+}
+
+fn extract_client_ip(headers: &HeaderMap, peer: Option<SocketAddr>) -> String {
+    let header_ip = headers
+        .get("cf-connecting-ip")
+        .or_else(|| headers.get("x-real-ip"))
+        .or_else(|| headers.get("x-forwarded-for"))
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let raw = header_ip
+        .map(ToString::to_string)
+        .or_else(|| peer.map(|a| a.ip().to_string()))
+        .unwrap_or_else(|| "unknown".to_string());
+    raw.chars().take(64).collect()
+}
+
+pub struct ClientIp(pub String);
+
+impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        let peer = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|c| c.0);
+        Ok(Self(extract_client_ip(&parts.headers, peer)))
+    }
+}
+
+pub async fn ws_origin_middleware(
+    State(registry): State<Arc<RoomRegistry>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if !is_ws_origin_allowed(req.headers(), registry.config.allowed_origin.as_deref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            "Asal koneksi WebSocket (Origin) tidak diizinkan.",
+        )
+            .into_response();
+    }
+    next.run(req).await
+}
+
 pub async fn ws_handler(
     ws: WebSocketUpgrade,
+    headers: HeaderMap,
+    ClientIp(client_ip): ClientIp,
     State(registry): State<Arc<RoomRegistry>>,
 ) -> impl IntoResponse {
+    if !is_ws_origin_allowed(&headers, registry.config.allowed_origin.as_deref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            "Asal koneksi WebSocket (Origin) tidak diizinkan.",
+        )
+            .into_response();
+    }
+
+    let guard = match registry.try_acquire_ws(&client_ip) {
+        Ok(g) => g,
+        Err((_code, msg, status)) => {
+            let st = StatusCode::from_u16(status).unwrap_or(StatusCode::TOO_MANY_REQUESTS);
+            return (st, msg).into_response();
+        }
+    };
+
     let max_bytes = registry.config.max_ws_message_bytes;
     ws.max_message_size(max_bytes)
         .max_frame_size(max_bytes)
-        .on_upgrade(move |socket| handle_socket(socket, registry))
+        .on_upgrade(move |socket| handle_socket(socket, registry, client_ip, guard))
 }
 
-async fn handle_socket(socket: WebSocket, registry: Arc<RoomRegistry>) {
+async fn handle_socket(
+    socket: WebSocket,
+    registry: Arc<RoomRegistry>,
+    client_ip: String,
+    _ws_guard: WsConnectionGuard,
+) {
     let conn_id = NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed);
     let (mut ws_sender, mut ws_receiver) = socket.split();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<ServerMessage>();
@@ -41,10 +158,33 @@ async fn handle_socket(socket: WebSocket, registry: Arc<RoomRegistry>) {
     });
 
     let mut active_session: Option<(String, String)> = None;
+    let mut socket_window_start = Instant::now();
+    let mut socket_frames_in_window: u32 = 0;
+    let mut socket_abuse_strikes: u32 = 0;
 
     while let Some(Ok(frame)) = ws_receiver.next().await {
         match frame {
             Message::Text(text) => {
+                let now = Instant::now();
+                if now.duration_since(socket_window_start) >= Duration::from_secs(10) {
+                    socket_window_start = now;
+                    socket_frames_in_window = 0;
+                }
+                socket_frames_in_window = socket_frames_in_window.saturating_add(1);
+                if socket_frames_in_window > 90 {
+                    socket_abuse_strikes = socket_abuse_strikes.saturating_add(1);
+                    send_err(
+                        &out_tx,
+                        "RATE_LIMITED",
+                        "Terlalu cepat mengirim aksi. Tunggu sebentar ya.",
+                        429,
+                    );
+                    if socket_abuse_strikes >= 5 {
+                        break;
+                    }
+                    continue;
+                }
+
                 if text.len() > registry.config.max_ws_message_bytes {
                     let _ = out_tx.send(ServerMessage::Error {
                         code: "PAYLOAD_TOO_LARGE".to_string(),
@@ -69,6 +209,7 @@ async fn handle_socket(socket: WebSocket, registry: Arc<RoomRegistry>) {
                 process_client_message(
                     parsed,
                     conn_id,
+                    &client_ip,
                     &registry,
                     &out_tx,
                     &mut active_session,
@@ -95,6 +236,7 @@ async fn handle_socket(socket: WebSocket, registry: Arc<RoomRegistry>) {
 async fn process_client_message(
     msg: ClientMessage,
     conn_id: u64,
+    client_ip: &str,
     registry: &Arc<RoomRegistry>,
     out_tx: &mpsc::UnboundedSender<ServerMessage>,
     active_session: &mut Option<(String, String)>,
@@ -108,6 +250,15 @@ async fn process_client_message(
             let _ = out_tx.send(ServerMessage::RoomList { game, rooms });
         }
         ClientMessage::GetRoomInfo { code } => {
+            if !registry.allow_rate_limit(&format!("lookup:{client_ip}"), 30, 60) {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu banyak memeriksa room. Tunggu sebentar ya.",
+                    429,
+                );
+                return;
+            }
             let Some(sender) = registry.get_sender(&code) else {
                 send_err(out_tx, "ROOM_NOT_FOUND", "Room tidak ditemukan.", 404);
                 return;
@@ -131,6 +282,15 @@ async fn process_client_message(
             max_players,
             config,
         } => {
+            if !registry.allow_rate_limit(&format!("create:{client_ip}"), 15, 60) {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu banyak membuat room. Tunggu sebentar ya.",
+                    429,
+                );
+                return;
+            }
             detach_previous_session(registry, active_session, conn_id).await;
             let default_max = match game {
                 crate::protocol::GameId::UnoKlasik => 4,
@@ -169,6 +329,18 @@ async fn process_client_message(
             expected_game_id,
             via_directory,
         } => {
+            // Rate limit fresh room joins (code guessing prevention); token reconnect bypasses tight cap
+            if player_id.as_deref().map(str::trim).unwrap_or("").is_empty()
+                && !registry.allow_rate_limit(&format!("lookup:{client_ip}"), 30, 60)
+            {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu banyak percobaan masuk room. Tunggu sebentar ya.",
+                    429,
+                );
+                return;
+            }
             let Some(sender) = registry.get_sender(&code) else {
                 send_err(out_tx, "ROOM_NOT_FOUND", "Room tidak ditemukan.", 404);
                 return;
@@ -225,6 +397,15 @@ async fn process_client_message(
             guest_name,
             expected_game_id,
         } => {
+            if !registry.allow_rate_limit(&format!("lookup:{client_ip}"), 30, 60) {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu banyak mengirim permintaan masuk. Tunggu sebentar ya.",
+                    429,
+                );
+                return;
+            }
             let Some(sender) = registry.get_sender(&code) else {
                 send_err(out_tx, "ROOM_NOT_FOUND", "Room tidak ditemukan.", 404);
                 return;
@@ -376,4 +557,49 @@ fn send_err(
         message: message.to_string(),
         status: Some(status),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::AppConfig;
+
+    #[test]
+    fn ws_origin_check_blocks_cross_origin_and_null() {
+        let mut h_bad = HeaderMap::new();
+        h_bad.insert(HOST, "mejamain.web.id".parse().unwrap());
+        h_bad.insert(ORIGIN, "https://evil.example".parse().unwrap());
+        assert!(!is_ws_origin_allowed(&h_bad, None));
+
+        let mut h_null = HeaderMap::new();
+        h_null.insert(HOST, "mejamain.web.id".parse().unwrap());
+        h_null.insert(ORIGIN, "null".parse().unwrap());
+        assert!(!is_ws_origin_allowed(&h_null, None));
+
+        let mut h_ok = HeaderMap::new();
+        h_ok.insert("x-forwarded-host", "mejamain.web.id".parse().unwrap());
+        h_ok.insert(ORIGIN, "https://mejamain.web.id".parse().unwrap());
+        assert!(is_ws_origin_allowed(&h_ok, None));
+        assert!(!is_ws_origin_allowed(&h_bad, Some("https://mejamain.web.id")));
+        assert!(is_ws_origin_allowed(&h_ok, Some("https://mejamain.web.id")));
+    }
+
+    #[test]
+    fn registry_rate_limit_and_ws_cap_enforced() {
+        let mut cfg = AppConfig::from_env();
+        cfg.max_ws_per_ip = 2;
+        let reg = Arc::new(RoomRegistry::new(cfg));
+
+        let g1 = reg.try_acquire_ws("1.2.3.4").unwrap();
+        let g2 = reg.try_acquire_ws("1.2.3.4").unwrap();
+        assert!(reg.try_acquire_ws("1.2.3.4").is_err());
+        drop(g1);
+        drop(g2);
+        assert!(reg.try_acquire_ws("1.2.3.4").is_ok());
+
+        for _ in 0..15 {
+            assert!(reg.allow_rate_limit("create:1.2.3.4", 15, 60));
+        }
+        assert!(!reg.allow_rate_limit("create:1.2.3.4", 15, 60));
+    }
 }

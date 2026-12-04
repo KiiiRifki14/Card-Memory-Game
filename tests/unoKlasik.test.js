@@ -1201,7 +1201,12 @@ describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
     assert.deepEqual(st.finishOrder, ['p1', 'p2', 'p3']);
 
     // 5) Next round resets finished & finishOrder cleanly for all 4 seats
-    startUnoRound(st, Math.random, { rotateDealer: true });
+    let rngSeed = 42;
+    const detRng = () => {
+      rngSeed = (rngSeed * 16807) % 2147483647;
+      return (rngSeed - 1) / 2147483646;
+    };
+    startUnoRound(st, detRng, { rotateDealer: true });
     assert.ok(st.status === 'PLAYING' || st.status === 'CHOOSING_COLOR');
     assert.deepEqual(st.finishOrder, []);
     assert.equal(st.loserId, null);

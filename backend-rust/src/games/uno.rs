@@ -122,7 +122,23 @@ pub struct UnoConfig {
     pub mercy_limit: usize,
     #[serde(rename = "enable07Rules")]
     pub enable_07_rules: bool,
+    pub plus_card_scale: u16,
     pub point_target: u32,
+}
+
+pub fn normalize_plus_card_scale(raw: u16) -> u16 {
+    match raw {
+        80 | 50 | 25 => raw,
+        _ => 100,
+    }
+}
+
+fn scale_plus_count(base_count: usize, plus_card_scale: u16) -> usize {
+    let scale = normalize_plus_card_scale(plus_card_scale) as usize;
+    if scale >= 100 {
+        return base_count;
+    }
+    (base_count * scale + 50) / 100
 }
 
 impl Default for UnoConfig {
@@ -138,6 +154,7 @@ impl Default for UnoConfig {
             turn_seconds: 20,
             mercy_limit: 0,
             enable_07_rules: false,
+            plus_card_scale: 100,
             point_target: UNO_POINT_TARGET,
         }
     }
@@ -163,16 +180,16 @@ impl UnoConfig {
             None => self.turn_seconds,
         };
 
+        let mut variant = src
+            .get("variant")
+            .and_then(|v| v.as_str())
+            .filter(|v| matches!(*v, "classic" | "no_mercy" | "custom"))
+            .map(ToString::to_string)
+            .unwrap_or_else(|| self.variant.clone());
         let has_explicit_variant = src
             .get("variant")
             .and_then(|v| v.as_str())
             .is_some_and(|v| matches!(v, "classic" | "no_mercy" | "custom"));
-
-        let mut variant = if has_explicit_variant {
-            src["variant"].as_str().unwrap().to_string()
-        } else {
-            self.variant.clone()
-        };
 
         if !has_explicit_variant {
             let dt = src.get("deckType").and_then(|v| v.as_str());
@@ -302,6 +319,15 @@ impl UnoConfig {
             "quick".to_string()
         };
 
+        let plus_card_scale = if variant == "custom" {
+            match src.get("plusCardScale").and_then(|v| v.as_u64()) {
+                Some(n) => normalize_plus_card_scale(n as u16),
+                None => self.plus_card_scale,
+            }
+        } else {
+            100
+        };
+
         self.variant = variant;
         self.deck_type = deck_type;
         self.wild_draw4_rule = wild_draw4_rule;
@@ -312,6 +338,7 @@ impl UnoConfig {
         self.turn_seconds = turn_seconds;
         self.mercy_limit = mercy_limit;
         self.enable_07_rules = enable_07_rules;
+        self.plus_card_scale = plus_card_scale;
         self.point_target = point_target;
     }
 }
@@ -326,6 +353,7 @@ pub struct UnoPlayer {
     pub score: u32,
     pub wins: u32,
     pub surrendered: bool,
+    pub waiting_next_round: bool,
     pub eliminated: bool,
     pub finished: bool,
     pub finish_rank: Option<usize>,
@@ -336,7 +364,7 @@ pub struct UnoPlayer {
 
 impl UnoPlayer {
     pub fn is_playing(&self) -> bool {
-        !self.surrendered && !self.finished && !self.eliminated
+        !self.surrendered && !self.finished && !self.eliminated && !self.waiting_next_round
     }
 }
 
@@ -378,7 +406,16 @@ pub struct PendingAutoPenalty {
 }
 
 pub fn create_uno_deck(deck_count: usize, include_mega_plus: bool) -> Vec<UnoCard> {
+    create_uno_deck_scaled(deck_count, include_mega_plus, 100)
+}
+
+pub fn create_uno_deck_scaled(
+    deck_count: usize,
+    include_mega_plus: bool,
+    plus_card_scale: u16,
+) -> Vec<UnoCard> {
     let copies = deck_count.clamp(1, 3);
+    let scale = normalize_plus_card_scale(plus_card_scale);
     let mut deck = Vec::new();
     for d in 1..=copies {
         let prefix = if copies == 1 {
@@ -393,7 +430,7 @@ pub fn create_uno_deck(deck_count: usize, include_mega_plus: bool) -> Vec<UnoCar
                 deck.push(UnoCard::new(format!("{prefix}{color}-{val}-1"), color, &val));
                 deck.push(UnoCard::new(format!("{prefix}{color}-{val}-2"), color, &val));
             }
-            for action in ["skip", "reverse", "draw2"] {
+            for action in ["skip", "reverse"] {
                 deck.push(UnoCard::new(
                     format!("{prefix}{color}-{action}-1"),
                     color,
@@ -406,32 +443,44 @@ pub fn create_uno_deck(deck_count: usize, include_mega_plus: bool) -> Vec<UnoCar
                 ));
             }
         }
+        let draw2_total = scale_plus_count(2 * UNO_COLORS.len(), scale);
+        let mut draw2_counts = [0usize; 4];
+        for i in 0..draw2_total {
+            let c_idx = i % UNO_COLORS.len();
+            let color = UNO_COLORS[c_idx];
+            draw2_counts[c_idx] += 1;
+            deck.push(UnoCard::new(
+                format!("{prefix}{color}-draw2-{}", draw2_counts[c_idx]),
+                color,
+                "draw2",
+            ));
+        }
         for i in 1..=4 {
             deck.push(UnoCard::new(format!("{prefix}wild-{i}"), "wild", "wild"));
         }
-        for i in 1..=4 {
+        let wild4_count = scale_plus_count(4, scale);
+        for i in 1..=wild4_count {
             deck.push(UnoCard::new(format!("{prefix}wild4-{i}"), "wild", "wild4"));
         }
     }
     if include_mega_plus {
-        for i in 1..=4 {
-            deck.push(UnoCard::new(format!("mega-wild6-{i}"), "wild", "wild6"));
-        }
-        for i in 1..=3 {
-            deck.push(UnoCard::new(format!("mega-wild8-{i}"), "wild", "wild8"));
-        }
-        for i in 1..=2 {
-            deck.push(UnoCard::new(format!("mega-wild10-{i}"), "wild", "wild10"));
-        }
-        for i in 1..=2 {
-            deck.push(UnoCard::new(format!("mega-wild25-{i}"), "wild", "wild25"));
+        for (val, base) in [("wild6", 4usize), ("wild8", 3), ("wild10", 2), ("wild25", 2)] {
+            let count = scale_plus_count(base, scale);
+            for i in 1..=count {
+                deck.push(UnoCard::new(format!("mega-{val}-{i}"), "wild", val));
+            }
         }
     }
     deck
 }
 
 pub fn create_no_mercy_deck(deck_count: usize) -> Vec<UnoCard> {
+    create_no_mercy_deck_scaled(deck_count, 100)
+}
+
+pub fn create_no_mercy_deck_scaled(deck_count: usize, plus_card_scale: u16) -> Vec<UnoCard> {
     let copies = deck_count.clamp(1, 3);
+    let scale = normalize_plus_card_scale(plus_card_scale);
     let mut deck = Vec::new();
     for d in 1..=copies {
         let prefix = if copies == 1 {
@@ -449,8 +498,6 @@ pub fn create_no_mercy_deck(deck_count: usize) -> Vec<UnoCard> {
             for (action, count) in [
                 ("skip", 3usize),
                 ("reverse", 3),
-                ("draw2", 3),
-                ("draw4", 3),
                 ("skip_everyone", 2),
                 ("discard_all", 3),
             ] {
@@ -463,15 +510,34 @@ pub fn create_no_mercy_deck(deck_count: usize) -> Vec<UnoCard> {
                 }
             }
         }
-        for (wild_val, count) in [
-            ("wild_reverse4", 4usize),
-            ("wild6", 4),
-            ("wild8", 3),
-            ("wild10", 4),
-            ("wild15", 2),
-            ("wild25", 1),
-            ("wild_roulette", 8),
+        for (action, offset) in [("draw2", 0usize), ("draw4", 2usize)] {
+            let total = scale_plus_count(3 * UNO_COLORS.len(), scale);
+            let mut color_counts = [0usize; 4];
+            for i in 0..total {
+                let c_idx = (offset + i) % UNO_COLORS.len();
+                let color = UNO_COLORS[c_idx];
+                color_counts[c_idx] += 1;
+                deck.push(UnoCard::new(
+                    format!("{prefix}{color}-{action}-{}", color_counts[c_idx]),
+                    color,
+                    action,
+                ));
+            }
+        }
+        for (wild_val, base_count, is_plus) in [
+            ("wild_reverse4", 4usize, true),
+            ("wild6", 4, true),
+            ("wild8", 3, true),
+            ("wild10", 4, true),
+            ("wild15", 2, true),
+            ("wild25", 1, true),
+            ("wild_roulette", 8, false),
         ] {
+            let count = if is_plus {
+                scale_plus_count(base_count, scale)
+            } else {
+                base_count
+            };
             for k in 1..=count {
                 deck.push(UnoCard::new(
                     format!("{prefix}{wild_val}-{k}"),
@@ -973,6 +1039,7 @@ impl UnoEngine {
                     "name": p.name,
                     "isBot": p.is_bot,
                     "surrendered": p.surrendered,
+                    "waitingNextRound": p.waiting_next_round,
                     "eliminated": p.eliminated,
                     "finished": p.finished,
                     "finishRank": p.finish_rank,
@@ -1023,11 +1090,8 @@ impl UnoEngine {
             self.winner_id = Some(w_id.clone());
             let msg = if is_points_mode {
                 format!("{w_name} menang pertandingan UNO dengan {w_score} poin!")
-            } else if is_last_loser && loser_name.is_some() {
-                format!(
-                    "Ronde selesai! {w_name} Juara 1, {} kalah terakhir.",
-                    loser_name.unwrap()
-                )
+            } else if let Some(ref lname) = loser_name.filter(|_| is_last_loser) {
+                format!("Ronde selesai! {w_name} Juara 1, {lname} kalah terakhir.")
             } else {
                 format!("{w_name} menghabiskan kartu dan memenangkan UNO!")
             };
@@ -1035,11 +1099,10 @@ impl UnoEngine {
         } else {
             self.status = "ROUND_OVER".to_string();
             self.winner_id = None;
-            let msg = if is_last_loser && loser_name.is_some() {
+            let msg = if let Some(ref lname) = loser_name.filter(|_| is_last_loser) {
                 format!(
-                    "Ronde {} selesai! {w_name} Juara 1 (+{round_points} poin), {} terakhir.",
+                    "Ronde {} selesai! {w_name} Juara 1 (+{round_points} poin), {lname} terakhir.",
                     self.round_number,
-                    loser_name.unwrap()
                 )
             } else {
                 format!(
@@ -1065,6 +1128,7 @@ impl UnoEngine {
         for p in &mut self.players {
             p.hand.clear();
             p.has_called_uno = false;
+            p.waiting_next_round = false;
             p.eliminated = false;
             p.finished = false;
             p.finish_rank = None;
@@ -1104,18 +1168,19 @@ impl UnoEngine {
         self.round_winner_id = None;
 
         let hand_size = self.config.initial_hand_size;
+        let plus_scale = self.config.plus_card_scale;
         let mut deck = match self.config.deck_type.as_str() {
             "no_mercy" => {
                 self.deck_count = if active_count * hand_size > 110 { 2 } else { 1 };
-                create_no_mercy_deck(self.deck_count)
+                create_no_mercy_deck_scaled(self.deck_count, plus_scale)
             }
             "extreme" => {
                 self.deck_count = 2;
-                create_uno_deck(2, true)
+                create_uno_deck_scaled(2, true, plus_scale)
             }
             _ => {
                 self.deck_count = if active_count * hand_size > 56 { 2 } else { 1 };
-                create_uno_deck(self.deck_count, false)
+                create_uno_deck_scaled(self.deck_count, false, plus_scale)
             }
         };
         deck.shuffle(&mut rand::rng());
@@ -1138,11 +1203,12 @@ impl UnoEngine {
         if self.config.deck_type == "no_mercy" {
             let mut initial_discard = Vec::new();
             let mut opener = deck.pop();
-            while let Some(ref c) = opener {
+            while let Some(c) = opener.take() {
                 if is_number_val(&c.value) && c.color != "wild" {
+                    opener = Some(c);
                     break;
                 }
-                initial_discard.push(opener.take().unwrap());
+                initial_discard.push(c);
                 opener = deck.pop();
             }
             let opener_label = opener.as_ref().map(|c| c.label()).unwrap_or_default();
@@ -1347,13 +1413,16 @@ impl UnoEngine {
         if p_idx != self.current_player_index {
             return Err(GameError::new("NOT_YOUR_TURN", "Bukan giliran Anda.", 409));
         }
-        if self.players[p_idx].surrendered {
-            return Err(GameError::new("PLAYER_SURRENDERED", "Anda sudah menyerah.", 403));
-        }
-        if self.players[p_idx].eliminated {
-            return Err(GameError::new("PLAYER_ELIMINATED", "Anda sudah tersingkir.", 403));
-        }
-        if self.players[p_idx].finished {
+        if !self.players[p_idx].is_playing() {
+            if self.players[p_idx].waiting_next_round {
+                return Err(GameError::new("PLAYER_WAITING", "Anda bergabung di tengah ronde dan menunggu ronde berikutnya.", 403));
+            }
+            if self.players[p_idx].surrendered {
+                return Err(GameError::new("PLAYER_SURRENDERED", "Anda sudah menyerah.", 403));
+            }
+            if self.players[p_idx].eliminated {
+                return Err(GameError::new("PLAYER_ELIMINATED", "Anda sudah tersingkir.", 403));
+            }
             return Err(GameError::new("PLAYER_FINISHED", "Anda sudah selesai.", 403));
         }
 
@@ -1976,12 +2045,10 @@ impl UnoEngine {
             return Ok(());
         }
 
-        if meta
+        if let Some(m) = meta
             .as_ref()
-            .and_then(|m| m.kind.as_deref())
-            .is_some_and(|k| k == "wild_roulette" || k == "wild_gali")
+            .filter(|m| m.kind.as_deref().is_some_and(|k| k == "wild_roulette" || k == "wild_gali"))
         {
-            let m = meta.unwrap();
             let v_idx = m
                 .victim_id
                 .as_deref()
@@ -2562,7 +2629,13 @@ impl UnoEngine {
         if p_idx != self.current_player_index {
             return Err(GameError::new("NOT_YOUR_TURN", "Bukan giliran Anda.", 409));
         }
-        let cid = self.drawn_card_id.take().unwrap();
+        let Some(cid) = self.drawn_card_id.take() else {
+            return Err(GameError::new(
+                "INVALID_STATE",
+                "Tidak ada kartu yang baru diambil pada giliran ini.",
+                409,
+            ));
+        };
         self.has_drawn_this_turn = false;
         self.status = "PLAYING".to_string();
         self.play_card(player_id, &cid, defer_auto_penalty)
@@ -2622,7 +2695,13 @@ impl UnoEngine {
             .iter()
             .position(|p| p.id == player_id)
             .ok_or_else(|| GameError::new("UNKNOWN_PLAYER", "Pemain tidak ditemukan.", 403))?;
-        let challenge = self.pending_challenge.clone().unwrap();
+        let Some(challenge) = self.pending_challenge.clone() else {
+            return Err(GameError::new(
+                "INVALID_STATE",
+                "Saat ini tidak ada tantangan Wild +4 yang aktif.",
+                409,
+            ));
+        };
         if challenge.victim_id != player_id {
             return Err(GameError::new(
                 "NOT_CHALLENGE_VICTIM",
@@ -3548,6 +3627,7 @@ impl GameEngine for UnoEngine {
     }
 
     fn on_player_joined(&mut self, player: &RoomPlayerMeta) {
+        let mid_game = self.status != "LOBBY";
         if !self.players.iter().any(|p| p.id == player.id) {
             self.players.push(UnoPlayer {
                 id: player.id.clone(),
@@ -3558,10 +3638,11 @@ impl GameEngine for UnoEngine {
                 score: 0,
                 wins: 0,
                 surrendered: player.surrendered,
+                waiting_next_round: mid_game,
                 eliminated: false,
                 finished: false,
                 finish_rank: None,
-                ready: player.ready,
+                ready: player.ready || mid_game,
                 connected: player.connected,
                 consecutive_timeouts: 0,
             });
@@ -3637,6 +3718,7 @@ impl GameEngine for UnoEngine {
             p.has_called_uno = false;
             p.score = 0;
             p.surrendered = false;
+            p.waiting_next_round = false;
             p.eliminated = false;
             p.finished = false;
             p.finish_rank = None;
@@ -3727,6 +3809,7 @@ impl GameEngine for UnoEngine {
                     score: 0,
                     wins,
                     surrendered: false,
+                    waiting_next_round: false,
                     eliminated: false,
                     finished: false,
                     finish_rank: None,
@@ -4072,6 +4155,7 @@ impl GameEngine for UnoEngine {
                     "score": p.score,
                     "wins": p.wins,
                     "surrendered": p.surrendered,
+                    "waitingNextRound": p.waiting_next_round,
                     "eliminated": p.eliminated,
                     "finished": p.finished,
                     "finishRank": p.finish_rank,
@@ -4080,7 +4164,9 @@ impl GameEngine for UnoEngine {
                 });
                 // Anti-cheat: only send `hand` to the viewing player
                 if viewer_id == Some(p.id.as_str()) {
-                    obj.as_object_mut().unwrap().insert("hand".into(), json!(p.hand));
+                    if let Some(map) = obj.as_object_mut() {
+                        map.insert("hand".into(), json!(p.hand));
+                    }
                 }
                 obj
             })
@@ -4173,6 +4259,7 @@ mod tests {
                 score: 0,
                 wins: 0,
                 surrendered: false,
+                waiting_next_round: false,
                 eliminated: false,
                 finished: false,
                 finish_rank: None,
@@ -4352,7 +4439,7 @@ mod tests {
 
     #[test]
     fn last_loser_mode_continues_until_one_holder_and_two_timeouts_surrender() {
-        let (mut eng, mut metas) = make_engine(
+        let (mut eng, _metas) = make_engine(
             vec![
                 ("p1", vec![UnoCard::new("p1-r5", "red", "5")]),
                 ("p2", vec![UnoCard::new("p2-b5", "blue", "5")]),
@@ -4390,5 +4477,18 @@ mod tests {
         t_eng.on_timer(&mut t_metas);
         assert!(t_eng.players[1].surrendered);
         assert!(t_metas[1].surrendered);
+    }
+
+    #[test]
+    fn scales_no_mercy_plus_cards_cleanly() {
+        let count_plus = |scale: u16| -> (usize, usize) {
+            let d = create_no_mercy_deck_scaled(1, scale);
+            let plus = d.iter().filter(|c| c.draw_amount() > 0).count();
+            (d.len(), plus)
+        };
+        assert_eq!(count_plus(100), (174, 42));
+        assert_eq!(count_plus(80), (166, 34));
+        assert_eq!(count_plus(50), (154, 22));
+        assert_eq!(count_plus(25), (143, 11));
     }
 }

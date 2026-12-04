@@ -853,6 +853,76 @@ export class LocalGameEngine {
     return this.state;
   }
 
+  restore(snapshotState) {
+    this._clearTimers();
+    if (
+      !snapshotState ||
+      typeof snapshotState !== 'object' ||
+      !Array.isArray(snapshotState.deck) ||
+      !Array.isArray(snapshotState.players) ||
+      snapshotState.status === 'finished'
+    ) {
+      return false;
+    }
+
+    this.mode = snapshotState.mode === 'multi' ? 'multi' : 'solo';
+    this.playerCount = Math.max(1, snapshotState.players.length);
+    this.cardCount = Number(snapshotState.cardCount) || snapshotState.deck.length || this.cardCount;
+    this.peekSeconds = Number(snapshotState.peekSeconds) || 0;
+    this.turnSeconds = Number(snapshotState.turnSeconds) || 0;
+    this.skillsEnabled = Boolean(snapshotState.skillsEnabled);
+    this.playerNames = snapshotState.players.map((p) => p.name);
+    this.round = Number(snapshotState.round) || 1;
+    this.eventSeq = Math.max(this.eventSeq, Number(snapshotState.lastEvent?.id) || 0);
+
+    const restoredDeck = snapshotState.deck.map((c) => ({
+      ...c,
+      faceUp: c.matchedBy !== null ? true : snapshotState.status === 'peeking',
+      hinted: false
+    }));
+
+    this.state = {
+      ...snapshotState,
+      resolving: false,
+      openIndices: [],
+      deck: restoredDeck,
+      players: snapshotState.players.map((p) => ({
+        ...p,
+        skills: Array.isArray(p.skills) ? [...p.skills] : [],
+        buffs: { ...(p.buffs || {}) }
+      })),
+      bestRecord: this.mode === 'solo' ? loadSoloBest(this.cardCount) : null
+    };
+
+    if (this.mode === 'solo') {
+      this.startedAt = Date.now() - Math.max(0, Number(this.state.elapsedSec) || 0) * 1000;
+      if (this.state.status === 'playing') {
+        this._startClockIfNeeded();
+      }
+    } else {
+      this.startedAt = null;
+    }
+
+    if (this.state.status === 'peeking') {
+      const rem = Math.max(350, Number(this.state.peekRemainingMs) || Math.round(this.peekSeconds * 1000) || 1200);
+      const endsAt = Date.now() + rem;
+      this.peekTickTimer = setInterval(() => {
+        if (!this.state || this.state.status !== 'peeking') return;
+        this.state.peekRemainingMs = Math.max(0, endsAt - Date.now());
+        this._emit();
+      }, 60);
+      this.peekTimer = setTimeout(() => {
+        this._finishPeek();
+      }, rem);
+    } else if (this.state.status === 'playing' && this.turnSeconds > 0) {
+      const rem = Math.max(1500, Number(this.state.turnRemainingMs) || this.turnSeconds * 1000);
+      this._scheduleTurnMs(rem);
+    }
+
+    this._emit();
+    return true;
+  }
+
   _emit() {
     if (this.state) {
       this.onChange?.(this.getState());

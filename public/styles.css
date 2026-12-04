@@ -467,6 +467,47 @@ input:disabled {
   border-color: #A65247;
 }
 
+/* High-contrast Create Room & Leave Room CTAs */
+.btn-create-room {
+  background: linear-gradient(180deg, #2B8D57 0%, #19613A 100%);
+  color: #FFFDF7;
+  border-color: #F5B83D;
+  box-shadow: 0 4px 0 #0F3E24, 0 10px 20px rgba(10, 28, 18, 0.34);
+}
+
+.btn-create-room:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+
+.btn-create-room:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #0F3E24;
+}
+
+.btn-leave-room {
+  background: linear-gradient(180deg, #742620 0%, #4E1814 100%);
+  color: #FFEAE6;
+  border-color: #FF8B7A;
+  box-shadow: 0 3px 0 #310D0A;
+}
+
+.btn-leave-room:hover:not(:disabled) {
+  background: linear-gradient(180deg, #8B2E27 0%, #611F1A 100%);
+  border-color: #FFB0A3;
+}
+
+.btn-spectate-lobby {
+  background: linear-gradient(180deg, #27734D 0%, #184E33 100%);
+  color: #FFFDF7;
+  border-color: #F5B83D;
+  font-weight: 800;
+}
+
+.btn-spectate-lobby:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
 .btn-link {
   background: none;
   border: none;
@@ -2782,6 +2823,7 @@ input:disabled {
   padding: 16px 18px;
   border-radius: 14px;
   background-color: #FBF6EC;
+  color: var(--ink-primary);
   border: 1px solid rgba(116, 86, 52, 0.18);
 }
 
@@ -7746,12 +7788,13 @@ input:disabled {
     max-height: calc(100% - 16px);
   }
 
-  .modal-card > :not(.result-summary):not(.rules-list):not(.result-rematch-drawer) {
+  .modal-card > :not(.result-summary):not(.rules-list):not(.rules-body-scroll):not(.result-rematch-drawer) {
     flex-shrink: 0;
   }
 
   .modal-card .result-summary,
-  .modal-card .rules-list {
+  .modal-card .rules-list,
+  .modal-card .rules-body-scroll {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -8328,15 +8371,17 @@ input:disabled {
   border-radius: 13px;
 }
 
-.app-shell.is-playing.is-force-landscape .modal-card > :not(.result-summary):not(.rules-list):not(.result-rematch-drawer),
-.app-shell.is-playing.is-mobile-landscape-play .modal-card > :not(.result-summary):not(.rules-list):not(.result-rematch-drawer) {
+.app-shell.is-playing.is-force-landscape .modal-card > :not(.result-summary):not(.rules-list):not(.rules-body-scroll):not(.result-rematch-drawer),
+.app-shell.is-playing.is-mobile-landscape-play .modal-card > :not(.result-summary):not(.rules-list):not(.rules-body-scroll):not(.result-rematch-drawer) {
   flex-shrink: 0;
 }
 
 .app-shell.is-playing.is-force-landscape .modal-card .result-summary,
 .app-shell.is-playing.is-mobile-landscape-play .modal-card .result-summary,
 .app-shell.is-playing.is-force-landscape .modal-card .rules-list,
-.app-shell.is-playing.is-mobile-landscape-play .modal-card .rules-list {
+.app-shell.is-playing.is-mobile-landscape-play .modal-card .rules-list,
+.app-shell.is-playing.is-force-landscape .modal-card .rules-body-scroll,
+.app-shell.is-playing.is-mobile-landscape-play .modal-card .rules-body-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -8759,5 +8804,571 @@ input:disabled {
   .lobby-request-actions .btn {
     flex: 1;
     min-height: 36px;
+  }
+}
+
+/* =====================================================
+   IN-GAME TOUCH / LONG-PRESS LOCK & KEYBOARD SAFETY
+   ===================================================== */
+.play-stage,
+.play-stage *,
+.play-topbar,
+.play-dock,
+.canvas-wrap,
+.canvas-wrap canvas,
+.uno-bottom-left-hud,
+.uno-viewer-profile,
+.uno-floating-actions,
+.uno-call-orb,
+.sr-only {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.play-stage button,
+.play-stage canvas,
+.play-stage .mem-card {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.play-stage canvas {
+  touch-action: none;
+}
+
+.play-stage input,
+.play-stage textarea,
+.room-chat-drawer input,
+.room-chat-drawer textarea,
+.room-chat-bubble-text {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.sr-only {
+  pointer-events: none;
+}
+
+/* Keep mobile inline UNO chat clear of soft keyboard without lifting the game stage */
+.app-shell.is-playing.is-typing-inline-chat .uno-bottom-left-hud {
+  z-index: 64;
+}
+
+@media (max-width: 980px), (pointer: coarse) {
+  .app-shell.is-playing.is-typing-inline-chat .uno-bottom-left-hud {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 46px;
+    bottom: auto;
+    max-width: min(460px, calc(100% - 24px));
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: rgba(24, 14, 7, 0.96);
+    border: 1.5px solid #FFD067;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.56);
+    z-index: 68;
+  }
+
+  .app-shell.is-playing.is-typing-inline-chat .uno-viewer-profile {
+    display: none;
+  }
+
+  .app-shell.is-playing.is-typing-inline-chat .uno-comm-bar {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .app-shell.is-playing.is-typing-inline-chat .uno-inline-chat-wrap {
+    flex: 1 1 auto;
+  }
+
+  .app-shell.is-playing.is-typing-inline-chat .uno-inline-chat-form {
+    flex: 1 1 auto;
+  }
+
+  .app-shell.is-playing.is-typing-inline-chat .uno-inline-chat-input {
+    width: 100% !important;
+    flex: 1 1 auto;
+    height: 32px !important;
+    font-size: 0.85rem !important;
+  }
+}
+
+/* =====================================================
+   UNO SETUP SINGLE PANE, LOCKED VARIANT, & LOBBY POPUP
+   ===================================================== */
+.workspace-grid.is-single-pane {
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
+}
+
+.uno-variant-bots-row {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(116, 86, 52, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.uno-variant-bots-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.uno-lock-notice {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: #EFE4CC;
+  border: 1px solid rgba(116, 86, 52, 0.25);
+  color: #5D3C1E;
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+
+.uno-lock-notice strong {
+  color: #36200D;
+}
+
+.config-subcard.is-rule-locked {
+  background-color: #F2EAD9;
+  opacity: 0.84;
+}
+
+.config-subcard.is-rule-locked input[type="range"],
+.config-subcard.is-rule-locked input[type="number"] {
+  pointer-events: none;
+}
+
+.uno-lobby-subhead-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.uno-lobby-mobile-settings-btn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #523522 0%, #382214 100%);
+  color: #FFE49E;
+  border: 1.5px solid #E8B84B;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #201208;
+}
+
+.uno-lobby-mobile-settings-btn:hover {
+  filter: brightness(1.08);
+}
+
+.uno-lobby-config-modal-head {
+  display: none;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid rgba(116, 86, 52, 0.24);
+}
+
+.uno-lobby-config-modal-head strong {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.uno-lobby-config-backdrop {
+  display: none;
+}
+
+.uno-lobby-spectate-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(25, 72, 48, 0.92);
+  border: 1.5px solid #FFD067;
+  color: #FFF8EB;
+}
+
+.uno-lobby-spectate-banner strong {
+  display: block;
+  font-size: 0.86rem;
+  color: #FFE082;
+}
+
+.uno-lobby-spectate-banner p {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: #E7F3EC;
+}
+
+@media (max-width: 960px) {
+  .uno-lobby-mobile-settings-btn {
+    display: inline-flex;
+  }
+
+  .uno-lobby-config-backdrop.is-open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 75;
+    background: rgba(15, 9, 5, 0.68);
+    backdrop-filter: blur(4px);
+  }
+
+  #uno-lobby-config-pane {
+    display: none;
+  }
+
+  #uno-lobby-config-pane.is-mobile-popup-open {
+    display: grid;
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(94vw, 540px);
+    max-height: min(86dvh, 720px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: 80;
+    padding: 14px;
+    border-radius: 16px;
+    border: 2px solid #D99B26;
+    box-shadow: 0 24px 54px rgba(0, 0, 0, 0.56);
+    animation: modalPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #uno-lobby-config-pane.is-mobile-popup-open .uno-lobby-config-modal-head {
+    display: flex;
+  }
+}
+
+/* =====================================================
+   RULE BOOK MODAL (GAME GUIDES & UNO CARDS)
+   ===================================================== */
+.modal-card.rules-modal-card {
+  max-width: 740px;
+  padding: 20px 22px;
+  gap: 12px;
+}
+
+.rules-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #E8DAC0;
+  border: 1px solid rgba(116, 86, 52, 0.22);
+  flex-shrink: 0;
+}
+
+.rules-tab {
+  min-height: 38px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #5C4026;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.84rem;
+  line-height: 1.15;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.rules-tab:hover {
+  background: rgba(255, 255, 255, 0.45);
+  color: #2B1A0F;
+}
+
+.rules-tab.is-active {
+  background: linear-gradient(180deg, #F8CB57 0%, #D99B26 100%);
+  color: #2B1A0F;
+  border-color: #B47812;
+  box-shadow: 0 2px 0 #9D670C;
+}
+
+.rules-tab.is-mercy.is-active {
+  background: linear-gradient(180deg, #CC3E32 0%, #9E261D 100%);
+  color: #FFF9EC;
+  border-color: #70160F;
+  box-shadow: 0 2px 0 #5C110B;
+}
+
+.rules-body-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rules-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rules-section {
+  background: #FFF9EE;
+  border: 1.5px solid #E1CEAA;
+  border-radius: 13px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rules-section.is-mercy-box {
+  background: #FFF2EF;
+  border-color: #E2A39A;
+}
+
+.rules-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rules-section-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: #2B1A0F;
+}
+
+.rules-tag {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #EFE1C2;
+  color: #6B4720;
+  border: 1px solid #D7BA84;
+}
+
+.rules-tag.is-mercy {
+  background: #C8362B;
+  color: #FFF9EC;
+  border-color: #8F2118;
+}
+
+.rules-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 0.85rem;
+  color: #4A3321;
+}
+
+.rule-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rule-card-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #FAF2E1;
+  border: 1px solid #E2D1AE;
+}
+
+.rules-section.is-mercy-box .rule-card-item {
+  background: #FFF9F7;
+  border-color: #EBC4BD;
+}
+
+.rule-badge {
+  flex: 0 0 46px;
+  height: 54px;
+  border-radius: 8px;
+  border: 2px solid #FFF7E4;
+  box-shadow: 0 2px 6px rgba(24, 12, 4, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 0.86rem;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+
+.rule-badge.is-red { background: #C8362B; color: #FFF9EC; }
+.rule-badge.is-blue { background: #225D94; color: #FFF9EC; }
+.rule-badge.is-green { background: #1E7A46; color: #FFF9EC; }
+.rule-badge.is-yellow { background: #E8A825; color: #2B1A0F; }
+.rule-badge.is-wild { background: #241D18; color: #FFD067; border-color: #F5B83D; }
+.rule-badge.is-mercy { background: linear-gradient(160deg, #9F1C14 0%, #241D18 100%); color: #FFD067; border-color: #FF7B67; }
+
+.rule-card-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rule-card-copy strong {
+  font-size: 0.84rem;
+  color: #2B1A0F;
+  line-height: 1.2;
+}
+
+.rule-card-copy p {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #5C4330;
+  line-height: 1.35;
+}
+
+@media (max-width: 720px) {
+  .rules-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rule-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-card.rules-modal-card {
+    padding: 14px 12px;
+  }
+}
+
+.app-shell.is-playing.is-force-landscape .modal-card .rules-body-scroll,
+.app-shell.is-playing.is-mobile-landscape-play .modal-card .rules-body-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.app-shell.is-playing.is-force-landscape .rules-tabs,
+.app-shell.is-playing.is-mobile-landscape-play .rules-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.app-shell.is-playing.is-force-landscape .rules-tab,
+.app-shell.is-playing.is-mobile-landscape-play .rules-tab {
+  min-height: 30px;
+  font-size: 0.72rem;
+  padding: 3px 6px;
+}
+
+/* =====================================================
+   IN-GAME HOST JOIN REQUEST BAR & CODE-JOIN WAIT BANNER
+   ===================================================== */
+.play-join-req-bar {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 44;
+  max-width: min(360px, calc(100% - 28px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  background: rgba(24, 14, 7, 0.94);
+  border: 1.5px solid #FFD067;
+  color: #FFF7E4;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(6px);
+}
+
+.play-join-req-bar[hidden] {
+  display: none !important;
+}
+
+.play-join-req-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.play-join-req-copy strong {
+  font-size: 0.8rem;
+  color: #FFD067;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.play-join-req-copy span {
+  font-size: 0.7rem;
+  color: #E5D6B8;
+}
+
+.play-join-req-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.play-join-req-actions .btn-compact {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
+}
+
+.uno-plus-scale-card .uno-hand-row {
+  gap: 6px;
+}
+
+.request-wait-banner.is-inline-join {
+  margin-top: 12px;
+}
+
+.app-shell.is-playing.is-force-landscape .play-join-req-bar,
+.app-shell.is-playing.is-mobile-landscape-play .play-join-req-bar {
+  top: 6px;
+  right: 8px;
+  left: auto;
+  max-width: min(290px, calc(100% - 16px));
+  padding: 6px 9px;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .play-join-req-bar {
+    top: 6px;
+    right: 8px;
+    left: auto;
+    max-width: min(290px, calc(100% - 16px));
+    padding: 6px 9px;
+    gap: 8px;
   }
 }
