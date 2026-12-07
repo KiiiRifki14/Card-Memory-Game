@@ -1,5 +1,8 @@
+pub mod chess;
+pub mod ludo;
 pub mod memory;
 pub mod sequence;
+pub mod snakes;
 pub mod uno;
 
 use std::time::Instant;

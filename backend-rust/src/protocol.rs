@@ -7,6 +7,9 @@ pub enum GameId {
     MejaMemori,
     UnoKlasik,
     UrutKilat,
+    Catur,
+    LudoKayu,
+    UlarTangga,
 }
 
 impl GameId {
@@ -15,6 +18,9 @@ impl GameId {
             Self::MejaMemori => "meja-memori",
             Self::UnoKlasik => "uno-klasik",
             Self::UrutKilat => "urut-kilat",
+            Self::Catur => "catur",
+            Self::LudoKayu => "ludo-kayu",
+            Self::UlarTangga => "ular-tangga",
         }
     }
 
@@ -23,6 +29,9 @@ impl GameId {
             Self::MejaMemori => "Meja Memori",
             Self::UnoKlasik => "UNO Klasik",
             Self::UrutKilat => "Urut Kilat",
+            Self::Catur => "Catur Kayu",
+            Self::LudoKayu => "Ludo Kayu",
+            Self::UlarTangga => "Ular Tangga Klasik",
         }
     }
 }
@@ -190,6 +199,35 @@ pub enum ClientMessage {
     SeqPressTile {
         tile_index: usize,
     },
+
+    // --- Catur Kayu ---
+    #[serde(rename_all = "camelCase")]
+    ChessAction {
+        action: Value,
+    },
+    ChessRematch,
+
+    // --- Ludo Kayu ---
+    #[serde(rename_all = "camelCase")]
+    LudoRollDice {
+        expected_revision: Option<u64>,
+        action_id: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    LudoMoveToken {
+        token_id: String,
+        expected_revision: Option<u64>,
+        action_id: Option<String>,
+    },
+    LudoRematch,
+
+    // --- Ular Tangga Klasik ---
+    #[serde(rename_all = "camelCase")]
+    SnakesRollDice {
+        expected_revision: Option<u64>,
+        action_id: Option<String>,
+    },
+    SnakesRematch,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -245,21 +245,32 @@ export function createShuffledDeck(cardCount, rng = Math.random) {
 }
 
 export function getCanvasPointerPos(canvas, clientX, clientY, logicalW, logicalH) {
+  let xCoord = clientX;
+  let yCoord = clientY;
+  let targetW = logicalW;
+  let targetH = logicalH;
+  if (clientX && typeof clientX === 'object') {
+    const ev = clientX;
+    xCoord = ev.clientX;
+    yCoord = ev.clientY;
+    targetW = clientY;
+    targetH = logicalW;
+  }
   const rect = canvas.getBoundingClientRect();
-  const w = Math.max(1, Number(logicalW) || canvas.clientWidth || rect.width || 1);
-  const h = Math.max(1, Number(logicalH) || canvas.clientHeight || rect.height || 1);
+  const w = Math.max(1, Number(targetW) || canvas.clientWidth || rect.width || 1);
+  const h = Math.max(1, Number(targetH) || canvas.clientHeight || rect.height || 1);
   const isForceRotated =
     (typeof document !== 'undefined' && Boolean(document.body?.classList?.contains('is-force-landscape'))) ||
     (w > h * 1.15 && rect.height > rect.width * 1.15);
 
   if (isForceRotated) {
     return {
-      x: ((clientY - rect.top) / Math.max(1, rect.height)) * w,
-      y: ((rect.right - clientX) / Math.max(1, rect.width)) * h
+      x: ((yCoord - rect.top) / Math.max(1, rect.height)) * w,
+      y: ((rect.right - xCoord) / Math.max(1, rect.width)) * h
     };
   }
   return {
-    x: ((clientX - rect.left) / Math.max(1, rect.width)) * w,
-    y: ((clientY - rect.top) / Math.max(1, rect.height)) * h
+    x: ((xCoord - rect.left) / Math.max(1, rect.width)) * w,
+    y: ((yCoord - rect.top) / Math.max(1, rect.height)) * h
   };
 }

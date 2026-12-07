@@ -21,19 +21,24 @@ export const GAME_CATALOG = [
     summary: 'Hafalkan dan ulangi urutan ubin kayu serta nada di atas papan kanvas, hingga 4 pemain bergiliran.'
   },
   {
-    // TODO: Implementasi papan permainan Ular Tangga di folder public/games/ular-tangga/ dan server/games/ular-tangga/
-    id: 'ular-tangga',
-    name: 'Ular Tangga Klasik',
-    status: 'soon',
-    modes: ['local_multi', 'online'],
-    summary: 'Adu langkah dadu 100 petak penuh kejutan tangga naik dan ular turun untuk 2 hingga 4 pemain.'
+    id: 'catur',
+    name: 'Catur Kayu',
+    status: 'live',
+    modes: ['solo', 'local_multi', 'online'],
+    summary: 'Catur standar FIDE lengkap dengan Rokade, En Passant, Promosi, Jam Catur, dan Bot AI 4 tingkat.'
   },
   {
-    // TODO: Implementasi papan permainan Ludo di folder public/games/ludo-kayu/ dan server/games/ludo-kayu/
+    id: 'ular-tangga',
+    name: 'Ular Tangga Klasik',
+    status: 'live',
+    modes: ['solo', 'local_multi', 'online'],
+    summary: '5 variasi peta 10x10, Papan Mini 64, Peta Acak, Petak Kejutan, serta mode pantul & tendang lawan.'
+  },
+  {
     id: 'ludo-kayu',
     name: 'Ludo Kayu',
-    status: 'soon',
-    modes: ['local_multi', 'online'],
-    summary: 'Strategi 4 markas warna klasik, kejar dan tangkap bidak lawan menuju garis akhir.'
+    status: 'live',
+    modes: ['solo', 'local_multi', 'online'],
+    summary: 'Strategi 4 markas warna klasik, Mode Cepat, Wajib Makan, Tumpukan Aman, dan Online Room.'
   }
 ];

@@ -1,4 +1,6 @@
 const STORAGE_KEY = 'meja-memori-muted';
+const SFX_VOLUME_KEY = 'meja-main-sfx-vol';
+const REDUCED_MOTION_KEY = 'meja-main-reduced-motion';
 const BGM_PLAYLIST = [
   'assets/Audio/Afternoon_at_the_Oak_Desk.mp3',
   'assets/Audio/Coffee_and_Hardcover.mp3',
@@ -84,12 +86,70 @@ class SoundEffects {
     } catch {
       this.muted = false;
     }
+
+    try {
+      const rawVol = Number(localStorage.getItem(SFX_VOLUME_KEY));
+      this.sfxVolume = Number.isFinite(rawVol) ? Math.max(0, Math.min(1, rawVol)) : 1.0;
+    } catch {
+      this.sfxVolume = 1.0;
+    }
+
+    try {
+      const rm = localStorage.getItem(REDUCED_MOTION_KEY);
+      this.reducedMotionOverride = rm === 'true' ? true : rm === 'false' ? false : null;
+    } catch {
+      this.reducedMotionOverride = null;
+    }
+  }
+
+  getSfxVolume() {
+    return this.sfxVolume;
+  }
+
+  setSfxVolume(vol) {
+    const num = Number(vol);
+    this.sfxVolume = Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 1.0;
+    try {
+      localStorage.setItem(SFX_VOLUME_KEY, String(this.sfxVolume));
+    } catch {
+      // Ignore storage errors
+    }
+    this._applyBgmVolume(0.18);
+    return this.sfxVolume;
+  }
+
+  isReducedMotionPreferred() {
+    if (this.reducedMotionOverride !== null) {
+      return this.reducedMotionOverride;
+    }
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    return false;
+  }
+
+  setReducedMotion(flag) {
+    this.reducedMotionOverride = flag === null || flag === undefined ? null : Boolean(flag);
+    try {
+      if (this.reducedMotionOverride === null) {
+        localStorage.removeItem(REDUCED_MOTION_KEY);
+      } else {
+        localStorage.setItem(REDUCED_MOTION_KEY, String(this.reducedMotionOverride));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.classList.toggle('is-reduced-motion', this.isReducedMotionPreferred());
+    }
+    return this.isReducedMotionPreferred();
   }
 
   _currentBgmVolume() {
     if (this.muted) return 0;
-    if (this.bgmVoiceDipActive) return BGM_VOICE_DIP_VOLUME;
-    return this.bgmDucked ? BGM_DUCKED_VOLUME : BGM_BASE_VOLUME;
+    const scale = 0.25 + 0.75 * this.sfxVolume;
+    if (this.bgmVoiceDipActive) return BGM_VOICE_DIP_VOLUME * scale;
+    return (this.bgmDucked ? BGM_DUCKED_VOLUME : BGM_BASE_VOLUME) * scale;
   }
 
   _applyBgmVolume(timeConstant = 0.22) {
@@ -528,8 +588,9 @@ class SoundEffects {
 
   _tone(freq, duration, { type = 'sine', gain = 0.08, delay = 0 } = {}) {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    if (!ctx || this.sfxVolume <= 0.001) return;
 
+    const scaledGain = Math.max(0.0002, gain * this.sfxVolume);
     const start = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const amp = ctx.createGain();
@@ -537,7 +598,7 @@ class SoundEffects {
     osc.frequency.setValueAtTime(freq, start);
 
     amp.gain.setValueAtTime(0.0001, start);
-    amp.gain.exponentialRampToValueAtTime(gain, start + 0.015);
+    amp.gain.exponentialRampToValueAtTime(scaledGain, start + 0.015);
     amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
     osc.connect(amp);
@@ -548,8 +609,9 @@ class SoundEffects {
 
   _glide(startFreq, endFreq, duration, { type = 'triangle', gain = 0.09, delay = 0, filterFreq = 0 } = {}) {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    if (!ctx || this.sfxVolume <= 0.001) return;
 
+    const scaledGain = Math.max(0.0002, gain * this.sfxVolume);
     const start = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const amp = ctx.createGain();
@@ -558,7 +620,7 @@ class SoundEffects {
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
 
     amp.gain.setValueAtTime(0.0001, start);
-    amp.gain.exponentialRampToValueAtTime(gain, start + Math.min(0.018, duration * 0.25));
+    amp.gain.exponentialRampToValueAtTime(scaledGain, start + Math.min(0.018, duration * 0.25));
     amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
     if (filterFreq > 0) {
@@ -577,8 +639,9 @@ class SoundEffects {
 
   _noiseBurst(duration, { gain = 0.045, delay = 0, freq = 1400, q = 1.2 } = {}) {
     const ctx = this._ensureContext();
-    if (!ctx) return;
+    if (!ctx || this.sfxVolume <= 0.001) return;
 
+    const scaledGain = Math.max(0.0002, gain * this.sfxVolume);
     const start = ctx.currentTime + delay;
     const sampleCount = Math.max(128, Math.floor(ctx.sampleRate * duration));
     const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
@@ -596,7 +659,7 @@ class SoundEffects {
     filter.Q.setValueAtTime(q, start);
 
     const amp = ctx.createGain();
-    amp.gain.setValueAtTime(gain, start);
+    amp.gain.setValueAtTime(scaledGain, start);
     amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
 
     src.connect(filter);
@@ -861,6 +924,150 @@ class SoundEffects {
     }
     this._tone(659.25, 0.075, { type: 'sine', gain: 0.042, delay: 0 });
     this._tone(880, 0.095, { type: 'sine', gain: 0.04, delay: 0.055 });
+  }
+
+  // --- Shared Tabletop & Dice SFX ---
+  playWoodClick() {
+    this._noiseBurst(0.03, { gain: 0.038, freq: 1450, q: 1.8 });
+    this._tone(420, 0.045, { type: 'triangle', gain: 0.04 });
+  }
+
+  playDiceRoll() {
+    [0, 0.075, 0.16, 0.255, 0.365].forEach((d, idx) => {
+      this._noiseBurst(0.042, { gain: 0.052, delay: d, freq: 1100 + idx * 190, q: 1.5 });
+      this._tone(240 + idx * 35, 0.045, { type: 'triangle', gain: 0.042, delay: d });
+    });
+  }
+
+  playDiceLand(value = 1) {
+    const v = Math.max(1, Math.min(6, Number(value) || 1));
+    this._noiseBurst(0.065, { gain: 0.065, delay: 0, freq: 900, q: 1.1 });
+    this._glide(210, 120, 0.08, { type: 'triangle', gain: 0.075, delay: 0 });
+    if (v === 6) {
+      this._tone(587.33, 0.12, { type: 'sine', gain: 0.065, delay: 0.04 });
+      this._tone(880, 0.18, { type: 'sine', gain: 0.07, delay: 0.1 });
+    } else {
+      this._tone(330 + v * 35, 0.09, { type: 'sine', gain: 0.048, delay: 0.03 });
+    }
+  }
+
+  // --- Catur (Chess) SFX ---
+  playChessMove() {
+    this._noiseBurst(0.035, { gain: 0.055, delay: 0, freq: 980, q: 1.7 });
+    this._glide(230, 115, 0.065, { type: 'triangle', gain: 0.078, delay: 0 });
+  }
+
+  playChessCapture() {
+    this._noiseBurst(0.065, { gain: 0.085, delay: 0, freq: 1280, q: 1.2 });
+    this._glide(300, 82, 0.11, { type: 'triangle', gain: 0.11, delay: 0 });
+    this._tone(160, 0.09, { type: 'sine', gain: 0.065, delay: 0.025 });
+  }
+
+  playChessCastle() {
+    this.playChessMove();
+    setTimeout(() => {
+      if (!this.muted) {
+        this._noiseBurst(0.035, { gain: 0.05, delay: 0, freq: 1120, q: 1.7 });
+        this._glide(260, 130, 0.065, { type: 'triangle', gain: 0.075, delay: 0 });
+      }
+    }, 95);
+  }
+
+  playChessCheck() {
+    this._tone(659.25, 0.14, { type: 'triangle', gain: 0.075, delay: 0 });
+    this._tone(880, 0.24, { type: 'sine', gain: 0.08, delay: 0.06 });
+    this._noiseBurst(0.04, { gain: 0.04, delay: 0, freq: 2100, q: 2.0 });
+  }
+
+  playChessPromote() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      this._tone(freq, 0.16, { type: 'sine', gain: 0.068, delay: idx * 0.055 });
+    });
+  }
+
+  playChessGameOver(isWin = true) {
+    if (isWin) {
+      this.playWin();
+    } else {
+      this.playSurrender();
+    }
+  }
+
+  // --- Ludo Kayu SFX ---
+  playTokenHop(stepIdx = 0) {
+    const pitch = Math.min(780, 380 + stepIdx * 28);
+    this._noiseBurst(0.028, { gain: 0.035, delay: 0, freq: 1550, q: 1.6 });
+    this._tone(pitch, 0.065, { type: 'triangle', gain: 0.055, delay: 0 });
+  }
+
+  playTokenExitBase() {
+    this._glide(280, 620, 0.14, { type: 'triangle', gain: 0.075, delay: 0 });
+    this._tone(783.99, 0.16, { type: 'sine', gain: 0.06, delay: 0.08 });
+  }
+
+  playTokenCapture() {
+    this._noiseBurst(0.11, { gain: 0.08, delay: 0, freq: 1400, q: 1.0 });
+    this._glide(440, 120, 0.22, { type: 'triangle', gain: 0.095, delay: 0 });
+    this._tone(659.25, 0.12, { type: 'sine', gain: 0.055, delay: 0.05 });
+  }
+
+  playSafeTile() {
+    this._tone(587.33, 0.1, { type: 'sine', gain: 0.052, delay: 0 });
+    this._tone(880, 0.15, { type: 'sine', gain: 0.05, delay: 0.06 });
+  }
+
+  playTripleSix() {
+    this._glide(320, 140, 0.22, { type: 'sawtooth', gain: 0.065, delay: 0, filterFreq: 850 });
+    this._tone(164.81, 0.24, { type: 'triangle', gain: 0.07, delay: 0.12 });
+  }
+
+  playTokenFinish() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      this._tone(freq, 0.19, { type: 'sine', gain: 0.072, delay: idx * 0.065 });
+    });
+  }
+
+  // --- Ular Tangga Klasik SFX ---
+  playLadderClimb(steps = 5) {
+    const count = Math.max(4, Math.min(8, Number(steps) || 5));
+    const scale = [392.0, 440.0, 493.88, 523.25, 587.33, 659.25, 783.99, 880.0];
+    for (let i = 0; i < count; i += 1) {
+      this._tone(scale[i % scale.length], 0.12, { type: 'triangle', gain: 0.065, delay: i * 0.065 });
+    }
+  }
+
+  playSnakeSlide() {
+    this._noiseBurst(0.28, { gain: 0.055, delay: 0, freq: 2400, q: 0.85 });
+    this._glide(640, 145, 0.48, { type: 'triangle', gain: 0.08, delay: 0.04, filterFreq: 1200 });
+  }
+
+  playBounceBack() {
+    this._glide(320, 560, 0.09, { type: 'sine', gain: 0.068, delay: 0 });
+    this._glide(560, 260, 0.12, { type: 'sine', gain: 0.065, delay: 0.08 });
+  }
+
+  playShieldBlock() {
+    this._tone(987.77, 0.16, { type: 'triangle', gain: 0.075, delay: 0 });
+    this._tone(1318.51, 0.22, { type: 'sine', gain: 0.068, delay: 0.04 });
+    this._noiseBurst(0.08, { gain: 0.055, delay: 0, freq: 2600, q: 2.2 });
+  }
+
+  playFreezeTile() {
+    [1046.5, 1318.5, 1567.98].forEach((freq, idx) => {
+      this._tone(freq, 0.14, { type: 'sine', gain: 0.052, delay: idx * 0.045 });
+    });
+    this._noiseBurst(0.11, { gain: 0.04, delay: 0.02, freq: 3200, q: 2.5 });
+  }
+
+  playExtraRollTile() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      this._tone(freq, 0.14, { type: 'triangle', gain: 0.062, delay: idx * 0.045 });
+    });
+  }
+
+  playKickOpponent() {
+    this._noiseBurst(0.08, { gain: 0.075, delay: 0, freq: 1150, q: 1.2 });
+    this._glide(280, 95, 0.16, { type: 'triangle', gain: 0.095, delay: 0 });
   }
 }
 

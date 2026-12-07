@@ -162,7 +162,7 @@ input:disabled {
 
 .app-shell.is-desk {
   min-height: 100dvh;
-  background: var(--linen-fx);
+  background-color: #2B170A;
 }
 
 .app-shell.is-playing {
@@ -2286,13 +2286,18 @@ html.js-reveal-ready [data-reveal].is-visible {
    ARENA PILIH GAME (Cozy Tavern Tabletop Menu) & CLEAN LOBBY DESKS
    ===================================================== */
 .desk-shell {
-  width: min(94vw, 1600px);
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 24px clamp(16px, 2.5vw, 40px) 48px;
+  width: 100%;
+  max-width: none;
+  min-height: calc(100dvh - 64px);
+  margin: 0;
+  padding: 14px max(20px, calc((100vw - 1420px) / 2)) 28px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
+  background:
+    linear-gradient(180deg, rgba(24, 13, 6, 0.42) 0%, rgba(24, 13, 6, 0.24) 48%, rgba(16, 26, 18, 0.42) 100%),
+    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=2') center bottom / cover no-repeat;
+  background-color: #2B170A;
   animation: viewFadeIn 0.22s ease-out;
 }
 
@@ -3078,11 +3083,29 @@ html.js-reveal-ready [data-reveal].is-visible {
   box-shadow: 0 10px 26px rgba(43, 26, 15, 0.15);
 }
 
-.pane-config {
-  background-color: var(--linen-surface);
+.pane-config,
+.pane-linen {
+  background-color: rgba(252, 246, 234, 0.96);
   color: var(--ink-primary);
-  border: 1.5px solid var(--linen-border-strong);
-  box-shadow: 0 6px 0 var(--linen-alt), 0 14px 24px rgba(90, 58, 33, 0.1);
+  border: 1.5px solid rgba(232, 184, 75, 0.48);
+  box-shadow: 0 6px 0 var(--linen-alt), 0 14px 24px rgba(14, 7, 2, 0.34);
+  backdrop-filter: blur(8px);
+}
+
+.pane-config .pane-card-head h3,
+.pane-linen .pane-card-head h3 {
+  color: var(--ink-primary);
+}
+
+.pane-config .pane-card-head p,
+.pane-linen .pane-card-head p {
+  color: var(--ink-secondary);
+}
+
+.config-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .pane-card-head h3 {
@@ -3469,35 +3492,27 @@ html.js-reveal-ready [data-reveal].is-visible {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* Compact zero-scroll UNO Setup & Online Lobby layout with Cozy Tavern Background */
+/* Cozy Tavern Background & Framed Wood/Linen Cards across ALL Game Desk Views */
 .desk-shell.is-uno-desk {
-  width: 100%;
-  max-width: none;
-  min-height: calc(100dvh - 64px);
-  margin: 0;
   padding: 12px max(20px, calc((100vw - 1380px) / 2)) 16px;
   gap: 10px;
-  background:
-    linear-gradient(180deg, rgba(24, 13, 6, 0.42) 0%, rgba(24, 13, 6, 0.24) 48%, rgba(16, 26, 18, 0.42) 100%),
-    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=2') center bottom / cover no-repeat;
-  background-color: #2B170A;
 }
 
-.desk-shell.is-uno-desk .desk-subbar .btn-linen-outline {
+.desk-shell .desk-subbar .btn-linen-outline {
   background: rgba(251, 244, 232, 0.92);
   border-color: rgba(232, 184, 75, 0.55);
 }
 
-.desk-shell.is-uno-desk .desk-crumb {
+.desk-shell .desk-crumb {
   color: #F2E2C9;
   text-shadow: 0 1px 4px rgba(15, 7, 2, 0.65);
 }
 
-.desk-shell.is-uno-desk .desk-crumb strong {
+.desk-shell .desk-crumb strong {
   color: #FFE082;
 }
 
-.desk-shell.is-uno-desk .game-lobby-header {
+.desk-shell .game-lobby-header {
   padding: 12px 20px;
   background: linear-gradient(180deg, rgba(66, 38, 19, 0.94) 0%, rgba(44, 24, 11, 0.96) 100%);
   border: 1.5px solid rgba(232, 184, 75, 0.52);
@@ -3517,7 +3532,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   align-items: start;
 }
 
-.desk-shell.is-uno-desk .pane-wood {
+.desk-shell .pane-wood {
   padding: 16px 20px;
   gap: 12px;
   background: linear-gradient(180deg, rgba(64, 37, 19, 0.93) 0%, rgba(41, 23, 11, 0.96) 100%);
@@ -3528,7 +3543,8 @@ html.js-reveal-ready [data-reveal].is-visible {
   backdrop-filter: blur(8px);
 }
 
-.desk-shell.is-uno-desk .pane-config {
+.desk-shell .pane-config,
+.desk-shell .pane-linen {
   background: rgba(252, 246, 234, 0.96);
   border: 1.5px solid rgba(232, 184, 75, 0.48);
   box-shadow:
@@ -10405,4 +10421,689 @@ html.js-reveal-ready [data-reveal].is-visible {
     padding: 6px 9px;
     gap: 8px;
   }
+}
+
+
+/* =====================================================
+   CATUR KAYU, LUDO KAYU & ULAR TANGGA KLASIK
+   (Theme: Petualangan Kartu Kayu)
+   ===================================================== */
+.ndi-icon.is-catur {
+  background: #F0D9B5;
+  color: #3A2415;
+  font-weight: 800;
+}
+.ndi-icon.is-ludo {
+  background: #FCECE8;
+  color: #C6422C;
+}
+.ndi-icon.is-snakes {
+  background: #E4F3EB;
+  color: #1F6844;
+}
+
+.pop-thumb.is-catur {
+  background-color: #2A160B;
+  background-image:
+    radial-gradient(circle at 74% 22%, rgba(245, 184, 61, 0.34), transparent 54%),
+    radial-gradient(circle at 22% 82%, rgba(168, 102, 46, 0.28), transparent 56%),
+    linear-gradient(180deg, rgba(46, 24, 11, 0.34) 0%, rgba(22, 11, 5, 0.72) 100%),
+    url('assets/Bocah%20Chibi/hub-tavern-bg.webp');
+  background-size: cover;
+  background-position: center;
+}
+.pop-thumb.is-ludo {
+  background-color: #143A26;
+  background-image:
+    radial-gradient(circle at 28% 22%, rgba(245, 200, 88, 0.28), transparent 52%),
+    radial-gradient(circle at 76% 78%, rgba(36, 120, 76, 0.36), transparent 58%),
+    linear-gradient(180deg, rgba(16, 54, 34, 0.36) 0%, rgba(9, 28, 18, 0.68) 100%),
+    url('assets/uno-table-bg111.webp');
+  background-size: cover;
+  background-position: center;
+}
+.pop-thumb.is-snakes {
+  background-color: #361D0D;
+  background-image:
+    radial-gradient(circle at 76% 24%, rgba(245, 184, 61, 0.36), transparent 54%),
+    radial-gradient(circle at 22% 76%, rgba(38, 122, 74, 0.28), transparent 55%),
+    linear-gradient(180deg, rgba(58, 32, 14, 0.34) 0%, rgba(25, 13, 6, 0.72) 100%),
+    url('assets/Bocah%20Chibi/hub-tavern-bg.webp');
+  background-size: cover;
+  background-position: center;
+}
+
+.rules-prefs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-control);
+  background: var(--linen-alt);
+  border: 1px solid var(--linen-border);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+.rules-pref-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rules-pref-item input[type="range"] {
+  accent-color: var(--brass-dark);
+}
+
+.boardgame-toggles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.boardgame-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-control);
+  background: var(--linen-surface);
+  border: 1.5px solid var(--linen-border);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.boardgame-toggle.is-dark {
+  background: rgba(255, 250, 240, 0.08);
+  border-color: rgba(245, 184, 61, 0.28);
+  color: var(--ink-on-dark);
+}
+.boardgame-toggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--felt-mid);
+  flex-shrink: 0;
+}
+
+.snakes-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+.snakes-preset-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  text-align: left;
+  border-radius: var(--radius-control);
+  border: 2px solid var(--linen-border);
+  background: var(--linen-surface);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.snakes-preset-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--wood-oak);
+}
+.snakes-preset-card.is-selected {
+  border-color: var(--brass-dark);
+  background: var(--brass-tint);
+  box-shadow: 0 3px 0 rgba(198, 138, 20, 0.3);
+}
+.snakes-preset-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 2px solid var(--wood-deep);
+  flex-shrink: 0;
+}
+.snakes-preset-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.snakes-preset-meta strong {
+  font-size: 0.84rem;
+  color: var(--ink-primary);
+  line-height: 1.2;
+}
+.snakes-preset-meta span {
+  font-size: 0.72rem;
+  color: var(--ink-secondary);
+}
+
+/* Play Stage Layout for Catur, Ludo, Ular Tangga */
+.boardgame-play-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+}
+.boardgame-arena-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 12px;
+  align-items: stretch;
+  width: min(96vw, 1360px);
+  margin: 0 auto;
+  padding: 4px 0 8px;
+}
+.boardgame-arena-layout.is-history-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+.catur-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.boardgame-canvas-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  gap: 6px;
+}
+.boardgame-canvas-frame {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.boardgame-canvas-frame canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 16px;
+  box-shadow: 0 14px 32px rgba(14, 7, 3, 0.55);
+  touch-action: none;
+}
+
+.boardgame-side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  background: var(--linen-fx);
+  border: 2px solid var(--wood-oak);
+  box-shadow: 0 10px 24px rgba(18, 9, 3, 0.42);
+  color: var(--ink-primary);
+  overflow: hidden;
+}
+.boardgame-side-panel h3 {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  color: var(--wood-deep);
+}
+
+/* Catur Specific UI */
+.catur-player-bar {
+  width: fit-content;
+  min-width: 170px;
+  max-width: min(100%, 480px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(32, 18, 9, 0.72);
+  border: 1.5px solid rgba(245, 184, 61, 0.36);
+  color: var(--ink-on-dark);
+}
+.catur-player-id {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.catur-color-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 184, 61, 0.2);
+  color: #FFD067;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.catur-captured-strip {
+  font-size: 1rem;
+  letter-spacing: 1px;
+  color: #FBF1DE;
+}
+.catur-adv-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--brass);
+  color: var(--brass-ink);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.catur-clock-pill {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.08rem;
+  font-weight: 800;
+  padding: 4px 11px;
+  border-radius: 9px;
+  background: #23140A;
+  color: #DECBB2;
+  border: 1.5px solid #6E492B;
+}
+.catur-clock-pill.is-active {
+  background: var(--brass);
+  color: var(--brass-ink);
+  border-color: #FFF4DC;
+}
+.catur-clock-pill.is-low {
+  background: var(--danger-fill);
+  color: #FFFDF7;
+  animation: pulseLowClock 0.8s ease-in-out infinite alternate;
+}
+@keyframes pulseLowClock {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+.catur-san-list {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--linen-surface);
+  border: 1px solid var(--linen-border);
+  font-variant-numeric: tabular-nums;
+}
+.catur-san-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 1fr;
+  gap: 6px;
+  padding: 3px 4px;
+  border-bottom: 1px dashed rgba(138, 90, 48, 0.2);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.catur-san-num {
+  color: var(--ink-muted);
+}
+.catur-draw-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--brass-tint);
+  border: 2px solid var(--brass-dark);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.catur-draw-banner-actions {
+  display: flex;
+  gap: 8px;
+}
+.catur-claim-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.catur-promo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin: 14px 0;
+}
+
+/* Tabletop Side-Pod & Clickable Dice Arena (Ludo Kayu & Ular Tangga Klasik) */
+.dice-arena-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: min(98vw, 1440px);
+  margin: 0 auto;
+  padding: 4px 0 6px;
+  display: grid;
+  grid-template-columns: minmax(195px, 240px) minmax(0, 1fr) minmax(195px, 240px);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.dice-board-wrap {
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.dice-board-wrap .boardgame-canvas-frame {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.dice-pods-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 0;
+  padding: 6px 0;
+}
+
+.dice-pods-col.is-left {
+  align-items: flex-end;
+}
+
+.dice-pods-col.is-right {
+  align-items: flex-start;
+}
+
+.player-dice-pod.is-align-bottom {
+  margin-top: auto;
+}
+
+@media (max-width: 860px) {
+  .dice-arena-stage {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    width: min(98vw, 720px);
+  }
+  .dice-pods-col {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0;
+  }
+  .dice-pods-col.is-left,
+  .dice-pods-col.is-right {
+    align-items: center;
+  }
+  .player-dice-pod.is-align-bottom {
+    margin-top: 0;
+    margin-left: auto;
+  }
+}
+
+.player-dice-pod {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 10px 5px 7px;
+  border-radius: 16px;
+  background: rgba(34, 19, 9, 0.86);
+  border: 2px solid rgba(245, 184, 61, 0.28);
+  color: var(--ink-on-dark);
+  box-shadow: 0 6px 14px rgba(14, 7, 2, 0.36);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  min-width: 0;
+}
+
+.player-dice-pod.is-mirrored {
+  flex-direction: row-reverse;
+  padding: 5px 7px 5px 10px;
+  text-align: right;
+}
+
+.player-dice-pod.is-align-right {
+  margin-left: auto;
+}
+
+.player-dice-pod.is-active {
+  border-color: var(--pod-color, var(--brass));
+  background: linear-gradient(180deg, rgba(64, 37, 17, 0.96) 0%, rgba(38, 21, 9, 0.98) 100%);
+  box-shadow: 0 0 0 2px rgba(245, 184, 61, 0.25), 0 8px 18px rgba(14, 7, 2, 0.45);
+}
+
+.player-dice-pod.is-finished {
+  opacity: 0.78;
+}
+
+.player-dice-pod.is-compact {
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.pod-avatar {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--pod-color, var(--brass));
+  border: 2.5px solid #FBF1DE;
+  box-shadow: 0 3px 6px rgba(14, 7, 2, 0.42);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #FFFDF8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.player-dice-pod.is-compact .pod-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 0.82rem;
+}
+
+.pod-badge-mini {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--brass);
+  border: 1.5px solid #2B170A;
+  color: var(--brass-ink);
+  font-size: 0.65rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pod-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 120px;
+}
+
+.pod-info strong {
+  font-size: 0.84rem;
+  line-height: 1.15;
+  color: #FFF6E3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pod-info span {
+  font-size: 0.71rem;
+  color: #DFC7A5;
+  white-space: nowrap;
+}
+
+.pod-dice-btn {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  padding: 2px;
+  border-radius: 12px;
+  background: rgba(251, 241, 222, 0.14);
+  border: 2px solid rgba(251, 241, 222, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: default;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.pod-dice-btn canvas {
+  width: 46px;
+  height: 46px;
+  display: block;
+}
+
+.player-dice-pod.is-compact .pod-dice-btn {
+  width: 46px;
+  height: 46px;
+}
+
+.player-dice-pod.is-compact .pod-dice-btn canvas {
+  width: 38px;
+  height: 38px;
+}
+
+.pod-dice-btn:disabled {
+  opacity: 0.72;
+}
+
+.player-dice-pod.is-active .pod-dice-btn {
+  opacity: 1;
+  background: rgba(251, 241, 222, 0.22);
+  border-color: rgba(245, 184, 61, 0.68);
+}
+
+.pod-dice-btn.is-rollable {
+  opacity: 1;
+  cursor: pointer;
+  background: rgba(245, 184, 61, 0.28);
+  border-color: #FFD067;
+  animation: diceReadyPulse 1.15s ease-in-out infinite alternate;
+}
+
+.pod-dice-btn.is-rollable:hover {
+  transform: scale(1.07);
+}
+
+.pod-dice-btn.is-rollable:active {
+  transform: scale(0.95);
+}
+
+@keyframes diceReadyPulse {
+  from {
+    box-shadow: 0 0 0 2px rgba(245, 184, 61, 0.35), 0 4px 12px rgba(245, 184, 61, 0.25);
+  }
+  to {
+    box-shadow: 0 0 0 5px rgba(255, 208, 103, 0.52), 0 6px 18px rgba(245, 184, 61, 0.55);
+  }
+}
+
+@media (max-width: 640px) {
+  .dice-pods-row {
+    gap: 6px;
+    min-height: 48px;
+  }
+  .player-dice-pod {
+    padding: 4px 7px;
+    gap: 6px;
+    border-radius: 13px;
+  }
+  .pod-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 0.8rem;
+  }
+  .pod-info {
+    max-width: 82px;
+  }
+  .pod-info strong {
+    font-size: 0.75rem;
+  }
+  .pod-info span {
+    font-size: 0.65rem;
+  }
+  .pod-dice-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+  .pod-dice-btn canvas {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+.play-inline-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: rgba(255, 250, 240, 0.12);
+  color: var(--ink-on-dark);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.conn-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--success-bg);
+  color: var(--success-text);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.lobby-rules-pill {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--linen-alt);
+  border: 1px solid var(--linen-border);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.result-rank-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  background: var(--linen-surface);
+  border: 1px solid var(--linen-border);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 960px) {
+  .boardgame-arena-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    overflow-y: auto;
+  }
+  .boardgame-side-panel {
+    max-height: 250px;
+  }
+}
+
+.is-reduced-motion *,
+.is-reduced-motion *::before,
+.is-reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }

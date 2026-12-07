@@ -7,6 +7,13 @@ import { RoomError, RoomManager } from './server/games/meja-memori/roomManager.j
 import { handleMejaMemoriRoutes } from './server/games/meja-memori/routes.js';
 import { UnoRoomError, UnoRoomManager } from './server/games/uno-klasik/roomManager.js';
 import { handleUnoRoutes } from './server/games/uno-klasik/routes.js';
+import { CaturRoomError, CaturRoomManager } from './server/games/catur/roomManager.js';
+import { handleCaturRoutes } from './server/games/catur/routes.js';
+import { LudoRoomError, LudoRoomManager } from './server/games/ludo-kayu/roomManager.js';
+import { handleLudoRoutes } from './server/games/ludo-kayu/routes.js';
+import { SnakesRoomError, UlarTanggaRoomManager } from './server/games/ular-tangga/roomManager.js';
+import { handleUlarTanggaRoutes } from './server/games/ular-tangga/routes.js';
+import { BoardRoomError } from './server/shared/roomBase.js';
 import { createFeedbackStore } from './server/shared/feedbackStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -243,6 +250,12 @@ async function serveStatic(req, res, pathname) {
 export function createAppServer(roomManager = new RoomManager(), options = {}) {
   const unoRoomManager = options.unoRoomManager || new UnoRoomManager();
   const ownsUnoManager = !options.unoRoomManager;
+  const caturRoomManager = options.caturRoomManager || new CaturRoomManager();
+  const ownsCaturManager = !options.caturRoomManager;
+  const ludoRoomManager = options.ludoRoomManager || new LudoRoomManager();
+  const ownsLudoManager = !options.ludoRoomManager;
+  const ularTanggaRoomManager = options.ularTanggaRoomManager || new UlarTanggaRoomManager();
+  const ownsUlarTanggaManager = !options.ularTanggaRoomManager;
   const sseConnections = new Set();
   const sseByIp = new Map();
   const rateLimiter = createRateLimiter();
@@ -290,7 +303,19 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
       }
 
       if (method === 'GET' && pathname === '/api/health') {
-        sendJson(res, 200, { ok: true, rooms: roomManager.rooms.size, unoRooms: unoRoomManager.rooms.size }, req);
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            rooms: roomManager.rooms.size,
+            unoRooms: unoRoomManager.rooms.size,
+            caturRooms: caturRoomManager.rooms.size,
+            ludoRooms: ludoRoomManager.rooms.size,
+            snakesRooms: ularTanggaRoomManager.rooms.size
+          },
+          req
+        );
         return;
       }
 
@@ -361,13 +386,18 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
 
         if (!disableRateLimit) {
           const isCreateRoom =
-            method === 'POST' && (pathname === '/api/rooms' || pathname === '/api/uno/rooms');
+            method === 'POST' &&
+            (pathname === '/api/rooms' ||
+              pathname === '/api/uno/rooms' ||
+              pathname === '/api/catur/rooms' ||
+              pathname === '/api/ludo/rooms' ||
+              pathname === '/api/ular-tangga/rooms');
           const isLookupOrJoin =
-            /^\/api\/(?:uno\/)?rooms\/[A-Za-z0-9]+\/(?:info|join)$/.test(pathname) &&
+            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga)\/)?rooms\/[A-Za-z0-9]+\/(?:info|join)$/.test(pathname) &&
             (method === 'GET' || method === 'POST');
           const isGameplayAction =
             method === 'POST' &&
-            /^\/api\/(?:uno\/)?rooms\/[A-Za-z0-9]+\/[a-z-]+$/.test(pathname) &&
+            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga)\/)?rooms\/[A-Za-z0-9]+\/[a-z-]+$/.test(pathname) &&
             !isLookupOrJoin;
 
           if (isCreateRoom) {
@@ -430,6 +460,65 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         return;
       }
 
+      const otherManagers = [roomManager, unoRoomManager, caturRoomManager, ludoRoomManager, ularTanggaRoomManager];
+
+      const handledCatur = await handleCaturRoutes({
+        req,
+        res,
+        url,
+        pathname,
+        method,
+        caturRoomManager,
+        otherManagers: otherManagers.filter((m) => m !== caturRoomManager),
+        sseConnections,
+        maxSseConnections: maxSse,
+        acquireSseSlot: () => acquireSseSlot(ip),
+        securityHeaders: getSecurityHeaders(req),
+        sendJson: (targetRes, status, payload) => sendJson(targetRes, status, payload, req),
+        readJsonBody
+      });
+      if (handledCatur) {
+        return;
+      }
+
+      const handledLudo = await handleLudoRoutes({
+        req,
+        res,
+        url,
+        pathname,
+        method,
+        ludoRoomManager,
+        otherManagers: otherManagers.filter((m) => m !== ludoRoomManager),
+        sseConnections,
+        maxSseConnections: maxSse,
+        acquireSseSlot: () => acquireSseSlot(ip),
+        securityHeaders: getSecurityHeaders(req),
+        sendJson: (targetRes, status, payload) => sendJson(targetRes, status, payload, req),
+        readJsonBody
+      });
+      if (handledLudo) {
+        return;
+      }
+
+      const handledUlarTangga = await handleUlarTanggaRoutes({
+        req,
+        res,
+        url,
+        pathname,
+        method,
+        ularTanggaRoomManager,
+        otherManagers: otherManagers.filter((m) => m !== ularTanggaRoomManager),
+        sseConnections,
+        maxSseConnections: maxSse,
+        acquireSseSlot: () => acquireSseSlot(ip),
+        securityHeaders: getSecurityHeaders(req),
+        sendJson: (targetRes, status, payload) => sendJson(targetRes, status, payload, req),
+        readJsonBody
+      });
+      if (handledUlarTangga) {
+        return;
+      }
+
       if (pathname.startsWith('/api/')) {
         sendJson(res, 404, { error: 'Endpoint tidak ditemukan.' }, req);
         return;
@@ -442,8 +531,15 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
 
       sendJson(res, 405, { error: 'Metode tidak didukung.' }, req);
     } catch (err) {
-      if (err instanceof RoomError || err instanceof UnoRoomError) {
-        sendJson(res, err.statusCode, { error: err.message }, req);
+      if (
+        err instanceof RoomError ||
+        err instanceof UnoRoomError ||
+        err instanceof BoardRoomError ||
+        err instanceof CaturRoomError ||
+        err instanceof LudoRoomError ||
+        err instanceof SnakesRoomError
+      ) {
+        sendJson(res, err.statusCode, { error: err.message, code: err.code }, req);
         return;
       }
       console.error('Server error:', err);
@@ -459,6 +555,15 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
   server.on('close', () => {
     if (ownsUnoManager) {
       unoRoomManager.dispose();
+    }
+    if (ownsCaturManager) {
+      caturRoomManager.dispose();
+    }
+    if (ownsLudoManager) {
+      ludoRoomManager.dispose();
+    }
+    if (ownsUlarTanggaManager) {
+      ularTanggaRoomManager.dispose();
     }
     for (const conn of sseConnections) {
       clearInterval(conn.heartbeat);
@@ -493,13 +598,24 @@ if (isMainModule) {
   const port = Number(process.env.PORT) || 3000;
   const roomManager = new RoomManager();
   const unoRoomManager = new UnoRoomManager();
+  const caturRoomManager = new CaturRoomManager();
+  const ludoRoomManager = new LudoRoomManager();
+  const ularTanggaRoomManager = new UlarTanggaRoomManager();
   const cleanupInterval = setInterval(() => {
     roomManager.cleanupStaleRooms();
     unoRoomManager.cleanupStaleRooms();
+    caturRoomManager.cleanupStaleRooms();
+    ludoRoomManager.cleanupStaleRooms();
+    ularTanggaRoomManager.cleanupStaleRooms();
   }, 15 * 60 * 1000);
   cleanupInterval.unref();
 
-  const server = createAppServer(roomManager, { unoRoomManager });
+  const server = createAppServer(roomManager, {
+    unoRoomManager,
+    caturRoomManager,
+    ludoRoomManager,
+    ularTanggaRoomManager
+  });
   server.listen(port, '0.0.0.0', () => {
     console.log(`Meja Main berjalan di http://localhost:${port}`);
     if (process.env.NODE_ENV !== 'production') {
@@ -514,6 +630,9 @@ if (isMainModule) {
     clearInterval(cleanupInterval);
     roomManager.dispose();
     unoRoomManager.dispose();
+    caturRoomManager.dispose();
+    ludoRoomManager.dispose();
+    ularTanggaRoomManager.dispose();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   };

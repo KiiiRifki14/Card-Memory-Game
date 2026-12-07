@@ -7,8 +7,11 @@ use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 use crate::chat::{now_ms, RoomChatState};
+use crate::games::chess::CaturEngine;
+use crate::games::ludo::LudoEngine;
 use crate::games::memory::MejaMemoriEngine;
 use crate::games::sequence::UrutKilatEngine;
+use crate::games::snakes::UlarTanggaEngine;
 use crate::games::uno::UnoEngine;
 use crate::games::{GameEngine, GameError, RoomPlayerMeta};
 use crate::protocol::{
@@ -93,8 +96,9 @@ pub enum RoomCommand {
 
 pub fn clamp_max_players(game_id: GameId, raw: usize) -> usize {
     match game_id {
-        GameId::UnoKlasik => raw.clamp(2, 6),
-        GameId::MejaMemori | GameId::UrutKilat => raw.clamp(2, 4),
+        GameId::UnoKlasik | GameId::UlarTangga => raw.clamp(2, 6),
+        GameId::Catur => 2,
+        GameId::MejaMemori | GameId::UrutKilat | GameId::LudoKayu => raw.clamp(2, 4),
     }
 }
 
@@ -108,6 +112,9 @@ pub fn create_engine(
         GameId::MejaMemori => Ok(Box::new(MejaMemoriEngine::new(clamped, config)?)),
         GameId::UnoKlasik => Ok(Box::new(UnoEngine::new(clamped, config)?)),
         GameId::UrutKilat => Ok(Box::new(UrutKilatEngine::new(clamped, config)?)),
+        GameId::Catur => Ok(Box::new(CaturEngine::new(clamped, config)?)),
+        GameId::LudoKayu => Ok(Box::new(LudoEngine::new(clamped, config)?)),
+        GameId::UlarTangga => Ok(Box::new(UlarTanggaEngine::new(clamped, config)?)),
     }
 }
 
