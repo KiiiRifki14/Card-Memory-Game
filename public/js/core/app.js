@@ -21,11 +21,13 @@ import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
 import { sound } from './sound.js?v=37';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=39';
 import { VoiceChatManager } from './voiceChat.js?v=1';
+import { initTournamentModule } from './tournament.js?v=5';
 
 const CATUR_GAME_ID = 'catur';
 const LUDO_GAME_ID = 'ludo-kayu';
 const SNAKES_GAME_ID = 'ular-tangga';
 
+let tournamentModule = null;
 let caturModule = null;
 let ludoModule = null;
 let snakesModule = null;
@@ -37,7 +39,7 @@ let snakesLoadPromise = null;
 async function ensureCaturModule() {
   if (caturModule) return caturModule;
   if (!caturLoadPromise) {
-    caturLoadPromise = import('../../games/catur/controller.js?v=46')
+    caturLoadPromise = import('../../games/catur/controller.js?v=47')
       .then((mod) => {
         if (!caturModule && boardCtxRef) {
           caturModule = mod.initCaturModule(boardCtxRef);
@@ -54,7 +56,7 @@ async function ensureCaturModule() {
 async function ensureLudoModule() {
   if (ludoModule) return ludoModule;
   if (!ludoLoadPromise) {
-    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=50')
+    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=51')
       .then((mod) => {
         if (!ludoModule && boardCtxRef) {
           ludoModule = mod.initLudoModule(boardCtxRef);
@@ -71,7 +73,7 @@ async function ensureLudoModule() {
 async function ensureSnakesModule() {
   if (snakesModule) return snakesModule;
   if (!snakesLoadPromise) {
-    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=50')
+    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=51')
       .then((mod) => {
         if (!snakesModule && boardCtxRef) {
           snakesModule = mod.initUlarTanggaModule(boardCtxRef);
@@ -126,6 +128,7 @@ const el = {
   // Views
   viewLanding: document.getElementById('view-landing'),
   viewHub: document.getElementById('view-hub'),
+  viewTournament: document.getElementById('view-tournament'),
   viewSetup: document.getElementById('view-setup'),
   viewLobby: document.getElementById('view-lobby'),
   viewPlay: document.getElementById('view-play'),
@@ -173,6 +176,7 @@ const el = {
 
   // Arena Pilih Game (Hub) elements
   hubBackHomeBtn: document.getElementById('hub-back-home-btn'),
+  hubOpenTournamentBtn: document.getElementById('hub-open-tournament-btn'),
   hubFilterBar: document.getElementById('hub-filter-bar'),
   hubGamesGrid: document.getElementById('hub-games-grid'),
   hubCarouselPrevBtn: document.getElementById('hub-carousel-prev'),
@@ -201,6 +205,7 @@ const el = {
   mobileNavCloseBtn: document.getElementById('mobile-nav-close-btn'),
   mobileNavLinks: Array.from(document.querySelectorAll('.mobile-nav-link')),
   mobileNavHubBtn: document.getElementById('mobile-nav-hub-btn'),
+  mobileNavTournamentBtn: document.getElementById('mobile-nav-tournament-btn'),
   mobileNavRulesBtn: document.getElementById('mobile-nav-rules-btn'),
   mobileNavSoundBtn: document.getElementById('mobile-nav-sound-btn'),
   mobileNavJoinMemoryBtn: document.getElementById('mobile-nav-join-memory-btn'),
@@ -634,6 +639,7 @@ const el = {
   roomChatVoiceBtn: document.getElementById('room-chat-voice-btn'),
 
   navFeedbackBtn: document.getElementById('nav-feedback-btn'),
+  navTournamentBtn: document.getElementById('nav-tournament-btn'),
   mobileNavFeedbackBtn: document.getElementById('mobile-nav-feedback-btn'),
   footerFeedbackBtn: document.getElementById('footer-feedback-btn'),
   feedbackModal: document.getElementById('feedback-modal'),
@@ -1118,6 +1124,7 @@ let releaseAutoFullscreenLandscape = null;
 const VIEW_DEPTH = Object.freeze({
   landing: 0,
   hub: 1,
+  tournament: 1,
   setup: 2,
   uno_setup: 2,
   seq_setup: 2,
@@ -1166,6 +1173,7 @@ function setView(viewName, options = {}) {
   const isLanding = viewName === 'landing';
   const isDesk =
     viewName === 'hub' ||
+    viewName === 'tournament' ||
     viewName === 'setup' ||
     viewName === 'lobby' ||
     viewName === 'seq_setup' ||
@@ -1223,6 +1231,7 @@ function setView(viewName, options = {}) {
 
   el.viewLanding.hidden = !isLanding;
   el.viewHub.hidden = viewName !== 'hub';
+  if (el.viewTournament) el.viewTournament.hidden = viewName !== 'tournament';
   el.viewSetup.hidden = viewName !== 'setup';
   el.viewLobby.hidden = viewName !== 'lobby';
   el.viewPlay.hidden = viewName !== 'play';
@@ -1291,6 +1300,7 @@ function setView(viewName, options = {}) {
   caturModule?.setPaused(viewName !== 'catur_play');
   ludoModule?.setPaused(viewName !== 'ludo_play');
   snakesModule?.setPaused(viewName !== 'snakes_play');
+  tournamentModule?.onViewChange(viewName);
   if (changed && viewName === 'uno_play') {
     sound.preloadUnoVoices();
   }
@@ -5459,6 +5469,7 @@ async function cleanupActiveSessions() {
   resetUnoColorPickUI();
   voiceChat.reset({ notifyPeers: true });
   resetRoomChatState();
+  tournamentModule?.clearActiveMatch?.();
   memServerBrowser.stop(true);
   unoServerBrowser.stop(true);
   cancelAllInlineJoinWaits?.();
@@ -6189,6 +6200,121 @@ function init() {
   el.navQuickMemoryBtn.addEventListener('click', openGameHub);
   el.heroOpenMemoryBtn.addEventListener('click', openGameHub);
 
+  const launchTournamentMatchRoom = async ({ gameId, roomCode, playerName, maxPlayers, isCreate }) => {
+    await cleanupActiveSessions();
+    const cleanName = sanitizeInputText(playerName || 'Pemain', 24) || 'Pemain';
+
+    if (gameId === MEJA_MEMORI_GAME_ID) {
+      appState.activeMode = 'online';
+      appState.lastOnlineEventId = null;
+      if (isCreate) {
+        return onlineClient.createRoom({
+          hostName: cleanName,
+          cardCount: appState.selectedCardCount || DEFAULT_CARD_COUNT,
+          peekSeconds: appState.selectedPeekSeconds ?? DEFAULT_PEEK_SECONDS,
+          turnSeconds: appState.selectedTurnSeconds ?? DEFAULT_TURN_SECONDS,
+          maxPlayers: normalizeMaxPlayers(maxPlayers || 2),
+          skillsEnabled: Boolean(appState.skillsEnabled),
+          visibility: 'public'
+        });
+      }
+      return onlineClient.joinRoom({
+        code: roomCode,
+        guestName: cleanName,
+        expectedGameId: MEJA_MEMORI_GAME_ID
+      });
+    }
+
+    if (gameId === UNO_GAME_ID) {
+      appState.unoActiveMode = 'online';
+      appState.unoLastEventId = 0;
+      const cfg = getEffectiveUnoSetupValues();
+      if (isCreate) {
+        return unoOnlineClient.createRoom({
+          hostName: cleanName,
+          maxPlayers: Math.max(2, Math.min(6, Number(maxPlayers) || 4)),
+          variant: cfg.variant,
+          deckType: cfg.deckType,
+          gameMode: cfg.gameMode,
+          wildDraw4Rule: cfg.wildDraw4Rule,
+          allowStacking: cfg.allowStacking,
+          initialHandSize: cfg.handSize,
+          finishMode: appState.unoFinishMode,
+          turnSeconds: cfg.turnSec,
+          mercyLimit: cfg.mercyLimit,
+          enable07Rules: cfg.enable07Rules,
+          plusCardScale: cfg.plusCardScale,
+          fillWithBots: false,
+          visibility: 'public'
+        });
+      }
+      return unoOnlineClient.joinRoom({
+        code: roomCode,
+        guestName: cleanName,
+        expectedGameId: UNO_GAME_ID
+      });
+    }
+
+    if (gameId === CATUR_GAME_ID) {
+      const mod = await ensureCaturModule();
+      if (!mod?.onlineClient) throw new Error('Modul Catur belum siap.');
+      if (isCreate) {
+        return mod.onlineClient.createRoom({
+          hostName: cleanName,
+          maxPlayers: 2,
+          visibility: 'public',
+          config: { timeControl: 'BLITZ_5', allowUndo: false }
+        });
+      }
+      return mod.onlineClient.joinRoom({ code: roomCode, guestName: cleanName });
+    }
+
+    if (gameId === LUDO_GAME_ID) {
+      const mod = await ensureLudoModule();
+      if (!mod?.onlineClient) throw new Error('Modul Ludo belum siap.');
+      if (isCreate) {
+        return mod.onlineClient.createRoom({
+          hostName: cleanName,
+          maxPlayers: Math.max(2, Math.min(4, Number(maxPlayers) || 4)),
+          visibility: 'public',
+          config: {}
+        });
+      }
+      return mod.onlineClient.joinRoom({ code: roomCode, guestName: cleanName });
+    }
+
+    if (gameId === SNAKES_GAME_ID) {
+      const mod = await ensureSnakesModule();
+      if (!mod?.onlineClient) throw new Error('Modul Ular Tangga belum siap.');
+      if (isCreate) {
+        return mod.onlineClient.createRoom({
+          hostName: cleanName,
+          maxPlayers: Math.max(2, Math.min(6, Number(maxPlayers) || 4)),
+          visibility: 'public',
+          config: {}
+        });
+      }
+      return mod.onlineClient.joinRoom({ code: roomCode, guestName: cleanName });
+    }
+
+    throw new Error('Game turnamen tidak dikenali.');
+  };
+
+  tournamentModule = initTournamentModule({
+    setView,
+    navigateWithTransition,
+    showAlert,
+    launchMatchRoom: launchTournamentMatchRoom,
+    playClickSound: () => sound.playWoodClick?.()
+  });
+
+  const openTournamentArena = async () => {
+    await cleanupActiveSessions();
+    tournamentModule?.openHome();
+  };
+  el.navTournamentBtn?.addEventListener('click', openTournamentArena);
+  el.hubOpenTournamentBtn?.addEventListener('click', openTournamentArena);
+
   el.hubFilterBar.addEventListener('click', (e) => {
     const btn = e.target.closest('.filter-pill');
     if (!btn) return;
@@ -6732,6 +6858,10 @@ function init() {
   el.mobileNavHubBtn?.addEventListener('click', () => {
     closeMobileNavDrawer({ restoreFocus: false });
     openGameHub();
+  });
+  el.mobileNavTournamentBtn?.addEventListener('click', () => {
+    closeMobileNavDrawer({ restoreFocus: false });
+    openTournamentArena();
   });
   el.mobileNavRulesBtn?.addEventListener('click', () => {
     closeMobileNavDrawer({ restoreFocus: false });
@@ -8752,7 +8882,7 @@ function init() {
       setView(target, { fromPopState: true });
       return;
     }
-    if (cur === 'hub') {
+    if (cur === 'hub' || cur === 'tournament') {
       await returnToLanding('', { fromPopState: true });
     }
   });
@@ -8867,6 +8997,39 @@ function init() {
 
   // Initial route resolution (validates gameId so room codes never cross into the wrong game)
   const params = new URLSearchParams(window.location.search);
+  const invitedTournament = params.get('tournament');
+  if (invitedTournament) {
+    const cleanTournamentCode = sanitizeRoomCode(invitedTournament);
+    if (!cleanTournamentCode) {
+      tournamentModule?.openHome();
+      showAlert('Kode turnamen di tautan tidak valid.');
+      return;
+    }
+    const magicToken = sanitizeInputText(params.get('magic') || '', 96);
+    const claimToken = sanitizeInputText(params.get('claim') || '', 96);
+    if (magicToken || claimToken) {
+      const cleanedUrl = `${window.location.pathname}?tournament=${encodeURIComponent(cleanTournamentCode)}`;
+      window.history.replaceState({}, '', cleanedUrl);
+    }
+    if (typeof tournamentModule?.openWithDeepLink === 'function') {
+      tournamentModule.openWithDeepLink({
+        code: cleanTournamentCode,
+        magicToken,
+        claimToken
+      });
+    } else {
+      tournamentModule?.openByCode(cleanTournamentCode);
+    }
+    syncViewHistory(appState.view, appState.view, { replaceHistory: true });
+    return;
+  }
+
+  if (params.get('admin') === 'turnamen') {
+    tournamentModule?.openAdmin();
+    syncViewHistory(appState.view, appState.view, { replaceHistory: true });
+    return;
+  }
+
   const invitedCode = params.get('room');
   const invitedGame = sanitizeInputText(params.get('game') || '', 32)
     .toLowerCase()

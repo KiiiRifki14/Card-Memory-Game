@@ -21,7 +21,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=60" />
+  <link rel="preload" as="style" href="/styles.min.css?v=66" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -82,7 +82,7 @@
       .brand-home-btn{min-height:40px;gap:8px}
       .brand-logo-img{width:30px;height:30px;border-radius:7px}
       .brand-name{font-size:1rem}
-      .brand-sub,.site-nav,#rules-toggle-btn,#nav-feedback-btn,#join-room-dropdown,#nav-quick-memory-btn{display:none}
+      .brand-sub,.site-nav,#rules-toggle-btn,#nav-feedback-btn,#nav-tournament-btn,#join-room-dropdown,#nav-quick-memory-btn{display:none}
       #sound-toggle-btn{display:inline-flex;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;border-radius:10px}
       .mobile-nav-toggle{display:inline-flex;min-height:40px;padding:0 11px;gap:6px;font-size:.8rem;border-radius:10px}
       .hero-band{min-height:calc(100svh - 54px);padding:20px 0 46px;align-items:flex-start}
@@ -104,7 +104,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=60" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=66" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -112,7 +112,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=60" />
+    <link rel="stylesheet" href="/styles.min.css?v=66" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -185,6 +185,13 @@
             aria-controls="feedback-modal"
           >
             Masukan
+          </button>
+          <button
+            type="button"
+            id="nav-tournament-btn"
+            class="btn btn-wood-quiet btn-compact"
+          >
+            Turnamen
           </button>
           <div class="nav-dropdown" id="join-room-dropdown">
             <button
@@ -314,6 +321,9 @@
         <span class="mobile-nav-label">Aksi Cepat</span>
         <button type="button" id="mobile-nav-hub-btn" class="btn btn-brass btn-compact mobile-nav-btn">
           Pilih Game
+        </button>
+        <button type="button" id="mobile-nav-tournament-btn" class="btn btn-brass btn-compact mobile-nav-btn">
+          Mini Turnamen
         </button>
         <div class="mobile-nav-duo">
           <button type="button" id="mobile-nav-rules-btn" class="btn btn-wood-quiet btn-compact">
@@ -897,6 +907,9 @@
             <button type="button" class="filter-pill" data-filter="live">Siap Main (6)</button>
             <button type="button" class="filter-pill" data-filter="online">Online Room</button>
           </div>
+          <button type="button" id="hub-open-tournament-btn" class="btn btn-brass btn-compact">
+            Arena Turnamen
+          </button>
         </div>
 
         <div class="hub-tavern-stage">
@@ -1173,6 +1186,564 @@
                   </svg>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           VIEW 0.7: MINI TURNAMEN MEJA MAIN
+           ============================================================ -->
+      <section id="view-tournament" class="desk-shell tournament-shell" aria-labelledby="tournament-heading" hidden>
+        <div class="desk-subbar">
+          <div class="trn-subbar-left">
+            <button type="button" id="trn-back-home-btn" class="btn btn-wood-outline btn-compact">
+              &lsaquo; Beranda
+            </button>
+            <button type="button" id="trn-back-hub-btn" class="btn btn-wood-outline btn-compact">
+              Arena Pilih Game
+            </button>
+          </div>
+          <span class="desk-crumb">Meja Main / <strong>Mini Turnamen</strong></span>
+        </div>
+
+        <header class="trn-hero">
+          <div class="trn-hero-copy">
+            <span class="trn-badge">Turnamen Resmi Meja Main</span>
+            <h2 id="tournament-heading">Mini Turnamen Meja Main</h2>
+            <p>
+              Daftar dengan verifikasi email OTP, dapatkan kode peserta pribadi, pantau bagan langsung, dan tanding ke Room Online dalam 1 klik.
+            </p>
+          </div>
+          <form id="trn-code-lookup-form" class="trn-lookup-form">
+            <label for="trn-lookup-code" class="sr-only">Kode Turnamen</label>
+            <input
+              type="text"
+              id="trn-lookup-code"
+              maxlength="8"
+              placeholder="Kode (mis. K7M2P9)"
+              autocomplete="off"
+            />
+            <button type="submit" id="trn-lookup-submit-btn" class="btn btn-brass btn-compact">
+              Buka Turnamen
+            </button>
+          </form>
+        </header>
+
+        <!-- Home / Directory + Owner-Only Admin Panel -->
+        <div id="trn-home-panel" class="trn-home-panel">
+          <div id="trn-admin-panel" class="pane pane-linen trn-admin-panel" hidden>
+            <div class="trn-roster-head">
+              <div>
+                <h3>Panel Panitia (Owner)</h3>
+                <p class="modal-subtitle">
+                  Hanya pemilik web yang bisa membuat turnamen baru dan mengelola jadwal resmi.
+                </p>
+              </div>
+              <button type="button" id="trn-admin-close-btn" class="btn btn-linen-outline btn-compact">
+                Tutup Mode Owner
+              </button>
+            </div>
+
+            <form id="trn-admin-auth-form" class="trn-admin-auth-row">
+              <label for="trn-admin-key-input" class="sr-only">Kunci Admin Turnamen</label>
+              <input
+                type="password"
+                id="trn-admin-key-input"
+                placeholder="Masukkan Kunci Admin..."
+                autocomplete="current-password"
+              />
+              <button type="submit" id="trn-admin-auth-btn" class="btn btn-brass btn-compact">
+                Buka Panel Buat Turnamen
+              </button>
+            </form>
+
+            <form id="trn-create-form" class="trn-create-form" hidden>
+              <h3>Buat Turnamen Baru</h3>
+              <p class="modal-subtitle">
+                Siapkan jadwal, kuota, dan hadiah. Simpan Kode Turnamen dan Token Panitia setelah dibuat.
+              </p>
+
+              <div class="trn-form-grid">
+                <div class="field">
+                  <label for="trn-create-title">Nama Turnamen</label>
+                  <input type="text" id="trn-create-title" maxlength="60" value="Piala Santai 10K" placeholder="Piala Santai 10K" required />
+                </div>
+                <div class="field">
+                  <label for="trn-create-host">Nama Panitia (Host)</label>
+                  <input type="text" id="trn-create-host" maxlength="24" placeholder="Panitia Meja Main" required />
+                </div>
+                <div class="field">
+                  <label for="trn-create-game">Pilih Game</label>
+                  <select id="trn-create-game" class="feedback-select">
+                    <option value="catur" selected>Catur Kayu (1v1)</option>
+                    <option value="uno-klasik">UNO Klasik (2-4 Orang)</option>
+                    <option value="meja-memori">Meja Memori (2-4 Orang)</option>
+                    <option value="ludo-kayu">Ludo Kayu (2-4 Orang)</option>
+                    <option value="ular-tangga">Ular Tangga Klasik (2-4 Orang)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="trn-create-format">Format Turnamen</label>
+                  <select id="trn-create-format" class="feedback-select">
+                    <option value="bracket">Bracket 1v1 (Sistem Gugur)</option>
+                    <option value="points">Grup Poin (Meja 2-4 Orang)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="trn-create-min">Minimal Peserta</label>
+                  <select id="trn-create-min" class="feedback-select">
+                    <option value="2" selected>2 Peserta</option>
+                    <option value="4">4 Peserta</option>
+                    <option value="8">8 Peserta</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="trn-create-max">Kuota Maksimal</label>
+                  <select id="trn-create-max" class="feedback-select">
+                    <option value="4">4 Peserta</option>
+                    <option value="8" selected>8 Peserta</option>
+                    <option value="16">16 Peserta</option>
+                    <option value="32">32 Peserta</option>
+                  </select>
+                </div>
+                <div class="field" id="trn-create-tablesize-wrap" hidden>
+                  <label for="trn-create-tablesize">Pemain per Meja</label>
+                  <select id="trn-create-tablesize" class="feedback-select">
+                    <option value="2">2 Orang / Meja</option>
+                    <option value="3">3 Orang / Meja</option>
+                    <option value="4" selected>4 Orang / Meja</option>
+                  </select>
+                </div>
+                <div class="field" id="trn-create-rounds-wrap" hidden>
+                  <label for="trn-create-rounds">Jumlah Ronde Poin</label>
+                  <select id="trn-create-rounds" class="feedback-select">
+                    <option value="1">1 Ronde</option>
+                    <option value="2" selected>2 Ronde</option>
+                    <option value="3">3 Ronde</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="trn-create-prize">Hadiah / Catatan Podium</label>
+                  <input type="text" id="trn-create-prize" maxlength="60" value="Rp 10.000" placeholder="Rp 10.000 (DANA / GoPay / Bank)" />
+                </div>
+                <div class="field">
+                  <label for="trn-create-prize-source">Sumber Hadiah</label>
+                  <input type="text" id="trn-create-prize-source" maxlength="60" value="Dana Komunitas Meja Main" placeholder="Dana Komunitas / Sponsor" />
+                </div>
+                <div class="field">
+                  <label for="trn-create-schedule">Jadwal Turnamen</label>
+                  <input type="text" id="trn-create-schedule" maxlength="80" placeholder="Contoh: Minggu, 20:00 WIB" />
+                </div>
+                <div class="field">
+                  <label for="trn-create-dispute-hours">Masa Sanggah Juara</label>
+                  <select id="trn-create-dispute-hours" class="feedback-select">
+                    <option value="0">Tanpa Masa Sanggah (0 Jam)</option>
+                    <option value="24" selected>24 Jam (Direkomendasikan)</option>
+                    <option value="48">48 Jam</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="trn-create-visibility">Visibilitas</label>
+                  <select id="trn-create-visibility" class="feedback-select">
+                    <option value="public">Publik (Muncul di Daftar)</option>
+                    <option value="private">Privat (Hanya Lewat Kode/Link)</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="trn-checkbox-row" for="trn-create-prize-ready">
+                <input type="checkbox" id="trn-create-prize-ready" checked />
+                <span>Tandai dana hadiah sudah disiapkan (escrow terverifikasi panitia)</span>
+              </label>
+
+              <div class="field">
+                <label for="trn-create-rules">Aturan Singkat (Opsional)</label>
+                <textarea id="trn-create-rules" class="feedback-textarea" rows="2" maxlength="280" placeholder="Contoh: Blitz 5 menit, wajib check-in sebelum main, dilarang AFK lebih dari 3 menit."></textarea>
+              </div>
+
+              <div class="modal-actions">
+                <button type="submit" id="trn-create-submit-btn" class="btn btn-brass btn-lg">
+                  Buat Turnamen &amp; Dapatkan Link
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div id="trn-tab-list-panel" class="trn-tab-panel pane pane-linen trn-board-pane">
+            <div id="trn-saved-wrap" class="trn-saved-wrap" hidden>
+              <h3>Turnamen Tersimpan di Perangkat Ini</h3>
+              <div id="trn-saved-chips" class="trn-saved-chips"></div>
+            </div>
+
+            <div class="trn-list-toolbar">
+              <div class="trn-status-filters" id="trn-status-filters" role="group" aria-label="Filter status turnamen">
+                <button type="button" class="btn btn-linen-outline btn-compact trn-status-filter-btn is-active" data-trn-status="">Semua</button>
+                <button type="button" class="btn btn-linen-outline btn-compact trn-status-filter-btn" data-trn-status="registration">Dibuka</button>
+                <button type="button" class="btn btn-linen-outline btn-compact trn-status-filter-btn" data-trn-status="running">Berlangsung</button>
+                <button type="button" class="btn btn-linen-outline btn-compact trn-status-filter-btn" data-trn-status="finished">Selesai</button>
+              </div>
+              <div class="trn-list-filter-actions">
+                <div class="trn-list-filter">
+                  <label for="trn-filter-game">Game:</label>
+                  <select id="trn-filter-game" class="feedback-select">
+                    <option value="">Semua Game</option>
+                  </select>
+                </div>
+                <button type="button" id="trn-refresh-list-btn" class="btn btn-linen-outline btn-compact">
+                  Muat Ulang
+                </button>
+              </div>
+            </div>
+
+            <div id="trn-public-list" class="trn-grid"></div>
+          </div>
+        </div>
+
+        <!-- Detail Panel -->
+        <div id="trn-detail-panel" class="trn-detail-panel" hidden>
+          <div class="pane pane-wood trn-detail-banner">
+            <div class="trn-detail-head">
+              <div>
+                <div class="trn-detail-badges">
+                  <span id="trn-detail-status" class="trn-status-pill">Pendaftaran</span>
+                  <span id="trn-detail-game" class="trn-meta-pill">Catur Kayu</span>
+                  <span id="trn-detail-format" class="trn-meta-pill">Bracket 1v1</span>
+                  <span id="trn-detail-prize" class="trn-prize-pill">Hadiah: Rp 10.000</span>
+                  <span id="trn-detail-prize-ready" class="trn-escrow-pill" hidden>Dana Hadiah Sudah Disiapkan</span>
+                </div>
+                <h3 id="trn-detail-title">Turnamen</h3>
+                <p id="trn-detail-meta" class="trn-detail-sub"></p>
+                <p id="trn-detail-schedule" class="trn-detail-sub" hidden></p>
+                <p id="trn-detail-rules" class="trn-detail-rules" hidden></p>
+              </div>
+              <div class="trn-detail-actions">
+                <div class="trn-code-chip">
+                  <span>Kode</span>
+                  <strong id="trn-detail-code">------</strong>
+                </div>
+                <button type="button" id="trn-copy-link-btn" class="btn btn-brass btn-compact">
+                  Salin Link Undangan
+                </button>
+                <button type="button" id="trn-host-key-btn" class="btn btn-wood-quiet btn-compact">
+                  Kunci Panitia
+                </button>
+                <button type="button" id="trn-detail-refresh-btn" class="btn btn-wood-quiet btn-compact">
+                  Segarkan
+                </button>
+                <button type="button" id="trn-detail-back-btn" class="btn btn-wood-quiet btn-compact">
+                  &lsaquo; Daftar
+                </button>
+              </div>
+            </div>
+
+            <div id="trn-host-token-box" class="trn-host-token-box" hidden>
+              <p class="trn-host-note">
+                Simpan Token Panitia ini kalau mau kelola turnamen dari perangkat lain, atau tempel token di bawah untuk masuk sebagai Panitia.
+              </p>
+              <div class="trn-host-token-row">
+                <input type="text" id="trn-host-token-input" placeholder="Tempel Token Panitia..." autocomplete="off" />
+                <button type="button" id="trn-apply-host-token-btn" class="btn btn-forest btn-compact">Aktifkan</button>
+                <button type="button" id="trn-copy-host-token-btn" class="btn btn-wood-quiet btn-compact">Salin Token</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5 Detail Tabs -->
+          <div class="mode-tabs is-five trn-detail-tabs" id="trn-detail-tabs" role="tablist" aria-label="Navigasi detail turnamen">
+            <button type="button" class="mode-tab is-active" data-trn-tab="ringkasan" role="tab" aria-selected="true">
+              <span class="mode-tab-title">Ringkasan</span>
+              <span class="mode-tab-sub">Daftar &amp; Info</span>
+            </button>
+            <button type="button" class="mode-tab" data-trn-tab="peserta" role="tab" aria-selected="false">
+              <span class="mode-tab-title">Peserta <span id="trn-tab-count-peserta" class="trn-tab-count">0</span></span>
+              <span class="mode-tab-sub">Daftar Pemain</span>
+            </button>
+            <button type="button" class="mode-tab" data-trn-tab="bagan" role="tab" aria-selected="false">
+              <span class="mode-tab-title">Bagan</span>
+              <span class="mode-tab-sub">Jadwal &amp; Meja</span>
+            </button>
+            <button type="button" class="mode-tab" data-trn-tab="hasil" role="tab" aria-selected="false">
+              <span class="mode-tab-title">Hasil</span>
+              <span class="mode-tab-sub">Riwayat Laga</span>
+            </button>
+            <button type="button" class="mode-tab" data-trn-tab="hadiah" role="tab" aria-selected="false">
+              <span class="mode-tab-title">Aturan &amp; Hadiah</span>
+              <span class="mode-tab-sub">Podium &amp; Klaim</span>
+            </button>
+          </div>
+
+          <!-- TAB 1: RINGKASAN -->
+          <div id="trn-panel-ringkasan" class="trn-subpanel">
+            <div id="trn-dispute-banner" class="pane pane-linen trn-dispute-banner" hidden></div>
+
+            <div id="trn-next-match-card" class="pane pane-linen trn-next-match-card" hidden>
+              <div class="trn-roster-head">
+                <div>
+                  <span class="trn-badge trn-badge-dark">Pertandinganmu Berikutnya</span>
+                  <h3 id="trn-next-match-title">Menunggu Jadwal</h3>
+                  <p id="trn-next-match-sub" class="modal-subtitle"></p>
+                </div>
+                <div id="trn-next-match-actions" class="trn-next-match-actions"></div>
+              </div>
+            </div>
+
+            <div id="trn-my-ticket-card" class="pane pane-linen trn-my-ticket-card" hidden>
+              <div class="trn-roster-head">
+                <div>
+                  <span class="trn-badge trn-badge-dark">Tiket Peserta Terverifikasi</span>
+                  <h3 id="trn-my-display-name">Peserta</h3>
+                  <p class="modal-subtitle">
+                    Kode Peserta Pribadi: <strong id="trn-my-participant-code">--------</strong> (simpan untuk masuk dari perangkat lain)
+                  </p>
+                </div>
+                <button type="button" id="trn-leave-btn" class="btn btn-linen-outline btn-compact" hidden>
+                  Batal Daftar
+                </button>
+              </div>
+            </div>
+
+            <div id="trn-reg-card" class="trn-reg-grid" hidden>
+              <div class="pane pane-linen" id="trn-reg-pane">
+                <h3>Daftar Jadi Peserta (Gratis)</h3>
+                <p class="modal-subtitle">Verifikasi email via kode OTP 6 digit. Slot ditahan 15 menit selama proses verifikasi.</p>
+
+                <form id="trn-otp-step1-form" class="trn-join-form">
+                  <div class="field">
+                    <label for="trn-reg-fullname">Nama Lengkap (Privat, sesuai rekening/e-wallet juara)</label>
+                    <input type="text" id="trn-reg-fullname" maxlength="60" placeholder="Contoh: Muhammad Rifki" required />
+                  </div>
+                  <div class="field">
+                    <label for="trn-reg-displayname">Nama Tampilan di Bagan (Opsional)</label>
+                    <input type="text" id="trn-reg-displayname" maxlength="24" placeholder="Kosongkan untuk otomatis, mis. Muhammad R." />
+                  </div>
+                  <div class="field">
+                    <label for="trn-reg-email">Email Aktif (Untuk Kode OTP &amp; Klaim Hadiah)</label>
+                    <input type="email" id="trn-reg-email" maxlength="100" placeholder="nama@email.com" required />
+                  </div>
+                  <div class="field">
+                    <label for="trn-reg-wa">WhatsApp (Opsional, Privat Panitia)</label>
+                    <input type="text" id="trn-reg-wa" maxlength="24" placeholder="Contoh: 0812xxxxxxxx" />
+                  </div>
+                  <label class="trn-checkbox-row" for="trn-reg-age">
+                    <input type="checkbox" id="trn-reg-age" required />
+                    <span>Saya berusia 18+ tahun atau telah mendapat izin orang tua/wali.</span>
+                  </label>
+                  <label class="trn-checkbox-row" for="trn-reg-rules">
+                    <input type="checkbox" id="trn-reg-rules" required />
+                    <span>Saya menyetujui aturan turnamen dan pemrosesan data untuk verifikasi &amp; pencairan hadiah.</span>
+                  </label>
+                  <div class="trn-join-actions">
+                    <button type="submit" id="trn-otp-request-btn" class="btn btn-forest">
+                      Kirim Kode OTP ke Email
+                    </button>
+                  </div>
+                </form>
+
+                <form id="trn-otp-step2-form" class="trn-join-form" hidden>
+                  <p id="trn-otp-sent-info" class="trn-otp-info"></p>
+                  <div class="field">
+                    <label for="trn-otp-code">Kode OTP 6 Digit</label>
+                    <input type="text" id="trn-otp-code" maxlength="6" inputmode="numeric" placeholder="Masukkan 6 digit OTP..." required />
+                  </div>
+                  <div class="trn-join-actions">
+                    <button type="submit" id="trn-otp-verify-btn" class="btn btn-forest">
+                      Verifikasi &amp; Gabung Turnamen
+                    </button>
+                    <button type="button" id="trn-otp-resend-btn" class="btn btn-linen-outline btn-compact">
+                      Kirim Ulang OTP
+                    </button>
+                    <button type="button" id="trn-otp-back-btn" class="btn btn-linen-outline btn-compact">
+                      Ubah Email
+                    </button>
+                  </div>
+                  <button type="button" id="trn-otp-help-btn" class="trn-text-link">
+                    Email OTP tidak masuk?
+                  </button>
+                  <div id="trn-otp-help-box" class="trn-otp-help-box" hidden>
+                    Periksa folder <strong>Spam</strong> atau tab <strong>Promosi</strong>. Kamu bisa kirim ulang OTP setiap 60 detik, dan slot kamu aman selama 15 menit.
+                  </div>
+                </form>
+              </div>
+
+              <div class="pane pane-linen" id="trn-auth-code-pane">
+                <h3>Sudah Terdaftar?</h3>
+                <p class="modal-subtitle">
+                  Buka tautan Magic Link dari email konfirmasi, atau masukkan <strong>Kode Peserta (8 karakter)</strong> untuk masuk kembali dari perangkat ini.
+                </p>
+                <form id="trn-auth-code-form" class="trn-join-form">
+                  <div class="field">
+                    <label for="trn-auth-participant-code">Kode Peserta Pribadi</label>
+                    <input type="text" id="trn-auth-participant-code" maxlength="12" placeholder="Contoh: A7K9M2P4" autocomplete="off" required />
+                  </div>
+                  <button type="submit" id="trn-auth-code-btn" class="btn btn-brass btn-compact">
+                    Masuk dengan Kode Peserta
+                  </button>
+                </form>
+
+                <div id="trn-host-reg-controls" class="trn-host-reg-controls" hidden>
+                  <hr class="trn-divider" />
+                  <h4>Kontrol Panitia</h4>
+                  <p class="modal-subtitle">Undang minimal peserta sesuai aturan, lalu undi bagan saat siap bertanding.</p>
+                  <div class="trn-host-btn-row">
+                    <button type="button" id="trn-start-btn" class="btn btn-brass">
+                      Mulai Turnamen &amp; Undi Bagan
+                    </button>
+                    <button type="button" id="trn-delete-btn" class="btn btn-linen-outline">
+                      Hapus Turnamen
+                    </button>
+                  </div>
+
+                  <form id="trn-host-add-form" class="trn-host-add-form">
+                    <label for="trn-host-add-name">Tambah Peserta Manual (Mode Panitia)</label>
+                    <div class="trn-host-token-row">
+                      <input type="text" id="trn-host-add-name" maxlength="24" placeholder="Nama tampilan peserta..." />
+                      <input type="text" id="trn-host-add-contact" maxlength="60" placeholder="Email/Kontak (opsional)" />
+                      <button type="submit" id="trn-host-add-btn" class="btn btn-forest btn-compact">Tambah</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: PESERTA -->
+          <div id="trn-panel-peserta" class="trn-subpanel" hidden>
+            <div class="pane pane-linen">
+              <div class="trn-roster-head">
+                <h3>Daftar Peserta Terverifikasi</h3>
+                <span id="trn-roster-count" class="trn-meta-pill">0 / 8</span>
+              </div>
+              <ul id="trn-roster-list" class="trn-roster-list"></ul>
+            </div>
+          </div>
+
+          <!-- TAB 3: BAGAN -->
+          <div id="trn-panel-bagan" class="trn-subpanel" hidden>
+            <div id="trn-standings-wrap" class="pane pane-linen trn-standings-wrap" hidden>
+              <h3>Klasemen Poin Sementara</h3>
+              <div class="trn-table-scroll">
+                <table class="trn-standings-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Peserta</th>
+                      <th>Poin</th>
+                      <th>Menang</th>
+                      <th>Main</th>
+                    </tr>
+                  </thead>
+                  <tbody id="trn-standings-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="pane pane-linen">
+              <div class="trn-stage-head">
+                <div>
+                  <h3 id="trn-stage-title">Bagan Pertandingan</h3>
+                  <span id="trn-draw-proof-pill" class="trn-commit-pill" hidden></span>
+                </div>
+                <span id="trn-stage-hint" class="trn-meta-pill">Check-in lalu klik Buka Meja untuk bertanding</span>
+              </div>
+              <div id="trn-bracket-grid" class="trn-bracket-grid" hidden></div>
+              <div id="trn-points-rounds" class="trn-points-rounds" hidden></div>
+            </div>
+          </div>
+
+          <!-- TAB 4: HASIL -->
+          <div id="trn-panel-hasil" class="trn-subpanel" hidden>
+            <div class="pane pane-linen">
+              <div class="trn-roster-head">
+                <h3>Riwayat Hasil Pertandingan</h3>
+                <span id="trn-results-count" class="trn-meta-pill">0 Laga Selesai</span>
+              </div>
+              <div id="trn-results-list" class="trn-results-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 5: ATURAN & HADIAH -->
+          <div id="trn-panel-hadiah" class="trn-subpanel" hidden>
+            <div id="trn-podium-card" class="pane pane-linen trn-podium-card" hidden>
+              <div class="trn-podium-head">
+                <h3>Podium Juara &amp; Status Hadiah</h3>
+                <button type="button" id="trn-copy-winner-btn" class="btn btn-brass btn-compact">
+                  Salin Pengumuman Juara
+                </button>
+              </div>
+              <div id="trn-podium-grid" class="trn-podium-grid"></div>
+              <div id="trn-payout-box" class="trn-payout-box" hidden></div>
+            </div>
+
+            <div id="trn-claim-card" class="pane pane-linen trn-claim-card" hidden>
+              <h3>Klaim Hadiah Juara</h3>
+              <p class="modal-subtitle">
+                Data e-wallet atau rekening hanya diminta khusus untuk pemenang resmi dan dienkripsi sebelum disimpan.
+              </p>
+              <form id="trn-claim-form" class="trn-join-form">
+                <div class="trn-form-grid">
+                  <div class="field">
+                    <label for="trn-claim-method">Metode Pencairan</label>
+                    <select id="trn-claim-method" class="feedback-select">
+                      <option value="ewallet" selected>E-Wallet (DANA / GoPay / OVO / ShopeePay)</option>
+                      <option value="bank">Transfer Bank</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="trn-claim-provider">Nama Provider / Bank</label>
+                    <input type="text" id="trn-claim-provider" maxlength="32" placeholder="Contoh: DANA / BCA" required />
+                  </div>
+                  <div class="field">
+                    <label for="trn-claim-account">Nomor Akun / Rekening</label>
+                    <input type="text" id="trn-claim-account" maxlength="32" placeholder="Contoh: 0812xxxxxxxx" required />
+                  </div>
+                  <div class="field">
+                    <label for="trn-claim-holder">Nama Pemilik Akun (Harus Sesuai Pendaftaran)</label>
+                    <input type="text" id="trn-claim-holder" maxlength="60" placeholder="Nama lengkap penerima..." required />
+                  </div>
+                </div>
+                <button type="submit" id="trn-claim-submit-btn" class="btn btn-forest">
+                  Kirim Data Pencairan Terenkripsi
+                </button>
+              </form>
+            </div>
+
+            <div id="trn-admin-payout-box" class="pane pane-linen trn-admin-payout-box" hidden>
+              <h3>Manajemen Pencairan Hadiah (Panitia)</h3>
+              <p class="modal-subtitle">
+                Kirim tautan klaim ke email Juara 1 setelah masa sanggah selesai, lalu dekripsi tujuan transfer saat siap membayar.
+              </p>
+              <div class="trn-host-btn-row">
+                <button type="button" id="trn-send-claim-btn" class="btn btn-brass btn-compact">
+                  Kirim Link Klaim ke Juara 1
+                </button>
+                <button type="button" id="trn-view-payout-btn" class="btn btn-linen-outline btn-compact">
+                  Lihat Data Rekening Juara
+                </button>
+              </div>
+              <div id="trn-admin-payout-detail" class="trn-admin-payout-detail" hidden></div>
+              <form id="trn-mark-paid-form" class="trn-host-add-form" hidden>
+                <label for="trn-paid-proof-note">Catatan Bukti Transfer (Opsional)</label>
+                <div class="trn-host-token-row">
+                  <input type="text" id="trn-paid-proof-note" maxlength="100" placeholder="Contoh: Ref DANA #123456" />
+                  <button type="submit" id="trn-mark-paid-btn" class="btn btn-forest btn-compact">Tandai Sudah Dibayar</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="pane pane-linen" id="trn-rules-summary-card">
+              <h3>Aturan, Fair Play &amp; Privasi</h3>
+              <p id="trn-rules-full-text" class="modal-subtitle"></p>
+              <ul class="trn-rules-bullets">
+                <li><strong>Verifikasi Email OTP:</strong> Satu email terverifikasi (termasuk normalisasi alias) hanya berlaku untuk satu slot peserta per turnamen.</li>
+                <li><strong>Fair Play Undian:</strong> Bagan disusun menggunakan seed acak dengan hash komitmen (commit-reveal) yang dipublikasikan sebelum laga dan diungkap saat turnamen selesai.</li>
+                <li><strong>Privasi Data:</strong> Hanya nama tampilan yang tampil di publik. Email, WhatsApp, dan data rekening terenkripsi tidak pernah dikirim ke publik.</li>
+              </ul>
+            </div>
+
+            <div id="trn-admin-audit-card" class="pane pane-linen" hidden>
+              <h3>Log Audit Panitia</h3>
+              <ul id="trn-audit-log" class="trn-audit-list"></ul>
             </div>
           </div>
         </div>
@@ -3229,18 +3800,27 @@
       <section id="view-catur-lobby" class="desk-shell" aria-labelledby="catur-lobby-heading" hidden>
         <div class="workspace-grid">
           <div class="pane pane-wood">
-            <div class="lobby-code-box">
-              <span class="lobby-code-label">Kode Room Catur</span>
-              <strong id="catur-lobby-code" class="lobby-code-value">------</strong>
-              <div class="lobby-code-actions">
-                <button type="button" id="catur-copy-code-btn" class="btn btn-wood-outline btn-compact">Salin Kode</button>
-                <button type="button" id="catur-copy-link-btn" class="btn btn-brass btn-compact">Salin Link</button>
+            <div class="lobby-top">
+              <div>
+                <h3 class="uno-lobby-subhead">Daftar Pemain &amp; Kode</h3>
+                <span class="online-card-note">Bagikan kode atau link undangan ke lawan Anda.</span>
+              </div>
+              <div class="lobby-code-box">
+                <span class="code-label">Kode Room Catur</span>
+                <strong id="catur-lobby-code" class="code-value">------</strong>
+                <div class="code-buttons">
+                  <button type="button" id="catur-copy-code-btn" class="btn btn-wood-quiet btn-compact">Salin Kode</button>
+                  <button type="button" id="catur-copy-link-btn" class="btn btn-brass btn-compact">Salin Link</button>
+                </div>
               </div>
             </div>
-            <div id="catur-lobby-players" class="lobby-players-grid"></div>
-            <div id="catur-lobby-requests-wrap" class="lobby-requests-wrap" hidden>
-              <h4>Permintaan Masuk</h4>
-              <div id="catur-lobby-requests-list"></div>
+            <div id="catur-lobby-players" class="lobby-players"></div>
+            <div id="catur-lobby-requests-wrap" class="lobby-requests-box" hidden>
+              <div class="lobby-requests-head">
+                <strong>Permintaan Masuk (<span id="catur-lobby-requests-count">0</span>)</strong>
+                <span>Setujui agar lawan masuk ke lobi</span>
+              </div>
+              <div id="catur-lobby-requests-list" class="lobby-requests-list"></div>
             </div>
           </div>
           <div class="pane pane-linen">
@@ -3541,16 +4121,28 @@
       <section id="view-ludo-lobby" class="desk-shell" aria-labelledby="ludo-lobby-heading" hidden>
         <div class="workspace-grid">
           <div class="pane pane-wood">
-            <div class="lobby-code-box">
-              <span class="lobby-code-label">Kode Room Ludo</span>
-              <strong id="ludo-lobby-code" class="lobby-code-value">------</strong>
-              <div class="lobby-code-actions">
-                <button type="button" id="ludo-copy-code-btn" class="btn btn-wood-outline btn-compact">Salin Kode</button>
-                <button type="button" id="ludo-copy-link-btn" class="btn btn-brass btn-compact">Salin Link</button>
+            <div class="lobby-top">
+              <div>
+                <h3 class="uno-lobby-subhead">Daftar Pemain &amp; Kode</h3>
+                <span class="online-card-note">Bagikan kode atau link undangan ke teman Anda.</span>
+              </div>
+              <div class="lobby-code-box">
+                <span class="code-label">Kode Room Ludo</span>
+                <strong id="ludo-lobby-code" class="code-value">------</strong>
+                <div class="code-buttons">
+                  <button type="button" id="ludo-copy-code-btn" class="btn btn-wood-quiet btn-compact">Salin Kode</button>
+                  <button type="button" id="ludo-copy-link-btn" class="btn btn-brass btn-compact">Salin Link</button>
+                </div>
               </div>
             </div>
-            <div id="ludo-lobby-players" class="lobby-players-grid"></div>
-            <div id="ludo-lobby-requests-wrap" class="lobby-requests-wrap" hidden><h4>Permintaan Masuk</h4><div id="ludo-lobby-requests-list"></div></div>
+            <div id="ludo-lobby-players" class="lobby-players"></div>
+            <div id="ludo-lobby-requests-wrap" class="lobby-requests-box" hidden>
+              <div class="lobby-requests-head">
+                <strong>Permintaan Masuk (<span id="ludo-lobby-requests-count">0</span>)</strong>
+                <span>Setujui agar pemain masuk ke lobi</span>
+              </div>
+              <div id="ludo-lobby-requests-list" class="lobby-requests-list"></div>
+            </div>
           </div>
           <div class="pane pane-linen">
             <h2 id="ludo-lobby-heading">Ruang Tunggu Ludo Kayu</h2>
@@ -3773,16 +4365,28 @@
       <section id="view-snakes-lobby" class="desk-shell" aria-labelledby="snakes-lobby-heading" hidden>
         <div class="workspace-grid">
           <div class="pane pane-wood">
-            <div class="lobby-code-box">
-              <span class="lobby-code-label">Kode Room Ular Tangga</span>
-              <strong id="snakes-lobby-code" class="lobby-code-value">------</strong>
-              <div class="lobby-code-actions">
-                <button type="button" id="snakes-copy-code-btn" class="btn btn-wood-outline btn-compact">Salin Kode</button>
-                <button type="button" id="snakes-copy-link-btn" class="btn btn-brass btn-compact">Salin Link</button>
+            <div class="lobby-top">
+              <div>
+                <h3 class="uno-lobby-subhead">Daftar Pemain &amp; Kode</h3>
+                <span class="online-card-note">Bagikan kode atau link undangan ke teman Anda.</span>
+              </div>
+              <div class="lobby-code-box">
+                <span class="code-label">Kode Room Ular Tangga</span>
+                <strong id="snakes-lobby-code" class="code-value">------</strong>
+                <div class="code-buttons">
+                  <button type="button" id="snakes-copy-code-btn" class="btn btn-wood-quiet btn-compact">Salin Kode</button>
+                  <button type="button" id="snakes-copy-link-btn" class="btn btn-brass btn-compact">Salin Link</button>
+                </div>
               </div>
             </div>
-            <div id="snakes-lobby-players" class="lobby-players-grid"></div>
-            <div id="snakes-lobby-requests-wrap" class="lobby-requests-wrap" hidden><h4>Permintaan Masuk</h4><div id="snakes-lobby-requests-list"></div></div>
+            <div id="snakes-lobby-players" class="lobby-players"></div>
+            <div id="snakes-lobby-requests-wrap" class="lobby-requests-box" hidden>
+              <div class="lobby-requests-head">
+                <strong>Permintaan Masuk (<span id="snakes-lobby-requests-count">0</span>)</strong>
+                <span>Setujui agar pemain masuk ke lobi</span>
+              </div>
+              <div id="snakes-lobby-requests-list" class="lobby-requests-list"></div>
+            </div>
           </div>
           <div class="pane pane-linen">
             <h2 id="snakes-lobby-heading">Ruang Tunggu Ular Tangga</h2>
@@ -4735,6 +5339,14 @@
     </div>
   </div>
 
+    <!-- Floating Return-to-Tournament Pill while inside a launched match -->
+    <div id="trn-return-banner" class="trn-return-banner" hidden>
+      <span id="trn-return-label">Match Turnamen</span>
+      <button type="button" id="trn-return-btn" class="btn btn-brass btn-compact">
+        Kembali ke Bagan Turnamen
+      </button>
+    </div>
+
     <!-- FEEDBACK & OWNER INBOX MODAL -->
     <div id="feedback-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="feedback-heading" hidden>
       <div class="modal-card rules-modal-card feedback-modal-card">
@@ -4855,6 +5467,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=54"></script>
+    <script type="module" src="/js/core/app.js?v=59"></script>
 </body>
 </html>

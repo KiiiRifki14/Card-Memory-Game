@@ -12,6 +12,7 @@ import {
 import { chooseChessBotMove } from './bot.js';
 import { ChessCanvasBoard } from './canvasBoard.js?v=39';
 import { CaturOnlineClient } from './onlineClient.js?v=51';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=1';
 
 const RESULT_LABELS = {
   CHECKMATE: 'Skakmat!',
@@ -488,56 +489,23 @@ export function initCaturModule(ctx) {
   function renderOnlineLobby(room) {
     els.lobbyCode.textContent = room.code;
     const isHost = Boolean(room.isHost);
-    els.lobbyPlayersGrid.innerHTML = '';
-    for (let i = 0; i < 2; i += 1) {
-      const p = room.players[i];
-      const slot = document.createElement('div');
-      slot.className = `lobby-player-card ${p ? 'is-occupied' : 'is-empty'}`;
-      if (p) {
-        const badge = p.id === room.hostPlayerId ? 'Host' : p.ready ? 'Siap' : 'Menunggu';
-        slot.innerHTML = `
-          <div class="lobby-player-info">
-            <strong>${p.name}</strong>
-            <span>${p.connected ? 'Online' : 'Terputus'}</span>
-          </div>
-          <span class="lobby-ready-pill ${p.ready ? 'is-ready' : ''}">${badge}</span>
-        `;
-        if (isHost && p.id !== room.hostPlayerId) {
-          const kickBtn = document.createElement('button');
-          kickBtn.type = 'button';
-          kickBtn.className = 'btn btn-linen-outline btn-compact';
-          kickBtn.textContent = 'Keluarkan';
-          kickBtn.addEventListener('click', () => onlineClient.kickPlayer(p.id).catch((e) => showAlert(e.message)));
-          slot.appendChild(kickBtn);
-        }
-      } else {
-        slot.innerHTML = '<strong>Kursi Kosong</strong><span>Menunggu lawan bergabung...</span>';
-      }
-      els.lobbyPlayersGrid.appendChild(slot);
-    }
+    renderBoardLobbySeats(els.lobbyPlayersGrid, {
+      room,
+      viewerPlayerId: onlineClient.playerId,
+      maxSlots: 2,
+      emptyTitle: () => 'Kursi Kosong',
+      emptySubtitle: () => 'Menunggu lawan bergabung...',
+      onKick: (playerId) => onlineClient.kickPlayer(playerId).catch((e) => showAlert(e.message))
+    });
 
-    const reqs = room.joinRequests || [];
-    els.lobbyRequestsWrap.hidden = !isHost || reqs.length === 0;
-    if (isHost && reqs.length > 0) {
-      els.lobbyRequestsList.innerHTML = '';
-      for (const req of reqs) {
-        const row = document.createElement('div');
-        row.className = 'join-req-row';
-        row.innerHTML = `<span><strong>${req.name}</strong> ingin bergabung</span>`;
-        const acc = document.createElement('button');
-        acc.type = 'button';
-        acc.className = 'btn btn-forest btn-compact';
-        acc.textContent = 'Terima';
-        acc.addEventListener('click', () => onlineClient.respondJoinRequest(req.id, true).catch((e) => showAlert(e.message)));
-        const rej = document.createElement('button');
-        rej.type = 'button';
-        rej.className = 'btn btn-danger btn-compact';
-        rej.textContent = 'Tolak';
-        rej.addEventListener('click', () => onlineClient.respondJoinRequest(req.id, false).catch((e) => showAlert(e.message)));
-        row.append(acc, rej);
-        els.lobbyRequestsList.appendChild(row);
-      }
-    }
+    renderBoardJoinRequests({
+      wrapEl: els.lobbyRequestsWrap,
+      listEl: els.lobbyRequestsList,
+      countEl: document.getElementById('catur-lobby-requests-count'),
+      isHost,
+      requests: room.joinRequests,
+      onRespond: (reqId, accept) => onlineClient.respondJoinRequest(reqId, accept).catch((e) => showAlert(e.message))
+    });
 
     const cfg = room.config || {};
     updateGroupSelection(els.lobbyTimeGrid, 'catur-lobby-time', cfg.timePreset || 'off');

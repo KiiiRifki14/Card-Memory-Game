@@ -15,6 +15,8 @@ import { SnakesRoomError, UlarTanggaRoomManager } from './server/games/ular-tang
 import { handleUlarTanggaRoutes } from './server/games/ular-tangga/routes.js';
 import { BoardRoomError } from './server/shared/roomBase.js';
 import { createFeedbackStore } from './server/shared/feedbackStore.js';
+import { createEmailService } from './server/shared/emailService.js';
+import { createTournamentStore } from './server/shared/tournamentStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -269,6 +271,24 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
     createFeedbackStore({
       adminKey: options.feedbackAdminKey
     });
+  const emailService =
+    options.emailService ||
+    createEmailService({
+      provider: options.emailProvider,
+      resendApiKey: options.resendApiKey,
+      brevoApiKey: options.brevoApiKey,
+      fromAddress: options.emailFrom,
+      publicBaseUrl: options.publicBaseUrl,
+      onSend: options.onSendEmail
+    });
+  const tournamentStore =
+    options.tournamentStore ||
+    createTournamentStore({
+      storePath: options.tournamentStorePath,
+      adminKey: options.tournamentAdminKey ?? options.feedbackAdminKey,
+      payoutKey: options.payoutEncryptionKey,
+      emailService
+    });
 
   const acquireSseSlot = (ip) => {
     if (sseConnections.size >= maxSse) {
@@ -378,6 +398,280 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         const deleted = feedbackStore.remove(body.id);
         sendJson(res, 200, { ok: true, deleted }, req);
         return;
+      }
+
+      if (pathname === '/api/tournaments' || pathname.startsWith('/api/tournaments/')) {
+        if (method !== 'GET' && method !== 'HEAD' && !isSameOriginAllowed(req)) {
+          sendJson(res, 403, { error: 'Asal permintaan (Origin) tidak diizinkan.' }, req);
+          return;
+        }
+        const hostToken = typeof req.headers['x-host-token'] === 'string' ? req.headers['x-host-token'] : '';
+        const playerToken = typeof req.headers['x-player-token'] === 'string' ? req.headers['x-player-token'] : '';
+        const adminKey = typeof req.headers['x-admin-key'] === 'string' ? req.headers['x-admin-key'] : '';
+
+        if (pathname === '/api/tournaments' && method === 'GET') {
+          if (!disableRateLimit && !rateLimiter.allow(`api:${ip}`, 240, 60_000)) {
+            sendJson(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }, req);
+            return;
+          }
+          const gameId = url.searchParams.get('game') || '';
+          const status = url.searchParams.get('status') || '';
+          const listed = tournamentStore.listPublic({ gameId, status });
+          sendJson(
+            res,
+            200,
+            { ok: true, tournaments: listed.tournaments, availableGames: listed.availableGames },
+            req
+          );
+          return;
+        }
+
+        if (pathname === '/api/tournaments/admin/check' && method === 'GET') {
+          if (!disableRateLimit && !rateLimiter.allow(`tournament_admin:${ip}`, 20, 300_000)) {
+            sendJson(res, 429, { error: 'Terlalu banyak percobaan akses admin. Coba lagi nanti.' }, req);
+            return;
+          }
+          const auth = tournamentStore.verifyAdminKey(adminKey);
+          if (!auth.ok) {
+            sendJson(res, auth.status, { error: auth.error, code: auth.code }, req);
+            return;
+          }
+          sendJson(res, 200, { ok: true }, req);
+          return;
+        }
+
+        if (pathname === '/api/tournaments' && method === 'POST') {
+          if (!disableRateLimit && !rateLimiter.allow(`tournament_admin:${ip}`, 20, 300_000)) {
+            sendJson(res, 429, { error: 'Terlalu banyak percobaan akses admin. Coba lagi nanti.' }, req);
+            return;
+          }
+          const auth = tournamentStore.verifyAdminKey(adminKey);
+          if (!auth.ok) {
+            sendJson(res, auth.status, { error: auth.error, code: auth.code }, req);
+            return;
+          }
+          if (!disableRateLimit && !rateLimiter.allow(`tournament_create:${ip}`, 10, 600_000)) {
+            sendJson(res, 429, { error: 'Terlalu sering membuat turnamen. Coba lagi sebentar.' }, req);
+            return;
+          }
+          const body = await readJsonBody(req);
+          const result = tournamentStore.createTournament(body);
+          if (!result.ok) {
+            sendJson(res, result.status, { error: result.error, code: result.code }, req);
+            return;
+          }
+          sendJson(res, 201, { ok: true, code: result.code, hostToken: result.hostToken, tournament: result.tournament }, req);
+          return;
+        }
+
+        const detailMatch = pathname.match(/^\/api\/tournaments\/([A-Za-z0-9]+)$/);
+        if (detailMatch && method === 'GET') {
+          if (!disableRateLimit && !rateLimiter.allow(`api:${ip}`, 240, 60_000)) {
+            sendJson(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }, req);
+            return;
+          }
+          const result = tournamentStore.getTournament(detailMatch[1], { hostToken, playerToken, adminKey });
+          if (!result.ok) {
+            sendJson(res, result.status, { error: result.error, code: result.code }, req);
+            return;
+          }
+          sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              isHost: result.isHost,
+              viewerParticipantId: result.viewerParticipantId,
+              tournament: result.tournament
+            },
+            req
+          );
+          return;
+        }
+
+        const payoutAdminMatch = pathname.match(/^\/api\/tournaments\/([A-Za-z0-9]+)\/payout\/admin$/);
+        if (payoutAdminMatch && method === 'GET') {
+          if (!disableRateLimit && !rateLimiter.allow(`tournament_admin:${ip}`, 20, 300_000)) {
+            sendJson(res, 429, { error: 'Terlalu banyak percobaan akses admin. Coba lagi nanti.' }, req);
+            return;
+          }
+          const result = tournamentStore.getAdminPayout(payoutAdminMatch[1], { hostToken, adminKey });
+          if (!result.ok) {
+            sendJson(res, result.status, { error: result.error, code: result.code }, req);
+            return;
+          }
+          sendJson(res, 200, { ok: true, payoutDetail: result.payoutDetail }, req);
+          return;
+        }
+
+        if (method === 'POST') {
+          if (!disableRateLimit && !rateLimiter.allow(`tournament_write:${ip}`, 40, 60_000)) {
+            sendJson(res, 429, { error: 'Terlalu banyak aksi turnamen. Tunggu sebentar ya.' }, req);
+            return;
+          }
+
+          const regOtpMatch = pathname.match(
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/register\/(request-otp|resend-otp|verify-otp)$/
+          );
+          if (regOtpMatch) {
+            const [, code, step] = regOtpMatch;
+            if (
+              step === 'request-otp' &&
+              !disableRateLimit &&
+              !rateLimiter.allow(`tournament_otp:${ip}`, 8, 600_000)
+            ) {
+              sendJson(res, 429, { error: 'Terlalu sering meminta kode OTP. Coba lagi beberapa menit lagi.' }, req);
+              return;
+            }
+            const body = await readJsonBody(req);
+            let result;
+            if (step === 'request-otp') {
+              result = await tournamentStore.requestRegistrationOtp(code, body, ip);
+            } else if (step === 'resend-otp') {
+              result = await tournamentStore.resendRegistrationOtp(code, body);
+            } else {
+              result = await tournamentStore.verifyRegistrationOtp(code, body);
+            }
+            if (!result.ok) {
+              sendJson(res, result.status, { error: result.error, code: result.code }, req);
+              return;
+            }
+            sendJson(res, result.status || 200, result, req);
+            return;
+          }
+
+          const authCodeMatch = pathname.match(/^\/api\/tournaments\/([A-Za-z0-9]+)\/auth\/code$/);
+          if (authCodeMatch) {
+            const body = await readJsonBody(req);
+            const result = tournamentStore.authByCode(authCodeMatch[1], body);
+            if (!result.ok) {
+              sendJson(res, result.status, { error: result.error, code: result.code }, req);
+              return;
+            }
+            sendJson(res, 200, result, req);
+            return;
+          }
+
+          const payoutActionMatch = pathname.match(
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/payout\/(send-claim|submit|mark-paid)$/
+          );
+          if (payoutActionMatch) {
+            const [, code, pAction] = payoutActionMatch;
+            const body = await readJsonBody(req);
+            let result;
+            if (pAction === 'send-claim') {
+              result = await tournamentStore.sendWinnerClaim(code, { hostToken, adminKey });
+            } else if (pAction === 'submit') {
+              result = tournamentStore.submitWinnerPayout(code, body);
+            } else {
+              result = await tournamentStore.markPayoutPaid(code, {
+                proofNote: body.proofNote,
+                hostToken,
+                adminKey
+              });
+            }
+            if (!result.ok) {
+              sendJson(res, result.status, { error: result.error, code: result.code }, req);
+              return;
+            }
+            sendJson(res, 200, result, req);
+            return;
+          }
+
+          const actionMatch = pathname.match(/^\/api\/tournaments\/([A-Za-z0-9]+)\/(join|leave|start|delete)$/);
+          if (actionMatch) {
+            const code = actionMatch[1];
+            const action = actionMatch[2];
+            const body = await readJsonBody(req);
+            let result;
+            if (action === 'join') {
+              result = tournamentStore.joinTournament(code, body, { hostToken, adminKey });
+              if (result.ok) {
+                sendJson(
+                  res,
+                  201,
+                  {
+                    ok: true,
+                    participantId: result.participantId,
+                    participantCode: result.participantCode,
+                    playerToken: result.playerToken,
+                    tournament: result.tournament
+                  },
+                  req
+                );
+                return;
+              }
+            } else if (action === 'leave') {
+              result = tournamentStore.leaveTournament(code, {
+                participantId: body.participantId,
+                hostToken,
+                playerToken,
+                adminKey
+              });
+            } else if (action === 'start') {
+              result = tournamentStore.startTournament(code, { hostToken, adminKey });
+            } else if (action === 'delete') {
+              result = tournamentStore.deleteTournament(code, { hostToken, adminKey });
+              if (result.ok) {
+                sendJson(res, 200, { ok: true, deleted: true }, req);
+                return;
+              }
+            }
+            if (result && !result.ok) {
+              sendJson(res, result.status, { error: result.error, code: result.code }, req);
+              return;
+            }
+            if (result) {
+              sendJson(res, result.status || 200, { ok: true, tournament: result.tournament }, req);
+              return;
+            }
+          }
+
+          const matchAction = pathname.match(
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/matches\/([A-Za-z0-9_-]+)\/(checkin|room|report|dispute|result)$/
+          );
+          if (matchAction) {
+            const [, code, matchId, subAction] = matchAction;
+            const body = await readJsonBody(req);
+            let result;
+            if (subAction === 'checkin') {
+              result = tournamentStore.checkInMatch(code, matchId, { playerToken });
+            } else if (subAction === 'room') {
+              result = tournamentStore.attachMatchRoom(code, matchId, {
+                roomCode: body.roomCode,
+                hostToken,
+                playerToken,
+                adminKey
+              });
+            } else if (subAction === 'report') {
+              result = tournamentStore.reportMatchResult(code, matchId, {
+                winnerId: body.winnerId,
+                placements: body.placements,
+                playerToken
+              });
+            } else if (subAction === 'dispute') {
+              result = tournamentStore.disputeMatch(code, matchId, {
+                reason: body.reason,
+                playerToken
+              });
+            } else if (subAction === 'result') {
+              result = tournamentStore.setMatchResult(code, matchId, {
+                winnerId: body.winnerId,
+                placements: body.placements,
+                reasonType: body.reasonType,
+                note: body.note,
+                hostToken,
+                adminKey
+              });
+            }
+            if (!result.ok) {
+              sendJson(res, result.status, { error: result.error, code: result.code }, req);
+              return;
+            }
+            sendJson(res, 200, { ok: true, tournament: result.tournament }, req);
+            return;
+          }
+        }
       }
 
       if (pathname.startsWith('/api/')) {

@@ -18,6 +18,14 @@ pub struct AppConfig {
     pub public_dir: PathBuf,
     pub feedback_admin_key: Option<String>,
     pub feedback_store_path: PathBuf,
+    pub tournament_admin_key: Option<String>,
+    pub tournament_store_path: PathBuf,
+    pub email_provider: Option<String>,
+    pub resend_api_key: Option<String>,
+    pub brevo_api_key: Option<String>,
+    pub email_from: String,
+    pub public_base_url: String,
+    pub payout_encryption_key: Option<String>,
 }
 
 impl AppConfig {
@@ -106,9 +114,51 @@ impl AppConfig {
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
 
+        let tournament_admin_key = env::var("TOURNAMENT_ADMIN_KEY")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .or_else(|| feedback_admin_key.clone());
+
         let feedback_store_path = env::var("FEEDBACK_STORE_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("./data/feedback.jsonl"));
+
+        let tournament_store_path = env::var("TOURNAMENT_STORE_PATH")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("./data/tournaments.json"));
+
+        let email_provider = env::var("EMAIL_PROVIDER")
+            .ok()
+            .map(|v| v.trim().to_ascii_lowercase())
+            .filter(|v| !v.is_empty());
+
+        let resend_api_key = env::var("RESEND_API_KEY")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let brevo_api_key = env::var("BREVO_API_KEY")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let email_from = env::var("EMAIL_FROM")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "Meja Main <noreply@mejamain.web.id>".to_string());
+
+        let public_base_url = env::var("PUBLIC_BASE_URL")
+            .ok()
+            .map(|v| v.trim().trim_end_matches('/').to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "https://mejamain.web.id".to_string());
+
+        let payout_encryption_key = env::var("PAYOUT_ENCRYPTION_KEY")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
 
         Self {
             port,
@@ -126,6 +176,14 @@ impl AppConfig {
             public_dir,
             feedback_admin_key,
             feedback_store_path,
+            tournament_admin_key,
+            tournament_store_path,
+            email_provider,
+            resend_api_key,
+            brevo_api_key,
+            email_from,
+            public_base_url,
+            payout_encryption_key,
         }
     }
 }

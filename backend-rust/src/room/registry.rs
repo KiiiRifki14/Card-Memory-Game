@@ -7,9 +7,11 @@ use rand::Rng;
 use tokio::sync::mpsc;
 
 use crate::config::AppConfig;
+use crate::email::EmailService;
 use crate::feedback::FeedbackStore;
 use crate::protocol::{GameId, RoomSummary};
 use crate::room::actor::RoomCommand;
+use crate::tournament::TournamentStore;
 
 const ROOM_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -33,6 +35,8 @@ pub struct RoomRegistry {
     ws_connections_by_ip: DashMap<String, usize>,
     rate_buckets: DashMap<String, (u32, Instant)>,
     pub feedback: Arc<FeedbackStore>,
+    pub tournaments: Arc<TournamentStore>,
+    pub email: Arc<EmailService>,
     pub config: AppConfig,
 }
 
@@ -41,6 +45,18 @@ impl RoomRegistry {
         let feedback = Arc::new(FeedbackStore::new(
             config.feedback_store_path.clone(),
             config.feedback_admin_key.clone(),
+        ));
+        let tournaments = Arc::new(TournamentStore::new(
+            config.tournament_store_path.clone(),
+            config.tournament_admin_key.clone(),
+            config.payout_encryption_key.clone(),
+        ));
+        let email = Arc::new(EmailService::new(
+            config.email_provider.clone(),
+            config.resend_api_key.clone(),
+            config.brevo_api_key.clone(),
+            config.email_from.clone(),
+            config.public_base_url.clone(),
         ));
         Self {
             rooms: DashMap::new(),
@@ -51,6 +67,8 @@ impl RoomRegistry {
             ws_connections_by_ip: DashMap::new(),
             rate_buckets: DashMap::new(),
             feedback,
+            tournaments,
+            email,
             config,
         }
     }

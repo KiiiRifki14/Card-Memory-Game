@@ -6,6 +6,7 @@ import {
 import { chooseLudoBotToken } from './bot.js';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
 import { LudoOnlineClient } from './onlineClient.js?v=51';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=1';
 
 export function initLudoModule(ctx) {
   const { sound, setView, navigateWithTransition, showAlert, sanitizeName, syncRoomChatUI, openRulesModal } = ctx;
@@ -403,53 +404,23 @@ export function initLudoModule(ctx) {
   function renderOnlineLobby(room) {
     els.lobbyCode.textContent = room.code;
     const isHost = Boolean(room.isHost);
-    els.lobbyPlayersGrid.innerHTML = '';
-    for (let i = 0; i < room.maxPlayers; i += 1) {
-      const p = room.players[i];
-      const slot = document.createElement('div');
-      slot.className = `lobby-player-card ${p ? 'is-occupied' : 'is-empty'}`;
-      if (p) {
-        const badge = p.id === room.hostPlayerId ? 'Host' : p.ready ? 'Siap' : 'Menunggu';
-        slot.innerHTML = `
-          <div class="lobby-player-info"><strong>${p.name}</strong><span>${p.connected ? 'Online' : 'Terputus'}</span></div>
-          <span class="lobby-ready-pill ${p.ready ? 'is-ready' : ''}">${badge}</span>
-        `;
-        if (isHost && p.id !== room.hostPlayerId) {
-          const kick = document.createElement('button');
-          kick.type = 'button';
-          kick.className = 'btn btn-linen-outline btn-compact';
-          kick.textContent = 'Keluarkan';
-          kick.addEventListener('click', () => onlineClient.kickPlayer(p.id).catch((e) => showAlert(e.message)));
-          slot.appendChild(kick);
-        }
-      } else {
-        slot.innerHTML = `<strong>Kursi ${i + 1}</strong><span>${room.config?.fillWithBots ? 'Akan diisi Bot' : 'Menunggu teman...'}</span>`;
-      }
-      els.lobbyPlayersGrid.appendChild(slot);
-    }
+    renderBoardLobbySeats(els.lobbyPlayersGrid, {
+      room,
+      viewerPlayerId: onlineClient.playerId,
+      maxSlots: room.maxPlayers,
+      emptyTitle: () => (room.config?.fillWithBots ? 'Terisi Bot AI saat Mulai' : 'Kursi Kosong'),
+      emptySubtitle: () => (room.config?.fillWithBots ? 'Otomatis diisi Bot' : 'Menunggu teman bergabung...'),
+      onKick: (playerId) => onlineClient.kickPlayer(playerId).catch((e) => showAlert(e.message))
+    });
 
-    const reqs = room.joinRequests || [];
-    els.lobbyRequestsWrap.hidden = !isHost || reqs.length === 0;
-    if (isHost && reqs.length > 0) {
-      els.lobbyRequestsList.innerHTML = '';
-      for (const req of reqs) {
-        const row = document.createElement('div');
-        row.className = 'join-req-row';
-        row.innerHTML = `<span><strong>${req.name}</strong> ingin bergabung</span>`;
-        const acc = document.createElement('button');
-        acc.type = 'button';
-        acc.className = 'btn btn-forest btn-compact';
-        acc.textContent = 'Terima';
-        acc.addEventListener('click', () => onlineClient.respondJoinRequest(req.id, true).catch((e) => showAlert(e.message)));
-        const rej = document.createElement('button');
-        rej.type = 'button';
-        rej.className = 'btn btn-danger btn-compact';
-        rej.textContent = 'Tolak';
-        rej.addEventListener('click', () => onlineClient.respondJoinRequest(req.id, false).catch((e) => showAlert(e.message)));
-        row.append(acc, rej);
-        els.lobbyRequestsList.appendChild(row);
-      }
-    }
+    renderBoardJoinRequests({
+      wrapEl: els.lobbyRequestsWrap,
+      listEl: els.lobbyRequestsList,
+      countEl: document.getElementById('ludo-lobby-requests-count'),
+      isHost,
+      requests: room.joinRequests,
+      onRespond: (reqId, accept) => onlineClient.respondJoinRequest(reqId, accept).catch((e) => showAlert(e.message))
+    });
 
     const cfg = room.config || {};
     if (els.lobbyRulesSummary) {
