@@ -267,6 +267,10 @@ pub struct CaturEngine {
     config: ChessConfig,
     match_state: Option<MatchState>,
     player_colors: HashMap<String, PieceColor>,
+    player_wins: HashMap<String, u32>,
+    player_draws: HashMap<String, u32>,
+    series_draws: u32,
+    scored_match_id: Option<String>,
     seen_actions: HashSet<String>,
 }
 
@@ -277,10 +281,37 @@ impl CaturEngine {
             config: ChessConfig::default(),
             match_state: None,
             player_colors: HashMap::new(),
+            player_wins: HashMap::new(),
+            player_draws: HashMap::new(),
+            series_draws: 0,
+            scored_match_id: None,
             seen_actions: HashSet::new(),
         };
         engine.update_config(config, 2)?;
         Ok(engine)
+    }
+
+    fn record_outcome_if_needed(&mut self) {
+        let Some(ms) = &self.match_state else {
+            return;
+        };
+        if ms.status == "PLAYING" {
+            return;
+        }
+        if self.scored_match_id.as_deref() == Some(ms.match_id.as_str()) {
+            return;
+        }
+        self.scored_match_id = Some(ms.match_id.clone());
+        if let Some(win_color) = ms.winner {
+            if let Some((pid, _)) = ms.player_colors.iter().find(|&(_, &c)| c == win_color) {
+                *self.player_wins.entry(pid.clone()).or_insert(0) += 1;
+            }
+        } else {
+            self.series_draws += 1;
+            for pid in ms.player_colors.keys() {
+                *self.player_draws.entry(pid.clone()).or_insert(0) += 1;
+            }
+        }
     }
 
     fn initial_board() -> [[Option<Piece>; 8]; 8] {
@@ -1192,6 +1223,7 @@ impl CaturEngine {
             player_colors: self.player_colors.clone(),
         });
         self.phase = "playing".to_string();
+        self.scored_match_id = None;
         self.seen_actions.clear();
     }
 }
@@ -1225,9 +1257,12 @@ impl GameEngine for CaturEngine {
     fn on_player_renamed(&mut self, _player_id: &str, _new_name: &str) {}
     fn on_player_left_lobby(&mut self, player_id: &str) {
         self.player_colors.remove(player_id);
+        self.player_wins.remove(player_id);
+        self.player_draws.remove(player_id);
     }
 
     fn on_player_surrender(&mut self, player_id: &str, players: &mut [RoomPlayerMeta]) -> EngineStepResult {
+        let mut changed = false;
         if let Some(ms) = self.match_state.as_mut() {
             if ms.status == "PLAYING" {
                 let actor_color = ms
@@ -1245,8 +1280,12 @@ impl GameEngine for CaturEngine {
                 if let Some(p) = players.iter_mut().find(|p| p.id == player_id) {
                     p.surrendered = true;
                 }
-                return EngineStepResult::changed();
+                changed = true;
             }
+        }
+        if changed {
+            self.record_outcome_if_needed();
+            return EngineStepResult::changed();
         }
         EngineStepResult::unchanged()
     }
@@ -1368,6 +1407,7 @@ impl GameEngine for CaturEngine {
                     Self::apply_timeout(ms, timed_out);
                     ms.revision += 1;
                     self.phase = "finished".to_string();
+                    self.record_outcome_if_needed();
                     return Ok(EngineStepResult::changed());
                 }
 
@@ -1489,6 +1529,9 @@ impl GameEngine for CaturEngine {
                 }
 
                 ms.revision += 1;
+                if self.phase == "finished" {
+                    self.record_outcome_if_needed();
+                }
                 if let Some(aid) = action.get("actionId").and_then(|v| v.as_str()) {
                     if self.seen_actions.len() > 64 {
                         self.seen_actions.clear();
@@ -1502,16 +1545,19 @@ impl GameEngine for CaturEngine {
     }
 
     fn on_timer(&mut self, _players: &mut Vec<RoomPlayerMeta>) -> EngineStepResult {
-        let Some(ms) = self.match_state.as_mut() else {
-            return EngineStepResult::unchanged();
-        };
-        if ms.status != "PLAYING" || !ms.clocks.enabled {
-            return EngineStepResult::unchanged();
+        let mut timed_out_hit = false;
+        if let Some(ms) = self.match_state.as_mut() {
+            if ms.status == "PLAYING" && ms.clocks.enabled {
+                if let Some(timed_out) = Self::settle_clock(ms, Instant::now()) {
+                    Self::apply_timeout(ms, timed_out);
+                    ms.revision += 1;
+                    self.phase = "finished".to_string();
+                    timed_out_hit = true;
+                }
+            }
         }
-        if let Some(timed_out) = Self::settle_clock(ms, Instant::now()) {
-            Self::apply_timeout(ms, timed_out);
-            ms.revision += 1;
-            self.phase = "finished".to_string();
+        if timed_out_hit {
+            self.record_outcome_if_needed();
             return EngineStepResult::changed();
         }
         EngineStepResult::unchanged()
@@ -1555,6 +1601,8 @@ impl GameEngine for CaturEngine {
                     "ready": p.ready,
                     "connected": p.connected,
                     "color": color,
+                    "wins": self.player_wins.get(&p.id).copied().unwrap_or(0),
+                    "draws": self.player_draws.get(&p.id).copied().unwrap_or(0),
                 })
             })
             .collect();
@@ -1569,6 +1617,8 @@ impl GameEngine for CaturEngine {
                         "name": p.name,
                         "color": color.as_str(),
                         "isBot": p.is_bot,
+                        "wins": self.player_wins.get(&p.id).copied().unwrap_or(0),
+                        "draws": self.player_draws.get(&p.id).copied().unwrap_or(0),
                     })
                 })
                 .collect();
@@ -1631,6 +1681,7 @@ impl GameEngine for CaturEngine {
             "viewerIndex": viewer_index,
             "yourIndex": viewer_index,
             "players": serialized_players,
+            "seriesDraws": self.series_draws,
             "config": {
                 "timePreset": self.config.time_preset,
                 "timeControlEnabled": self.config.time_enabled,

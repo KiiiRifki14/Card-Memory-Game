@@ -57,12 +57,17 @@ export function renderBoardLobbySeats(container, {
             : 'is-waiting';
       const dotClass = !isConnected ? '' : isSeatReady ? 'is-online' : 'is-ready';
 
+      const winBadge =
+        Number(p.wins || 0) > 0
+          ? `<span class="uno-wins-chip" title="Total menang di room ini">&#9733; ${Number(p.wins)}x</span>`
+          : '';
+
       slot.className = `lobby-seat is-filled ${pClass}`;
       slot.innerHTML = `
         <span class="seat-badge">P${i + 1}</span>
         <div class="seat-meta">
           <strong>${escapeHtml(rawName)}${selfTag}</strong>
-          <span><i class="seat-dot ${dotClass}" aria-hidden="true"></i><span class="seat-ready-chip ${statusChipClass}">${statusText}</span></span>
+          <span><i class="seat-dot ${dotClass}" aria-hidden="true"></i><span class="seat-ready-chip ${statusChipClass}">${statusText}</span>${winBadge}</span>
         </div>
       `;
 

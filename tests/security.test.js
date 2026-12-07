@@ -28,7 +28,11 @@ describe('Security Hardening', () => {
 
       const htmlBody = await htmlRes.text();
       assert.ok(htmlBody.includes('content="ca-pub-8407690253451748"'));
-      assert.ok(htmlBody.includes('pagead/js/adsbygoogle.js?client=ca-pub-8407690253451748'));
+      assert.ok(htmlBody.includes('/js/core/fonts.js'));
+      const fontsRes = await fetch(`${base}/js/core/fonts.js`);
+      assert.equal(fontsRes.status, 200);
+      const fontsBody = await fontsRes.text();
+      assert.ok(fontsBody.includes('pagead/js/adsbygoogle.js?client=ca-pub-8407690253451748'));
 
       const adsTxtRes = await fetch(`${base}/ads.txt`);
       assert.equal(adsTxtRes.status, 200);
@@ -41,6 +45,7 @@ describe('Security Hardening', () => {
       });
       assert.equal(httpsRes.status, 200);
       assert.ok((httpsRes.headers.get('strict-transport-security') || '').includes('max-age=31536000'));
+      assert.ok((httpsRes.headers.get('strict-transport-security') || '').includes('preload'));
     } finally {
       manager.dispose();
       await new Promise((resolve) => server.close(resolve));

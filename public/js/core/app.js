@@ -21,7 +21,6 @@ import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
 import { sound } from './sound.js?v=37';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=39';
 import { VoiceChatManager } from './voiceChat.js?v=1';
-import { initTournamentModule } from './tournament.js?v=6';
 
 const CATUR_GAME_ID = 'catur';
 const LUDO_GAME_ID = 'ludo-kayu';
@@ -32,14 +31,33 @@ let caturModule = null;
 let ludoModule = null;
 let snakesModule = null;
 let boardCtxRef = null;
+let tournamentBridgeRef = null;
+let tournamentLoadPromise = null;
 let caturLoadPromise = null;
 let ludoLoadPromise = null;
 let snakesLoadPromise = null;
 
+async function ensureTournamentModule() {
+  if (tournamentModule) return tournamentModule;
+  if (!tournamentLoadPromise) {
+    tournamentLoadPromise = import('./tournament.js?v=8')
+      .then((mod) => {
+        if (!tournamentModule && tournamentBridgeRef) {
+          tournamentModule = mod.initTournamentModule(tournamentBridgeRef);
+        }
+        return tournamentModule;
+      })
+      .finally(() => {
+        tournamentLoadPromise = null;
+      });
+  }
+  return tournamentLoadPromise;
+}
+
 async function ensureCaturModule() {
   if (caturModule) return caturModule;
   if (!caturLoadPromise) {
-    caturLoadPromise = import('../../games/catur/controller.js?v=47')
+    caturLoadPromise = import('../../games/catur/controller.js?v=48')
       .then((mod) => {
         if (!caturModule && boardCtxRef) {
           caturModule = mod.initCaturModule(boardCtxRef);
@@ -1178,44 +1196,148 @@ let closeAllPlayMenus = null;
 let syncPlayOrientation = null;
 let releaseAutoFullscreenLandscape = null;
 
-const VIEW_DEPTH = Object.freeze({
-  landing: 0,
-  hub: 1,
-  tournament: 1,
-  setup: 2,
-  uno_setup: 2,
-  seq_setup: 2,
-  catur_setup: 2,
-  ludo_setup: 2,
-  snakes_setup: 2,
-  lobby: 3,
-  uno_lobby: 3,
-  catur_lobby: 3,
-  ludo_lobby: 3,
-  snakes_lobby: 3,
-  play: 4,
-  uno_play: 4,
-  seq_play: 4,
-  catur_play: 4,
-  ludo_play: 4,
-  snakes_play: 4
-});
+let navHistoryIndex = 0;
+const navTrail = [{ view: 'landing', subView: '', code: '' }];
+let currentNavSub = { subView: '', code: '' };
 
-function syncViewHistory(prevView, nextView, { fromPopState = false, replaceHistory = false } = {}) {
-  if (fromPopState || typeof window === 'undefined' || !window.history?.replaceState) return;
-  const targetUrl = window.location.pathname || '/';
-  const payload = { mejaView: nextView };
-  if (replaceHistory || nextView === 'landing') {
-    window.history.replaceState(payload, '', `${targetUrl}${window.location.search || ''}`);
+function buildHistoryUrl(viewName, { subView = '', code = '', preserveSearch = false } = {}) {
+  const pathname = window.location.pathname || '/';
+  if (viewName === 'tournament') {
+    if (subView === 'detail' && code) {
+      return `${pathname}?tournament=${encodeURIComponent(code)}`;
+    }
+    if (window.location.search.includes('admin=turnamen')) {
+      return `${pathname}?admin=turnamen`;
+    }
+  }
+  if (preserveSearch && window.location.search) {
+    return `${pathname}${window.location.search}`;
+  }
+  return pathname;
+}
+
+function getPreviousTrailEntry() {
+  return navHistoryIndex > 0 ? navTrail[navHistoryIndex - 1] || null : null;
+}
+
+function getPreviousViewLabel() {
+  const prev = getPreviousTrailEntry();
+  if (!prev) return 'Beranda';
+  if (prev.view === 'hub') return 'Pilih Game';
+  if (prev.view === 'tournament') {
+    return prev.subView === 'detail' ? 'Turnamen' : 'Daftar Turnamen';
+  }
+  if (prev.view === 'landing') return 'Beranda';
+  return 'Kembali';
+}
+
+function syncHubBackButtonLabel() {
+  if (!el.hubBackHomeBtn) return;
+  const prev = getPreviousTrailEntry();
+  if (prev?.view === 'tournament') {
+    el.hubBackHomeBtn.textContent = '‹ Kembali ke Turnamen';
+  } else {
+    el.hubBackHomeBtn.textContent = '‹ Kembali ke Beranda';
+  }
+}
+
+function syncViewHistory(
+  prevView,
+  nextView,
+  { fromPopState = false, replaceHistory = false, subView = '', code = '', preserveSearch = false } = {}
+) {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  const cleanSub = nextView === 'tournament' ? subView || (prevView === 'tournament' ? currentNavSub.subView : 'home') : '';
+  const cleanCode = nextView === 'tournament' && cleanSub === 'detail' ? code || currentNavSub.code || '' : '';
+  currentNavSub = { subView: cleanSub, code: cleanCode };
+
+  if (fromPopState) return;
+
+  const targetUrl = buildHistoryUrl(nextView, {
+    subView: cleanSub,
+    code: cleanCode,
+    preserveSearch: Boolean(preserveSearch || (replaceHistory && nextView === 'landing'))
+  });
+
+  if (replaceHistory) {
+    const payload = {
+      mejaNavIdx: navHistoryIndex,
+      mejaView: nextView,
+      mejaSub: cleanSub,
+      mejaCode: cleanCode
+    };
+    navTrail[navHistoryIndex] = { view: nextView, subView: cleanSub, code: cleanCode };
+    window.history.replaceState(payload, '', targetUrl);
     return;
   }
-  const prevDepth = VIEW_DEPTH[prevView] ?? 0;
-  const nextDepth = VIEW_DEPTH[nextView] ?? 0;
-  if (nextDepth > prevDepth && typeof window.history.pushState === 'function') {
+
+  navHistoryIndex += 1;
+  navTrail.length = navHistoryIndex;
+  navTrail.push({ view: nextView, subView: cleanSub, code: cleanCode });
+  const payload = {
+    mejaNavIdx: navHistoryIndex,
+    mejaView: nextView,
+    mejaSub: cleanSub,
+    mejaCode: cleanCode
+  };
+  if (typeof window.history.pushState === 'function') {
     window.history.pushState(payload, '', targetUrl);
   } else {
     window.history.replaceState(payload, '', targetUrl);
   }
+}
+
+function pushSubHistory({ view = appState.view, subView = '', code = '' } = {}) {
+  if (typeof window === 'undefined' || !window.history?.pushState) return;
+  const cur = navTrail[navHistoryIndex];
+  if (cur && cur.view === view && cur.subView === subView && cur.code === code) return;
+  currentNavSub = { subView, code };
+  navHistoryIndex += 1;
+  navTrail.length = navHistoryIndex;
+  navTrail.push({ view, subView, code });
+  const targetUrl = buildHistoryUrl(view, { subView, code });
+  window.history.pushState(
+    { mejaNavIdx: navHistoryIndex, mejaView: view, mejaSub: subView, mejaCode: code },
+    '',
+    targetUrl
+  );
+}
+
+function replaceSubHistory({ view = appState.view, subView = '', code = '' } = {}) {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  currentNavSub = { subView, code };
+  navTrail[navHistoryIndex] = { view, subView, code };
+  const targetUrl = buildHistoryUrl(view, { subView, code });
+  window.history.replaceState(
+    { mejaNavIdx: navHistoryIndex, mejaView: view, mejaSub: subView, mejaCode: code },
+    '',
+    targetUrl
+  );
+}
+
+function navigateBack({ fallbackView = 'landing', fallbackAction = null } = {}) {
+  if (navHistoryIndex > 0 && typeof window.history?.back === 'function') {
+    window.history.back();
+    return;
+  }
+  if (typeof fallbackAction === 'function') {
+    fallbackAction();
+    return;
+  }
+  if (fallbackView === 'hub') {
+    returnToHub({ replaceHistory: true });
+  } else {
+    returnToLanding('', { replaceHistory: true });
+  }
+}
+
+function goBackOrTo(targetView, fallbackFn) {
+  const prev = getPreviousTrailEntry();
+  if (prev && prev.view === targetView && !prev.subView && typeof window.history?.back === 'function') {
+    window.history.back();
+    return;
+  }
+  fallbackFn();
 }
 
 function triggerViewEnter(targetEl) {
@@ -1381,6 +1503,7 @@ function setView(viewName, options = {}) {
   }
 
   if (viewName === 'hub') {
+    syncHubBackButtonLabel();
     if (el.hubGamesGrid) el.hubGamesGrid.scrollLeft = 0;
     renderLandingCardVisuals(el.viewHub);
     staggerHubCards();
@@ -1748,8 +1871,10 @@ function applyHubFilter(filterValue) {
   });
 
   el.hubGamesGrid.scrollLeft = 0;
-  staggerHubCards();
-  requestAnimationFrame(() => syncHubCarouselControls());
+  if (appState.view === 'hub') {
+    staggerHubCards();
+    requestAnimationFrame(() => syncHubCarouselControls());
+  }
 }
 
 function applyTurnTimerPill(remainingMs, currentTurn, mode) {
@@ -2351,7 +2476,7 @@ function getActiveOnlineChatContext() {
       gameName: 'Catur Kayu',
       code: caturModule.onlineClient.code,
       playerCount: caturModule.getOnlineRoom()?.players?.length || 1,
-      isPlayAnchor: appState.view === 'catur_play',
+      isPlayAnchor: false,
       sendChat: (text) => caturModule.onlineClient.sendChat(text),
       sendVoice: (sig) => caturModule.onlineClient.sendVoiceSignal(sig)
     };
@@ -5690,7 +5815,7 @@ function setupLandingChoreography() {
     el.mainTopbar.classList.toggle('is-scrolled', window.scrollY > 12);
   };
   window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
+  requestAnimationFrame(onScroll);
 
   const revealNodes = Array.from(document.querySelectorAll('[data-reveal]'));
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -6221,17 +6346,25 @@ function startSequenceFromSetup() {
 function init() {
   for (const sheetId of ['main-stylesheet', 'gfonts-stylesheet']) {
     const link = document.getElementById(sheetId);
-    if (!link) continue;
+    if (!link || link.media === 'all') continue;
+    const activateSheet = () => {
+      if (link.media === 'all') return;
+      if (sheetId === 'main-stylesheet') {
+        document.documentElement.classList.add('is-css-swapping');
+        link.media = 'all';
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            document.documentElement.classList.remove('is-css-swapping');
+          });
+        });
+      } else {
+        link.media = 'all';
+      }
+    };
     if (link.sheet) {
-      link.media = 'all';
+      activateSheet();
     } else {
-      link.addEventListener(
-        'load',
-        () => {
-          link.media = 'all';
-        },
-        { once: true }
-      );
+      link.addEventListener('load', activateSheet, { once: true });
     }
   }
   sound.initAutoBgm();
@@ -6261,7 +6394,13 @@ function init() {
 
   const sharedBoardCtx = {
     sound,
-    setView,
+    setView: (viewName, options = {}) => {
+      if (viewName === 'hub' && !options.fromPopState) {
+        goBackOrTo('hub', () => setView('hub', options));
+        return;
+      }
+      setView(viewName, options);
+    },
     navigateWithTransition,
     showAlert,
     sanitizeName: (raw, fallback) => sanitizeInputText(raw, PLAYER_NAME_MAX) || fallback,
@@ -6309,7 +6448,14 @@ function init() {
 
   // Landing, Hub & Global Navigation
   el.brandHomeBtn.addEventListener('click', () => returnToLanding());
-  el.hubBackHomeBtn.addEventListener('click', () => returnToLanding());
+  el.hubBackHomeBtn.addEventListener('click', () => {
+    const prev = getPreviousTrailEntry();
+    if (prev?.view === 'tournament' || prev?.view === 'landing') {
+      navigateBack({ fallbackAction: () => returnToLanding() });
+      return;
+    }
+    returnToLanding();
+  });
 
   el.siteNav.addEventListener('click', (e) => {
     const link = e.target.closest('a[href^="#"]');
@@ -6431,17 +6577,22 @@ function init() {
     throw new Error('Game turnamen tidak dikenali.');
   };
 
-  tournamentModule = initTournamentModule({
+  tournamentBridgeRef = {
     setView,
     navigateWithTransition,
     showAlert,
     launchMatchRoom: launchTournamentMatchRoom,
-    playClickSound: () => sound.playWoodClick?.()
-  });
+    playClickSound: () => sound.playWoodClick?.(),
+    navigateBack,
+    pushSubHistory,
+    replaceSubHistory,
+    getPreviousViewLabel
+  };
 
   const openTournamentArena = async () => {
     await cleanupActiveSessions();
-    tournamentModule?.openHome();
+    const mod = await ensureTournamentModule();
+    mod?.openHome();
   };
   el.navTournamentBtn?.addEventListener('click', openTournamentArena);
   el.hubOpenTournamentBtn?.addEventListener('click', openTournamentArena);
@@ -6644,7 +6795,7 @@ function init() {
   el.hubPlayUnoBtn.addEventListener('click', () => openUnoLobby('solo'));
   el.hubCreateUnoBtn.addEventListener('click', () => openUnoLobby('online_create'));
   el.hubJoinUnoBtn.addEventListener('click', () => openUnoLobby('online_join'));
-  el.unoBackHubBtn.addEventListener('click', () => returnToHub());
+  el.unoBackHubBtn.addEventListener('click', () => goBackOrTo('hub', () => returnToHub()));
 
   el.catalogJoinRoomBtn.addEventListener('click', openMemoryJoinRoom);
   el.hubJoinMemoryBtn.addEventListener('click', openMemoryJoinRoom);
@@ -6716,8 +6867,8 @@ function init() {
     });
   }
 
-  el.setupBackLandingBtn.addEventListener('click', () => returnToHub());
-  el.seqBackLandingBtn.addEventListener('click', () => returnToHub());
+  el.setupBackLandingBtn.addEventListener('click', () => goBackOrTo('hub', () => returnToHub()));
+  el.seqBackLandingBtn.addEventListener('click', () => goBackOrTo('hub', () => returnToHub()));
 
   // Sound & Rules
   el.soundToggleBtn.addEventListener('click', toggleSound);
@@ -8769,7 +8920,14 @@ function init() {
   });
 
   setupLandingChoreography();
-  renderLandingCardVisuals(el.viewLanding);
+  const scheduleLandingCardVisuals = () => {
+    renderLandingCardVisuals(el.viewLanding);
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(scheduleLandingCardVisuals, { timeout: 600 });
+  } else {
+    setTimeout(scheduleLandingCardVisuals, 120);
+  }
   document.fonts?.ready?.then?.(() => {
     renderLandingCardVisuals(el.viewLanding);
   });
@@ -8838,9 +8996,23 @@ function init() {
   window.addEventListener('popstate', async (event) => {
     const keepCurrentHistoryGuard = () => {
       if (typeof window.history?.pushState === 'function') {
-        window.history.pushState({ mejaView: appState.view }, '', window.location.pathname || '/');
+        window.history.pushState(
+          {
+            mejaNavIdx: navHistoryIndex,
+            mejaView: appState.view,
+            mejaSub: currentNavSub.subView,
+            mejaCode: currentNavSub.code
+          },
+          '',
+          buildHistoryUrl(appState.view, { subView: currentNavSub.subView, code: currentNavSub.code })
+        );
       }
     };
+
+    const incomingIdx = typeof event?.state?.mejaNavIdx === 'number' ? event.state.mejaNavIdx : Math.max(0, navHistoryIndex - 1);
+    const targetView = event?.state?.mejaView || 'landing';
+    const targetSub = event?.state?.mejaSub || '';
+    const targetCode = event?.state?.mejaCode || '';
 
     if (el.surrenderModal && !el.surrenderModal.hidden) {
       closeSurrenderModal();
@@ -8964,38 +9136,108 @@ function init() {
       return;
     }
 
+    navHistoryIndex = incomingIdx;
+
+    if (cur === 'tournament') {
+      const mod = await ensureTournamentModule();
+      if (mod?.isInDetail?.()) {
+        if (targetView === 'tournament' && targetSub === 'detail' && targetCode && targetCode !== mod.getCurrentCode?.()) {
+          await mod.openByCode(targetCode, { fromPopState: true });
+          return;
+        }
+        if (targetView === 'hub') {
+          await cleanupActiveSessions();
+          setView('hub', { fromPopState: true });
+          return;
+        }
+        if (targetView === 'landing' && targetSub !== 'home') {
+          await returnToLanding('', { fromPopState: true });
+          return;
+        }
+        mod.showHomeFromPopState();
+        currentNavSub = { subView: 'home', code: '' };
+        return;
+      }
+      if (targetView === 'tournament' && targetSub === 'detail' && targetCode) {
+        await mod.openByCode(targetCode, { fromPopState: true });
+        return;
+      }
+      if (targetView === 'hub') {
+        await cleanupActiveSessions();
+        setView('hub', { fromPopState: true });
+        return;
+      }
+      await returnToLanding('', { fromPopState: true });
+      return;
+    }
+
     if (cur === 'lobby') {
-      const target = event?.state?.mejaView === 'hub' ? 'hub' : 'setup';
+      const target = targetView === 'tournament' || targetView === 'hub' ? targetView : 'setup';
       await cleanupActiveSessions();
-      setView(target, { fromPopState: true });
+      if (target === 'tournament') {
+        const mod = await ensureTournamentModule();
+        setView('tournament', { fromPopState: true });
+        if (targetSub === 'detail' && targetCode) await mod.openByCode(targetCode, { fromPopState: true });
+        else mod.showHomeFromPopState();
+      } else {
+        setView(target, { fromPopState: true });
+      }
       showAlert('Anda telah keluar dari room.', 'info', 2600);
       return;
     }
     if (cur === 'uno_lobby') {
-      const target = event?.state?.mejaView === 'hub' ? 'hub' : 'uno_setup';
+      const target = targetView === 'tournament' || targetView === 'hub' ? targetView : 'uno_setup';
       await cleanupActiveSessions();
-      setView(target, { fromPopState: true });
+      if (target === 'tournament') {
+        const mod = await ensureTournamentModule();
+        setView('tournament', { fromPopState: true });
+        if (targetSub === 'detail' && targetCode) await mod.openByCode(targetCode, { fromPopState: true });
+        else mod.showHomeFromPopState();
+      } else {
+        setView(target, { fromPopState: true });
+      }
       showAlert('Anda telah keluar dari room UNO.', 'info', 2600);
       return;
     }
     if (cur === 'catur_lobby') {
-      const target = event?.state?.mejaView === 'hub' ? 'hub' : 'catur_setup';
+      const target = targetView === 'tournament' || targetView === 'hub' ? targetView : 'catur_setup';
       await cleanupActiveSessions();
-      setView(target, { fromPopState: true });
+      if (target === 'tournament') {
+        const mod = await ensureTournamentModule();
+        setView('tournament', { fromPopState: true });
+        if (targetSub === 'detail' && targetCode) await mod.openByCode(targetCode, { fromPopState: true });
+        else mod.showHomeFromPopState();
+      } else {
+        setView(target, { fromPopState: true });
+      }
       showAlert('Anda telah keluar dari room Catur.', 'info', 2600);
       return;
     }
     if (cur === 'ludo_lobby') {
-      const target = event?.state?.mejaView === 'hub' ? 'hub' : 'ludo_setup';
+      const target = targetView === 'tournament' || targetView === 'hub' ? targetView : 'ludo_setup';
       await cleanupActiveSessions();
-      setView(target, { fromPopState: true });
+      if (target === 'tournament') {
+        const mod = await ensureTournamentModule();
+        setView('tournament', { fromPopState: true });
+        if (targetSub === 'detail' && targetCode) await mod.openByCode(targetCode, { fromPopState: true });
+        else mod.showHomeFromPopState();
+      } else {
+        setView(target, { fromPopState: true });
+      }
       showAlert('Anda telah keluar dari room Ludo.', 'info', 2600);
       return;
     }
     if (cur === 'snakes_lobby') {
-      const target = event?.state?.mejaView === 'hub' ? 'hub' : 'snakes_setup';
+      const target = targetView === 'tournament' || targetView === 'hub' ? targetView : 'snakes_setup';
       await cleanupActiveSessions();
-      setView(target, { fromPopState: true });
+      if (target === 'tournament') {
+        const mod = await ensureTournamentModule();
+        setView('tournament', { fromPopState: true });
+        if (targetSub === 'detail' && targetCode) await mod.openByCode(targetCode, { fromPopState: true });
+        else mod.showHomeFromPopState();
+      } else {
+        setView(target, { fromPopState: true });
+      }
       showAlert('Anda telah keluar dari room Ular Tangga.', 'info', 2600);
       return;
     }
@@ -9008,13 +9250,45 @@ function init() {
       cur === 'ludo_setup' ||
       cur === 'snakes_setup'
     ) {
-      const target = event?.state?.mejaView === 'landing' ? 'landing' : 'hub';
       await cleanupActiveSessions();
+      if (targetView === 'tournament') {
+        const mod = await ensureTournamentModule();
+        setView('tournament', { fromPopState: true });
+        if (targetSub === 'detail' && targetCode) await mod.openByCode(targetCode, { fromPopState: true });
+        else mod.showHomeFromPopState();
+        return;
+      }
+      const target = targetView === 'landing' ? 'landing' : 'hub';
       setView(target, { fromPopState: true });
       return;
     }
-    if (cur === 'hub' || cur === 'tournament') {
+    if (cur === 'hub') {
+      if (targetView === 'tournament') {
+        const mod = await ensureTournamentModule();
+        setView('tournament', { fromPopState: true });
+        if (targetSub === 'detail' && targetCode) await mod.openByCode(targetCode, { fromPopState: true });
+        else mod.showHomeFromPopState();
+        return;
+      }
+      if (targetView.endsWith('_setup') || targetView === 'setup') {
+        setView(targetView, { fromPopState: true });
+        return;
+      }
       await returnToLanding('', { fromPopState: true });
+      return;
+    }
+    if (cur === 'landing') {
+      if (targetView === 'hub' || targetView.endsWith('_setup') || targetView === 'setup') {
+        setView(targetView, { fromPopState: true });
+        return;
+      }
+      if (targetView === 'tournament') {
+        const mod = await ensureTournamentModule();
+        setView('tournament', { fromPopState: true });
+        if (targetSub === 'detail' && targetCode) await mod.openByCode(targetCode, { fromPopState: true });
+        else mod.showHomeFromPopState();
+        return;
+      }
     }
   });
 
@@ -9131,33 +9405,37 @@ function init() {
   const invitedTournament = params.get('tournament');
   if (invitedTournament) {
     const cleanTournamentCode = sanitizeRoomCode(invitedTournament);
-    if (!cleanTournamentCode) {
-      tournamentModule?.openHome();
-      showAlert('Kode turnamen di tautan tidak valid.');
-      return;
-    }
-    const magicToken = sanitizeInputText(params.get('magic') || '', 96);
-    const claimToken = sanitizeInputText(params.get('claim') || '', 96);
-    if (magicToken || claimToken) {
-      const cleanedUrl = `${window.location.pathname}?tournament=${encodeURIComponent(cleanTournamentCode)}`;
-      window.history.replaceState({}, '', cleanedUrl);
-    }
-    if (typeof tournamentModule?.openWithDeepLink === 'function') {
-      tournamentModule.openWithDeepLink({
-        code: cleanTournamentCode,
-        magicToken,
-        claimToken
-      });
-    } else {
-      tournamentModule?.openByCode(cleanTournamentCode);
-    }
-    syncViewHistory(appState.view, appState.view, { replaceHistory: true });
+    ensureTournamentModule().then((mod) => {
+      if (!cleanTournamentCode) {
+        mod?.openHome({ replaceHistory: true });
+        showAlert('Kode turnamen di tautan tidak valid.');
+        return;
+      }
+      const magicToken = sanitizeInputText(params.get('magic') || '', 96);
+      const claimToken = sanitizeInputText(params.get('claim') || '', 96);
+      if (magicToken || claimToken) {
+        const cleanedUrl = `${window.location.pathname}?tournament=${encodeURIComponent(cleanTournamentCode)}`;
+        window.history.replaceState({}, '', cleanedUrl);
+      }
+      // Seed history index 0 as tournament home so pressing Back goes to Tournament List first
+      syncViewHistory('tournament', 'tournament', { replaceHistory: true, subView: 'home', code: '' });
+      if (typeof mod?.openWithDeepLink === 'function') {
+        mod.openWithDeepLink({
+          code: cleanTournamentCode,
+          magicToken,
+          claimToken
+        });
+      } else {
+        mod?.openByCode(cleanTournamentCode);
+      }
+    });
     return;
   }
 
   if (params.get('admin') === 'turnamen') {
-    tournamentModule?.openAdmin();
-    syncViewHistory(appState.view, appState.view, { replaceHistory: true });
+    ensureTournamentModule().then((mod) => {
+      mod?.openAdmin({ replaceHistory: true });
+    });
     return;
   }
 

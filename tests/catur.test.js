@@ -411,7 +411,7 @@ describe('CaturRoomManager & HTTP Integration (/api/catur/rooms)', () => {
       assert.equal(roomView.status, 200);
       assert.equal(roomView.data.room.chatMessages.some((m) => m.text === 'Good luck!'), true);
 
-      // Black resigns -> White wins, then Rematch swaps colors
+      // Black resigns -> White wins (wins=1), getRoomState does not double-count, then Rematch swaps colors while keeping wins
       const resigned = await httpJson(baseUrl, `/api/catur/rooms/${code}/surrender`, {
         method: 'POST',
         headers: { 'X-Player-Token': blackToken },
@@ -420,6 +420,15 @@ describe('CaturRoomManager & HTTP Integration (/api/catur/rooms)', () => {
       assert.equal(resigned.status, 200);
       assert.equal(resigned.data.room.status, 'finished');
       assert.equal(resigned.data.room.game.winner, 'w');
+      const whiteAfterM1 = resigned.data.room.players.find((p) => p.id === whitePlayer.id);
+      const blackAfterM1 = resigned.data.room.players.find((p) => p.id === blackPlayer.id);
+      assert.equal(whiteAfterM1.wins, 1);
+      assert.equal(blackAfterM1.wins, 0);
+
+      const pollAfterM1 = await httpJson(baseUrl, `/api/catur/rooms/${code}?playerId=${whitePlayer.id}`, {
+        headers: { 'X-Player-Token': whiteToken }
+      });
+      assert.equal(pollAfterM1.data.room.players.find((p) => p.id === whitePlayer.id).wins, 1);
 
       const rematch = await httpJson(baseUrl, `/api/catur/rooms/${code}/rematch`, {
         method: 'POST',
@@ -430,6 +439,26 @@ describe('CaturRoomManager & HTTP Integration (/api/catur/rooms)', () => {
       assert.equal(rematch.data.room.status, 'playing');
       const newWhite = rematch.data.room.game.players.find((p) => p.color === 'w');
       assert.equal(newWhite.id, blackPlayer.id);
+      assert.equal(rematch.data.room.players.find((p) => p.id === whitePlayer.id).wins, 1);
+
+      // Match 2: new White resigns -> original whitePlayer (now Black) reaches 2 wins, preserved across return-to-lobby
+      const resigned2 = await httpJson(baseUrl, `/api/catur/rooms/${code}/surrender`, {
+        method: 'POST',
+        headers: { 'X-Player-Token': blackToken },
+        body: { playerId: blackPlayer.id }
+      });
+      assert.equal(resigned2.status, 200);
+      assert.equal(resigned2.data.room.game.winner, 'b');
+      assert.equal(resigned2.data.room.players.find((p) => p.id === whitePlayer.id).wins, 2);
+
+      const backLobby = await httpJson(baseUrl, `/api/catur/rooms/${code}/return-to-lobby`, {
+        method: 'POST',
+        headers: { 'X-Player-Token': hostToken },
+        body: { playerId: hostId }
+      });
+      assert.equal(backLobby.status, 200);
+      assert.equal(backLobby.data.room.status, 'lobby');
+      assert.equal(backLobby.data.room.players.find((p) => p.id === whitePlayer.id).wins, 2);
     } finally {
       server.close();
       server.closeAllConnections?.();

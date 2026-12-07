@@ -100,6 +100,47 @@ function normalizeTournamentCode(raw) {
     .replace(/[^A-Z0-9]/g, '');
 }
 
+const LETTERS_ONLY_RE = /^[A-Za-z]+(?:\s[A-Za-z]+)*$/;
+const DIGITS_ONLY_RE = /^[0-9]+$/;
+
+function bindDigitsOnlyInput(inputEl) {
+  if (!inputEl) return;
+  inputEl.addEventListener('beforeinput', (e) => {
+    if (e.isComposing || typeof e.data !== 'string') return;
+    if (/[^0-9]/.test(e.data)) {
+      e.preventDefault();
+    }
+  });
+  inputEl.addEventListener('input', () => {
+    const cleaned = inputEl.value.replace(/[^0-9]+/g, '');
+    if (inputEl.value !== cleaned) {
+      inputEl.value = cleaned;
+    }
+  });
+}
+
+function bindLettersOnlyInput(inputEl) {
+  if (!inputEl) return;
+  inputEl.addEventListener('beforeinput', (e) => {
+    if (e.isComposing || typeof e.data !== 'string') return;
+    if (/[^A-Za-z ]/.test(e.data)) {
+      e.preventDefault();
+    }
+  });
+  inputEl.addEventListener('input', () => {
+    const cleaned = inputEl.value.replace(/[^A-Za-z ]+/g, '').replace(/\s{2,}/g, ' ');
+    if (inputEl.value !== cleaned) {
+      inputEl.value = cleaned;
+    }
+  });
+  inputEl.addEventListener('blur', () => {
+    const trimmed = inputEl.value.replace(/[^A-Za-z ]+/g, '').replace(/\s+/g, ' ').trim();
+    if (inputEl.value !== trimmed) {
+      inputEl.value = trimmed;
+    }
+  });
+}
+
 function makeEl(tag, className = '', text = '') {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -153,8 +194,10 @@ async function apiRequest(url, { method = 'GET', body = null, hostToken = '', pl
 
 export function initTournamentModule(bridge) {
   const els = {
-    backHomeBtn: document.getElementById('trn-back-home-btn'),
+    backBtn: document.getElementById('trn-back-btn'),
     backHubBtn: document.getElementById('trn-back-hub-btn'),
+    crumb: document.getElementById('trn-crumb'),
+    hero: document.getElementById('trn-hero'),
     lookupForm: document.getElementById('trn-code-lookup-form'),
     lookupCode: document.getElementById('trn-lookup-code'),
     lookupSubmitBtn: document.getElementById('trn-lookup-submit-btn'),
@@ -776,7 +819,34 @@ export function initTournamentModule(bridge) {
     }
   }
 
-  function showHomeMode() {
+  function syncTournamentChrome() {
+    const inDetail = Boolean(state.currentCode);
+    if (els.hero) els.hero.hidden = inDetail;
+
+    if (inDetail) {
+      if (els.backBtn) els.backBtn.textContent = '‹ Daftar Turnamen';
+      if (els.backHubBtn) els.backHubBtn.hidden = true;
+      if (els.crumb) {
+        els.crumb.textContent = 'Mini Turnamen / ';
+        els.crumb.appendChild(makeEl('strong', '', state.tournament?.title || state.currentCode || 'Detail'));
+      }
+      return;
+    }
+
+    const prevLabel = bridge.getPreviousViewLabel?.() || 'Beranda';
+    if (els.backBtn) {
+      els.backBtn.textContent = prevLabel === 'Kembali' ? '‹ Kembali' : `‹ ${prevLabel}`;
+    }
+    if (els.backHubBtn) {
+      els.backHubBtn.hidden = prevLabel === 'Pilih Game';
+    }
+    if (els.crumb) {
+      els.crumb.textContent = 'Meja Main / ';
+      els.crumb.appendChild(makeEl('strong', '', 'Mini Turnamen'));
+    }
+  }
+
+  function showHomeMode({ fromPopState = false } = {}) {
     const wasDetail = Boolean(els.homePanel?.hidden);
     state.currentCode = null;
     state.tournament = null;
@@ -788,6 +858,10 @@ export function initTournamentModule(bridge) {
       if (wasDetail) animatePanel(els.homePanel);
     }
     if (els.detailPanel) els.detailPanel.hidden = true;
+    syncTournamentChrome();
+    if (wasDetail && !fromPopState) {
+      bridge.replaceSubHistory?.({ view: 'tournament', subView: 'home', code: '' });
+    }
     renderSavedChips();
     refreshPublicList();
     startDirectoryPolling();
@@ -801,9 +875,10 @@ export function initTournamentModule(bridge) {
       els.detailPanel.hidden = false;
       if (wasHidden) animatePanel(els.detailPanel);
     }
+    syncTournamentChrome();
   }
 
-  async function loadDetail(code, { silent = false } = {}) {
+  async function loadDetail(code, { silent = false, pushHistory = false } = {}) {
     const clean = normalizeTournamentCode(code);
     if (!clean) return false;
     const saved = getSavedEntry(clean);
@@ -827,6 +902,9 @@ export function initTournamentModule(bridge) {
       }
       showDetailMode();
       renderDetail({ animate: !silent });
+      if (pushHistory) {
+        bridge.pushSubHistory?.({ view: 'tournament', subView: 'detail', code: clean });
+      }
       startPolling();
       return true;
     } catch (err) {
@@ -1719,17 +1797,35 @@ export function initTournamentModule(bridge) {
   }
 
   function bindEvents() {
-    els.backHomeBtn?.addEventListener('click', () => {
+    els.backBtn?.addEventListener('click', () => {
       bridge.playClickSound?.();
-      bridge.navigateWithTransition('Kembali ke Beranda...', () => {
-        bridge.setView('landing');
-      });
+      if (state.currentCode) {
+        bridge.navigateBack?.({
+          fallbackAction: () => showHomeMode({ fromPopState: true })
+        });
+        return;
+      }
+      bridge.navigateBack?.({ fallbackView: 'landing' });
     });
     els.backHubBtn?.addEventListener('click', () => {
       bridge.playClickSound?.();
       bridge.navigateWithTransition('Membuka Arena Pilih Game...', () => {
         bridge.setView('hub');
       });
+    });
+
+    bindLettersOnlyInput(els.regFullName);
+    bindLettersOnlyInput(els.regDisplayName);
+    bindLettersOnlyInput(els.claimProvider);
+    bindLettersOnlyInput(els.claimHolder);
+    bindDigitsOnlyInput(els.regWa);
+    bindDigitsOnlyInput(els.otpCodeInput);
+    bindDigitsOnlyInput(els.claimAccount);
+    els.regEmail?.addEventListener('input', () => {
+      const noSpace = els.regEmail.value.replace(/\s+/g, '');
+      if (els.regEmail.value !== noSpace) {
+        els.regEmail.value = noSpace;
+      }
     });
 
     els.adminCloseBtn?.addEventListener('click', () => {
@@ -1839,7 +1935,7 @@ export function initTournamentModule(bridge) {
         });
         bridge.showAlert?.(`Turnamen ${data.code} berhasil dibuat!`, 'info', 4500);
         setDetailTab('ringkasan');
-        await loadDetail(data.code);
+        await loadDetail(data.code, { pushHistory: true });
       } catch (err) {
         bridge.showAlert?.(err.message);
       } finally {
@@ -1849,7 +1945,9 @@ export function initTournamentModule(bridge) {
 
     els.detailBackBtn?.addEventListener('click', () => {
       bridge.playClickSound?.();
-      showHomeMode();
+      bridge.navigateBack?.({
+        fallbackAction: () => showHomeMode({ fromPopState: true })
+      });
     });
     els.detailRefreshBtn?.addEventListener('click', () => {
       bridge.playClickSound?.();
@@ -1906,6 +2004,26 @@ export function initTournamentModule(bridge) {
     els.otpStep1Form?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.currentCode || !els.otpRequestBtn) return;
+
+      const cleanFull = String(els.regFullName?.value || '').replace(/\s+/g, ' ').trim();
+      const cleanDisplay = String(els.regDisplayName?.value || '').replace(/\s+/g, ' ').trim();
+      const cleanWa = String(els.regWa?.value || '').trim();
+      if (!LETTERS_ONLY_RE.test(cleanFull) || cleanFull.length < 3 || cleanFull.length > 60) {
+        bridge.showAlert?.('Nama lengkap hanya boleh berisi huruf dan spasi (3-60 huruf).');
+        els.regFullName?.focus();
+        return;
+      }
+      if (cleanDisplay && (!LETTERS_ONLY_RE.test(cleanDisplay) || cleanDisplay.length < 2 || cleanDisplay.length > 24)) {
+        bridge.showAlert?.('Nama tampilan hanya boleh berisi huruf dan spasi (2-24 huruf).');
+        els.regDisplayName?.focus();
+        return;
+      }
+      if (cleanWa && (!DIGITS_ONLY_RE.test(cleanWa) || cleanWa.length < 8 || cleanWa.length > 16)) {
+        bridge.showAlert?.('Nomor WhatsApp hanya boleh berisi angka (8-16 digit).');
+        els.regWa?.focus();
+        return;
+      }
+
       setButtonLoading(els.otpRequestBtn, true, 'Mengirim OTP...');
       try {
         const data = await apiRequest(
@@ -1913,10 +2031,10 @@ export function initTournamentModule(bridge) {
           {
             method: 'POST',
             body: {
-              fullName: els.regFullName?.value || '',
-              displayName: els.regDisplayName?.value || '',
-              email: els.regEmail?.value || '',
-              whatsapp: els.regWa?.value || '',
+              fullName: cleanFull,
+              displayName: cleanDisplay,
+              email: els.regEmail?.value?.trim() || '',
+              whatsapp: cleanWa,
               ageConfirmed: Boolean(els.regAge?.checked),
               rulesAccepted: Boolean(els.regRules?.checked)
             }
@@ -2142,6 +2260,26 @@ export function initTournamentModule(bridge) {
     els.claimForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.currentCode || !state.activeClaimToken || !els.claimSubmitBtn) return;
+
+      const cleanProvider = String(els.claimProvider?.value || '').replace(/\s+/g, ' ').trim();
+      const cleanAccount = String(els.claimAccount?.value || '').trim();
+      const cleanHolder = String(els.claimHolder?.value || '').replace(/\s+/g, ' ').trim();
+      if (!LETTERS_ONLY_RE.test(cleanProvider) || cleanProvider.length < 2) {
+        bridge.showAlert?.('Nama provider / bank hanya boleh berisi huruf dan spasi.');
+        els.claimProvider?.focus();
+        return;
+      }
+      if (!DIGITS_ONLY_RE.test(cleanAccount) || cleanAccount.length < 6 || cleanAccount.length > 24) {
+        bridge.showAlert?.('Nomor akun / rekening hanya boleh berisi angka (6-24 digit).');
+        els.claimAccount?.focus();
+        return;
+      }
+      if (!LETTERS_ONLY_RE.test(cleanHolder) || cleanHolder.length < 3) {
+        bridge.showAlert?.('Nama pemilik akun hanya boleh berisi huruf dan spasi.');
+        els.claimHolder?.focus();
+        return;
+      }
+
       setButtonLoading(els.claimSubmitBtn, true, 'Menyimpan...');
       try {
         await apiRequest(
@@ -2151,9 +2289,9 @@ export function initTournamentModule(bridge) {
             body: {
               claimToken: state.activeClaimToken,
               methodType: els.claimMethod?.value || 'ewallet',
-              providerName: els.claimProvider?.value || '',
-              accountNumber: els.claimAccount?.value || '',
-              accountName: els.claimHolder?.value || ''
+              providerName: cleanProvider,
+              accountNumber: cleanAccount,
+              accountName: cleanHolder
             }
           }
         );
@@ -2274,17 +2412,17 @@ export function initTournamentModule(bridge) {
     });
   }
 
-  function openHome() {
+  function openHome({ fromPopState = false, replaceHistory = false } = {}) {
     bridge.navigateWithTransition('Membuka Arena Turnamen...', () => {
-      bridge.setView('tournament');
+      bridge.setView('tournament', { fromPopState, replaceHistory, subView: 'home', code: '' });
       if (els.adminPanel) els.adminPanel.hidden = true;
-      showHomeMode();
+      showHomeMode({ fromPopState: true });
     });
   }
 
-  async function openAdmin() {
-    bridge.setView('tournament');
-    showHomeMode();
+  async function openAdmin({ replaceHistory = true } = {}) {
+    bridge.setView('tournament', { replaceHistory, subView: 'home', code: '' });
+    showHomeMode({ fromPopState: true });
     if (els.adminPanel) {
       els.adminPanel.hidden = false;
       animatePanel(els.adminPanel);
@@ -2298,24 +2436,24 @@ export function initTournamentModule(bridge) {
     }
   }
 
-  async function openByCode(code) {
+  async function openByCode(code, { fromPopState = false } = {}) {
     const clean = normalizeTournamentCode(code);
     if (!clean) {
-      openHome();
+      openHome({ fromPopState });
       return;
     }
-    bridge.setView('tournament');
+    bridge.setView('tournament', { fromPopState: true });
     setDetailTab('ringkasan');
-    await loadDetail(clean);
+    await loadDetail(clean, { pushHistory: !fromPopState });
   }
 
   async function openWithDeepLink({ code, magicToken = '', claimToken = '' } = {}) {
     const clean = normalizeTournamentCode(code);
     if (!clean) {
-      openHome();
+      openHome({ replaceHistory: true });
       return;
     }
-    bridge.setView('tournament');
+    bridge.setView('tournament', { fromPopState: true });
     state.activeClaimToken = claimToken || '';
     if (magicToken) {
       try {
@@ -2339,7 +2477,7 @@ export function initTournamentModule(bridge) {
       }
     }
     setDetailTab(claimToken ? 'hadiah' : 'ringkasan');
-    await loadDetail(clean);
+    await loadDetail(clean, { pushHistory: true });
   }
 
   function onViewChange(viewName) {
@@ -2347,10 +2485,13 @@ export function initTournamentModule(bridge) {
     if (!state.activeView) {
       stopPolling();
       stopDirectoryPolling();
-    } else if (state.currentCode) {
-      startPolling();
     } else {
-      startDirectoryPolling();
+      syncTournamentChrome();
+      if (state.currentCode) {
+        startPolling();
+      } else {
+        startDirectoryPolling();
+      }
     }
   }
 
@@ -2367,6 +2508,10 @@ export function initTournamentModule(bridge) {
     openByCode,
     openWithDeepLink,
     onViewChange,
-    clearActiveMatch
+    clearActiveMatch,
+    isInDetail: () => Boolean(state.currentCode),
+    getCurrentCode: () => state.currentCode,
+    showHomeFromPopState: () => showHomeMode({ fromPopState: true }),
+    syncChrome: syncTournamentChrome
   };
 }

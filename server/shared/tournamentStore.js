@@ -860,21 +860,30 @@ export function createTournamentStore({
       return makeError(400, 'RULES_REQUIRED', 'Persetujuan aturan turnamen dan kebijakan privasi wajib dicentang.');
     }
 
-    const cleanFullName = stripControlChars(typeof fullName === 'string' ? fullName : '')
-      .replace(/[^a-zA-ZÀ-ÿ\s.'-]/g, '')
+    const rawFullName = stripControlChars(typeof fullName === 'string' ? fullName : '')
       .replace(/\s+/g, ' ')
       .trim();
-    if (cleanFullName.length < 3 || cleanFullName.length > 60) {
-      return makeError(400, 'INVALID_FULL_NAME', 'Nama lengkap harus 3 hingga 60 karakter huruf.');
+    if (!/^[A-Za-z]+(?:\s[A-Za-z]+)*$/.test(rawFullName) || rawFullName.length < 3 || rawFullName.length > 60) {
+      return makeError(
+        400,
+        'INVALID_FULL_NAME',
+        'Nama lengkap hanya boleh berisi huruf dan spasi (3-60 karakter).'
+      );
     }
+    const cleanFullName = rawFullName;
 
-    let cleanDisplay = sanitizeChatText(typeof displayName === 'string' ? displayName : '')
+    const rawDisplay = sanitizeChatText(typeof displayName === 'string' ? displayName : '')
       .replace(/\u2014/g, '-')
-      .slice(0, 24)
+      .replace(/\s+/g, ' ')
       .trim();
-    if (!cleanDisplay) {
-      cleanDisplay = defaultDisplayName(cleanFullName);
+    if (rawDisplay && (!/^[A-Za-z]+(?:\s[A-Za-z]+)*$/.test(rawDisplay) || rawDisplay.length < 2 || rawDisplay.length > 24)) {
+      return makeError(
+        400,
+        'INVALID_DISPLAY_NAME',
+        'Nama tampilan hanya boleh berisi huruf dan spasi (2-24 karakter).'
+      );
     }
+    const cleanDisplay = rawDisplay || defaultDisplayName(cleanFullName);
     if (cleanDisplay.length < 2) {
       return makeError(400, 'INVALID_DISPLAY_NAME', 'Nama tampilan minimal 2 karakter.');
     }
@@ -898,9 +907,15 @@ export function createTournamentStore({
       );
     }
 
-    const cleanWa = stripControlChars(typeof whatsapp === 'string' ? whatsapp : '')
-      .replace(/[^0-9+]/g, '')
-      .slice(0, 20);
+    const rawWa = stripControlChars(typeof whatsapp === 'string' ? whatsapp : '').trim();
+    if (rawWa && !/^[0-9]{8,16}$/.test(rawWa)) {
+      return makeError(
+        400,
+        'INVALID_WHATSAPP',
+        'Nomor WhatsApp hanya boleh berisi angka (8-16 digit).'
+      );
+    }
+    const cleanWa = rawWa;
 
     return {
       ok: true,

@@ -70,7 +70,7 @@ export function getSecurityHeaders(req) {
     'Content-Security-Policy': CSP_POLICY
   };
   if (req?.headers?.['x-forwarded-proto'] === 'https') {
-    headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+    headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains; preload';
   }
   return headers;
 }

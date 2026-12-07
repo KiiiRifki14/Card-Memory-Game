@@ -1387,7 +1387,7 @@ async fn security_and_cache_headers(
     if is_https_proxy {
         headers.insert(
             HeaderName::from_static("strict-transport-security"),
-            HeaderValue::from_static("max-age=31536000; includeSubDomains"),
+            HeaderValue::from_static("max-age=31536000; includeSubDomains; preload"),
         );
     }
 
@@ -1506,7 +1506,7 @@ mod tests {
                 .headers()
                 .get("strict-transport-security")
                 .unwrap(),
-            "max-age=31536000; includeSubDomains"
+            "max-age=31536000; includeSubDomains; preload"
         );
 
         for bad in ["/.env", "/.git/config", "/%2e%2e/Cargo.toml", "/assets/%00a.png"] {

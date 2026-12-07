@@ -192,8 +192,11 @@ export class BoardRoomManagerBase {
         isBot: Boolean(p.isBot),
         ready: Boolean(p.ready),
         connected: Boolean(p.connected),
-        color: p.color || null
+        color: p.color || null,
+        wins: Number(p.wins || 0),
+        draws: Number(p.draws || 0)
       })),
+      seriesDraws: Number(room.seriesDraws || 0),
       joinRequests,
       chat,
       chatMessages: chat.chatMessages,

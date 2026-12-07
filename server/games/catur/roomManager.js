@@ -54,9 +54,13 @@ export class CaturRoomManager extends BoardRoomManagerBase {
           isBot: false,
           ready: true,
           connected: true,
-          color: null
+          color: null,
+          wins: 0,
+          draws: 0
         }
       ],
+      seriesDraws: 0,
+      scoredMatchId: null,
       tokens: new Map([[hostId, hostToken]]),
       listeners: new Set(),
       joinRequests: new Map(),
@@ -92,11 +96,44 @@ export class CaturRoomManager extends BoardRoomManagerBase {
         const res = applyTimeout(room.matchState, settled.timedOutColor, Date.now());
         room.matchState = res.state;
         room.status = 'finished';
+        this._recordMatchOutcomeIfNeeded(room);
         this._clearTimeout(room.turnTimer);
         this._broadcastState(room);
       }
     }
     return this.serializeForViewer(room, playerId);
+  }
+
+  _syncPlayerWinsToMatchState(room) {
+    if (!room?.matchState || !Array.isArray(room.matchState.players)) return;
+    for (const mp of room.matchState.players) {
+      const rp = room.players.find((p) => p.id === mp.id);
+      if (rp) {
+        mp.wins = Number(rp.wins || 0);
+        mp.draws = Number(rp.draws || 0);
+      }
+    }
+  }
+
+  _recordMatchOutcomeIfNeeded(room) {
+    const ms = room?.matchState;
+    if (!ms || ms.status === 'PLAYING') return;
+    const matchKey = ms.matchId || `rev_${ms.revision}`;
+    if (room.scoredMatchId === matchKey) return;
+    room.scoredMatchId = matchKey;
+
+    if (ms.winner === 'w' || ms.winner === 'b') {
+      const winnerSeat = room.players.find((p) => p.color === ms.winner);
+      if (winnerSeat) {
+        winnerSeat.wins = (Number(winnerSeat.wins) || 0) + 1;
+      }
+    } else {
+      room.seriesDraws = (Number(room.seriesDraws) || 0) + 1;
+      for (const p of room.players) {
+        p.draws = (Number(p.draws) || 0) + 1;
+      }
+    }
+    this._syncPlayerWinsToMatchState(room);
   }
 
   updateConfig({ code, playerId, playerToken, visibility, config = {}, ...rest }) {
@@ -151,6 +188,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
         const res = applyTimeout(room.matchState, settled.timedOutColor, now);
         room.matchState = res.state;
         room.status = 'finished';
+        this._recordMatchOutcomeIfNeeded(room);
         this._touch(room);
         this._broadcastState(room);
       } else {
@@ -176,10 +214,12 @@ export class CaturRoomManager extends BoardRoomManagerBase {
 
     this._assignColors(room, false);
     const now = Date.now();
+    room.scoredMatchId = null;
     room.matchState = createInitialState(room.players, room.config, {
       matchId: generateId('match'),
       nowMs: now
     });
+    this._syncPlayerWinsToMatchState(room);
     room.status = room.matchState.status === 'PLAYING' ? 'playing' : 'finished';
     room.idempotencyCache.clear();
     this._scheduleClockTimer(room);
@@ -214,6 +254,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     room.matchState = result.state;
     if (room.matchState.status !== 'PLAYING') {
       room.status = 'finished';
+      this._recordMatchOutcomeIfNeeded(room);
       this._clearTimeout(room.turnTimer);
     } else {
       this._scheduleClockTimer(room);
@@ -243,6 +284,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
       const res = applyAction(room.matchState, { type: 'ABANDONMENT', actorId: playerId }, Date.now());
       room.matchState = res.state;
       room.status = 'finished';
+      this._recordMatchOutcomeIfNeeded(room);
       this._clearTimeout(room.turnTimer);
       this._touch(room);
       this._broadcastState(room);
@@ -255,6 +297,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
         const res = applyAction(room.matchState, { type: 'RESIGN', actorId: playerId }, Date.now());
         room.matchState = res.state;
         room.status = 'finished';
+        this._recordMatchOutcomeIfNeeded(room);
         this._clearTimeout(room.turnTimer);
       } catch {
         // Ignore if already ended
@@ -276,10 +319,12 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     // Fair Rematch: automatically swap White/Black colors
     this._assignColors(room, true);
     const now = Date.now();
+    room.scoredMatchId = null;
     room.matchState = createInitialState(room.players, room.config, {
       matchId: generateId('match'),
       nowMs: now
     });
+    this._syncPlayerWinsToMatchState(room);
     room.status = room.matchState.status === 'PLAYING' ? 'playing' : 'finished';
     room.idempotencyCache.clear();
     this._scheduleClockTimer(room);

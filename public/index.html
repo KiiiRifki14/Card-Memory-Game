@@ -21,7 +21,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=67" />
+  <link rel="preload" as="style" href="/styles.min.css?v=70" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -104,7 +104,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=67" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=70" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -112,18 +112,13 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=67" />
+    <link rel="stylesheet" href="/styles.min.css?v=70" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
     />
   </noscript>
-  <script src="/js/core/fonts.js?v=2" defer></script>
-  <script
-    async
-    src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8407690253451748"
-    crossorigin="anonymous"
-  ></script>
+  <script src="/js/core/fonts.js?v=3" defer></script>
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -394,7 +389,7 @@
                 class="hero-mascot-bg"
                 width="1994"
                 height="789"
-                decoding="async"
+                decoding="sync"
                 fetchpriority="high"
               />
             </picture>
@@ -693,11 +688,13 @@
             <div class="highlights-card" data-reveal>
               <div class="highlights-visual" aria-hidden="true">
                 <img
-                  src="assets/Bocah%20Chibi/perks-mascot-transparent.webp?v=3"
+                  src="assets/Bocah%20Chibi/perks-mascot-transparent-156.webp?v=1"
+                  srcset="assets/Bocah%20Chibi/perks-mascot-transparent-156.webp?v=1 156w, assets/Bocah%20Chibi/perks-mascot-transparent.webp?v=3 312w"
+                  sizes="156px"
                   alt=""
                   class="perks-mascot-art"
-                  width="312"
-                  height="270"
+                  width="156"
+                  height="135"
                   loading="lazy"
                   decoding="async"
                 />
@@ -860,7 +857,7 @@
       <section id="view-hub" class="hub-shell" aria-labelledby="hub-heading" hidden>
         <div class="hub-topbar">
           <button type="button" id="hub-back-home-btn" class="btn btn-wood-outline btn-compact">
-            &lsaquo; Kembali ke Beranda
+            &lsaquo; Kembali
           </button>
           <div id="hub-filter-bar" class="hub-filter-bar" role="group" aria-label="Filter kategori permainan">
             <button type="button" class="filter-pill is-active" data-filter="all">Semua (6)</button>
@@ -1157,17 +1154,17 @@
       <section id="view-tournament" class="desk-shell tournament-shell" aria-labelledby="tournament-heading" hidden>
         <div class="desk-subbar">
           <div class="trn-subbar-left">
-            <button type="button" id="trn-back-home-btn" class="btn btn-wood-outline btn-compact">
-              &lsaquo; Beranda
+            <button type="button" id="trn-back-btn" class="btn btn-wood-outline btn-compact">
+              &lsaquo; Kembali
             </button>
             <button type="button" id="trn-back-hub-btn" class="btn btn-wood-outline btn-compact">
               Arena Pilih Game
             </button>
           </div>
-          <span class="desk-crumb">Meja Main / <strong>Mini Turnamen</strong></span>
+          <span id="trn-crumb" class="desk-crumb">Meja Main / <strong>Mini Turnamen</strong></span>
         </div>
 
-        <header class="trn-hero">
+        <header id="trn-hero" class="trn-hero">
           <div class="trn-hero-copy">
             <span class="trn-badge">Turnamen Resmi Meja Main</span>
             <h2 id="tournament-heading">Mini Turnamen Meja Main</h2>
@@ -1392,9 +1389,6 @@
                 <button type="button" id="trn-detail-refresh-btn" class="btn btn-wood-quiet btn-compact">
                   Segarkan
                 </button>
-                <button type="button" id="trn-detail-back-btn" class="btn btn-wood-quiet btn-compact">
-                  &lsaquo; Daftar
-                </button>
               </div>
             </div>
 
@@ -1472,11 +1466,11 @@
                 <form id="trn-otp-step1-form" class="trn-join-form">
                   <div class="field">
                     <label for="trn-reg-fullname">Nama Lengkap (Privat, sesuai rekening/e-wallet juara)</label>
-                    <input type="text" id="trn-reg-fullname" maxlength="60" placeholder="Contoh: Muhammad Rifki" required />
+                    <input type="text" id="trn-reg-fullname" maxlength="60" autocomplete="name" placeholder="Contoh: Muhammad Rifki" required />
                   </div>
                   <div class="field">
                     <label for="trn-reg-displayname">Nama Tampilan di Bagan (Opsional)</label>
-                    <input type="text" id="trn-reg-displayname" maxlength="24" placeholder="Kosongkan untuk otomatis, mis. Muhammad R." />
+                    <input type="text" id="trn-reg-displayname" maxlength="24" placeholder="Kosongkan untuk otomatis, mis. Muhammad R" />
                   </div>
                   <div class="field">
                     <label for="trn-reg-email">Email Aktif (Untuk Kode OTP &amp; Klaim Hadiah)</label>
@@ -1484,7 +1478,7 @@
                   </div>
                   <div class="field">
                     <label for="trn-reg-wa">WhatsApp (Opsional, Privat Panitia)</label>
-                    <input type="text" id="trn-reg-wa" maxlength="24" placeholder="Contoh: 0812xxxxxxxx" />
+                    <input type="tel" id="trn-reg-wa" inputmode="numeric" pattern="[0-9]*" maxlength="16" autocomplete="tel-national" placeholder="Contoh: 081234567890" />
                   </div>
                   <label class="trn-checkbox-row" for="trn-reg-age">
                     <input type="checkbox" id="trn-reg-age" required />
@@ -1505,7 +1499,7 @@
                   <p id="trn-otp-sent-info" class="trn-otp-info"></p>
                   <div class="field">
                     <label for="trn-otp-code">Kode OTP 6 Digit</label>
-                    <input type="text" id="trn-otp-code" maxlength="6" inputmode="numeric" placeholder="Masukkan 6 digit OTP..." required />
+                    <input type="text" id="trn-otp-code" maxlength="6" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" placeholder="Masukkan 6 digit OTP..." required />
                   </div>
                   <div class="trn-join-actions">
                     <button type="submit" id="trn-otp-verify-btn" class="btn btn-forest">
@@ -1652,11 +1646,11 @@
                   </div>
                   <div class="field">
                     <label for="trn-claim-provider">Nama Provider / Bank</label>
-                    <input type="text" id="trn-claim-provider" maxlength="32" placeholder="Contoh: DANA / BCA" required />
+                    <input type="text" id="trn-claim-provider" maxlength="32" placeholder="Contoh: DANA atau BCA" required />
                   </div>
                   <div class="field">
                     <label for="trn-claim-account">Nomor Akun / Rekening</label>
-                    <input type="text" id="trn-claim-account" maxlength="32" placeholder="Contoh: 0812xxxxxxxx" required />
+                    <input type="tel" id="trn-claim-account" inputmode="numeric" pattern="[0-9]*" maxlength="24" placeholder="Contoh: 081234567890" required />
                   </div>
                   <div class="field">
                     <label for="trn-claim-holder">Nama Pemilik Akun (Harus Sesuai Pendaftaran)</label>
@@ -3844,7 +3838,6 @@
               <button type="button" id="catur-undo-btn" class="btn btn-wood-quiet btn-compact">Undo</button>
               <button type="button" id="catur-offer-draw-btn" class="btn btn-wood-quiet btn-compact">Remis</button>
               <button type="button" id="catur-resign-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
-              <button type="button" id="catur-play-chat-btn" class="btn btn-wood-quiet btn-compact" hidden>Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span></button>
               <button type="button" id="catur-toggle-history-btn" class="btn btn-wood-quiet btn-compact" aria-expanded="false" aria-controls="catur-side-panel">Riwayat</button>
               <button type="button" id="catur-play-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
               <button type="button" id="catur-play-sound-btn" class="btn btn-wood-quiet btn-compact">Suara</button>
@@ -3859,6 +3852,7 @@
               <div class="catur-player-id">
                 <strong id="catur-top-name">Hitam</strong>
                 <span id="catur-top-color" class="catur-color-tag">Hitam</span>
+                <span id="catur-top-wins" class="catur-wins-pill" title="Skor kemenangan sesi">Skor: 0</span>
                 <span id="catur-top-captured" class="catur-captured-strip"></span>
                 <span id="catur-top-adv" class="catur-adv-pill" hidden>+0</span>
               </div>
@@ -3874,6 +3868,7 @@
               <div class="catur-player-id">
                 <strong id="catur-bottom-name">Putih</strong>
                 <span id="catur-bottom-color" class="catur-color-tag">Putih</span>
+                <span id="catur-bottom-wins" class="catur-wins-pill" title="Skor kemenangan sesi">Skor: 0</span>
                 <span id="catur-bottom-captured" class="catur-captured-strip"></span>
                 <span id="catur-bottom-adv" class="catur-adv-pill" hidden>+0</span>
               </div>
@@ -5428,6 +5423,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=60"></script>
+    <script type="module" src="/js/core/app.js?v=63"></script>
 </body>
 </html>

@@ -1740,31 +1740,41 @@ impl TournamentStore {
         }
 
         let clean_full_name: String = strip_control_chars(&input.full_name)
-            .chars()
-            .filter(|c| c.is_alphabetic() || matches!(c, ' ' | '.' | '-' | '\''))
-            .collect::<String>()
             .split_whitespace()
             .collect::<Vec<&str>>()
             .join(" ");
         let full_len = clean_full_name.chars().count();
-        if !(3..=60).contains(&full_len) {
+        let full_letters_only = !clean_full_name.is_empty()
+            && clean_full_name
+                .chars()
+                .all(|c| c.is_ascii_alphabetic() || c == ' ');
+        if !full_letters_only || !(3..=60).contains(&full_len) {
             return Err(TournamentError::new(
                 StatusCode::BAD_REQUEST,
                 "INVALID_FULL_NAME",
-                "Nama lengkap harus 3 hingga 60 karakter huruf.",
+                "Nama lengkap hanya boleh berisi huruf dan spasi (3-60 karakter).",
             ));
         }
 
-        let raw_display = sanitize_chat_text(input.display_name.as_deref().unwrap_or(""))
+        let raw_display: String = sanitize_chat_text(input.display_name.as_deref().unwrap_or(""))
             .replace('\u{2014}', "-")
-            .chars()
-            .take(24)
-            .collect::<String>()
-            .trim()
-            .to_string();
+            .split_whitespace()
+            .collect::<Vec<&str>>()
+            .join(" ");
         let clean_display = if raw_display.is_empty() {
             default_display_name(&clean_full_name)
         } else {
+            let disp_len = raw_display.chars().count();
+            let disp_letters_only = raw_display
+                .chars()
+                .all(|c| c.is_ascii_alphabetic() || c == ' ');
+            if !disp_letters_only || !(2..=24).contains(&disp_len) {
+                return Err(TournamentError::new(
+                    StatusCode::BAD_REQUEST,
+                    "INVALID_DISPLAY_NAME",
+                    "Nama tampilan hanya boleh berisi huruf dan spasi (2-24 karakter).",
+                ));
+            }
             raw_display
         };
         if clean_display.chars().count() < 2 {
@@ -1797,11 +1807,19 @@ impl TournamentStore {
             ));
         }
 
-        let clean_wa: String = strip_control_chars(input.whatsapp.as_deref().unwrap_or(""))
-            .chars()
-            .filter(|c| c.is_ascii_digit() || *c == '+')
-            .take(20)
-            .collect();
+        let clean_wa = strip_control_chars(input.whatsapp.as_deref().unwrap_or(""))
+            .trim()
+            .to_string();
+        if !clean_wa.is_empty()
+            && (!clean_wa.chars().all(|c| c.is_ascii_digit())
+                || !(8..=16).contains(&clean_wa.len()))
+        {
+            return Err(TournamentError::new(
+                StatusCode::BAD_REQUEST,
+                "INVALID_WHATSAPP",
+                "Nomor WhatsApp hanya boleh berisi angka (8-16 digit).",
+            ));
+        }
 
         let code = normalize_code(raw_code);
         let mut guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());

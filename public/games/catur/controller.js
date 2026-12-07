@@ -123,11 +123,13 @@ export function initCaturModule(ctx) {
     turnBadge: document.getElementById('catur-turn-badge'),
     topPlayerName: document.getElementById('catur-top-name'),
     topPlayerColor: document.getElementById('catur-top-color'),
+    topWins: document.getElementById('catur-top-wins'),
     topCaptured: document.getElementById('catur-top-captured'),
     topMatAdv: document.getElementById('catur-top-adv'),
     topClock: document.getElementById('catur-top-clock'),
     bottomPlayerName: document.getElementById('catur-bottom-name'),
     bottomPlayerColor: document.getElementById('catur-bottom-color'),
+    bottomWins: document.getElementById('catur-bottom-wins'),
     bottomCaptured: document.getElementById('catur-bottom-captured'),
     bottomMatAdv: document.getElementById('catur-bottom-adv'),
     bottomClock: document.getElementById('catur-bottom-clock'),
@@ -145,7 +147,6 @@ export function initCaturModule(ctx) {
     offerDrawBtn: document.getElementById('catur-offer-draw-btn'),
     resignBtn: document.getElementById('catur-resign-btn'),
     rulesBtn: document.getElementById('catur-play-rules-btn'),
-    chatBtn: document.getElementById('catur-play-chat-btn'),
     soundBtn: document.getElementById('catur-play-sound-btn'),
     exitBtn: document.getElementById('catur-play-exit-btn'),
     themeQuickSelect: document.getElementById('catur-play-theme-select'),
@@ -191,6 +192,8 @@ export function initCaturModule(ctx) {
     clockRaf: null,
     lastSoundMoveCount: 0,
     lastStatus: null,
+    sessionWins: { local_p1: 0, local_p2: 0, draws: 0 },
+    scoredMatchId: null,
     pendingJoinReq: null,
     reqPollTimer: null
   };
@@ -554,6 +557,7 @@ export function initCaturModule(ctx) {
           config: localState.config,
           humanColor: localState.humanColor,
           flipped: localState.flipped,
+          sessionWins: localState.sessionWins,
           game: { ...g, clocks }
         })
       );
@@ -579,6 +583,14 @@ export function initCaturModule(ctx) {
       }
       localState.humanColor = parsed.humanColor === 'b' ? 'b' : 'w';
       localState.flipped = Boolean(parsed.flipped);
+      if (parsed.sessionWins && typeof parsed.sessionWins === 'object') {
+        localState.sessionWins = {
+          local_p1: Number(parsed.sessionWins.local_p1 || 0),
+          local_p2: Number(parsed.sessionWins.local_p2 || 0),
+          draws: Number(parsed.sessionWins.draws || 0)
+        };
+      }
+      localState.scoredMatchId = null;
       const restoredGame = parsed.game;
       if (restoredGame.clocks?.enabled && restoredGame.clocks.activeSinceServerTime != null) {
         restoredGame.clocks = { ...restoredGame.clocks, activeSinceServerTime: Date.now() };
@@ -599,13 +611,17 @@ export function initCaturModule(ctx) {
     }
   }
 
-  function startLocalGame(mode) {
+  function startLocalGame(mode, { isRematch = false } = {}) {
     ctx.onLocalGameStart?.();
     stopTimers();
     localState.activeMode = mode;
     localState.room = null;
     localState.lastSoundMoveCount = 0;
     localState.lastStatus = 'PLAYING';
+    localState.scoredMatchId = null;
+    if (!isRematch) {
+      localState.sessionWins = { local_p1: 0, local_p2: 0, draws: 0 };
+    }
     const p1Name = sanitizeName(els.p1Name?.value, 'Pemain 1');
     const p2Name =
       mode === 'solo'
@@ -616,6 +632,11 @@ export function initCaturModule(ctx) {
     if (mode === 'solo') {
       if (localState.config.sideSelection === 'BLACK') p1Color = 'b';
       else if (localState.config.sideSelection === 'RANDOM') p1Color = Math.random() < 0.5 ? 'w' : 'b';
+    } else if (isRematch && localState.game?.players) {
+      const prevP1 = localState.game.players.find((p) => p.id === 'local_p1');
+      if (prevP1?.color) {
+        p1Color = prevP1.color === 'w' ? 'b' : 'w';
+      }
     }
     localState.humanColor = p1Color;
 
@@ -837,10 +858,42 @@ export function initCaturModule(ctx) {
     }
   }
 
+  function recordLocalOutcomeIfNeeded(g) {
+    if (localState.activeMode === 'online' || !g || g.status === 'PLAYING') return;
+    const matchKey = g.matchId || `${g.startedAt || 'local'}`;
+    if (localState.scoredMatchId === matchKey) return;
+    localState.scoredMatchId = matchKey;
+    if (g.winner === 'w' || g.winner === 'b') {
+      const winnerPlayer = g.players.find((p) => p.color === g.winner);
+      if (winnerPlayer?.id === 'local_p1' || winnerPlayer?.id === 'local_p2') {
+        localState.sessionWins[winnerPlayer.id] = (Number(localState.sessionWins[winnerPlayer.id]) || 0) + 1;
+      }
+    } else {
+      localState.sessionWins.draws = (Number(localState.sessionWins.draws) || 0) + 1;
+    }
+  }
+
+  function getPlayerWins(player) {
+    if (!player) return 0;
+    if (localState.activeMode === 'online') {
+      const rp = localState.room?.players?.find((p) => p.id === player.id);
+      return Number(rp?.wins ?? player.wins ?? 0) || 0;
+    }
+    return Number(localState.sessionWins[player.id] || 0) || 0;
+  }
+
+  function getSeriesDrawsCount() {
+    if (localState.activeMode === 'online') {
+      return Number(localState.room?.seriesDraws || 0) || 0;
+    }
+    return Number(localState.sessionWins.draws || 0) || 0;
+  }
+
   function renderPlayState() {
     const g = localState.game;
     if (!g) return;
 
+    recordLocalOutcomeIfNeeded(g);
     playMoveAudio(g);
 
     const allowedColor =
@@ -859,11 +912,21 @@ export function initCaturModule(ctx) {
     const bottomColor = localState.flipped ? 'b' : 'w';
     const topPlayer = g.players.find((p) => p.color === topColor);
     const bottomPlayer = g.players.find((p) => p.color === bottomColor);
+    const topWinsVal = getPlayerWins(topPlayer);
+    const bottomWinsVal = getPlayerWins(bottomPlayer);
 
     els.topPlayerName.textContent = topPlayer?.name || (topColor === 'w' ? 'Putih' : 'Hitam');
     els.bottomPlayerName.textContent = bottomPlayer?.name || (bottomColor === 'w' ? 'Putih' : 'Hitam');
     els.topPlayerColor.textContent = topColor === 'w' ? 'Putih' : 'Hitam';
     els.bottomPlayerColor.textContent = bottomColor === 'w' ? 'Putih' : 'Hitam';
+    if (els.topWins) {
+      els.topWins.textContent = `Skor: ${topWinsVal}`;
+      els.topWins.classList.toggle('has-score', topWinsVal > 0);
+    }
+    if (els.bottomWins) {
+      els.bottomWins.textContent = `Skor: ${bottomWinsVal}`;
+      els.bottomWins.classList.toggle('has-score', bottomWinsVal > 0);
+    }
 
     renderCapturedRow(els.topCaptured, els.topMatAdv, null, topColor, g);
     renderCapturedRow(els.bottomCaptured, els.bottomMatAdv, null, bottomColor, g);
@@ -934,7 +997,6 @@ export function initCaturModule(ctx) {
       g.status !== 'PLAYING' || localState.activeMode === 'solo' || g.drawOfferBy === localState.humanColor;
     els.offerDrawBtn.hidden = localState.activeMode === 'solo';
     els.resignBtn.disabled = g.status !== 'PLAYING';
-    els.chatBtn.hidden = localState.activeMode !== 'online';
 
     if (g.status !== 'PLAYING') {
       clearLocalSnapshot();
@@ -958,12 +1020,33 @@ export function initCaturModule(ctx) {
           : 'Online Room';
     els.resultTitle.textContent = winnerPlayer ? `${winnerPlayer.name} Menang!` : 'Pertandingan Remis';
     els.resultSubtitle.textContent = reasonText;
-    els.resultSummary.innerHTML = `
-      <div class="result-stat-grid">
-        <div class="result-stat-card"><span>Total Langkah</span><strong>${Math.ceil((g.moveHistory?.length || 0) / 2)} Langkah</strong></div>
-        <div class="result-stat-card"><span>Hasil Akhir</span><strong>${g.winner === 'w' ? 'Putih 1 - 0' : g.winner === 'b' ? 'Hitam 0 - 1' : '½ - ½ Seri'}</strong></div>
-      </div>
-    `;
+
+    const p0 = g.players[0];
+    const p1 = g.players[1];
+    const w0 = getPlayerWins(p0);
+    const w1 = getPlayerWins(p1);
+    const draws = getSeriesDrawsCount();
+    const seriesLabel = draws > 0
+      ? `${p0?.name || 'P1'} ${w0} - ${w1} ${p1?.name || 'P2'} (${draws} Seri)`
+      : `${p0?.name || 'P1'} ${w0} - ${w1} ${p1?.name || 'P2'}`;
+
+    const grid = document.createElement('div');
+    grid.className = 'result-stat-grid';
+    const addCard = (label, value) => {
+      const card = document.createElement('div');
+      card.className = 'result-stat-card';
+      const span = document.createElement('span');
+      span.textContent = label;
+      const strong = document.createElement('strong');
+      strong.textContent = value;
+      card.append(span, strong);
+      grid.appendChild(card);
+    };
+    addCard('Total Langkah', `${Math.ceil((g.moveHistory?.length || 0) / 2)} Langkah`);
+    addCard('Hasil Babak', g.winner === 'w' ? 'Putih Menang' : g.winner === 'b' ? 'Hitam Menang' : 'Seri (1/2 - 1/2)');
+    addCard('Skor Sesi', seriesLabel);
+    els.resultSummary.replaceChildren(grid);
+
     if (els.resultMenuBtn) {
       els.resultMenuBtn.textContent =
         localState.activeMode === 'online' && localState.room?.isHost ? 'Kembali ke Lobi' : 'Menu Utama';
@@ -1211,7 +1294,6 @@ export function initCaturModule(ctx) {
     setHistoryOpen(false);
   });
   els.rulesBtn?.addEventListener('click', () => openRulesModal('catur'));
-  els.chatBtn?.addEventListener('click', () => ctx.toggleRoomChat?.());
   els.soundBtn?.addEventListener('click', () => ctx.toggleSound?.());
 
   els.promoButtons.forEach((btn) => {
@@ -1258,7 +1340,7 @@ export function initCaturModule(ctx) {
         showAlert(err.message);
       }
     } else {
-      startLocalGame(localState.activeMode);
+      startLocalGame(localState.activeMode, { isRematch: true });
     }
   });
 

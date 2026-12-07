@@ -280,6 +280,39 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
       assert.equal(hostView.tournament.participants[0].whatsapp, '081234567890');
       assert.ok(hostView.tournament.auditLog.length >= 1);
 
+      // Strict letters-only fullName & displayName + digits-only whatsapp validation
+      const badFullName = await store.requestRegistrationOtp(created.code, {
+        fullName: 'Budi 123!',
+        email: 'budi.valid@gmail.com',
+        ageConfirmed: true,
+        rulesAccepted: true
+      });
+      assert.equal(badFullName.ok, false);
+      assert.equal(badFullName.status, 400);
+      assert.equal(badFullName.code, 'INVALID_FULL_NAME');
+
+      const badDisplayName = await store.requestRegistrationOtp(created.code, {
+        fullName: 'Budi Santoso',
+        displayName: 'Budi_99',
+        email: 'budi.valid@gmail.com',
+        ageConfirmed: true,
+        rulesAccepted: true
+      });
+      assert.equal(badDisplayName.ok, false);
+      assert.equal(badDisplayName.status, 400);
+      assert.equal(badDisplayName.code, 'INVALID_DISPLAY_NAME');
+
+      const badWa = await store.requestRegistrationOtp(created.code, {
+        fullName: 'Budi Santoso',
+        email: 'budi.valid@gmail.com',
+        whatsapp: '0812-abc',
+        ageConfirmed: true,
+        rulesAccepted: true
+      });
+      assert.equal(badWa.ok, false);
+      assert.equal(badWa.status, 400);
+      assert.equal(badWa.code, 'INVALID_WHATSAPP');
+
       // Reload store from disk
       const reloaded = createTournamentStore({ storePath: filePath, adminKey: 'adm123' });
       const reloadedView = reloaded.getTournament(created.code, { playerToken: verified.playerToken });
