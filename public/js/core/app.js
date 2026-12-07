@@ -21,7 +21,7 @@ import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
 import { sound } from './sound.js?v=37';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=39';
 import { VoiceChatManager } from './voiceChat.js?v=1';
-import { initTournamentModule } from './tournament.js?v=5';
+import { initTournamentModule } from './tournament.js?v=6';
 
 const CATUR_GAME_ID = 'catur';
 const LUDO_GAME_ID = 'ludo-kayu';
@@ -691,8 +691,12 @@ const appState = {
   onlineCountdownDeadline: 0,
   onlineCountdownTotalMs: 0,
   alertAutoHideTimer: null,
+  alertHideTimer: null,
   loadingSwapTimer: null,
+  loadingFadeTimer: null,
   loadingHideTimer: null,
+  loadingRafA: null,
+  loadingRafB: null,
   surrenderTarget: 'memory', // 'memory' | 'sequence'
 
   // Urut Kilat state
@@ -1061,13 +1065,23 @@ function showAlert(message, type = 'error', autoHideMs = 0) {
     clearTimeout(appState.alertAutoHideTimer);
     appState.alertAutoHideTimer = null;
   }
+  if (appState.alertHideTimer) {
+    clearTimeout(appState.alertHideTimer);
+    appState.alertHideTimer = null;
+  }
   el.globalAlertText.textContent = message;
   el.globalAlert.classList.toggle('is-info', type === 'info');
+  el.globalAlert.classList.remove('is-visible');
   el.globalAlert.hidden = false;
+  requestAnimationFrame(() => {
+    if (!el.globalAlert.hidden) {
+      el.globalAlert.classList.add('is-visible');
+    }
+  });
   if (autoHideMs > 0) {
     appState.alertAutoHideTimer = setTimeout(() => {
-      el.globalAlert.hidden = true;
       appState.alertAutoHideTimer = null;
+      hideAlert();
     }, autoHideMs);
   }
 }
@@ -1077,7 +1091,20 @@ function hideAlert() {
     clearTimeout(appState.alertAutoHideTimer);
     appState.alertAutoHideTimer = null;
   }
-  el.globalAlert.hidden = true;
+  if (appState.alertHideTimer) {
+    clearTimeout(appState.alertHideTimer);
+    appState.alertHideTimer = null;
+  }
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  el.globalAlert.classList.remove('is-visible');
+  if (reducedMotion || el.globalAlert.hidden) {
+    el.globalAlert.hidden = true;
+    return;
+  }
+  appState.alertHideTimer = setTimeout(() => {
+    appState.alertHideTimer = null;
+    el.globalAlert.hidden = true;
+  }, 210);
 }
 
 function clearLoadingTimers() {
@@ -1085,13 +1112,25 @@ function clearLoadingTimers() {
     clearTimeout(appState.loadingSwapTimer);
     appState.loadingSwapTimer = null;
   }
+  if (appState.loadingFadeTimer) {
+    clearTimeout(appState.loadingFadeTimer);
+    appState.loadingFadeTimer = null;
+  }
   if (appState.loadingHideTimer) {
     clearTimeout(appState.loadingHideTimer);
     appState.loadingHideTimer = null;
   }
+  if (appState.loadingRafA) {
+    cancelAnimationFrame(appState.loadingRafA);
+    appState.loadingRafA = null;
+  }
+  if (appState.loadingRafB) {
+    cancelAnimationFrame(appState.loadingRafB);
+    appState.loadingRafB = null;
+  }
 }
 
-function navigateWithTransition(titleText, actionFn, durationMs = 360) {
+function navigateWithTransition(titleText, actionFn, durationMs = 280) {
   clearLoadingTimers();
   hideAlert();
 
@@ -1102,18 +1141,36 @@ function navigateWithTransition(titleText, actionFn, durationMs = 360) {
   }
 
   el.loadingTitle.textContent = titleText;
+  el.loadingOverlay.classList.remove('is-visible');
   el.loadingOverlay.hidden = false;
 
-  const swapDelay = Math.max(120, Math.floor(durationMs * 0.5));
+  appState.loadingRafA = requestAnimationFrame(() => {
+    appState.loadingRafA = null;
+    if (!el.loadingOverlay.hidden) {
+      el.loadingOverlay.classList.add('is-visible');
+    }
+  });
+
+  const swapDelay = Math.max(110, Math.floor(durationMs * 0.45));
+  const postHold = Math.max(40, durationMs - swapDelay);
   appState.loadingSwapTimer = setTimeout(() => {
     appState.loadingSwapTimer = null;
     actionFn();
+    appState.loadingRafA = requestAnimationFrame(() => {
+      appState.loadingRafA = null;
+      appState.loadingRafB = requestAnimationFrame(() => {
+        appState.loadingRafB = null;
+        appState.loadingFadeTimer = setTimeout(() => {
+          appState.loadingFadeTimer = null;
+          el.loadingOverlay.classList.remove('is-visible');
+          appState.loadingHideTimer = setTimeout(() => {
+            appState.loadingHideTimer = null;
+            el.loadingOverlay.hidden = true;
+          }, 210);
+        }, postHold);
+      });
+    });
   }, swapDelay);
-
-  appState.loadingHideTimer = setTimeout(() => {
-    appState.loadingHideTimer = null;
-    el.loadingOverlay.hidden = true;
-  }, durationMs);
 }
 
 let closeMobileNavDrawer = null;
@@ -1159,6 +1216,57 @@ function syncViewHistory(prevView, nextView, { fromPopState = false, replaceHist
   } else {
     window.history.replaceState(payload, '', targetUrl);
   }
+}
+
+function triggerViewEnter(targetEl) {
+  if (!targetEl) return;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return;
+  targetEl.classList.remove('is-view-entering');
+  void targetEl.offsetWidth;
+  targetEl.classList.add('is-view-entering');
+}
+
+function syncHeaderNavState(viewName) {
+  const navLinks = Array.from(el.siteNav?.querySelectorAll('.nav-link') || []);
+  const isTournament = viewName === 'tournament';
+  const isLanding = viewName === 'landing';
+  const isHub = viewName === 'hub';
+
+  if (el.navTournamentBtn) {
+    el.navTournamentBtn.classList.toggle('is-active', isTournament);
+  }
+  if (el.mobileNavTournamentBtn) {
+    el.mobileNavTournamentBtn.classList.toggle('is-active', isTournament);
+  }
+
+  if (isTournament) {
+    navLinks.forEach((n) => n.classList.remove('is-active'));
+  } else if (isLanding) {
+    const anyActive = navLinks.some((n) => n.classList.contains('is-active'));
+    if (!anyActive) {
+      const homeLink = navLinks.find((n) => n.dataset.nav === 'home');
+      homeLink?.classList.add('is-active');
+    }
+  } else if (isHub) {
+    navLinks.forEach((n) => n.classList.toggle('is-active', n.dataset.nav === 'catalog'));
+  } else {
+    navLinks.forEach((n) => n.classList.remove('is-active'));
+  }
+}
+
+function staggerHubCards() {
+  if (!el.hubGamesGrid) return;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let visibleIdx = 0;
+  el.hubGamesGrid.querySelectorAll('.hub-game-card').forEach((card) => {
+    card.classList.remove('is-stagger-in');
+    if (card.hidden || reducedMotion) return;
+    card.style.setProperty('--stagger-i', String(visibleIdx));
+    visibleIdx += 1;
+    void card.offsetWidth;
+    card.classList.add('is-stagger-in');
+  });
 }
 
 function setView(viewName, options = {}) {
@@ -1250,10 +1358,32 @@ function setView(viewName, options = {}) {
   if (el.viewSnakesLobby) el.viewSnakesLobby.hidden = viewName !== 'snakes_lobby';
   if (el.viewSnakesPlay) el.viewSnakesPlay.hidden = viewName !== 'snakes_play';
   if (viewName !== 'uno_lobby') closeUnoLobbyConfigPopup();
+  syncHeaderNavState(viewName);
+
+  if (changed) {
+    const enterViewMap = {
+      landing: el.viewLanding,
+      hub: el.viewHub,
+      tournament: el.viewTournament,
+      setup: el.viewSetup,
+      lobby: el.viewLobby,
+      seq_setup: el.viewSeqSetup,
+      uno_setup: el.viewUnoSetup,
+      uno_lobby: el.viewUnoLobby,
+      catur_setup: el.viewCaturSetup,
+      catur_lobby: el.viewCaturLobby,
+      ludo_setup: el.viewLudoSetup,
+      ludo_lobby: el.viewLudoLobby,
+      snakes_setup: el.viewSnakesSetup,
+      snakes_lobby: el.viewSnakesLobby
+    };
+    triggerViewEnter(enterViewMap[viewName]);
+  }
 
   if (viewName === 'hub') {
     if (el.hubGamesGrid) el.hubGamesGrid.scrollLeft = 0;
     renderLandingCardVisuals(el.viewHub);
+    staggerHubCards();
     requestAnimationFrame(() => syncHubCarouselControls());
   }
 
@@ -1618,6 +1748,7 @@ function applyHubFilter(filterValue) {
   });
 
   el.hubGamesGrid.scrollLeft = 0;
+  staggerHubCards();
   requestAnimationFrame(() => syncHubCarouselControls());
 }
 

@@ -157,6 +157,7 @@ export function initTournamentModule(bridge) {
     backHubBtn: document.getElementById('trn-back-hub-btn'),
     lookupForm: document.getElementById('trn-code-lookup-form'),
     lookupCode: document.getElementById('trn-lookup-code'),
+    lookupSubmitBtn: document.getElementById('trn-lookup-submit-btn'),
     homePanel: document.getElementById('trn-home-panel'),
     detailPanel: document.getElementById('trn-detail-panel'),
     adminPanel: document.getElementById('trn-admin-panel'),
@@ -327,6 +328,54 @@ export function initTournamentModule(bridge) {
 
   const customSelectRegistry = new Map();
 
+  function animatePanel(node) {
+    if (!node || node.hidden) return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
+    node.classList.remove('is-panel-entering');
+    void node.offsetWidth;
+    node.classList.add('is-panel-entering');
+  }
+
+  function setButtonLoading(btn, isLoading, loadingLabel = '') {
+    if (!btn) return;
+    if (isLoading) {
+      if (!btn.dataset.origLabel) {
+        btn.dataset.origLabel = btn.textContent;
+      }
+      btn.disabled = true;
+      btn.classList.add('is-loading');
+      if (loadingLabel) {
+        btn.textContent = loadingLabel;
+      }
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('is-loading');
+      if (btn.dataset.origLabel) {
+        btn.textContent = btn.dataset.origLabel;
+        delete btn.dataset.origLabel;
+      }
+    }
+  }
+
+  function renderPublicSkeleton(count = 3) {
+    if (!els.publicList) return;
+    els.publicList.replaceChildren();
+    for (let i = 0; i < count; i += 1) {
+      const card = makeEl('div', 'trn-skeleton-card');
+      card.setAttribute('aria-hidden', 'true');
+      const pills = makeEl('div', 'trn-skeleton-pills');
+      pills.append(makeEl('div', 'trn-skeleton-pill'), makeEl('div', 'trn-skeleton-pill'));
+      card.append(
+        pills,
+        makeEl('div', 'trn-skeleton-line is-title'),
+        makeEl('div', 'trn-skeleton-line is-md'),
+        makeEl('div', 'trn-skeleton-line is-sm')
+      );
+      els.publicList.appendChild(card);
+    }
+  }
+
   function closeAllCustomSelects(except = null) {
     for (const [el, ctrl] of customSelectRegistry.entries()) {
       if (el !== except) ctrl.close();
@@ -472,7 +521,7 @@ export function initTournamentModule(bridge) {
     if (!state.activeView || state.currentCode) return;
     state.directoryTimer = setInterval(() => {
       if (!state.activeView || state.currentCode || document.hidden) return;
-      refreshPublicList();
+      refreshPublicList({ silent: true });
     }, DIRECTORY_POLL_MS);
   }
 
@@ -482,7 +531,10 @@ export function initTournamentModule(bridge) {
       state.otpCountdownTimer = null;
     }
     state.pendingOtp = null;
-    if (els.otpStep1Form) els.otpStep1Form.hidden = false;
+    if (els.otpStep1Form) {
+      els.otpStep1Form.hidden = false;
+      animatePanel(els.otpStep1Form);
+    }
     if (els.otpStep2Form) els.otpStep2Form.hidden = true;
     if (els.otpCodeInput) els.otpCodeInput.value = '';
     if (els.otpHelpBox) els.otpHelpBox.hidden = true;
@@ -520,7 +572,11 @@ export function initTournamentModule(bridge) {
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     }
     for (const [key, panel] of Object.entries(els.subPanels)) {
-      if (panel) panel.hidden = key !== target;
+      if (panel) {
+        const show = key === target;
+        panel.hidden = !show;
+        if (show) animatePanel(panel);
+      }
     }
   }
 
@@ -553,8 +609,14 @@ export function initTournamentModule(bridge) {
   }
 
   function syncAdminPanelUi(verified) {
-    if (els.adminAuthForm) els.adminAuthForm.hidden = Boolean(verified);
-    if (els.createForm) els.createForm.hidden = !verified;
+    if (els.adminAuthForm) {
+      els.adminAuthForm.hidden = Boolean(verified);
+      if (!verified) animatePanel(els.adminAuthForm);
+    }
+    if (els.createForm) {
+      els.createForm.hidden = !verified;
+      if (verified) animatePanel(els.createForm);
+    }
   }
 
   async function verifyAndUnlockAdmin(rawKey, { silent = false } = {}) {
@@ -627,8 +689,12 @@ export function initTournamentModule(bridge) {
     customSelectRegistry.get(els.filterGame)?.sync();
   }
 
-  async function refreshPublicList() {
+  async function refreshPublicList({ silent = false } = {}) {
     if (!els.publicList) return;
+    if (!silent) {
+      renderPublicSkeleton(3);
+      setButtonLoading(els.refreshListBtn, true, 'Memuat...');
+    }
     const params = new URLSearchParams();
     const game = els.filterGame?.value || '';
     if (game) params.set('game', game);
@@ -639,13 +705,20 @@ export function initTournamentModule(bridge) {
       if (Array.isArray(data.availableGames)) {
         syncFilterGameOptions(data.availableGames);
       }
-      renderPublicList(data.tournaments || []);
+      renderPublicList(data.tournaments || [], { animate: !silent });
     } catch (err) {
-      bridge.showAlert?.(err.message);
+      if (!silent) {
+        els.publicList.replaceChildren();
+        bridge.showAlert?.(err.message);
+      }
+    } finally {
+      if (!silent) {
+        setButtonLoading(els.refreshListBtn, false);
+      }
     }
   }
 
-  function renderPublicList(items) {
+  function renderPublicList(items, { animate = true } = {}) {
     if (!els.publicList) return;
     els.publicList.replaceChildren();
     if (!items.length) {
@@ -656,8 +729,11 @@ export function initTournamentModule(bridge) {
       els.publicList.appendChild(emptyBox);
       return;
     }
-    for (const item of items) {
-      const card = makeEl('article', 'trn-card');
+    for (const [idx, item] of items.entries()) {
+      const card = makeEl('article', animate ? 'trn-card is-animated' : 'trn-card');
+      if (animate) {
+        card.style.setProperty('--stagger-i', String(idx));
+      }
       const top = makeEl('div', 'trn-card-top');
       const statusClass =
         item.status === 'active' || item.status === 'dispute_window' || item.status === 'payout_pending'
@@ -701,12 +777,16 @@ export function initTournamentModule(bridge) {
   }
 
   function showHomeMode() {
+    const wasDetail = Boolean(els.homePanel?.hidden);
     state.currentCode = null;
     state.tournament = null;
     state.activeClaimToken = '';
     clearOtpState();
     stopPolling();
-    if (els.homePanel) els.homePanel.hidden = false;
+    if (els.homePanel) {
+      els.homePanel.hidden = false;
+      if (wasDetail) animatePanel(els.homePanel);
+    }
     if (els.detailPanel) els.detailPanel.hidden = true;
     renderSavedChips();
     refreshPublicList();
@@ -714,15 +794,22 @@ export function initTournamentModule(bridge) {
   }
 
   function showDetailMode() {
+    const wasHidden = Boolean(els.detailPanel?.hidden);
     stopDirectoryPolling();
     if (els.homePanel) els.homePanel.hidden = true;
-    if (els.detailPanel) els.detailPanel.hidden = false;
+    if (els.detailPanel) {
+      els.detailPanel.hidden = false;
+      if (wasHidden) animatePanel(els.detailPanel);
+    }
   }
 
   async function loadDetail(code, { silent = false } = {}) {
     const clean = normalizeTournamentCode(code);
     if (!clean) return false;
     const saved = getSavedEntry(clean);
+    if (!silent) {
+      setButtonLoading(els.detailRefreshBtn, true, 'Menyegarkan...');
+    }
     try {
       const data = await apiRequest(`/api/tournaments/${encodeURIComponent(clean)}`, {
         hostToken: saved?.hostToken || '',
@@ -739,7 +826,7 @@ export function initTournamentModule(bridge) {
         });
       }
       showDetailMode();
-      renderDetail();
+      renderDetail({ animate: !silent });
       startPolling();
       return true;
     } catch (err) {
@@ -751,6 +838,10 @@ export function initTournamentModule(bridge) {
         showHomeMode();
       }
       return false;
+    } finally {
+      if (!silent) {
+        setButtonLoading(els.detailRefreshBtn, false);
+      }
     }
   }
 
@@ -896,7 +987,7 @@ export function initTournamentModule(bridge) {
     }
   }
 
-  function renderRoster(t) {
+  function renderRoster(t, { animate = false } = {}) {
     if (els.tabCountPeserta) {
       els.tabCountPeserta.textContent = String(t.participantCount || 0);
     }
@@ -913,7 +1004,8 @@ export function initTournamentModule(bridge) {
     }
 
     for (const [idx, p] of t.participants.entries()) {
-      const li = makeEl('li', 'trn-roster-item');
+      const li = makeEl('li', animate ? 'trn-roster-item is-animated' : 'trn-roster-item');
+      if (animate) li.style.setProperty('--stagger-i', String(idx));
       const meta = makeEl('div', 'trn-roster-meta');
       const baseName = p.displayName || p.name;
       const titleText = p.id === state.viewerParticipantId ? `${idx + 1}. ${baseName} (Kamu)` : `${idx + 1}. ${baseName}`;
@@ -1047,11 +1139,14 @@ export function initTournamentModule(bridge) {
     }
   }
 
-  function renderMatchCard(t, match, byId) {
+  function renderMatchCard(t, match, byId, { animate = false, staggerIndex = 0 } = {}) {
+    const statusCls =
+      match.status === 'completed' ? 'is-completed' : match.status === 'pending' ? 'is-pending' : '';
     const card = makeEl(
       'div',
-      `trn-match-card ${match.status === 'completed' ? 'is-completed' : match.status === 'pending' ? 'is-pending' : ''}`
+      `trn-match-card ${statusCls}${animate ? ' is-animated' : ''}`
     );
+    if (animate) card.style.setProperty('--stagger-i', String(staggerIndex));
 
     const top = makeEl('div', 'trn-match-top');
     const labelText =
@@ -1351,7 +1446,7 @@ export function initTournamentModule(bridge) {
     return `Babak ${round}`;
   }
 
-  function renderStage(t, byId) {
+  function renderStage(t, byId, { animate = false } = {}) {
     const isReg = t.status === 'registration';
     const isPoints = t.format === 'points';
     if (els.standingsWrap) els.standingsWrap.hidden = !isPoints || isReg;
@@ -1408,22 +1503,26 @@ export function initTournamentModule(bridge) {
 
     if (!isPoints && els.bracketGrid) {
       els.bracketGrid.replaceChildren();
+      let matchIdx = 0;
       for (const [round, matches] of Array.from(roundsMap.entries()).sort((a, b) => a[0] - b[0])) {
         const col = makeEl('div', 'trn-round-col');
         col.appendChild(makeEl('h4', 'trn-round-title', getRoundTitle(t, round)));
         for (const m of matches) {
-          col.appendChild(renderMatchCard(t, m, byId));
+          col.appendChild(renderMatchCard(t, m, byId, { animate, staggerIndex: matchIdx }));
+          matchIdx += 1;
         }
         els.bracketGrid.appendChild(col);
       }
     } else if (isPoints && els.pointsRounds) {
       els.pointsRounds.replaceChildren();
+      let matchIdx = 0;
       for (const [round, matches] of Array.from(roundsMap.entries()).sort((a, b) => a[0] - b[0])) {
         const wrap = makeEl('div', 'trn-points-round-block');
         wrap.appendChild(makeEl('h4', 'trn-round-title', getRoundTitle(t, round)));
         const grid = makeEl('div', 'trn-points-grid');
         for (const m of matches) {
-          grid.appendChild(renderMatchCard(t, m, byId));
+          grid.appendChild(renderMatchCard(t, m, byId, { animate, staggerIndex: matchIdx }));
+          matchIdx += 1;
         }
         wrap.appendChild(grid);
         els.pointsRounds.appendChild(wrap);
@@ -1431,7 +1530,7 @@ export function initTournamentModule(bridge) {
     }
   }
 
-  function renderResults(t, byId) {
+  function renderResults(t, byId, { animate = false } = {}) {
     if (!els.resultsList) return;
     const doneMatches = (t.matches || []).filter((m) => m.status === 'completed');
     if (els.resultsCount) {
@@ -1445,8 +1544,9 @@ export function initTournamentModule(bridge) {
       return;
     }
 
-    for (const m of doneMatches.slice().reverse()) {
-      const row = makeEl('div', 'trn-result-row');
+    for (const [idx, m] of doneMatches.slice().reverse().entries()) {
+      const row = makeEl('div', animate ? 'trn-result-row is-animated' : 'trn-result-row');
+      if (animate) row.style.setProperty('--stagger-i', String(idx));
       const left = makeEl('div', 'trn-result-main');
       const roundLabel = `${getRoundTitle(t, m.round)} - ${t.format === 'bracket' ? `Match #${m.matchNumber}` : `Meja #${m.matchNumber}`}`;
       left.appendChild(makeEl('small', '', roundLabel));
@@ -1569,7 +1669,7 @@ export function initTournamentModule(bridge) {
     }
   }
 
-  function renderDetail() {
+  function renderDetail({ animate = false } = {}) {
     const t = state.tournament;
     if (!t) return;
     const byId = getParticipantMap(t);
@@ -1612,20 +1712,24 @@ export function initTournamentModule(bridge) {
 
     renderNextMatch(t, byId);
     renderMyTicketAndRegistration(t, byId);
-    renderRoster(t);
-    renderStage(t, byId);
-    renderResults(t, byId);
+    renderRoster(t, { animate });
+    renderStage(t, byId, { animate });
+    renderResults(t, byId, { animate });
     renderPodiumAndPayout(t, byId);
   }
 
   function bindEvents() {
     els.backHomeBtn?.addEventListener('click', () => {
       bridge.playClickSound?.();
-      bridge.setView('landing');
+      bridge.navigateWithTransition('Kembali ke Beranda...', () => {
+        bridge.setView('landing');
+      });
     });
     els.backHubBtn?.addEventListener('click', () => {
       bridge.playClickSound?.();
-      bridge.setView('hub');
+      bridge.navigateWithTransition('Membuka Arena Pilih Game...', () => {
+        bridge.setView('hub');
+      });
     });
 
     els.adminCloseBtn?.addEventListener('click', () => {
@@ -1635,11 +1739,11 @@ export function initTournamentModule(bridge) {
 
     els.adminAuthForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (els.adminAuthBtn) els.adminAuthBtn.disabled = true;
+      setButtonLoading(els.adminAuthBtn, true, 'Memeriksa...');
       try {
         await verifyAndUnlockAdmin(els.adminKeyInput?.value || '');
       } finally {
-        if (els.adminAuthBtn) els.adminAuthBtn.disabled = false;
+        setButtonLoading(els.adminAuthBtn, false);
       }
     });
 
@@ -1694,13 +1798,18 @@ export function initTournamentModule(bridge) {
         bridge.showAlert?.('Masukkan kode turnamen yang valid.');
         return;
       }
-      await openByCode(code);
+      setButtonLoading(els.lookupSubmitBtn, true, 'Membuka...');
+      try {
+        await openByCode(code);
+      } finally {
+        setButtonLoading(els.lookupSubmitBtn, false);
+      }
     });
 
     els.createForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!els.createSubmitBtn) return;
-      els.createSubmitBtn.disabled = true;
+      setButtonLoading(els.createSubmitBtn, true, 'Membuat Turnamen...');
       try {
         const data = await apiRequest('/api/tournaments', {
           method: 'POST',
@@ -1734,7 +1843,7 @@ export function initTournamentModule(bridge) {
       } catch (err) {
         bridge.showAlert?.(err.message);
       } finally {
-        els.createSubmitBtn.disabled = false;
+        setButtonLoading(els.createSubmitBtn, false);
       }
     });
 
@@ -1761,6 +1870,7 @@ export function initTournamentModule(bridge) {
     els.hostKeyBtn?.addEventListener('click', () => {
       if (!els.hostTokenBox) return;
       els.hostTokenBox.hidden = !els.hostTokenBox.hidden;
+      if (!els.hostTokenBox.hidden) animatePanel(els.hostTokenBox);
     });
 
     els.applyHostTokenBtn?.addEventListener('click', async () => {
@@ -1796,7 +1906,7 @@ export function initTournamentModule(bridge) {
     els.otpStep1Form?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.currentCode || !els.otpRequestBtn) return;
-      els.otpRequestBtn.disabled = true;
+      setButtonLoading(els.otpRequestBtn, true, 'Mengirim OTP...');
       try {
         const data = await apiRequest(
           `/api/tournaments/${encodeURIComponent(state.currentCode)}/register/request-otp`,
@@ -1821,7 +1931,10 @@ export function initTournamentModule(bridge) {
           els.otpSentInfo.textContent = `Kode OTP 6 digit telah dikirim ke ${state.pendingOtp.maskedEmail}. Masukkan kode sebelum 10 menit.`;
         }
         if (els.otpStep1Form) els.otpStep1Form.hidden = true;
-        if (els.otpStep2Form) els.otpStep2Form.hidden = false;
+        if (els.otpStep2Form) {
+          els.otpStep2Form.hidden = false;
+          animatePanel(els.otpStep2Form);
+        }
         if (els.otpCodeInput) {
           els.otpCodeInput.value = '';
           els.otpCodeInput.focus();
@@ -1831,14 +1944,14 @@ export function initTournamentModule(bridge) {
       } catch (err) {
         bridge.showAlert?.(err.message);
       } finally {
-        els.otpRequestBtn.disabled = false;
+        setButtonLoading(els.otpRequestBtn, false);
       }
     });
 
     els.otpStep2Form?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.currentCode || !state.pendingOtp || !els.otpVerifyBtn) return;
-      els.otpVerifyBtn.disabled = true;
+      setButtonLoading(els.otpVerifyBtn, true, 'Memverifikasi...');
       try {
         const data = await apiRequest(
           `/api/tournaments/${encodeURIComponent(state.currentCode)}/register/verify-otp`,
@@ -1868,7 +1981,7 @@ export function initTournamentModule(bridge) {
       } catch (err) {
         bridge.showAlert?.(err.message);
       } finally {
-        els.otpVerifyBtn.disabled = false;
+        setButtonLoading(els.otpVerifyBtn, false);
       }
     });
 
@@ -1900,12 +2013,13 @@ export function initTournamentModule(bridge) {
     els.otpHelpBtn?.addEventListener('click', () => {
       if (!els.otpHelpBox) return;
       els.otpHelpBox.hidden = !els.otpHelpBox.hidden;
+      if (!els.otpHelpBox.hidden) animatePanel(els.otpHelpBox);
     });
 
     els.authCodeForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.currentCode || !els.authCodeBtn) return;
-      els.authCodeBtn.disabled = true;
+      setButtonLoading(els.authCodeBtn, true, 'Masuk...');
       try {
         const pCode = String(els.authParticipantCode?.value || '').trim().toUpperCase();
         const data = await apiRequest(
@@ -1929,7 +2043,7 @@ export function initTournamentModule(bridge) {
       } catch (err) {
         bridge.showAlert?.(err.message);
       } finally {
-        els.authCodeBtn.disabled = false;
+        setButtonLoading(els.authCodeBtn, false);
       }
     });
 
@@ -2028,7 +2142,7 @@ export function initTournamentModule(bridge) {
     els.claimForm?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.currentCode || !state.activeClaimToken || !els.claimSubmitBtn) return;
-      els.claimSubmitBtn.disabled = true;
+      setButtonLoading(els.claimSubmitBtn, true, 'Menyimpan...');
       try {
         await apiRequest(
           `/api/tournaments/${encodeURIComponent(state.currentCode)}/payout/submit`,
@@ -2050,7 +2164,7 @@ export function initTournamentModule(bridge) {
       } catch (err) {
         bridge.showAlert?.(err.message);
       } finally {
-        els.claimSubmitBtn.disabled = false;
+        setButtonLoading(els.claimSubmitBtn, false);
       }
     });
 
@@ -2171,7 +2285,10 @@ export function initTournamentModule(bridge) {
   async function openAdmin() {
     bridge.setView('tournament');
     showHomeMode();
-    if (els.adminPanel) els.adminPanel.hidden = false;
+    if (els.adminPanel) {
+      els.adminPanel.hidden = false;
+      animatePanel(els.adminPanel);
+    }
     const savedKey = getAdminKey();
     if (savedKey) {
       await verifyAndUnlockAdmin(savedKey, { silent: true });

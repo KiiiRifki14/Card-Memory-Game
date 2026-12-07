@@ -21,7 +21,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=66" />
+  <link rel="preload" as="style" href="/styles.min.css?v=67" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -104,7 +104,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=66" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=67" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -112,7 +112,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=66" />
+    <link rel="stylesheet" href="/styles.min.css?v=67" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -368,46 +368,6 @@
         <strong id="loading-title" class="loading-title">Menyiapkan Arena Meja Main...</strong>
         <div class="loading-track" aria-hidden="true">
           <span class="loading-bar"></span>
-          <!-- CATUR KAYU -->
-          <div class="rules-panel" data-rules-panel="catur" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Catur Standar FIDE</h3><span class="rules-tag">Solo Bot · 1 Layar · Online</span></div>
-              <ol class="rules-steps">
-                <li>Putih selalu melangkah pertama. Klik atau seret (drag &amp; drop) bidak ke petak tujuan yang sah.</li>
-                <li><strong>Rokade (O-O / O-O-O)</strong>: sah jika Raja dan Benteng terkait belum pernah bergerak, tidak ada bidak di antara keduanya, dan Raja tidak sedang skak maupun melewati petak yang diserang.</li>
-                <li><strong>En Passant</strong>: pion yang baru maju 2 petak dapat dimakan lewat pada tepat 1 giliran berikutnya saja.</li>
-                <li><strong>Promosi Pion</strong>: pion yang mencapai baris akhir wajib berubah menjadi Menteri, Benteng, Gajah, atau Kuda.</li>
-                <li><strong>Remis FIDE</strong>: Pat (Stalemate), Posisi Mati, Pengulangan 5x, dan 75 Langkah otomatis seri. Pengulangan 3x &amp; 50 Langkah dapat diklaim melalui tombol klaim saat giliran Anda.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- LUDO KAYU -->
-          <div class="rules-panel" data-rules-panel="ludo" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ludo Kayu</h3><span class="rules-tag">2-4 Pemain · Mode Cepat &amp; Wajib Makan</span></div>
-              <ol class="rules-steps">
-                <li>Untuk keluar dari Kandang ke Petak Start, Anda harus melempar dadu angka <strong>6</strong>.</li>
-                <li>Dadu angka <strong>6</strong>, <strong>memakan pion lawan</strong>, atau <strong>memasukkan pion ke Finish</strong> memberi 1 bonus lempar dadu (maksimal 1 bonus per lemparan).</li>
-                <li><strong>Penalti Triple-6</strong>: melempar angka 6 tiga kali berturut-turut membatalkan lemparan ke-3 dan mengakhiri giliran.</li>
-                <li><strong>Petak Aman (Bintang &amp; Start)</strong>: pion di 8 petak aman tidak dapat dimakan. Jika opsi Tumpukan Aman aktif, 2+ pion sewarna di petak biasa juga kebal dimakan.</li>
-                <li><strong>Wajib Makan</strong> (opsional): pion terus berputar di jalur utama hingga Anda memakan minimal 1 pion lawan sebelum masuk Jalur Rumah.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- ULAR TANGGA KLASIK -->
-          <div class="rules-panel" data-rules-panel="snakes" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ular Tangga Klasik</h3><span class="rules-tag">2-6 Pemain · 5 Peta + Mini 64 + Acak</span></div>
-              <ol class="rules-steps">
-                <li>Papan zig-zag dimulai dari <strong>Petak 1</strong> di kiri bawah menuju <strong>Petak Akhir</strong> (100 atau 64 pada Mini 64).</li>
-                <li><strong>Tangga &amp; Ular</strong> hanya aktif di petak pendaratan akhir, tidak di petak yang hanya dilewati di tengah langkah.</li>
-                <li><strong>Pantul Balik vs Tepat Pas</strong>: jika angka dadu melebihi Petak Akhir, mode Pantul Balik memantulkan sisa langkah mundur (dan tetap mengecek ular di petak pendaratan!).</li>
-                <li><strong>Petak Kejutan</strong> (opsional): <strong>Dadu Emas (+1)</strong> memberi lempar ulang, <strong>Beku (❄)</strong> melewati 1 giliran berikutnya, dan <strong>Perisai (🛡)</strong> menahan 1 gigitan ular.</li>
-              </ol>
-            </section>
-          </div>
         </div>
       </div>
     </div>
@@ -1235,6 +1195,7 @@
           <div id="trn-admin-panel" class="pane pane-linen trn-admin-panel" hidden>
             <div class="trn-roster-head">
               <div>
+                <span class="trn-badge trn-badge-dark">Mode Owner</span>
                 <h3>Panel Panitia (Owner)</h3>
                 <p class="modal-subtitle">
                   Hanya pemilik web yang bisa membuat turnamen baru dan mengelola jadwal resmi.
@@ -1352,17 +1313,17 @@
                 </div>
               </div>
 
-              <label class="trn-checkbox-row" for="trn-create-prize-ready">
-                <input type="checkbox" id="trn-create-prize-ready" checked />
-                <span>Tandai dana hadiah sudah disiapkan (escrow terverifikasi panitia)</span>
-              </label>
-
               <div class="field">
                 <label for="trn-create-rules">Aturan Singkat (Opsional)</label>
                 <textarea id="trn-create-rules" class="feedback-textarea" rows="2" maxlength="280" placeholder="Contoh: Blitz 5 menit, wajib check-in sebelum main, dilarang AFK lebih dari 3 menit."></textarea>
               </div>
 
-              <div class="modal-actions">
+              <div class="trn-form-footer">
+                <label class="trn-checkbox-row" for="trn-create-prize-ready">
+                  <input type="checkbox" id="trn-create-prize-ready" checked />
+                  <span>Tandai dana hadiah sudah disiapkan (escrow terverifikasi panitia)</span>
+                </label>
+
                 <button type="submit" id="trn-create-submit-btn" class="btn btn-brass btn-lg">
                   Buat Turnamen &amp; Dapatkan Link
                 </button>
@@ -5467,6 +5428,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=59"></script>
+    <script type="module" src="/js/core/app.js?v=60"></script>
 </body>
 </html>
