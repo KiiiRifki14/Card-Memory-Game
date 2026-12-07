@@ -15,7 +15,7 @@ import {
   startUnoRound,
   surrenderPlayer,
   timeoutPlayerTurn
-} from './engine.js';
+} from './engine.js?v=37';
 
 function createBrowserCryptoRng() {
   if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {

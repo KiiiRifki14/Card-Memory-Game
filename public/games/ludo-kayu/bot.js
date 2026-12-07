@@ -3,7 +3,7 @@ import {
   getGlobalTrackIndex,
   getTokenTargetProgress,
   getValidTokenIds
-} from './domain.js';
+} from './domain.js?v=37';
 
 function scoreTokenMove(state, player, token, diceValue) {
   const target = getTokenTargetProgress(state, player, token, diceValue);

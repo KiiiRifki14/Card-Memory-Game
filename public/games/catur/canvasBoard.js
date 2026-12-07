@@ -1,5 +1,5 @@
 import { getCanvasPointerPos } from '../../js/shared/rules.js?v=39';
-import { generateLegalMoves } from './domain.js';
+import { generateLegalMoves } from './domain.js?v=37';
 
 export const CHESS_THEMES = Object.freeze({
   walnut: {

@@ -1,3 +1,43 @@
+@font-face {
+  font-family: "Baloo2Win";
+  src: local("Trebuchet MS");
+  font-weight: 100 900;
+  size-adjust: 102%;
+  ascent-override: 106%;
+  descent-override: 51%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Baloo2Fallback";
+  src: local("Liberation Sans"), local("Arial"), local("DejaVu Sans");
+  font-weight: 100 900;
+  size-adjust: 86%;
+  ascent-override: 125%;
+  descent-override: 60%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "NunitoWin";
+  src: local("Segoe UI");
+  font-weight: 100 900;
+  size-adjust: 104%;
+  ascent-override: 98%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "NunitoFallback";
+  src: local("Liberation Sans"), local("Arial"), local("DejaVu Sans");
+  font-weight: 100 900;
+  size-adjust: 102%;
+  ascent-override: 100%;
+  descent-override: 32%;
+  line-gap-override: 0%;
+}
+
 :root {
   /* Core Palette: Petualangan Kartu Kayu (Warm Walnut, Oak, Cozy Forest Felt, Linen, Glossy Amber) */
   --wood-deep: #3A2415;
@@ -81,8 +121,8 @@
     repeating-linear-gradient(90deg, rgba(120, 80, 30, 0.032) 0 1px, transparent 1px 4px),
     var(--linen-ground);
 
-  --font-display: "Baloo 2", "Trebuchet MS", system-ui, sans-serif;
-  --font-body: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Baloo 2", "Baloo2Win", "Baloo2Fallback", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Nunito", "NunitoWin", "NunitoFallback", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   --radius-tag: 6px;
   --radius-control: 11px;
@@ -103,6 +143,8 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
   scrollbar-color: var(--wood-rim) var(--linen-alt);
   scrollbar-width: thin;
 }
@@ -205,6 +247,7 @@ input:disabled {
   position: sticky;
   top: 0;
   z-index: 40;
+  min-height: 66px;
   background: var(--wood-plank);
   color: var(--ink-on-dark);
   border-bottom: 1px solid rgba(255, 224, 178, 0.14);
@@ -301,6 +344,7 @@ input:disabled {
   text-decoration: none;
   font-weight: 700;
   font-size: 0.9rem;
+  white-space: nowrap;
   transition: color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -879,7 +923,6 @@ html.js-reveal-ready [data-reveal].is-visible {
   line-height: 1.04;
   letter-spacing: -0.015em;
   color: #FFF9EE;
-  text-wrap: balance;
 }
 
 .hero-copy h1 em {
@@ -898,7 +941,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   margin: 0;
   font-size: clamp(1.06rem, 1.22vw, 1.18rem);
   color: #F6EAD6;
-  max-width: 54ch;
+  max-width: 35rem;
   line-height: 1.62;
 }
 
@@ -1073,6 +1116,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   font-size: 0.74rem;
 }
 
+.featured-spotlight-card h2,
 .featured-spotlight-card h3 {
   margin: 0;
   font-family: var(--font-display);
@@ -1292,9 +1336,9 @@ html.js-reveal-ready [data-reveal].is-visible {
 .pop-thumb.is-sequence {
   background-color: #2C180B;
   background-image:
-    radial-gradient(circle at 30% 25%, rgba(245, 184, 61, 0.26), transparent 55%),
-    linear-gradient(180deg, rgba(58, 32, 14, 0.36) 0%, rgba(26, 13, 6, 0.68) 100%),
-    url('assets/Bocah%20Chibi/hub-tavern-bg.webp');
+    radial-gradient(circle at 30% 25%, rgba(245, 184, 61, 0.28), transparent 55%),
+    radial-gradient(circle at 78% 76%, rgba(168, 102, 46, 0.26), transparent 54%),
+    linear-gradient(180deg, rgba(66, 38, 18, 0.94) 0%, rgba(30, 16, 8, 0.98) 100%);
   background-size: cover;
   background-position: center;
 }
@@ -1302,8 +1346,8 @@ html.js-reveal-ready [data-reveal].is-visible {
 .pop-thumb.is-upcoming {
   background-color: #DEC394;
   background-image:
-    linear-gradient(180deg, rgba(246, 232, 200, 0.52) 0%, rgba(214, 182, 128, 0.68) 100%),
-    url('assets/Bocah%20Chibi/hub-tavern-bg.webp');
+    radial-gradient(circle at 70% 25%, rgba(255, 240, 200, 0.45), transparent 56%),
+    linear-gradient(180deg, rgba(240, 218, 174, 0.96) 0%, rgba(206, 172, 114, 0.98) 100%);
   background-size: cover;
   background-position: center;
 }
@@ -2321,7 +2365,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   gap: 14px;
   background:
     linear-gradient(180deg, rgba(24, 13, 6, 0.42) 0%, rgba(24, 13, 6, 0.24) 48%, rgba(16, 26, 18, 0.42) 100%),
-    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=2') center bottom / cover no-repeat;
+    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=3') center bottom / cover no-repeat;
   background-color: #2B170A;
   animation: viewFadeIn 0.22s ease-out;
 }
@@ -2337,7 +2381,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   gap: clamp(8px, 1.4vh, 18px);
   background:
     linear-gradient(180deg, rgba(22, 11, 5, 0.28) 0%, rgba(22, 11, 5, 0.04) 28%, rgba(22, 11, 5, 0) 68%),
-    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=2') center bottom / cover no-repeat;
+    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=3') center bottom / cover no-repeat;
   background-color: #2B170A;
   overflow: hidden;
   animation: viewFadeIn 0.24s ease-out;
@@ -8342,6 +8386,7 @@ html.js-reveal-ready [data-reveal].is-visible {
     margin-bottom: 2px;
   }
 
+  .featured-spotlight-card h2,
   .featured-spotlight-card h3 {
     font-size: 1.22rem;
     margin-bottom: 2px;
@@ -10529,8 +10574,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   background-image:
     radial-gradient(circle at 74% 22%, rgba(245, 184, 61, 0.34), transparent 54%),
     radial-gradient(circle at 22% 82%, rgba(168, 102, 46, 0.28), transparent 56%),
-    linear-gradient(180deg, rgba(46, 24, 11, 0.34) 0%, rgba(22, 11, 5, 0.72) 100%),
-    url('assets/Bocah%20Chibi/hub-tavern-bg.webp');
+    linear-gradient(180deg, rgba(58, 32, 15, 0.94) 0%, rgba(25, 13, 6, 0.98) 100%);
   background-size: cover;
   background-position: center;
 }
@@ -10549,8 +10593,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   background-image:
     radial-gradient(circle at 76% 24%, rgba(245, 184, 61, 0.36), transparent 54%),
     radial-gradient(circle at 22% 76%, rgba(38, 122, 74, 0.28), transparent 55%),
-    linear-gradient(180deg, rgba(58, 32, 14, 0.34) 0%, rgba(25, 13, 6, 0.72) 100%),
-    url('assets/Bocah%20Chibi/hub-tavern-bg.webp');
+    linear-gradient(180deg, rgba(64, 35, 16, 0.94) 0%, rgba(28, 14, 6, 0.98) 100%);
   background-size: cover;
   background-position: center;
 }
@@ -11594,11 +11637,26 @@ html.js-reveal-ready [data-reveal].is-visible {
   background: rgba(255, 248, 234, 0.16);
 }
 
+.btn-voice-trigger.is-mic-off {
+  background: rgba(74, 24, 22, 0.9) !important;
+  border-color: rgba(235, 102, 92, 0.68) !important;
+  color: #FFDCD9 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34);
+}
+
+.btn-voice-trigger.is-mic-off .ico-mic-off {
+  color: #FF8E87;
+}
+
 .btn-voice-trigger.is-mic-on {
   background: linear-gradient(180deg, #279458 0%, #1B6E41 100%) !important;
   border-color: #7CE8AA !important;
   color: #FFFDF8 !important;
-  box-shadow: 0 0 0 2px rgba(68, 214, 134, 0.25);
+  box-shadow: 0 0 0 2px rgba(68, 214, 134, 0.28), 0 5px 14px rgba(0, 0, 0, 0.36);
+}
+
+.btn-voice-trigger.is-mic-on .ico-mic-on {
+  color: #FFFDF8;
 }
 
 .btn-voice-trigger.is-speaking {
@@ -11623,28 +11681,35 @@ html.js-reveal-ready [data-reveal].is-visible {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 12px;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(22, 14, 8, 0.88);
-  border: 1.5px solid rgba(114, 230, 163, 0.65);
-  color: #F2FFF7;
-  font-size: 0.74rem;
+  background: rgba(74, 24, 22, 0.9);
+  border: 1.5px solid rgba(235, 102, 92, 0.68);
+  color: #FFDCD9;
+  font-size: 0.72rem;
   font-weight: 800;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  line-height: 1.1;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
   cursor: pointer;
   white-space: nowrap;
-  max-width: min(260px, calc(100vw - 32px));
+  max-width: min(210px, calc(100vw - 24px));
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.room-voice-pill-btn svg {
+  flex-shrink: 0;
 }
 
 .voice-live-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: #4BE38D;
-  box-shadow: 0 0 8px #4BE38D;
+  background: #6BFFAC;
+  box-shadow: 0 0 8px #6BFFAC;
   flex-shrink: 0;
   animation: voiceDotPulse 1.2s ease-in-out infinite alternate;
 }
@@ -11660,12 +11725,58 @@ html.js-reveal-ready [data-reveal].is-visible {
   }
 }
 
+/* In-game: pin On-Mic pill at top-left right below each game's title */
 .app-shell.is-playing .room-voice-bar {
-  top: max(46px, calc(env(safe-area-inset-top) + 40px));
+  left: max(12px, env(safe-area-inset-left));
+  transform: none;
+  top: max(54px, calc(env(safe-area-inset-top) + 48px));
 }
 
 .app-shell.is-playing.is-uno-play .room-voice-bar {
-  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  transform: none;
+  top: max(54px, calc(env(safe-area-inset-top) + 48px));
+}
+
+@media (max-width: 979px), (pointer: coarse) and (max-height: 540px) {
+  .app-shell.is-playing .room-voice-bar {
+    left: max(8px, env(safe-area-inset-left));
+    top: calc(max(4px, env(safe-area-inset-top)) + 44px);
+  }
+
+  .app-shell.is-playing.is-uno-play .room-voice-bar {
+    left: max(10px, env(safe-area-inset-left));
+    top: calc(max(8px, env(safe-area-inset-top)) + 34px);
+  }
+
+  .app-shell.is-playing .room-voice-pill-btn {
+    min-height: 26px;
+    padding: 3px 9px;
+    font-size: 0.68rem;
+    gap: 5px;
+  }
+}
+
+.app-shell.is-playing.is-mobile-landscape-play .room-voice-bar {
+  left: max(8px, env(safe-area-inset-left));
+  top: 40px;
+}
+
+.app-shell.is-playing.is-uno-play.is-mobile-landscape-play .room-voice-bar {
+  left: max(10px, env(safe-area-inset-left));
+  top: calc(max(8px, env(safe-area-inset-top)) + 34px);
+}
+
+.app-shell.is-playing.is-force-landscape .room-voice-bar {
+  left: max(8px, env(safe-area-inset-top));
+  top: 40px;
+  transform: none;
+}
+
+.app-shell.is-playing.is-uno-play.is-force-landscape .room-voice-bar {
+  left: max(10px, env(safe-area-inset-top));
+  top: 42px;
+  transform: none;
 }
 
 .is-reduced-motion *,

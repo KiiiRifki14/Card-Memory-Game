@@ -11,12 +11,12 @@ import {
   normalizeMaxPlayers,
   normalizePeekSeconds,
   normalizeTurnSeconds
-} from '../../js/shared/rules.js';
+} from '../../js/shared/rules.js?v=39';
 import {
   SKILL_HINT_DURATION_MS,
   dealRandomSkills,
   getSkillDef
-} from './skills.js';
+} from './skills.js?v=37';
 
 const BEST_SCORE_PREFIX = 'meja-memori-solo-best-';
 

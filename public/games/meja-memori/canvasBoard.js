@@ -1,4 +1,4 @@
-import { PLAYER_PALETTES, computeOptimalGrid, getCanvasPointerPos } from '../../js/shared/rules.js';
+import { PLAYER_PALETTES, computeOptimalGrid, getCanvasPointerPos } from '../../js/shared/rules.js?v=39';
 import { drawCardBack, drawCardFront, getSymbolMeta } from '../../js/shared/symbols.js';
 
 const PALETTE = {

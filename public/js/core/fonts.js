@@ -1,12 +1,15 @@
-const gfonts = document.getElementById('gfonts-stylesheet');
-if (gfonts) {
+for (const id of ['main-stylesheet', 'gfonts-stylesheet']) {
+  const link = document.getElementById(id);
+  if (!link) continue;
   const enable = () => {
-    gfonts.media = 'all';
+    if (link.media !== 'all') {
+      link.media = 'all';
+    }
   };
-  if (gfonts.sheet) {
+  if (link.sheet) {
     enable();
   } else {
-    gfonts.addEventListener('load', enable, { once: true });
+    link.addEventListener('load', enable, { once: true });
     window.addEventListener('load', enable, { once: true });
   }
 }

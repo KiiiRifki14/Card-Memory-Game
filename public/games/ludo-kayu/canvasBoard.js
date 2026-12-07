@@ -7,7 +7,7 @@ import {
   SAFE_GLOBAL_INDICES,
   getGlobalTrackIndex,
   getTokenTargetProgress
-} from './domain.js';
+} from './domain.js?v=37';
 
 export const LUDO_THEME_COLORS = Object.freeze({
   RED: { fill: '#C6422C', light: '#FCECE8', dark: '#8C2D1D', rim: '#F2A393', shape: 'crown' },

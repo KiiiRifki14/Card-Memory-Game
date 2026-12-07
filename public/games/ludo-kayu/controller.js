@@ -2,10 +2,10 @@ import {
   LUDO_GAME_ID,
   createInitialState,
   resolveTurn
-} from './domain.js';
+} from './domain.js?v=37';
 import { chooseLudoBotToken } from './bot.js';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
-import { LudoOnlineClient } from './onlineClient.js?v=50';
+import { LudoOnlineClient } from './onlineClient.js?v=51';
 
 export function initLudoModule(ctx) {
   const { sound, setView, navigateWithTransition, showAlert, sanitizeName, syncRoomChatUI, openRulesModal } = ctx;

@@ -8,10 +8,10 @@ import {
   generateLegalMoves,
   settleClock,
   undoMove
-} from './domain.js';
+} from './domain.js?v=37';
 import { chooseChessBotMove } from './bot.js';
 import { ChessCanvasBoard } from './canvasBoard.js?v=39';
-import { CaturOnlineClient } from './onlineClient.js?v=50';
+import { CaturOnlineClient } from './onlineClient.js?v=51';
 
 const RESULT_LABELS = {
   CHECKMATE: 'Skakmat!',
@@ -294,6 +294,7 @@ export function initCaturModule(ctx) {
         board.setFlipped(localState.flipped);
         setView('catur_play');
         renderPlayState();
+        maybeTriggerBotOrClock();
       }
     }
   });

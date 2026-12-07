@@ -1,4 +1,4 @@
-import { getCanvasPointerPos } from '../../js/shared/rules.js';
+import { getCanvasPointerPos } from '../../js/shared/rules.js?v=39';
 import {
   drawColorShapeGlyph,
   drawUnoCardBack,

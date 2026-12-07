@@ -6,12 +6,6 @@ import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js?
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=37';
 import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=37';
 import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=39';
-import { CATUR_GAME_ID } from '../../games/catur/domain.js?v=37';
-import { initCaturModule } from '../../games/catur/controller.js?v=44';
-import { LUDO_GAME_ID } from '../../games/ludo-kayu/domain.js?v=37';
-import { initLudoModule } from '../../games/ludo-kayu/controller.js?v=48';
-import { SNAKES_GAME_ID } from '../../games/ular-tangga/domain.js?v=37';
-import { initUlarTanggaModule } from '../../games/ular-tangga/controller.js?v=48';
 import {
   DEFAULT_CARD_COUNT,
   DEFAULT_MULTI_PLAYERS,
@@ -28,9 +22,77 @@ import { sound } from './sound.js?v=37';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=39';
 import { VoiceChatManager } from './voiceChat.js?v=1';
 
+const CATUR_GAME_ID = 'catur';
+const LUDO_GAME_ID = 'ludo-kayu';
+const SNAKES_GAME_ID = 'ular-tangga';
+
 let caturModule = null;
 let ludoModule = null;
 let snakesModule = null;
+let boardCtxRef = null;
+let caturLoadPromise = null;
+let ludoLoadPromise = null;
+let snakesLoadPromise = null;
+
+async function ensureCaturModule() {
+  if (caturModule) return caturModule;
+  if (!caturLoadPromise) {
+    caturLoadPromise = import('../../games/catur/controller.js?v=46')
+      .then((mod) => {
+        if (!caturModule && boardCtxRef) {
+          caturModule = mod.initCaturModule(boardCtxRef);
+        }
+        return caturModule;
+      })
+      .finally(() => {
+        caturLoadPromise = null;
+      });
+  }
+  return caturLoadPromise;
+}
+
+async function ensureLudoModule() {
+  if (ludoModule) return ludoModule;
+  if (!ludoLoadPromise) {
+    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=50')
+      .then((mod) => {
+        if (!ludoModule && boardCtxRef) {
+          ludoModule = mod.initLudoModule(boardCtxRef);
+        }
+        return ludoModule;
+      })
+      .finally(() => {
+        ludoLoadPromise = null;
+      });
+  }
+  return ludoLoadPromise;
+}
+
+async function ensureSnakesModule() {
+  if (snakesModule) return snakesModule;
+  if (!snakesLoadPromise) {
+    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=50')
+      .then((mod) => {
+        if (!snakesModule && boardCtxRef) {
+          snakesModule = mod.initUlarTanggaModule(boardCtxRef);
+        }
+        return snakesModule;
+      })
+      .finally(() => {
+        snakesLoadPromise = null;
+      });
+  }
+  return snakesLoadPromise;
+}
+
+function readJsonStorage(key) {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 const BAR_COLORS = {
   peek: '#D99B26',
@@ -570,7 +632,6 @@ const el = {
   roomVoicePillBtn: document.getElementById('room-voice-pill-btn'),
   roomVoiceStatusText: document.getElementById('room-voice-status-text'),
   roomChatVoiceBtn: document.getElementById('room-chat-voice-btn'),
-  unoVoiceToggleBtn: document.getElementById('uno-voice-toggle-btn'),
 
   navFeedbackBtn: document.getElementById('nav-feedback-btn'),
   mobileNavFeedbackBtn: document.getElementById('mobile-nav-feedback-btn'),
@@ -925,6 +986,13 @@ function clearAllLocalSnapshots() {
   caturModule?.clearLocalSnapshot?.();
   ludoModule?.clearLocalSnapshot?.();
   snakesModule?.clearLocalSnapshot?.();
+  try {
+    sessionStorage.removeItem('catur-kayu-local-snapshot');
+    sessionStorage.removeItem('ludo-kayu-local-snapshot');
+    sessionStorage.removeItem('ular-tangga-local-snapshot');
+  } catch {
+    // Ignore storage restriction
+  }
 }
 
 function flushActiveGameSnapshots() {
@@ -2055,37 +2123,44 @@ function syncRoomVoiceUI(state = voiceChat.getState()) {
   document.querySelectorAll('[data-room-voice-toggle]').forEach((btn) => {
     btn.setAttribute('aria-pressed', String(micOn));
     btn.classList.toggle('is-mic-on', micOn);
+    btn.classList.toggle('is-mic-off', !micOn);
     btn.classList.toggle('is-speaking', localSpeaking);
     btn.classList.toggle('is-busy', micBusy);
     btn.setAttribute(
       'aria-label',
-      micOn ? 'Matikan mikrofon room' : 'Aktifkan mikrofon room'
+      micOn ? 'Matikan mikrofon room (Mute)' : 'Aktifkan mikrofon room (Unmute)'
     );
     const icoOff = btn.querySelector('.ico-mic-off');
     const icoOn = btn.querySelector('.ico-mic-on');
     if (icoOff) icoOff.hidden = micOn;
     if (icoOn) icoOn.hidden = !micOn;
+    const dot = btn.querySelector('.voice-live-dot');
+    if (dot) dot.hidden = !micOn;
     const lbl = btn.querySelector('.voice-btn-label');
-    if (lbl) lbl.textContent = micBusy ? '...' : micOn ? 'Mic On' : 'Mic';
+    if (lbl) lbl.textContent = micBusy ? '...' : micOn ? 'Mic Aktif' : 'Mic Mute';
   });
 
   if (el.roomVoiceBar && el.roomVoiceStatusText && el.roomVoicePillBtn) {
-    const showBar = Boolean(ctx && (micOn || activePeers.length > 0));
+    const showBar = Boolean(ctx && (ctx.isPlayAnchor || micOn || activePeers.length > 0));
     el.roomVoiceBar.hidden = !showBar;
     if (showBar) {
       el.roomVoicePillBtn.classList.toggle('is-speaking', anySpeaking);
       const talkingNames = activePeers.filter((p) => p.speaking).map((p) => p.name);
       const peerNames = activePeers.map((p) => p.name);
-      if (talkingNames.length > 0) {
-        el.roomVoiceStatusText.textContent = micOn
-          ? `Mic On · ${talkingNames.slice(0, 2).join(', ')}`
-          : `Bicara: ${talkingNames.slice(0, 2).join(', ')}`;
-      } else if (micOn && peerNames.length > 0) {
-        el.roomVoiceStatusText.textContent = `Mic On · ${peerNames.length + 1} aktif`;
+      if (micBusy) {
+        el.roomVoiceStatusText.textContent = 'Mic...';
       } else if (micOn) {
-        el.roomVoiceStatusText.textContent = localSpeaking ? 'Mic On · Anda bicara' : 'Mic On (M)';
+        if (talkingNames.length > 0) {
+          el.roomVoiceStatusText.textContent = `Mic Aktif · ${talkingNames.slice(0, 2).join(', ')}`;
+        } else if (peerNames.length > 0) {
+          el.roomVoiceStatusText.textContent = `Mic Aktif · ${peerNames.length + 1}`;
+        } else {
+          el.roomVoiceStatusText.textContent = localSpeaking ? 'Mic Aktif · Bicara' : 'Mic Aktif';
+        }
+      } else if (talkingNames.length > 0) {
+        el.roomVoiceStatusText.textContent = `Mic Mute · ${talkingNames.slice(0, 2).join(', ')}`;
       } else {
-        el.roomVoiceStatusText.textContent = `Mic Aktif: ${peerNames.slice(0, 2).join(', ')}`;
+        el.roomVoiceStatusText.textContent = 'Mic Mute';
       }
     }
   }
@@ -6002,14 +6077,19 @@ function startSequenceFromSetup() {
 }
 
 function init() {
-  const gfonts = document.getElementById('gfonts-stylesheet');
-  if (gfonts) {
-    if (gfonts.sheet) {
-      gfonts.media = 'all';
+  for (const sheetId of ['main-stylesheet', 'gfonts-stylesheet']) {
+    const link = document.getElementById(sheetId);
+    if (!link) continue;
+    if (link.sheet) {
+      link.media = 'all';
     } else {
-      gfonts.addEventListener('load', () => {
-        gfonts.media = 'all';
-      }, { once: true });
+      link.addEventListener(
+        'load',
+        () => {
+          link.media = 'all';
+        },
+        { once: true }
+      );
     }
   }
   sound.initAutoBgm();
@@ -6076,9 +6156,7 @@ function init() {
       voiceChat.handleSignal(payload);
     }
   };
-  caturModule = initCaturModule(sharedBoardCtx);
-  ludoModule = initLudoModule(sharedBoardCtx);
-  snakesModule = initUlarTanggaModule(sharedBoardCtx);
+  boardCtxRef = sharedBoardCtx;
 
   refreshSetupDisplays();
   refreshSeqSetupDisplays();
@@ -6245,20 +6323,23 @@ function init() {
   });
   const openCaturLobby = async (mode = 'solo') => {
     await cleanupActiveSessions();
+    const mod = await ensureCaturModule();
     navigateWithTransition('Menyiapkan Papan Catur Kayu...', () => {
-      caturModule?.openSetup(mode);
+      mod?.openSetup(mode);
     });
   };
   const openLudoLobby = async (mode = 'solo') => {
     await cleanupActiveSessions();
+    const mod = await ensureLudoModule();
     navigateWithTransition('Menyiapkan Meja Ludo Kayu...', () => {
-      ludoModule?.openSetup(mode);
+      mod?.openSetup(mode);
     });
   };
   const openSnakesLobby = async (mode = 'solo') => {
     await cleanupActiveSessions();
+    const mod = await ensureSnakesModule();
     navigateWithTransition('Menyiapkan Papan Ular Tangga...', () => {
-      snakesModule?.openSetup(mode);
+      mod?.openSetup(mode);
     });
   };
   document.getElementById('join-menu-catur-btn')?.addEventListener('click', () => {
@@ -8730,20 +8811,28 @@ function init() {
       return true;
     }
 
-    for (const mod of [caturModule, ludoModule, snakesModule]) {
-      const client = mod?.onlineClient;
-      const savedBoard = client?.loadSession?.();
+    const boardSavedSpecs = [
+      { key: 'catur-kayu-online-session', ensure: ensureCaturModule },
+      { key: 'ludo-kayu-online-session', ensure: ensureLudoModule },
+      { key: 'ular-tangga-online-session', ensure: ensureSnakesModule }
+    ];
+    for (const spec of boardSavedSpecs) {
+      const savedBoard = readJsonStorage(spec.key);
       if (savedBoard && savedBoard.code && savedBoard.playerId && savedBoard.playerToken && matchesCode(savedBoard.code)) {
-        reconnectWithRetry(
-          () =>
-            client.joinRoom({
-              code: savedBoard.code,
-              playerId: savedBoard.playerId,
-              playerToken: savedBoard.playerToken
-            }),
-          () => client.clearSession(),
-          () => {}
-        );
+        spec.ensure().then((mod) => {
+          const client = mod?.onlineClient;
+          if (!client) return;
+          reconnectWithRetry(
+            () =>
+              client.joinRoom({
+                code: savedBoard.code,
+                playerId: savedBoard.playerId,
+                playerToken: savedBoard.playerToken
+              }),
+            () => client.clearSession(),
+            () => {}
+          );
+        });
         return true;
       }
     }
@@ -8829,30 +8918,32 @@ function init() {
       invitedGame === LUDO_GAME_ID ||
       invitedGame === SNAKES_GAME_ID
     ) {
-      const modMap = {
-        [CATUR_GAME_ID]: { mod: caturModule, label: 'Catur Kayu' },
-        [LUDO_GAME_ID]: { mod: ludoModule, label: 'Ludo Kayu' },
-        [SNAKES_GAME_ID]: { mod: snakesModule, label: 'Ular Tangga Klasik' }
+      const loaderMap = {
+        [CATUR_GAME_ID]: { ensure: ensureCaturModule, label: 'Catur Kayu' },
+        [LUDO_GAME_ID]: { ensure: ensureLudoModule, label: 'Ludo Kayu' },
+        [SNAKES_GAME_ID]: { ensure: ensureSnakesModule, label: 'Ular Tangga Klasik' }
       };
-      const target = modMap[invitedGame];
-      target?.mod?.prefillJoinCode(cleanCode);
-      target?.mod?.onlineClient
-        ?.fetchRoomInfo(cleanCode)
-        .then((info) => {
-          if (info && info.gameId && info.gameId !== invitedGame) {
-            setView('hub');
-            showAlert(`Kode room ${cleanCode} adalah room untuk ${info.gameName || info.gameId}, bukan ${target.label}.`);
-            return;
-          }
-          if (info) {
-            showAlert(
-              `Room ${info.code} (${info.gameName}) ditemukan (${info.playerCount}/${info.maxPlayers} pemain). Isi nama Anda untuk bergabung.`,
-              'info',
-              6000
-            );
-          }
-        })
-        .catch((err) => showAlert(err.message));
+      const target = loaderMap[invitedGame];
+      target?.ensure().then((mod) => {
+        mod?.prefillJoinCode(cleanCode);
+        mod?.onlineClient
+          ?.fetchRoomInfo(cleanCode)
+          .then((info) => {
+            if (info && info.gameId && info.gameId !== invitedGame) {
+              setView('hub');
+              showAlert(`Kode room ${cleanCode} adalah room untuk ${info.gameName || info.gameId}, bukan ${target.label}.`);
+              return;
+            }
+            if (info) {
+              showAlert(
+                `Room ${info.code} (${info.gameName}) ditemukan (${info.playerCount}/${info.maxPlayers} pemain). Isi nama Anda untuk bergabung.`,
+                'info',
+                6000
+              );
+            }
+          })
+          .catch((err) => showAlert(err.message));
+      });
       return;
     }
 
@@ -8871,7 +8962,7 @@ function init() {
 
     onlineClient
       .fetchRoomInfo(cleanCode)
-      .then((info) => {
+      .then(async (info) => {
         if (!invitedGame && info && info.gameId === UNO_GAME_ID) {
           switchUnoSetupMode('online_join');
           el.unoInputRoomCode.value = cleanCode;
@@ -8885,7 +8976,8 @@ function init() {
           return;
         }
         if (!invitedGame && info && info.gameId === CATUR_GAME_ID) {
-          caturModule?.prefillJoinCode(cleanCode);
+          const mod = await ensureCaturModule();
+          mod?.prefillJoinCode(cleanCode);
           showAlert(
             `Room ${info.code} (${info.gameName}) ditemukan (${info.playerCount}/${info.maxPlayers} pemain). Isi nama Anda untuk bergabung.`,
             'info',
@@ -8894,7 +8986,8 @@ function init() {
           return;
         }
         if (!invitedGame && info && info.gameId === LUDO_GAME_ID) {
-          ludoModule?.prefillJoinCode(cleanCode);
+          const mod = await ensureLudoModule();
+          mod?.prefillJoinCode(cleanCode);
           showAlert(
             `Room ${info.code} (${info.gameName}) ditemukan (${info.playerCount}/${info.maxPlayers} pemain). Isi nama Anda untuk bergabung.`,
             'info',
@@ -8903,7 +8996,8 @@ function init() {
           return;
         }
         if (!invitedGame && info && info.gameId === SNAKES_GAME_ID) {
-          snakesModule?.prefillJoinCode(cleanCode);
+          const mod = await ensureSnakesModule();
+          mod?.prefillJoinCode(cleanCode);
           showAlert(
             `Room ${info.code} (${info.gameName}) ditemukan (${info.playerCount}/${info.maxPlayers} pemain). Isi nama Anda untuk bergabung.`,
             'info',
@@ -8934,13 +9028,26 @@ function init() {
     const restoredLocal =
       restoreUnoSoloSnapshot() ||
       restoreMemLocalSnapshot() ||
-      restoreSeqLocalSnapshot() ||
-      Boolean(caturModule?.restoreLocalSnapshot?.()) ||
-      Boolean(ludoModule?.restoreLocalSnapshot?.()) ||
-      Boolean(snakesModule?.restoreLocalSnapshot?.());
+      restoreSeqLocalSnapshot();
 
     if (restoredLocal) {
       syncViewHistory(appState.view, appState.view, { replaceHistory: true });
+      return;
+    }
+
+    const boardSnapSpecs = [
+      { key: 'catur-kayu-local-snapshot', ensure: ensureCaturModule },
+      { key: 'ludo-kayu-local-snapshot', ensure: ensureLudoModule },
+      { key: 'ular-tangga-local-snapshot', ensure: ensureSnakesModule }
+    ];
+    const pendingSnap = boardSnapSpecs.find((s) => Boolean(readJsonStorage(s.key)));
+    if (pendingSnap) {
+      setView('landing', { replaceHistory: true });
+      pendingSnap.ensure().then((mod) => {
+        if (mod?.restoreLocalSnapshot?.()) {
+          syncViewHistory(appState.view, appState.view, { replaceHistory: true });
+        }
+      });
       return;
     }
 

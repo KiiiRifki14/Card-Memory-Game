@@ -6,6 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "build:css": "node scripts/minify-css.mjs",
     "test": "node --test tests/*.test.js"
   },
   "engines": {

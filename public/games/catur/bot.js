@@ -5,7 +5,7 @@ import {
   posToSquare,
   simulateMoveOnBoard,
   squareToPos
-} from './domain.js';
+} from './domain.js?v=37';
 
 const PIECE_VALUES = {
   p: 100,

@@ -829,6 +829,13 @@ impl GameEngine for LudoEngine {
     }
 
     fn start_game(&mut self, players: &mut Vec<RoomPlayerMeta>, config: &Value) -> Result<EngineStepResult, GameError> {
+        if self.room_status != "lobby" {
+            return Err(GameError::new(
+                "INVALID_PHASE",
+                "Pertandingan sudah berjalan.",
+                409,
+            ));
+        }
         self.update_config(config, self.max_players)?;
         let human_count = players.iter().filter(|p| !p.is_bot).count();
         if !self.config.fill_with_bots && human_count < 2 {

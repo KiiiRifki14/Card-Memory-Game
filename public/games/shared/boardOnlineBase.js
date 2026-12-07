@@ -188,10 +188,14 @@ export class BoardOnlineClientBase {
 
   _applyRoom(room) {
     if (!room) return;
-    if (typeof room.viewerIndex === 'number' && room.viewerIndex >= 0) {
-      this.playerIndex = room.viewerIndex;
+    const normalized =
+      typeof room.isHost !== 'boolean' && this.playerId && room.hostPlayerId
+        ? { ...room, isHost: room.hostPlayerId === this.playerId }
+        : room;
+    if (typeof normalized.viewerIndex === 'number' && normalized.viewerIndex >= 0) {
+      this.playerIndex = normalized.viewerIndex;
     }
-    this.onRoomState?.(room, this.playerIndex);
+    this.onRoomState?.(normalized, this.playerIndex);
   }
 
   async fetchRoomInfo(code) {
@@ -319,13 +323,11 @@ export class BoardOnlineClientBase {
         'JoinRequestStatus'
       );
       if (payload?.status === 'approved' && payload.room) {
-        this.code = payload.code;
-        this.playerId = payload.playerId;
-        this.playerToken = payload.playerToken;
-        this.playerIndex = payload.playerIndex;
-        this.saveSession();
-        this._syncReconnectSession();
-        this.onConnectionChange?.('connected');
+        await this.joinRoom({
+          code: payload.code || clean,
+          playerId: payload.playerId,
+          playerToken: payload.playerToken
+        });
       }
       return payload;
     }

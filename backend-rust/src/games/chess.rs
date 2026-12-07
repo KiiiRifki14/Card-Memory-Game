@@ -1292,6 +1292,13 @@ impl GameEngine for CaturEngine {
     }
 
     fn start_game(&mut self, players: &mut Vec<RoomPlayerMeta>, config: &Value) -> Result<EngineStepResult, GameError> {
+        if self.phase != "lobby" {
+            return Err(GameError::new(
+                "INVALID_PHASE",
+                "Pertandingan sudah berjalan.",
+                409,
+            ));
+        }
         if players.len() != 2 {
             return Err(GameError::new(
                 "CONFIG_INVALID",

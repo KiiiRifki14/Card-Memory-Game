@@ -1,5 +1,5 @@
 import { SNAKES_GAME_ID } from './domain.js?v=44';
-import { BoardOnlineClientBase, makeActionId } from '../shared/boardOnlineBase.js?v=50';
+import { BoardOnlineClientBase, makeActionId } from '../shared/boardOnlineBase.js?v=51';
 
 export { SNAKES_GAME_ID };
 

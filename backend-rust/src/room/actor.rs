@@ -397,6 +397,7 @@ impl RoomActor {
             map.insert("yourChatTag".into(), json!(chat_tag));
 
             let is_host = viewer_id == Some(self.host_player_id.as_str());
+            map.insert("isHost".into(), json!(is_host));
             let join_requests: Vec<JoinRequestDto> = if is_host {
                 self.pending_requests_for_host()
             } else {
@@ -1829,6 +1830,7 @@ mod tests {
                 "192.0.2.50",
             )
             .unwrap();
+            assert_eq!(host.room_snapshot["isHost"], json!(true));
             let sender = registry.get_sender(&host.code).unwrap();
 
             let (tx_p2, mut rx_p2) = mpsc::channel(32);
@@ -1915,5 +1917,114 @@ mod tests {
 
             let _ = sender.send(RoomCommand::Shutdown).await;
         }
+    }
+
+    #[tokio::test]
+    async fn catur_serializes_is_host_for_host_and_guest_and_starts_match() {
+        let cfg = AppConfig::from_env();
+        let registry = Arc::new(RoomRegistry::new(cfg));
+
+        let (tx_host, mut rx_host) = mpsc::channel(32);
+        let host = spawn_room_actor(
+            registry.clone(),
+            GameId::Catur,
+            Some("HostChess"),
+            Visibility::Public,
+            2,
+            json!({}),
+            200,
+            tx_host,
+            "192.0.2.60",
+        )
+        .unwrap();
+        assert_eq!(host.room_snapshot["isHost"], json!(true));
+        let sender = registry.get_sender(&host.code).unwrap();
+
+        // Guest joins the chess room
+        let (tx_p2, mut rx_p2) = mpsc::channel(32);
+        let (rep_p2, rx_p2_join) = oneshot::channel();
+        sender
+            .send(RoomCommand::Join {
+                conn_id: 201,
+                outbound: tx_p2,
+                guest_name: Some("Penantan".to_string()),
+                player_id: None,
+                player_token: None,
+                expected_game_id: Some(GameId::Catur),
+                via_directory: false,
+                reply: rep_p2,
+            })
+            .await
+            .unwrap();
+        let (p2_id, _p2_tok, _, snap_p2) = rx_p2_join.await.unwrap().unwrap();
+        assert_eq!(snap_p2["isHost"], json!(false));
+
+        match rx_host.recv().await.expect("host should receive RoomState on join") {
+            ServerMessage::RoomState(snap) => {
+                assert_eq!(snap["isHost"], json!(true));
+                assert_eq!(snap["players"].as_array().unwrap().len(), 2);
+            }
+            other => panic!("unexpected msg: {other:?}"),
+        }
+
+        // Guest presses Ready
+        let (rep_rdy, rx_rdy) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: p2_id.clone(),
+                msg: ClientMessage::SetReady { ready: Some(true) },
+                reply: rep_rdy,
+            })
+            .await
+            .unwrap();
+        rx_rdy.await.unwrap().unwrap();
+
+        while rx_host.try_recv().is_ok() {}
+        while rx_p2.try_recv().is_ok() {}
+
+        // Host starts the match
+        let (rep_st, rx_st) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: host.player_id.clone(),
+                msg: ClientMessage::StartGame { config: json!({}) },
+                reply: rep_st,
+            })
+            .await
+            .unwrap();
+        rx_st.await.unwrap().unwrap();
+
+        match rx_host.recv().await.expect("host should receive RoomState on start") {
+            ServerMessage::RoomState(snap) => {
+                assert_eq!(snap["status"], json!("playing"));
+                assert_eq!(snap["isHost"], json!(true));
+                assert!(!snap["game"].is_null());
+            }
+            other => panic!("unexpected msg: {other:?}"),
+        }
+        match rx_p2.recv().await.expect("guest should receive RoomState on start") {
+            ServerMessage::RoomState(snap) => {
+                assert_eq!(snap["status"], json!("playing"));
+                assert_eq!(snap["isHost"], json!(false));
+                assert!(!snap["game"].is_null());
+            }
+            other => panic!("unexpected msg: {other:?}"),
+        }
+
+        // Duplicate StartGame while playing must fail with INVALID_PHASE (409)
+        let (rep_dup, rx_dup) = oneshot::channel();
+        sender
+            .send(RoomCommand::PlayerAction {
+                player_id: host.player_id.clone(),
+                msg: ClientMessage::StartGame { config: json!({}) },
+                reply: rep_dup,
+            })
+            .await
+            .unwrap();
+        let err = rx_dup.await.unwrap().unwrap_err();
+        assert_eq!(err.0, "INVALID_PHASE");
+        assert_eq!(err.2, 409);
+
+        let _ = sender.send(RoomCommand::Shutdown).await;
     }
 }
