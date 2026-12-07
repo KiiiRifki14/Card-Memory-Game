@@ -71,6 +71,18 @@ export function initUlarTanggaModule(ctx) {
     lobbyRequestsWrap: document.getElementById('snakes-lobby-requests-wrap'),
     lobbyRequestsList: document.getElementById('snakes-lobby-requests-list'),
     lobbyRulesSummary: document.getElementById('snakes-lobby-rules-summary'),
+    lobbyPresetGrid: document.getElementById('snakes-lobby-preset-grid'),
+    lobbyMaxPlayersGrid: document.getElementById('snakes-lobby-max-players-grid'),
+    lobbyFinishGrid: document.getElementById('snakes-lobby-finish-grid'),
+    lobbyTimerGrid: document.getElementById('snakes-lobby-timer-grid'),
+    lobbyVisGrid: document.getElementById('snakes-lobby-visibility-grid'),
+    lobbyFillBotsToggle: document.getElementById('snakes-lobby-fill-bots-toggle'),
+    lobbySpecialToggle: document.getElementById('snakes-lobby-special-toggle'),
+    lobbyKickToggle: document.getElementById('snakes-lobby-kick-toggle'),
+    lobbyTripleSixToggle: document.getElementById('snakes-lobby-triple-six-toggle'),
+    lobbyMustSixToggle: document.getElementById('snakes-lobby-must-six-toggle'),
+    lobbySnakeCancelToggle: document.getElementById('snakes-lobby-snake-cancel-toggle'),
+    lobbyEndFirstToggle: document.getElementById('snakes-lobby-end-first-toggle'),
     lobbyLeaveBtn: document.getElementById('snakes-lobby-leave-btn'),
     lobbyWaitNote: document.getElementById('snakes-lobby-wait-note'),
     lobbyStartBtn: document.getElementById('snakes-lobby-start-btn'),
@@ -246,14 +258,15 @@ export function initUlarTanggaModule(ctx) {
     localState.isAnimating = false;
   }
 
-  function renderPresetCards() {
-    if (!els.presetGrid) return;
-    els.presetGrid.innerHTML = '';
+  function renderPresetCardsInto(container, selectedId, dataAttr, disabled = false) {
+    if (!container) return;
+    container.innerHTML = '';
     for (const p of PRESET_CARDS) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `snakes-preset-card ${localState.config.boardPreset === p.id ? 'is-selected' : ''}`;
-      btn.dataset.snakesPreset = p.id;
+      btn.className = `snakes-preset-card ${selectedId === p.id ? 'is-selected' : ''}`;
+      btn.setAttribute(`data-${dataAttr}`, p.id);
+      btn.disabled = disabled;
       btn.innerHTML = `
         <div class="snakes-preset-swatch" style="background:linear-gradient(135deg, ${p.swatch[0]} 50%, ${p.swatch[1]} 50%)"></div>
         <div class="snakes-preset-meta">
@@ -261,8 +274,12 @@ export function initUlarTanggaModule(ctx) {
           <span>${p.diff} · ${p.counts}</span>
         </div>
       `;
-      els.presetGrid.appendChild(btn);
+      container.appendChild(btn);
     }
+  }
+
+  function renderPresetCards() {
+    renderPresetCardsInto(els.presetGrid, localState.config.boardPreset, 'snakes-preset', false);
   }
 
   function renderPlayerNameInputs() {
@@ -458,6 +475,32 @@ export function initUlarTanggaModule(ctx) {
         cfg.specialTilesEnabled ? 'Petak Kejutan' : 'Standar'
       ].join(' · ');
     }
+
+    renderPresetCardsInto(els.lobbyPresetGrid, cfg.boardPreset || 'CLASSIC_MEJA', 'snakes-lobby-preset', !isHost);
+    updateGroupSelection(els.lobbyMaxPlayersGrid, 'snakes-lobby-max', room.maxPlayers || 2);
+    els.lobbyMaxPlayersGrid?.querySelectorAll('button').forEach((b) => {
+      const val = Number(b.dataset.snakesLobbyMax) || 2;
+      b.disabled = !isHost || val < room.players.length;
+    });
+    updateGroupSelection(els.lobbyFinishGrid, 'snakes-lobby-finish', cfg.finishRule || 'BOUNCE_BACK');
+    els.lobbyFinishGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+    updateGroupSelection(els.lobbyTimerGrid, 'snakes-lobby-timer', cfg.turnTimerSeconds ?? 0);
+    els.lobbyTimerGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+    updateGroupSelection(els.lobbyVisGrid, 'snakes-lobby-vis', room.visibility || 'public');
+    els.lobbyVisGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+
+    const syncLobbyToggle = (inputEl, checked) => {
+      if (!inputEl) return;
+      inputEl.checked = Boolean(checked);
+      inputEl.disabled = !isHost;
+    };
+    syncLobbyToggle(els.lobbyFillBotsToggle, cfg.fillWithBots);
+    syncLobbyToggle(els.lobbySpecialToggle, cfg.specialTilesEnabled);
+    syncLobbyToggle(els.lobbyKickToggle, cfg.kickOpponent);
+    syncLobbyToggle(els.lobbyTripleSixToggle, cfg.tripleSixPenalty !== false);
+    syncLobbyToggle(els.lobbyMustSixToggle, cfg.mustRollSixToStart);
+    syncLobbyToggle(els.lobbySnakeCancelToggle, cfg.snakeCancelsExtraTurn);
+    syncLobbyToggle(els.lobbyEndFirstToggle, cfg.endOnFirstWinner);
 
     if (isHost) {
       const canStart =
@@ -817,41 +860,62 @@ export function initUlarTanggaModule(ctx) {
       els.podsLeft.innerHTML = '';
       els.podsRight.innerHTML = '';
       const count = g.players.length;
+      let selfIdx = 0;
+      if (localState.activeMode === 'online') {
+        const idx = g.players.findIndex((p) => p.id === onlineClient.playerId);
+        selfIdx = idx >= 0 ? idx : 0;
+      } else if (localState.activeMode === 'solo') {
+        const idx = g.players.findIndex((p) => !p.isBot);
+        selfIdx = idx >= 0 ? idx : 0;
+      }
+      const ordered = [];
+      for (let i = 0; i < count; i += 1) {
+        ordered.push(g.players[(selfIdx + i) % count]);
+      }
+      const me = ordered[0];
+      const others = ordered.slice(1);
+      const compact = count >= 5;
+
       if (count === 2) {
         els.podsLeft.appendChild(
-          createSnakesPodNode(g.players[0], g, active?.id, canRollNow, { mirrored: false, alignBottom: true })
+          createSnakesPodNode(others[0], g, active?.id, canRollNow, { mirrored: false })
         );
         els.podsRight.appendChild(
-          createSnakesPodNode(g.players[1], g, active?.id, canRollNow, { mirrored: true })
+          createSnakesPodNode(me, g, active?.id, canRollNow, { mirrored: true, alignBottom: true })
         );
       } else if (count === 3) {
-        els.podsLeft.appendChild(createSnakesPodNode(g.players[1], g, active?.id, canRollNow, { mirrored: false }));
-        els.podsLeft.appendChild(createSnakesPodNode(g.players[0], g, active?.id, canRollNow, { mirrored: false }));
-        els.podsRight.appendChild(createSnakesPodNode(g.players[2], g, active?.id, canRollNow, { mirrored: true }));
+        els.podsLeft.appendChild(createSnakesPodNode(others[0], g, active?.id, canRollNow, { mirrored: false }));
+        els.podsRight.appendChild(createSnakesPodNode(others[1], g, active?.id, canRollNow, { mirrored: true }));
+        els.podsRight.appendChild(createSnakesPodNode(me, g, active?.id, canRollNow, { mirrored: true, alignBottom: true }));
       } else if (count === 4) {
-        els.podsLeft.appendChild(createSnakesPodNode(g.players[2], g, active?.id, canRollNow, { mirrored: false }));
-        els.podsLeft.appendChild(createSnakesPodNode(g.players[0], g, active?.id, canRollNow, { mirrored: false }));
-        els.podsRight.appendChild(createSnakesPodNode(g.players[3], g, active?.id, canRollNow, { mirrored: true }));
-        els.podsRight.appendChild(createSnakesPodNode(g.players[1], g, active?.id, canRollNow, { mirrored: true }));
+        els.podsLeft.appendChild(createSnakesPodNode(others[1], g, active?.id, canRollNow, { mirrored: false }));
+        els.podsLeft.appendChild(createSnakesPodNode(others[0], g, active?.id, canRollNow, { mirrored: false }));
+        els.podsRight.appendChild(createSnakesPodNode(others[2], g, active?.id, canRollNow, { mirrored: true }));
+        els.podsRight.appendChild(createSnakesPodNode(me, g, active?.id, canRollNow, { mirrored: true, alignBottom: true }));
       } else {
-        const split = Math.ceil(count / 2);
-        g.players.slice(0, split).forEach((p) => {
+        const leftCount = Math.ceil(others.length / 2);
+        others.slice(0, leftCount).forEach((p) => {
           els.podsLeft.appendChild(
-            createSnakesPodNode(p, g, active?.id, canRollNow, { mirrored: false, compact: true })
+            createSnakesPodNode(p, g, active?.id, canRollNow, { mirrored: false, compact })
           );
         });
-        g.players.slice(split).forEach((p) => {
+        others.slice(leftCount).forEach((p) => {
           els.podsRight.appendChild(
-            createSnakesPodNode(p, g, active?.id, canRollNow, { mirrored: true, compact: true })
+            createSnakesPodNode(p, g, active?.id, canRollNow, { mirrored: true, compact })
           );
         });
+        if (me) {
+          els.podsRight.appendChild(
+            createSnakesPodNode(me, g, active?.id, canRollNow, { mirrored: true, alignBottom: true, compact })
+          );
+        }
       }
     }
 
     if (els.resignBtn) {
       els.resignBtn.disabled = !getResignActor(g);
     }
-    els.chatBtn.hidden = localState.activeMode !== 'online';
+    if (els.chatBtn) els.chatBtn.hidden = true;
   }
 
   function maybeScheduleBotTurn(g) {
@@ -1035,6 +1099,46 @@ export function initUlarTanggaModule(ctx) {
     await onlineClient.leaveRoom();
     setView('snakes_setup');
   });
+  function pushLobbyConfigUpdate(patch) {
+    if (!localState.room?.isHost) return;
+    sound.playWoodClick();
+    onlineClient.updateConfig(patch).catch((err) => showAlert(err.message));
+  }
+
+  els.lobbyPresetGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-snakes-lobby-preset]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ config: { boardPreset: btn.dataset.snakesLobbyPreset } });
+  });
+  els.lobbyMaxPlayersGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-snakes-lobby-max]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ maxPlayers: Number(btn.dataset.snakesLobbyMax) || 2 });
+  });
+  els.lobbyFinishGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-snakes-lobby-finish]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ config: { finishRule: btn.dataset.snakesLobbyFinish } });
+  });
+  els.lobbyTimerGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-snakes-lobby-timer]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ config: { turnTimerSeconds: Number(btn.dataset.snakesLobbyTimer) || 0 } });
+  });
+  els.lobbyVisGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-snakes-lobby-vis]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ visibility: btn.dataset.snakesLobbyVis });
+  });
+
+  els.lobbyFillBotsToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { fillWithBots: els.lobbyFillBotsToggle.checked } }));
+  els.lobbySpecialToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { specialTilesEnabled: els.lobbySpecialToggle.checked } }));
+  els.lobbyKickToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { kickOpponent: els.lobbyKickToggle.checked } }));
+  els.lobbyTripleSixToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { tripleSixPenalty: els.lobbyTripleSixToggle.checked } }));
+  els.lobbyMustSixToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { mustRollSixToStart: els.lobbyMustSixToggle.checked } }));
+  els.lobbySnakeCancelToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { snakeCancelsExtraTurn: els.lobbySnakeCancelToggle.checked } }));
+  els.lobbyEndFirstToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { endOnFirstWinner: els.lobbyEndFirstToggle.checked } }));
+
   els.lobbyStartBtn?.addEventListener('click', async () => {
     try {
       if (localState.room?.isHost) await onlineClient.startGame(localState.room.config || {});

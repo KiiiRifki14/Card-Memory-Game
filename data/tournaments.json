@@ -1,0 +1,61 @@
+{
+  "tournaments": [
+    {
+      "code": "YQ7C5E",
+      "hostToken": "3802e273e7b3c6578caa54addca691f3",
+      "title": "Piala Santai 10K",
+      "hostName": "Muhammad Rifki H",
+      "gameId": "catur",
+      "format": "bracket",
+      "visibility": "public",
+      "status": "registration",
+      "minPlayers": 2,
+      "maxPlayers": 8,
+      "tableSize": 2,
+      "totalRounds": 3,
+      "scheduleText": "",
+      "prize": "Rp 10.000",
+      "prizeSource": "Dana Komunitas Meja Main",
+      "prizeReady": true,
+      "disputeWindowHours": 24,
+      "disputeWindowEndsAt": null,
+      "tier": 1,
+      "nextTournamentCode": null,
+      "rules": "",
+      "drawCommitHash": null,
+      "drawSeedReveal": null,
+      "pendingRegistrations": [],
+      "participants": [],
+      "matches": [],
+      "payout": {
+        "status": "unpaid",
+        "methodType": null,
+        "providerName": null,
+        "accountMasked": null,
+        "accountEncrypted": null,
+        "accountName": null,
+        "nameMatches": null,
+        "claimTokenHash": null,
+        "claimExpiresAt": null,
+        "proofNote": "",
+        "submittedAt": null,
+        "paidAt": null
+      },
+      "auditLog": [
+        {
+          "id": "aud_58e25a57",
+          "action": "CREATE_TOURNAMENT",
+          "detail": "Piala Santai 10K (Catur Kayu)",
+          "at": 1796655888785
+        }
+      ],
+      "championId": null,
+      "runnerUpId": null,
+      "thirdPlaceId": null,
+      "createdAt": 1796655888783,
+      "updatedAt": 1796655888783,
+      "startedAt": null,
+      "finishedAt": null
+    }
+  ]
+}

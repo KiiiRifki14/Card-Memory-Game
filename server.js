@@ -187,7 +187,87 @@ async function readJsonBody(req) {
   return sanitizeJsonValue(parsed);
 }
 
-async function serveStatic(req, res, pathname) {
+function escapeHtmlAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const OG_GAME_NAMES = {
+  catur: 'Catur Kayu',
+  'uno-klasik': 'UNO Klasik',
+  'meja-memori': 'Meja Memori',
+  'ludo-kayu': 'Ludo Kayu',
+  'ular-tangga': 'Ular Tangga Klasik'
+};
+
+const OG_TRN_STATUS_LABELS = {
+  registration: 'Pendaftaran Dibuka',
+  active: 'Sedang Berlangsung',
+  dispute_window: 'Masa Sanggah',
+  payout_pending: 'Menunggu Pencairan',
+  finished: 'Selesai'
+};
+
+function buildDynamicIndexHtml(html, url, req, tournamentStore) {
+  const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = protoHeader === 'http' || protoHeader === 'https' ? protoHeader : 'https';
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || 'mejamain.web.id').split(',')[0].trim();
+  const safeHost = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : 'mejamain.web.id';
+  const baseUrl = `${proto}://${safeHost}`;
+
+  let title = 'Meja Main | Koleksi Permainan Meja & Adu Otak';
+  let description =
+    'Main UNO Klasik, UNO No Mercy, Catur Kayu, Ludo Kayu, Ular Tangga, Meja Memori & Turnamen langsung di browser tanpa instalasi.';
+  let image = `${baseUrl}/assets/Bocah%20Chibi/Meja%20Main_%20Petualangan%20Kartu%20Kayu.png`;
+  const pageUrl = `${baseUrl}${url.pathname}${url.search}`;
+
+  const trnCode = url.searchParams.get('tournament')?.trim().toUpperCase();
+  const roomCode = url.searchParams.get('room')?.trim().toUpperCase();
+  const gameParam = url.searchParams.get('game')?.trim().toLowerCase();
+
+  if (trnCode && tournamentStore) {
+    const res = tournamentStore.getTournament(trnCode);
+    if (res?.ok && res.tournament) {
+      const t = res.tournament;
+      const gameLabel = OG_GAME_NAMES[t.gameId] || t.gameId || 'Meja Main';
+      const statusLabel = OG_TRN_STATUS_LABELS[t.status] || 'Turnamen';
+      const prizePart = t.prize ? ` · Hadiah: ${t.prize}` : '';
+      const schedPart = t.scheduleText ? ` · Jadwal: ${t.scheduleText}` : '';
+      title = `🏆 ${t.title} · Turnamen ${gameLabel} | Meja Main`;
+      description = `${statusLabel}${prizePart} · ${t.participantCount}/${t.maxPlayers} Peserta${schedPart} — Daftar & pantau bagan langsung di Meja Main!`;
+      image = `${baseUrl}/assets/Bocah%20Chibi/hub-icon-trophy.png`;
+    }
+  } else if (roomCode) {
+    const cleanRoom = roomCode.replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    const gameLabel = OG_GAME_NAMES[gameParam] || '';
+    if (cleanRoom) {
+      title = `🎲 Gabung Room ${gameLabel ? `${gameLabel} ` : ''}(${cleanRoom}) | Meja Main`;
+      description = `Kamu diundang main bareng di Meja Main! Klik tautan untuk langsung masuk ke room ${cleanRoom} tanpa instalasi.`;
+    }
+  }
+
+  const eTitle = escapeHtmlAttr(title);
+  const eDesc = escapeHtmlAttr(description);
+  const eImg = escapeHtmlAttr(image);
+  const eUrl = escapeHtmlAttr(pageUrl);
+
+  return html
+    .replace(/<title>[^<]*<\/title>/, `<title>${eTitle}</title>`)
+    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${eDesc}$2`)
+    .replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/, `$1${eTitle}$2`)
+    .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${eDesc}$2`)
+    .replace(/(<meta\s+property="og:image"\s+content=")[^"]*(")/, `$1${eImg}$2`)
+    .replace(/(<meta\s+property="og:url"\s+content=")[^"]*(")/, `$1${eUrl}$2`)
+    .replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/, `$1${eTitle}$2`)
+    .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${eDesc}$2`)
+    .replace(/(<meta\s+name="twitter:image"\s+content=")[^"]*(")/, `$1${eImg}$2`);
+}
+
+async function serveStatic(req, res, pathname, { transformHtml = null } = {}) {
   let decodedPath = pathname;
   try {
     decodedPath = decodeURIComponent(pathname);
@@ -221,7 +301,10 @@ async function serveStatic(req, res, pathname) {
     }
     const ext = path.extname(resolved).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const content = await fs.readFile(resolved);
+    let content = await fs.readFile(resolved);
+    if (cleanPath === '/index.html' && typeof transformHtml === 'function') {
+      content = Buffer.from(transformHtml(content.toString('utf8')), 'utf8');
+    }
     const isImmutableMedia = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2', '.mp3', '.ogg', '.wav'].includes(ext);
     const hasVersionQuery = typeof req.url === 'string' && req.url.includes('?v=');
     let cacheControl = 'no-cache, must-revalidate';
@@ -821,7 +904,9 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
       }
 
       if (method === 'GET' || method === 'HEAD') {
-        await serveStatic(req, res, pathname);
+        await serveStatic(req, res, pathname, {
+          transformHtml: (html) => buildDynamicIndexHtml(html, url, req, tournamentStore)
+        });
         return;
       }
 

@@ -2203,7 +2203,7 @@ function clearFloatingChatPositionStyles() {
 
 function positionRoomChatFromFab() {
   const ctx = getActiveOnlineChatContext();
-  if (!ctx || ctx.isPlayAnchor || ctx.isUnoPlayAnchor) {
+  if (!ctx) {
     clearFloatingChatPositionStyles();
     return;
   }
@@ -2541,8 +2541,7 @@ function showRoomChatToast(msg, { isPlayAnchor = false, isUnoPlayAnchor = false 
   if (el.roomChatToastText) {
     el.roomChatToastText.textContent = msg.text || '';
   }
-  el.roomChatToast.classList.toggle('is-play-anchor', Boolean(isPlayAnchor && !isUnoPlayAnchor));
-  el.roomChatToast.classList.toggle('is-uno-play-anchor', Boolean(isUnoPlayAnchor));
+  el.roomChatToast.classList.remove('is-play-anchor', 'is-uno-play-anchor');
   el.roomChatToast.hidden = false;
   roomChatState.toastTimer = setTimeout(() => {
     roomChatState.toastTimer = null;
@@ -2619,13 +2618,13 @@ function syncRoomChatUI() {
   syncRoomVoiceUI();
 
   if (el.roomChatFab) {
-    el.roomChatFab.hidden = !Boolean(ctx && !ctx.isPlayAnchor);
+    el.roomChatFab.hidden = !Boolean(ctx);
   }
   if (el.memPlayChatBtn) {
-    el.memPlayChatBtn.hidden = !(appState.activeMode === 'online' && onlineClient.code);
+    el.memPlayChatBtn.hidden = true;
   }
   if (el.unoPlayChatBtn) {
-    el.unoPlayChatBtn.hidden = !(appState.unoActiveMode === 'online' && unoOnlineClient.code);
+    el.unoPlayChatBtn.hidden = true;
   }
   if (el.unoInlineChatWrap) {
     el.unoInlineChatWrap.hidden = !(appState.unoActiveMode === 'online' && unoOnlineClient.code);
@@ -2638,8 +2637,7 @@ function syncRoomChatUI() {
 
   if (el.roomChatDrawer) {
     const showDrawer = Boolean(ctx && roomChatState.open);
-    el.roomChatDrawer.classList.toggle('is-play-anchor', Boolean(ctx?.isPlayAnchor && !ctx?.isUnoPlayAnchor));
-    el.roomChatDrawer.classList.toggle('is-uno-play-anchor', Boolean(ctx?.isUnoPlayAnchor));
+    el.roomChatDrawer.classList.remove('is-play-anchor', 'is-uno-play-anchor');
     el.roomChatDrawer.setAttribute('aria-hidden', String(!showDrawer));
     if (ctx) {
       if (el.roomChatTitle) el.roomChatTitle.textContent = `Chat ${ctx.gameName}`;
@@ -2685,8 +2683,7 @@ function syncRoomChatUI() {
   }
 
   if (el.roomChatToast && ctx) {
-    el.roomChatToast.classList.toggle('is-play-anchor', Boolean(ctx.isPlayAnchor && !ctx.isUnoPlayAnchor));
-    el.roomChatToast.classList.toggle('is-uno-play-anchor', Boolean(ctx.isUnoPlayAnchor));
+    el.roomChatToast.classList.remove('is-play-anchor', 'is-uno-play-anchor');
     positionRoomChatFromFab();
   }
 

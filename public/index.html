@@ -3,7 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content" />
-  <meta name="description" content="Meja Main — koleksi permainan meja &amp; adu otak online dan lokal: UNO Klasik, UNO No Mercy, Meja Memori, dan Urut Kilat langsung di browser tanpa instalasi." />
+  <meta name="description" content="Meja Main — koleksi permainan meja &amp; adu otak online dan lokal: UNO Klasik, UNO No Mercy, Catur Kayu, Ludo Kayu, Ular Tangga, Meja Memori &amp; Turnamen langsung di browser tanpa instalasi." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Meja Main" />
+  <meta property="og:title" content="Meja Main | Koleksi Permainan Meja &amp; Adu Otak" />
+  <meta property="og:description" content="Main UNO Klasik, UNO No Mercy, Catur Kayu, Ludo Kayu, Ular Tangga, Meja Memori &amp; Turnamen langsung di browser tanpa instalasi." />
+  <meta property="og:image" content="/assets/Bocah%20Chibi/Meja%20Main_%20Petualangan%20Kartu%20Kayu.png" />
+  <meta property="og:url" content="/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Meja Main | Koleksi Permainan Meja &amp; Adu Otak" />
+  <meta name="twitter:description" content="Main UNO Klasik, UNO No Mercy, Catur Kayu, Ludo Kayu, Ular Tangga, Meja Memori &amp; Turnamen langsung di browser tanpa instalasi." />
+  <meta name="twitter:image" content="/assets/Bocah%20Chibi/Meja%20Main_%20Petualangan%20Kartu%20Kayu.png" />
   <meta name="google-adsense-account" content="ca-pub-8407690253451748" />
   <title>Meja Main | Koleksi Permainan Meja &amp; Adu Otak</title>
   <link rel="icon" type="image/svg+xml" href="assets/logo-meja-main.svg" />
@@ -1329,11 +1339,6 @@
           </div>
 
           <div id="trn-tab-list-panel" class="trn-tab-panel pane pane-linen trn-board-pane">
-            <div id="trn-saved-wrap" class="trn-saved-wrap" hidden>
-              <h3>Turnamen Tersimpan di Perangkat Ini</h3>
-              <div id="trn-saved-chips" class="trn-saved-chips"></div>
-            </div>
-
             <div class="trn-list-toolbar">
               <div class="trn-status-filters" id="trn-status-filters" role="group" aria-label="Filter status turnamen">
                 <button type="button" class="btn btn-linen-outline btn-compact trn-status-filter-btn is-active" data-trn-status="">Semua</button>
@@ -1355,6 +1360,11 @@
             </div>
 
             <div id="trn-public-list" class="trn-grid"></div>
+
+            <div id="trn-saved-wrap" class="trn-saved-wrap" hidden>
+              <h3>Turnamen Tersimpan di Perangkat Ini</h3>
+              <div id="trn-saved-chips" class="trn-saved-chips"></div>
+            </div>
           </div>
         </div>
 
@@ -4347,6 +4357,54 @@
           <div class="pane pane-linen">
             <h2 id="snakes-lobby-heading">Ruang Tunggu Ular Tangga</h2>
             <p id="snakes-lobby-rules-summary" class="lobby-rules-pill"></p>
+            <div id="snakes-lobby-config-wrap" class="snakes-lobby-config-wrap">
+              <div class="config-block">
+                <span class="block-label">Koleksi Peta Papan</span>
+                <div id="snakes-lobby-preset-grid" class="snakes-preset-grid"></div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Maksimum Pemain</span>
+                <div id="snakes-lobby-max-players-grid" class="mini-pill-group">
+                  <button type="button" class="count-pill" data-snakes-lobby-max="2">2</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-max="3">3</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-max="4">4</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-max="5">5</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-max="6">6</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Aturan Petak Akhir</span>
+                <div id="snakes-lobby-finish-grid" class="preset-grid cols-2">
+                  <button type="button" class="count-pill" data-snakes-lobby-finish="BOUNCE_BACK">Pantul Balik</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-finish="EXACT_STAY">Tepat Pas (Diam)</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Timer Giliran</span>
+                <div id="snakes-lobby-timer-grid" class="preset-grid cols-4">
+                  <button type="button" class="count-pill" data-snakes-lobby-timer="0">Bebas</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-timer="10">10d</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-timer="15">15d</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-timer="30">30d</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Privasi Room</span>
+                <div id="snakes-lobby-visibility-grid" class="mini-pill-group">
+                  <button type="button" class="count-pill" data-snakes-lobby-vis="public">Publik</button>
+                  <button type="button" class="count-pill" data-snakes-lobby-vis="private">Privat</button>
+                </div>
+              </div>
+              <div class="boardgame-toggles-grid">
+                <label class="boardgame-toggle"><input type="checkbox" id="snakes-lobby-fill-bots-toggle" /><span>Isi kursi kosong dengan Bot</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="snakes-lobby-special-toggle" /><span>Petak Kejutan (Dadu Emas, Beku, Perisai)</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="snakes-lobby-kick-toggle" /><span>Mode Usil (Tendang lawan balik ke Start)</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="snakes-lobby-triple-six-toggle" /><span>Penalti 3x angka 6 beruntun</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="snakes-lobby-must-six-toggle" /><span>Wajib dapat angka 6 untuk mulai keluar</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="snakes-lobby-snake-cancel-toggle" /><span>Gigitan ular batalkan bonus angka 6</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="snakes-lobby-end-first-toggle" /><span>Selesai langsung di Juara 1</span></label>
+              </div>
+            </div>
             <p id="snakes-lobby-wait-note" class="modal-subtitle"></p>
             <div class="lobby-footer-actions">
               <button type="button" id="snakes-lobby-leave-btn" class="btn btn-linen-outline">Keluar Room</button>

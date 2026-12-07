@@ -687,7 +687,9 @@ export function initTournamentModule(bridge) {
   function renderSavedChips() {
     if (!els.savedWrap || !els.savedChips) return;
     const all = readStore();
-    const entries = Object.entries(all).sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0));
+    const entries = Object.entries(all)
+      .filter(([, info]) => Boolean(info?.hostToken || info?.playerToken))
+      .sort((a, b) => (b[1]?.updatedAt || 0) - (a[1]?.updatedAt || 0));
     if (entries.length === 0) {
       els.savedWrap.hidden = true;
       els.savedChips.replaceChildren();

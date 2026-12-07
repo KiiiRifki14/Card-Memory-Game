@@ -12226,8 +12226,8 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .trn-saved-wrap {
-  padding-bottom: 14px;
-  border-bottom: 1px dashed var(--linen-border-strong);
+  padding-top: 14px;
+  border-top: 1px dashed var(--linen-border-strong);
 }
 
 .trn-saved-wrap h3 {
@@ -13546,7 +13546,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   }
 
   .trn-saved-wrap {
-    padding-bottom: 10px;
+    padding-top: 10px;
   }
 
   .trn-saved-wrap h3 {

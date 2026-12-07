@@ -753,7 +753,7 @@ export function initLudoModule(ctx) {
       }
     }
 
-    els.chatBtn.hidden = localState.activeMode !== 'online';
+    if (els.chatBtn) els.chatBtn.hidden = true;
   }
 
   function maybeScheduleBotTurn(g) {
