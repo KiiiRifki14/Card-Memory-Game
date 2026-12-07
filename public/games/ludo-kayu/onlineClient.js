@@ -1,5 +1,5 @@
 import { LUDO_GAME_ID } from './domain.js';
-import { BoardOnlineClientBase, makeActionId } from '../shared/boardOnlineBase.js';
+import { BoardOnlineClientBase, makeActionId } from '../shared/boardOnlineBase.js?v=50';
 
 export { LUDO_GAME_ID };
 

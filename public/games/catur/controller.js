@@ -11,7 +11,7 @@ import {
 } from './domain.js';
 import { chooseChessBotMove } from './bot.js';
 import { ChessCanvasBoard } from './canvasBoard.js?v=39';
-import { CaturOnlineClient } from './onlineClient.js';
+import { CaturOnlineClient } from './onlineClient.js?v=50';
 
 const RESULT_LABELS = {
   CHECKMATE: 'Skakmat!',
@@ -271,9 +271,18 @@ export function initCaturModule(ctx) {
       localState.room = room;
       syncRoomChatUI();
       if (room.status === 'lobby') {
+        const wasInPlay = Boolean(localState.game);
+        stopTimers();
         localState.game = null;
+        localState.pendingPromoMove = null;
+        if (els.promoModal) els.promoModal.hidden = true;
+        if (els.drawBanner) els.drawBanner.hidden = true;
+        if (els.resultModal) els.resultModal.hidden = true;
         renderOnlineLobby(room);
         setView('catur_lobby');
+        if (wasInPlay) {
+          showAlert('Host mengembalikan semua pemain ke lobi room.', 'info', 3200);
+        }
         return;
       }
       if (room.game) {
@@ -384,7 +393,9 @@ export function initCaturModule(ctx) {
       for (const r of rooms) {
         const card = document.createElement('div');
         card.className = 'server-room-card';
-        const isFull = r.playerCount >= r.maxPlayers || r.status !== 'lobby';
+        const isLobby = r.status === 'lobby';
+        const isFull = r.playerCount >= r.maxPlayers;
+        const isDisabled = isFull || !isLobby;
 
         const main = document.createElement('div');
         main.className = 'server-room-main';
@@ -401,8 +412,8 @@ export function initCaturModule(ctx) {
         visBadge.className = `srv-badge ${r.visibility === 'private' ? 'is-private' : 'is-public'}`;
         visBadge.textContent = r.visibility === 'private' ? 'Privat' : 'Publik';
         const statusBadge = document.createElement('span');
-        statusBadge.className = `srv-badge ${r.status === 'lobby' ? 'is-lobby' : 'is-playing'}`;
-        statusBadge.textContent = r.status === 'lobby' ? 'Menunggu' : 'Berlangsung';
+        statusBadge.className = `srv-badge ${isLobby ? 'is-lobby' : r.status === 'finished' ? 'is-ended' : 'is-playing'}`;
+        statusBadge.textContent = isLobby ? 'Menunggu' : r.status === 'finished' ? 'Selesai' : 'Berlangsung';
         top.append(codeEl, hostEl, visBadge, statusBadge);
 
         const meta = document.createElement('div');
@@ -412,9 +423,17 @@ export function initCaturModule(ctx) {
 
         const actionBtn = document.createElement('button');
         actionBtn.type = 'button';
-        actionBtn.className = `btn ${r.visibility === 'private' ? 'btn-brass' : 'btn-forest'} btn-compact server-room-action`;
-        actionBtn.disabled = isFull;
-        actionBtn.textContent = isFull ? 'Penuh' : r.visibility === 'private' ? 'Minta ACC' : 'Gabung';
+        actionBtn.className = isDisabled
+          ? 'btn btn-linen-outline btn-compact server-room-action'
+          : `btn ${r.visibility === 'private' ? 'btn-brass' : 'btn-forest'} btn-compact server-room-action`;
+        actionBtn.disabled = isDisabled;
+        actionBtn.textContent = isFull
+          ? 'Penuh'
+          : !isLobby
+            ? (r.status === 'finished' ? 'Selesai' : 'Sedang Main')
+            : r.visibility === 'private'
+              ? 'Minta ACC'
+              : 'Gabung';
         actionBtn.addEventListener('click', () => handleDirectoryJoin(r));
 
         card.append(main, actionBtn);
@@ -976,6 +995,10 @@ export function initCaturModule(ctx) {
         <div class="result-stat-card"><span>Hasil Akhir</span><strong>${g.winner === 'w' ? 'Putih 1 - 0' : g.winner === 'b' ? 'Hitam 0 - 1' : '½ - ½ Seri'}</strong></div>
       </div>
     `;
+    if (els.resultMenuBtn) {
+      els.resultMenuBtn.textContent =
+        localState.activeMode === 'online' && localState.room?.isHost ? 'Kembali ke Lobi' : 'Menu Utama';
+    }
     els.resultModal.hidden = false;
   }
 
@@ -1241,6 +1264,14 @@ export function initCaturModule(ctx) {
 
   els.resultMenuBtn?.addEventListener('click', async () => {
     els.resultModal.hidden = true;
+    if (localState.activeMode === 'online' && localState.room?.isHost) {
+      try {
+        await onlineClient.returnToLobby();
+      } catch (err) {
+        showAlert(err.message);
+      }
+      return;
+    }
     stopTimers();
     clearLocalSnapshot();
     if (localState.activeMode === 'online') {
@@ -1294,6 +1325,13 @@ export function initCaturModule(ctx) {
     },
     isGamePlaying() {
       return localState.game?.status === 'PLAYING';
+    },
+    isOnlineHost() {
+      return localState.activeMode === 'online' && Boolean(localState.room?.isHost);
+    },
+    async returnToLobby() {
+      if (localState.activeMode !== 'online' || !localState.room?.isHost) return;
+      await onlineClient.returnToLobby();
     },
     persistLocalSnapshot,
     clearLocalSnapshot,

@@ -1,17 +1,17 @@
 import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=37';
 import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
-import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=38';
+import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=39';
 import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=38';
 import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js?v=37';
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=37';
 import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=37';
-import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=38';
+import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=39';
 import { CATUR_GAME_ID } from '../../games/catur/domain.js?v=37';
-import { initCaturModule } from '../../games/catur/controller.js?v=42';
+import { initCaturModule } from '../../games/catur/controller.js?v=44';
 import { LUDO_GAME_ID } from '../../games/ludo-kayu/domain.js?v=37';
-import { initLudoModule } from '../../games/ludo-kayu/controller.js?v=46';
+import { initLudoModule } from '../../games/ludo-kayu/controller.js?v=48';
 import { SNAKES_GAME_ID } from '../../games/ular-tangga/domain.js?v=37';
-import { initUlarTanggaModule } from '../../games/ular-tangga/controller.js?v=46';
+import { initUlarTanggaModule } from '../../games/ular-tangga/controller.js?v=48';
 import {
   DEFAULT_CARD_COUNT,
   DEFAULT_MULTI_PLAYERS,
@@ -1230,7 +1230,10 @@ function setView(viewName, options = {}) {
   if (changed) {
     if (isLanding || isDesk) {
       window.scrollTo({ top: 0, behavior: 'auto' });
-    } else if (viewName === 'play') {
+    } else if (isPlaying) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+    if (viewName === 'play') {
       requestAnimationFrame(() => board.forceResize());
       setTimeout(() => board.forceResize(), 110);
     } else if (viewName === 'seq_play') {
@@ -2600,18 +2603,24 @@ const onlineClient = new OnlineClient({
     voiceChat.handleSignal(payload);
   },
   onRoomState: (room, playerIndex) => {
+    const wasInPlay = appState.view === 'play';
     appState.room = room;
     appState.playerIndex = playerIndex;
 
     if (appState.activeMode !== 'online') return;
 
+    let showedLobbyToast = false;
     if (
       room.lastEvent &&
       room.lastEvent.id !== appState.lastOnlineEventId &&
-      (room.lastEvent.type === 'host_changed' || room.lastEvent.type === 'player_left') &&
+      (room.lastEvent.type === 'host_changed' ||
+        room.lastEvent.type === 'player_left' ||
+        room.lastEvent.type === 'host_return_lobby') &&
       room.lastEvent.message
     ) {
+      appState.lastOnlineEventId = room.lastEvent.id;
       showAlert(room.lastEvent.message, 'info', 3000);
+      showedLobbyToast = true;
     }
 
     syncRoomChatFromRoom(room, MEJA_MEMORI_GAME_ID);
@@ -2620,8 +2629,12 @@ const onlineClient = new OnlineClient({
     const liveNow = room.status === 'playing' || room.status === 'peeking';
     if (room.status === 'waiting') {
       appState.memLobbyOverride = false;
+      appState.pendingFlip = false;
       setView('lobby');
       renderLobby(room, playerIndex);
+      if (wasInPlay && !showedLobbyToast) {
+        showAlert('Host mengembalikan semua pemain ke lobi room.', 'info', 3200);
+      }
     } else if (appState.memLobbyOverride && (!liveNow || meSeat?.surrendered || meSeat?.waitingNextRound)) {
       setView('lobby');
       renderLobby(room, playerIndex);
@@ -2906,6 +2919,7 @@ const unoOnlineClient = new UnoOnlineClient({
   },
   onRoomState: (room) => {
     if (appState.unoActiveMode !== 'online') return;
+    const wasInPlay = appState.view === 'uno_play';
     appState.unoState = room;
     syncRoomChatFromRoom(room, UNO_GAME_ID);
     const viewerSeat = (room.players || []).find((p) => p.id === room.viewerPlayerId);
@@ -2918,9 +2932,15 @@ const unoOnlineClient = new UnoOnlineClient({
           viewerSeat.waitingNextRound)
     );
     if (room.status === 'LOBBY') {
+      clearUnoAutoDraw();
+      resetUnoColorPickUI();
+      clearUnoBotEmoteTimer();
       appState.unoLobbyOverride = false;
       setView('uno_lobby');
       renderUnoLobby(room);
+      if (wasInPlay) {
+        showAlert('Host mengembalikan semua pemain ke lobi room.', 'info', 3200);
+      }
     } else if (appState.unoLobbyOverride && (!isLive || viewerOut)) {
       setView('uno_lobby');
       renderUnoLobby(room);
@@ -3212,7 +3232,7 @@ function renderHostJoinRequests({ wrapEl, countEl, listEl, isHost, requests = []
         </div>
         <div class="lobby-request-actions">
           <button type="button" class="btn btn-forest btn-compact req-accept-btn" data-req-id="${escapeHtml(req.id)}">Terima (ACC)</button>
-          <button type="button" class="btn btn-wood-outline btn-compact req-reject-btn" data-req-id="${escapeHtml(req.id)}">Tolak</button>
+          <button type="button" class="btn btn-linen-outline btn-compact req-reject-btn" data-req-id="${escapeHtml(req.id)}">Tolak</button>
         </div>
       </div>
     `
@@ -3307,15 +3327,11 @@ function createServerBrowser({
         let disabledAttr = '';
         if (isThisPending) {
           btnLabel = 'Menunggu ACC...';
-          btnClass = 'btn-wood-outline';
-          disabledAttr = 'disabled';
-        } else if (room.status === 'finished') {
-          btnLabel = 'Selesai';
-          btnClass = 'btn-wood-outline';
+          btnClass = 'btn-linen-outline';
           disabledAttr = 'disabled';
         } else if (isFull) {
           btnLabel = 'Penuh';
-          btnClass = 'btn-wood-outline';
+          btnClass = 'btn-linen-outline';
           disabledAttr = 'disabled';
         } else if (!isLobby || isPrivate) {
           btnLabel = 'Minta Masuk';
@@ -5671,6 +5687,22 @@ function restartUnoSoloMatch() {
   });
 }
 
+function isOnlineHostExit(target) {
+  if (target === 'uno_exit') {
+    return (
+      appState.unoActiveMode === 'online' &&
+      Boolean(appState.unoState && appState.unoState.hostPlayerId === appState.unoState.viewerPlayerId)
+    );
+  }
+  if (target === 'memory_exit') {
+    return appState.activeMode === 'online' && Boolean(appState.room) && appState.playerIndex === 0;
+  }
+  if (target === 'catur_exit') return Boolean(caturModule?.isOnlineHost?.());
+  if (target === 'ludo_exit') return Boolean(ludoModule?.isOnlineHost?.());
+  if (target === 'snakes_exit') return Boolean(snakesModule?.isOnlineHost?.());
+  return false;
+}
+
 function openSurrenderModal(target = 'memory') {
   appState.surrenderTarget = target;
   if (el.surrenderConfirmBtn) {
@@ -5696,9 +5728,24 @@ function openSurrenderModal(target = 'memory') {
 
   if (target === 'uno_exit') {
     const state = appState.unoState;
+    const hostReturn = isOnlineHostExit('uno_exit');
     const isFinished = !state || state.status === 'GAME_OVER';
     if (isFinished) {
+      if (hostReturn) {
+        unoOnlineClient.returnToLobby().catch((err) => showAlert(err.message));
+        return;
+      }
       returnToUnoSetup();
+      return;
+    }
+    if (hostReturn) {
+      el.surrenderTitle.textContent = 'Kembali ke Lobi Room?';
+      el.surrenderDesc.textContent =
+        'Permainan yang sedang berjalan akan dihentikan dan semua pemain otomatis kembali ke lobi room (tanpa perlu membuat room baru).';
+      if (el.surrenderConfirmBtn) {
+        el.surrenderConfirmBtn.textContent = 'Ya, Kembali ke Lobi';
+      }
+      el.surrenderModal.hidden = false;
       return;
     }
     el.surrenderTitle.textContent = 'Yakin mau keluar ke Menu?';
@@ -5714,13 +5761,28 @@ function openSurrenderModal(target = 'memory') {
   }
 
   if (target === 'memory_exit') {
+    const hostReturn = isOnlineHostExit('memory_exit');
     const isFinished =
       appState.activeMode === 'online'
         ? !appState.room || (appState.room.status !== 'playing' && appState.room.status !== 'peeking')
         : !localEngine.getState() ||
           (localEngine.getState().status !== 'playing' && localEngine.getState().status !== 'peeking');
     if (isFinished) {
+      if (hostReturn) {
+        onlineClient.returnToLobby().catch((err) => showAlert(err.message));
+        return;
+      }
       returnToMemorySetup();
+      return;
+    }
+    if (hostReturn) {
+      el.surrenderTitle.textContent = 'Kembali ke Lobi Room?';
+      el.surrenderDesc.textContent =
+        'Permainan yang sedang berjalan akan dihentikan dan semua pemain otomatis kembali ke lobi room (tanpa perlu membuat room baru).';
+      if (el.surrenderConfirmBtn) {
+        el.surrenderConfirmBtn.textContent = 'Ya, Kembali ke Lobi';
+      }
+      el.surrenderModal.hidden = false;
       return;
     }
     el.surrenderTitle.textContent = 'Yakin mau keluar dari permainan?';
@@ -5760,8 +5822,21 @@ function openSurrenderModal(target = 'memory') {
   }
 
   if (target === 'catur_exit') {
+    const hostReturn = isOnlineHostExit('catur_exit');
     if (!caturModule?.isGamePlaying()) {
+      if (hostReturn) {
+        caturModule?.returnToLobby?.().catch((err) => showAlert(err.message));
+        return;
+      }
       caturModule?.exitToMenu();
+      return;
+    }
+    if (hostReturn) {
+      el.surrenderTitle.textContent = 'Kembali ke Lobi Room?';
+      el.surrenderDesc.textContent =
+        'Permainan yang sedang berjalan akan dihentikan dan semua pemain otomatis kembali ke lobi room (tanpa perlu membuat room baru).';
+      if (el.surrenderConfirmBtn) el.surrenderConfirmBtn.textContent = 'Ya, Kembali ke Lobi';
+      el.surrenderModal.hidden = false;
       return;
     }
     el.surrenderTitle.textContent = 'Keluar dari Catur Kayu?';
@@ -5772,8 +5847,21 @@ function openSurrenderModal(target = 'memory') {
   }
 
   if (target === 'ludo_exit') {
+    const hostReturn = isOnlineHostExit('ludo_exit');
     if (!ludoModule?.isGamePlaying()) {
+      if (hostReturn) {
+        ludoModule?.returnToLobby?.().catch((err) => showAlert(err.message));
+        return;
+      }
       ludoModule?.exitToMenu();
+      return;
+    }
+    if (hostReturn) {
+      el.surrenderTitle.textContent = 'Kembali ke Lobi Room?';
+      el.surrenderDesc.textContent =
+        'Permainan yang sedang berjalan akan dihentikan dan semua pemain otomatis kembali ke lobi room (tanpa perlu membuat room baru).';
+      if (el.surrenderConfirmBtn) el.surrenderConfirmBtn.textContent = 'Ya, Kembali ke Lobi';
+      el.surrenderModal.hidden = false;
       return;
     }
     el.surrenderTitle.textContent = 'Keluar dari Ludo Kayu?';
@@ -5807,8 +5895,21 @@ function openSurrenderModal(target = 'memory') {
   }
 
   if (target === 'snakes_exit') {
+    const hostReturn = isOnlineHostExit('snakes_exit');
     if (!snakesModule?.isGamePlaying()) {
+      if (hostReturn) {
+        snakesModule?.returnToLobby?.().catch((err) => showAlert(err.message));
+        return;
+      }
       snakesModule?.exitToMenu();
+      return;
+    }
+    if (hostReturn) {
+      el.surrenderTitle.textContent = 'Kembali ke Lobi Room?';
+      el.surrenderDesc.textContent =
+        'Permainan yang sedang berjalan akan dihentikan dan semua pemain otomatis kembali ke lobi room (tanpa perlu membuat room baru).';
+      if (el.surrenderConfirmBtn) el.surrenderConfirmBtn.textContent = 'Ya, Kembali ke Lobi';
+      el.surrenderModal.hidden = false;
       return;
     }
     el.surrenderTitle.textContent = 'Keluar dari Ular Tangga?';
@@ -6318,10 +6419,22 @@ function init() {
   const syncViewportMetrics = () => {
     if (document.body.classList.contains('is-keyboard-typing')) return;
     const vv = window.visualViewport;
-    const h = Math.round(vv?.height || window.innerHeight || 0);
-    const w = Math.round(vv?.width || window.innerWidth || 0);
+    const isFullscreen = Boolean(document.fullscreenElement);
+    const heightCandidates = [vv?.height, window.innerHeight];
+    const widthCandidates = [vv?.width, window.innerWidth];
+    if (isFullscreen) {
+      heightCandidates.push(document.documentElement.clientHeight);
+      widthCandidates.push(document.documentElement.clientWidth);
+    }
+    const validHeights = heightCandidates.filter((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
+    const validWidths = widthCandidates.filter((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
+    const h = validHeights.length > 0 ? Math.round(Math.min(...validHeights)) : 0;
+    const w = validWidths.length > 0 ? Math.round(Math.min(...validWidths)) : 0;
     if (h > 0) document.documentElement.style.setProperty('--app-vh', `${h}px`);
     if (w > 0) document.documentElement.style.setProperty('--app-vw', `${w}px`);
+    if (el.appShell.classList.contains('is-playing') && (window.scrollY !== 0 || window.scrollX !== 0)) {
+      window.scrollTo(0, 0);
+    }
   };
 
   const scheduleSettledPlayCanvasResize = () => {
@@ -6330,7 +6443,7 @@ function init() {
     syncViewportMetrics();
     syncPlayOrientation();
     syncActivePlayCanvasSize();
-    [70, 210, 440, 780, 1150].forEach((delay) => {
+    [70, 210, 440, 780, 1150, 1600].forEach((delay) => {
       settledResizeTimers.push(
         setTimeout(() => {
           syncViewportMetrics();
@@ -7097,9 +7210,17 @@ function init() {
   });
 
   el.lobbyLeaveBtn.addEventListener('click', returnToMemorySetup);
-  el.playMenuBtn.addEventListener('click', returnToMemorySetup);
-  el.resultMenuBtn.addEventListener('click', () => {
+  el.playMenuBtn.addEventListener('click', () => openSurrenderModal('memory_exit'));
+  el.resultMenuBtn.addEventListener('click', async () => {
     if (appState.activeMode === 'online' && appState.room) {
+      if (appState.playerIndex === 0) {
+        try {
+          await onlineClient.returnToLobby();
+        } catch (err) {
+          showAlert(err.message);
+        }
+        return;
+      }
       appState.memLobbyOverride = true;
       el.resultModal.hidden = true;
       setView('lobby');
@@ -7145,11 +7266,27 @@ function init() {
       return;
     }
     if (appState.surrenderTarget === 'uno_exit') {
-      await returnToUnoSetup();
+      if (isOnlineHostExit('uno_exit')) {
+        try {
+          await unoOnlineClient.returnToLobby();
+        } catch (err) {
+          showAlert(err.message);
+        }
+      } else {
+        await returnToUnoSetup();
+      }
       return;
     }
     if (appState.surrenderTarget === 'memory_exit') {
-      await returnToMemorySetup();
+      if (isOnlineHostExit('memory_exit')) {
+        try {
+          await onlineClient.returnToLobby();
+        } catch (err) {
+          showAlert(err.message);
+        }
+      } else {
+        await returnToMemorySetup();
+      }
       return;
     }
     if (appState.surrenderTarget === 'seq_exit') {
@@ -7163,11 +7300,27 @@ function init() {
       return;
     }
     if (appState.surrenderTarget === 'catur_exit') {
-      await caturModule?.exitToMenu?.();
+      if (isOnlineHostExit('catur_exit')) {
+        try {
+          await caturModule?.returnToLobby?.();
+        } catch (err) {
+          showAlert(err.message);
+        }
+      } else {
+        await caturModule?.exitToMenu?.();
+      }
       return;
     }
     if (appState.surrenderTarget === 'ludo_exit') {
-      await ludoModule?.exitToMenu?.();
+      if (isOnlineHostExit('ludo_exit')) {
+        try {
+          await ludoModule?.returnToLobby?.();
+        } catch (err) {
+          showAlert(err.message);
+        }
+      } else {
+        await ludoModule?.exitToMenu?.();
+      }
       return;
     }
     if (appState.surrenderTarget === 'snakes') {
@@ -7175,7 +7328,15 @@ function init() {
       return;
     }
     if (appState.surrenderTarget === 'snakes_exit') {
-      await snakesModule?.exitToMenu?.();
+      if (isOnlineHostExit('snakes_exit')) {
+        try {
+          await snakesModule?.returnToLobby?.();
+        } catch (err) {
+          showAlert(err.message);
+        }
+      } else {
+        await snakesModule?.exitToMenu?.();
+      }
       return;
     }
     if (appState.surrenderTarget === 'uno') {
@@ -7855,9 +8016,9 @@ function init() {
     }
     const st = appState.unoState;
     const amHost = st && st.hostPlayerId === st.viewerPlayerId;
-    if (amHost && st.status === 'GAME_OVER') {
+    if (amHost) {
       try {
-        await unoOnlineClient.rematch();
+        await unoOnlineClient.returnToLobby();
       } catch (err) {
         showAlert(err.message);
       }
@@ -8378,7 +8539,12 @@ function init() {
     const cur = appState.view;
     if (cur === 'uno_play') {
       if (el.unoResultModal && !el.unoResultModal.hidden) {
-        await returnToUnoSetup({ fromPopState: true });
+        if (isOnlineHostExit('uno_exit')) {
+          keepCurrentHistoryGuard();
+          await unoOnlineClient.returnToLobby().catch((err) => showAlert(err.message));
+        } else {
+          await returnToUnoSetup({ fromPopState: true });
+        }
       } else {
         keepCurrentHistoryGuard();
         openSurrenderModal('uno_exit');
@@ -8387,7 +8553,12 @@ function init() {
     }
     if (cur === 'play') {
       if (el.resultModal && !el.resultModal.hidden) {
-        await returnToMemorySetup({ fromPopState: true });
+        if (isOnlineHostExit('memory_exit')) {
+          keepCurrentHistoryGuard();
+          await onlineClient.returnToLobby().catch((err) => showAlert(err.message));
+        } else {
+          await returnToMemorySetup({ fromPopState: true });
+        }
       } else {
         keepCurrentHistoryGuard();
         openSurrenderModal('memory_exit');
@@ -8408,7 +8579,12 @@ function init() {
     if (cur === 'catur_play') {
       const caturModal = document.getElementById('catur-result-modal');
       if (caturModal && !caturModal.hidden) {
-        await caturModule?.exitToMenu();
+        if (isOnlineHostExit('catur_exit')) {
+          keepCurrentHistoryGuard();
+          await caturModule?.returnToLobby?.().catch((err) => showAlert(err.message));
+        } else {
+          await caturModule?.exitToMenu();
+        }
       } else {
         keepCurrentHistoryGuard();
         openSurrenderModal('catur_exit');
@@ -8418,7 +8594,12 @@ function init() {
     if (cur === 'ludo_play') {
       const ludoModal = document.getElementById('ludo-result-modal');
       if (ludoModal && !ludoModal.hidden) {
-        await ludoModule?.exitToMenu();
+        if (isOnlineHostExit('ludo_exit')) {
+          keepCurrentHistoryGuard();
+          await ludoModule?.returnToLobby?.().catch((err) => showAlert(err.message));
+        } else {
+          await ludoModule?.exitToMenu();
+        }
       } else {
         keepCurrentHistoryGuard();
         openSurrenderModal('ludo_exit');
@@ -8428,7 +8609,12 @@ function init() {
     if (cur === 'snakes_play') {
       const snakesModal = document.getElementById('snakes-result-modal');
       if (snakesModal && !snakesModal.hidden) {
-        await snakesModule?.exitToMenu();
+        if (isOnlineHostExit('snakes_exit')) {
+          keepCurrentHistoryGuard();
+          await snakesModule?.returnToLobby?.().catch((err) => showAlert(err.message));
+        } else {
+          await snakesModule?.exitToMenu();
+        }
       } else {
         keepCurrentHistoryGuard();
         openSurrenderModal('snakes_exit');

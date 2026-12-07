@@ -280,6 +280,14 @@ export async function handleCommonRoomRoutes({
     return { handled: true };
   }
 
+  if (method === 'POST' && action === 'return-to-lobby') {
+    const body = await readJsonBody(req);
+    const { playerId, playerToken } = getAuthFromRequest(req, body);
+    const room = manager.returnToLobby({ code, playerId, playerToken });
+    sendJson(res, 200, { room });
+    return { handled: true };
+  }
+
   if (method === 'POST' && action === 'chat') {
     const body = await readJsonBody(req);
     const { playerId, playerToken } = getAuthFromRequest(req, body);

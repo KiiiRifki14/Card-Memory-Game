@@ -1288,6 +1288,24 @@ impl RoomActor {
                 self.registry.update_summary(self.build_summary());
                 (Ok(()), true)
             }
+            ClientMessage::ReturnToLobby => {
+                if let Err(e) = self.require_host(player_id) {
+                    return (Err(e), true);
+                }
+                if !self.engine.is_lobby() {
+                    self.engine.on_host_reset_to_lobby(&mut self.players);
+                    for p in &mut self.players {
+                        p.ready = false;
+                        p.surrendered = false;
+                    }
+                    self.touch();
+                    self.broadcast_state();
+                    self.registry.update_summary(self.build_summary());
+                } else {
+                    self.broadcast_state();
+                }
+                (Ok(()), true)
+            }
             ClientMessage::LeaveRoom => {
                 if self.require_player(player_id).is_err() {
                     return (Ok(()), true);
@@ -1783,6 +1801,119 @@ mod tests {
             if let Some(s) = registry.get_sender(&code) {
                 let _ = s.send(RoomCommand::Shutdown).await;
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn host_return_to_lobby_resets_match_and_notifies_all_players() {
+        let cfg = AppConfig::from_env();
+        let registry = Arc::new(RoomRegistry::new(cfg));
+
+        for (game_id, lobby_key, lobby_val) in [
+            (GameId::UnoKlasik, "status", "LOBBY"),
+            (GameId::MejaMemori, "status", "waiting"),
+            (GameId::Catur, "status", "lobby"),
+            (GameId::LudoKayu, "status", "lobby"),
+            (GameId::UlarTangga, "status", "lobby"),
+        ] {
+            let (tx_host, mut rx_host) = mpsc::channel(32);
+            let host = spawn_room_actor(
+                registry.clone(),
+                game_id,
+                Some("HostOne"),
+                Visibility::Public,
+                2,
+                json!({}),
+                100,
+                tx_host,
+                "192.0.2.50",
+            )
+            .unwrap();
+            let sender = registry.get_sender(&host.code).unwrap();
+
+            let (tx_p2, mut rx_p2) = mpsc::channel(32);
+            let (rep_p2, rx_p2_join) = oneshot::channel();
+            sender
+                .send(RoomCommand::Join {
+                    conn_id: 101,
+                    outbound: tx_p2,
+                    guest_name: Some("GuestTwo".to_string()),
+                    player_id: None,
+                    player_token: None,
+                    expected_game_id: Some(game_id),
+                    via_directory: false,
+                    reply: rep_p2,
+                })
+                .await
+                .unwrap();
+            let (p2_id, _p2_tok, _, _) = rx_p2_join.await.unwrap().unwrap();
+
+            if game_id != GameId::MejaMemori {
+                let (rep_rdy, rx_rdy) = oneshot::channel();
+                sender
+                    .send(RoomCommand::PlayerAction {
+                        player_id: p2_id.clone(),
+                        msg: ClientMessage::SetReady { ready: Some(true) },
+                        reply: rep_rdy,
+                    })
+                    .await
+                    .unwrap();
+                rx_rdy.await.unwrap().unwrap();
+            }
+
+            let (rep_st, rx_st) = oneshot::channel();
+            sender
+                .send(RoomCommand::PlayerAction {
+                    player_id: host.player_id.clone(),
+                    msg: ClientMessage::StartGame { config: json!({}) },
+                    reply: rep_st,
+                })
+                .await
+                .unwrap();
+            rx_st.await.unwrap().unwrap();
+
+            // Guest cannot return room to lobby
+            let (rep_deny, rx_deny) = oneshot::channel();
+            sender
+                .send(RoomCommand::PlayerAction {
+                    player_id: p2_id.clone(),
+                    msg: ClientMessage::ReturnToLobby,
+                    reply: rep_deny,
+                })
+                .await
+                .unwrap();
+            let err = rx_deny.await.unwrap().unwrap_err();
+            assert_eq!(err.2, 403);
+
+            // Drain prior outbound messages
+            while rx_host.try_recv().is_ok() {}
+            while rx_p2.try_recv().is_ok() {}
+
+            // Host returns everyone to lobby
+            let (rep_ret, rx_ret) = oneshot::channel();
+            sender
+                .send(RoomCommand::PlayerAction {
+                    player_id: host.player_id.clone(),
+                    msg: ClientMessage::ReturnToLobby,
+                    reply: rep_ret,
+                })
+                .await
+                .unwrap();
+            rx_ret.await.unwrap().unwrap();
+
+            let host_msg = rx_host.recv().await.expect("host should receive RoomState");
+            let guest_msg = rx_p2.recv().await.expect("guest should receive RoomState");
+            for msg in [host_msg, guest_msg] {
+                match msg {
+                    ServerMessage::RoomState(snap) => {
+                        assert_eq!(snap[lobby_key], json!(lobby_val));
+                        assert_eq!(snap["players"].as_array().unwrap().len(), 2);
+                    }
+                    other => panic!("unexpected msg: {other:?}"),
+                }
+            }
+
+            let _ = sender.send(RoomCommand::Shutdown).await;
         }
     }
 }

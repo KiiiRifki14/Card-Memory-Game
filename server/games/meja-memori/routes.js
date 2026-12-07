@@ -275,6 +275,16 @@ export async function handleMejaMemoriRoutes({
     return true;
   }
 
+  if (method === 'POST' && action === 'return-to-lobby') {
+    const body = await readJsonBody(req);
+    const room = roomManager.returnToLobby({
+      code,
+      playerId: body.playerId
+    });
+    sendJson(res, 200, { room });
+    return true;
+  }
+
   if (method === 'POST' && action === 'leave') {
     const body = await readJsonBody(req);
     const result = roomManager.leaveRoom({

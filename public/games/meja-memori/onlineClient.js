@@ -409,6 +409,22 @@ export class OnlineClient {
     });
   }
 
+  async returnToLobby() {
+    if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('ReturnToLobby', undefined, 'RoomState');
+      return payload;
+    }
+    const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/return-to-lobby`, {
+      method: 'POST',
+      body: JSON.stringify({ playerId: this.playerId })
+    });
+    if (data.room) {
+      this.onRoomState?.(data.room, this.playerIndex);
+    }
+    return data.room;
+  }
+
   async leaveRoom() {
     const code = this.code;
     const playerId = this.playerId;

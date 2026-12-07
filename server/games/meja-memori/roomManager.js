@@ -1369,6 +1369,53 @@ export class RoomManager {
     return this.serializeRoom(room, playerIndex);
   }
 
+  returnToLobby({ code, playerId } = {}) {
+    const room = this._getRoom(code);
+    const playerIndex = this._requirePlayer(room, playerId);
+    if (playerIndex !== 0) {
+      throw new RoomError('Hanya host yang dapat mengembalikan semua pemain ke lobi.', 403);
+    }
+
+    if (room.status === 'waiting') {
+      return this.serializeRoom(room, 0);
+    }
+
+    this._clearRoomTimers(room);
+    room.status = 'waiting';
+    room.peekEndsAt = null;
+    room.peekDurationMs = 0;
+    room.nextTurnPenaltySec = 0;
+    room.deck = [];
+    room.openIndices = [];
+    room.resolving = false;
+    room.streak = 0;
+    room.currentTurn = 0;
+    room.startingPlayer = 0;
+    room.winner = null;
+    room.winners = [];
+    room.endedBySurrender = false;
+    room.round = 0;
+    for (const p of room.players) {
+      p.score = 0;
+      p.pairs = 0;
+      p.maxStreak = 0;
+      p.rematchReady = false;
+      p.surrendered = false;
+      p.waitingNextRound = false;
+      p.skills = [];
+      p.buffs = { doublePoints: false, shield: false };
+    }
+    room.updatedAt = Date.now();
+    room.lastEvent = {
+      id: this._nextEventId(room),
+      type: 'host_return_lobby',
+      message: 'Host mengembalikan semua pemain ke lobi room.'
+    };
+
+    this._broadcast(room);
+    return this.serializeRoom(room, 0);
+  }
+
   leaveRoom({ code, playerId } = {}) {
     const normalized = normalizeCode(code);
     const room = this.rooms.get(normalized);

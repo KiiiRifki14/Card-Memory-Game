@@ -473,6 +473,21 @@ export class BoardOnlineClientBase {
     return res.room;
   }
 
+  async returnToLobby() {
+    if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      const { payload } = await this.ws.request('ReturnToLobby', undefined, 'RoomState');
+      return payload;
+    }
+    const res = await this._request(`${this.apiPrefix}/${encodeURIComponent(this.code)}/return-to-lobby`, {
+      method: 'POST',
+      body: { playerId: this.playerId }
+    });
+    this._applyRoom(res.room);
+    return res.room;
+  }
+
   async connectEvents() {
     if (await this._useWs()) {
       this._bindWsListeners();

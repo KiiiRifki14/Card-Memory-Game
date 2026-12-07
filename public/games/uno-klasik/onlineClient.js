@@ -798,6 +798,21 @@ export class UnoOnlineClient {
     return data.room;
   }
 
+  async returnToLobby() {
+    if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      const { payload } = await this.ws.request('ReturnToLobby', undefined, 'RoomState');
+      return payload;
+    }
+
+    const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/return-to-lobby`, {
+      method: 'POST',
+      body: { playerId: this.playerId }
+    });
+    if (data.room) this._applyRoom(data.room);
+    return data.room;
+  }
+
   async listRooms() {
     if (await this._useWs()) {
       this._bindWsListeners();

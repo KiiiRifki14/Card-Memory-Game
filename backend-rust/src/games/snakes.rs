@@ -923,6 +923,7 @@ impl GameEngine for UlarTanggaEngine {
         self.room_status = "lobby".to_string();
         self.match_state = None;
         self.deadline = None;
+        players.retain(|p| !p.is_bot);
         for p in players.iter_mut() {
             p.surrendered = false;
             p.ready = false;

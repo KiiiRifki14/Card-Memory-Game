@@ -148,6 +148,7 @@ pub enum ClientMessage {
         data: Option<Value>,
     },
     Surrender,
+    ReturnToLobby,
     LeaveRoom,
 
     // --- Meja Memori ---

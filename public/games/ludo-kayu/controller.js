@@ -5,7 +5,7 @@ import {
 } from './domain.js';
 import { chooseLudoBotToken } from './bot.js';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
-import { LudoOnlineClient } from './onlineClient.js';
+import { LudoOnlineClient } from './onlineClient.js?v=50';
 
 export function initLudoModule(ctx) {
   const { sound, setView, navigateWithTransition, showAlert, sanitizeName, syncRoomChatUI, openRulesModal } = ctx;
@@ -213,9 +213,16 @@ export function initLudoModule(ctx) {
       localState.room = room;
       syncRoomChatUI();
       if (room.status === 'lobby') {
+        const wasInPlay = Boolean(localState.game);
+        stopTimers();
         localState.game = null;
+        localState.lastResolutionRevision = -1;
+        if (els.resultModal) els.resultModal.hidden = true;
         renderOnlineLobby(room);
         setView('ludo_lobby');
+        if (wasInPlay) {
+          showAlert('Host mengembalikan semua pemain ke lobi room.', 'info', 3200);
+        }
         return;
       }
       if (room.game) {
@@ -302,7 +309,9 @@ export function initLudoModule(ctx) {
       for (const r of rooms) {
         const card = document.createElement('div');
         card.className = 'server-room-card';
-        const isFull = r.playerCount >= r.maxPlayers || r.status !== 'lobby';
+        const isLobby = r.status === 'lobby';
+        const isFull = r.playerCount >= r.maxPlayers;
+        const isDisabled = isFull || !isLobby;
 
         const main = document.createElement('div');
         main.className = 'server-room-main';
@@ -319,8 +328,8 @@ export function initLudoModule(ctx) {
         visBadge.className = `srv-badge ${r.visibility === 'private' ? 'is-private' : 'is-public'}`;
         visBadge.textContent = r.visibility === 'private' ? 'Privat' : 'Publik';
         const statusBadge = document.createElement('span');
-        statusBadge.className = `srv-badge ${r.status === 'lobby' ? 'is-lobby' : 'is-playing'}`;
-        statusBadge.textContent = r.status === 'lobby' ? 'Menunggu' : 'Berlangsung';
+        statusBadge.className = `srv-badge ${isLobby ? 'is-lobby' : r.status === 'finished' ? 'is-ended' : 'is-playing'}`;
+        statusBadge.textContent = isLobby ? 'Menunggu' : r.status === 'finished' ? 'Selesai' : 'Berlangsung';
         top.append(codeEl, hostEl, visBadge, statusBadge);
 
         const meta = document.createElement('div');
@@ -330,9 +339,17 @@ export function initLudoModule(ctx) {
 
         const actionBtn = document.createElement('button');
         actionBtn.type = 'button';
-        actionBtn.className = `btn ${r.visibility === 'private' ? 'btn-brass' : 'btn-forest'} btn-compact server-room-action`;
-        actionBtn.disabled = isFull;
-        actionBtn.textContent = isFull ? 'Penuh' : r.visibility === 'private' ? 'Minta ACC' : 'Gabung';
+        actionBtn.className = isDisabled
+          ? 'btn btn-linen-outline btn-compact server-room-action'
+          : `btn ${r.visibility === 'private' ? 'btn-brass' : 'btn-forest'} btn-compact server-room-action`;
+        actionBtn.disabled = isDisabled;
+        actionBtn.textContent = isFull
+          ? 'Penuh'
+          : !isLobby
+            ? (r.status === 'finished' ? 'Selesai' : 'Sedang Main')
+            : r.visibility === 'private'
+              ? 'Minta ACC'
+              : 'Gabung';
         actionBtn.addEventListener('click', () => handleDirectoryJoin(r));
 
         card.append(main, actionBtn);
@@ -840,6 +857,10 @@ export function initLudoModule(ctx) {
         return `<div class="result-rank-row"><strong>${rankText} · ${p.name}</strong><span>Makan: ${p.captures} · Angka 6: ${p.sixesRolled}</span></div>`;
       })
       .join('');
+    if (els.resultMenuBtn) {
+      els.resultMenuBtn.textContent =
+        localState.activeMode === 'online' && localState.room?.isHost ? 'Kembali ke Lobi' : 'Menu Utama';
+    }
     els.resultModal.hidden = false;
   }
 
@@ -989,6 +1010,14 @@ export function initLudoModule(ctx) {
 
   els.resultMenuBtn?.addEventListener('click', async () => {
     els.resultModal.hidden = true;
+    if (localState.activeMode === 'online' && localState.room?.isHost) {
+      try {
+        await onlineClient.returnToLobby();
+      } catch (err) {
+        showAlert(err.message);
+      }
+      return;
+    }
     stopTimers();
     clearLocalSnapshot();
     localState.game = null;
@@ -1015,6 +1044,13 @@ export function initLudoModule(ctx) {
     },
     isGamePlaying() {
       return localState.game && localState.game.phase !== 'GAME_OVER';
+    },
+    isOnlineHost() {
+      return localState.activeMode === 'online' && Boolean(localState.room?.isHost);
+    },
+    async returnToLobby() {
+      if (localState.activeMode !== 'online' || !localState.room?.isHost) return;
+      await onlineClient.returnToLobby();
     },
     persistLocalSnapshot,
     clearLocalSnapshot,

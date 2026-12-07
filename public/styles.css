@@ -120,13 +120,24 @@ body {
 }
 
 html:has(body.is-viewport-locked) {
+  height: 100%;
+  overflow: hidden;
   overscroll-behavior: none;
 }
 
 body.is-viewport-locked {
-  height: 100dvh;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+body.is-viewport-locked ins.adsbygoogle,
+body.is-viewport-locked .google-auto-placed {
+  display: none !important;
 }
 
 button,
@@ -171,11 +182,20 @@ input:disabled {
 }
 
 .app-shell.is-playing {
-  height: var(--app-vh, 100dvh);
+  height: min(var(--app-vh, 100dvh), 100%);
+  min-height: 0 !important;
+  max-height: 100%;
   overflow: hidden;
   background-color: var(--wood-deep);
   padding: 6px 10px 8px;
   gap: 6px;
+}
+
+.app-shell.is-playing:not(.is-force-landscape) {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  z-index: 50;
 }
 
 /* =====================================================
@@ -8593,10 +8613,10 @@ html.js-reveal-ready [data-reveal].is-visible {
 .app-shell.is-playing.is-force-landscape {
   position: fixed;
   top: 0;
-  left: 100vw;
+  left: var(--app-vw, 100vw);
   width: var(--app-vh, 100dvh);
   height: var(--app-vw, 100vw);
-  min-height: 0;
+  min-height: 0 !important;
   max-width: none;
   max-height: none;
   transform: rotate(90deg);
@@ -8608,7 +8628,9 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .app-shell.is-playing.is-mobile-landscape-play {
-  height: var(--app-vh, 100dvh);
+  height: min(var(--app-vh, 100dvh), 100%);
+  min-height: 0 !important;
+  max-height: 100%;
   overflow: hidden;
   padding: 3px max(6px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
   gap: 3px;
@@ -8894,6 +8916,10 @@ html.js-reveal-ready [data-reveal].is-visible {
   max-width: min(236px, 42%);
 }
 
+.app-shell.is-playing.is-mobile-landscape-play .uno-bottom-left-hud {
+  bottom: max(8px, env(safe-area-inset-bottom));
+}
+
 .app-shell.is-playing.is-force-landscape .uno-viewer-profile,
 .app-shell.is-playing.is-mobile-landscape-play .uno-viewer-profile {
   padding: 3px 8px 3px 4px;
@@ -9013,6 +9039,10 @@ html.js-reveal-ready [data-reveal].is-visible {
   border-width: 2.5px;
 }
 
+.app-shell.is-playing.is-mobile-landscape-play .uno-call-orb {
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+
 .app-shell.is-playing.is-force-landscape .uno-call-orb::after,
 .app-shell.is-playing.is-mobile-landscape-play .uno-call-orb::after {
   top: -17px;
@@ -9030,6 +9060,10 @@ html.js-reveal-ready [data-reveal].is-visible {
   right: 12px;
   bottom: 68px;
   max-width: 152px;
+}
+
+.app-shell.is-playing.is-mobile-landscape-play .uno-floating-actions {
+  bottom: calc(68px + env(safe-area-inset-bottom));
 }
 
 .app-shell.is-playing.is-force-landscape .uno-floating-actions .uno-act-btn,
@@ -9679,6 +9713,22 @@ html.js-reveal-ready [data-reveal].is-visible {
 
 .server-room-action {
   flex-shrink: 0;
+}
+
+.server-room-card .btn-linen-outline,
+.lobby-requests-box .btn-linen-outline {
+  color: var(--ink-primary);
+  background-color: #F7EFE0;
+  border-color: rgba(114, 71, 35, 0.36);
+}
+
+.server-room-card .btn:disabled {
+  opacity: 0.78;
+  color: #5C4330;
+  background-color: #EFE5D3;
+  border-color: rgba(114, 71, 35, 0.34);
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 .lobby-requests-box {

@@ -628,6 +628,33 @@ export class BoardRoomManagerBase {
     });
   }
 
+  returnToLobby({ code, playerId, playerToken } = {}) {
+    const room = this._getRoom(code);
+    this._requireHost(room, playerId, playerToken);
+    if (room.status === 'lobby') {
+      return this.serializeForViewer(room, playerId);
+    }
+    if (room.turnTimer) {
+      this._clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
+    if (room.botTimer) {
+      this._clearTimeout(room.botTimer);
+      room.botTimer = null;
+    }
+    room.status = 'lobby';
+    room.matchState = null;
+    room.idempotencyCache.clear();
+    room.players = room.players.filter((p) => !p.isBot);
+    for (const p of room.players) {
+      p.ready = false;
+      p.surrendered = false;
+    }
+    this._touch(room);
+    this._broadcastState(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
   leaveRoom({ code, playerId, playerToken }) {
     const room = this._getRoom(code);
     this._requireAuth(room, playerId, playerToken);

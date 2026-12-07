@@ -1181,6 +1181,31 @@ export class UnoRoomManager {
     return this.serializeForViewer(room, playerId);
   }
 
+  returnToLobby({ code, playerId, playerToken } = {}) {
+    const room = this._getRoom(code);
+    this._requireHost(room, playerId, playerToken);
+
+    if (room.state.status === 'LOBBY') {
+      return this.serializeForViewer(room, playerId);
+    }
+
+    this._clearRoomTimers(room);
+    room.botWins = room.botWins || new Map();
+    for (const p of room.state.players) {
+      if (p.isBot && p.name) {
+        room.botWins.set(p.name, p.wins || 0);
+      }
+    }
+    room.state.players = room.state.players.filter((p) => !p.isBot && room.tokens.has(p.id));
+    resetMatchToLobby(room.state);
+    for (const p of room.state.players) {
+      if ('ready' in p) p.ready = false;
+    }
+    room.updatedAt = Date.now();
+    this._broadcast(room);
+    return this.serializeForViewer(room, playerId);
+  }
+
   surrender({ code, playerId, playerToken } = {}) {
     const room = this._getRoom(code);
     this._requireAuth(room, playerId, playerToken);
