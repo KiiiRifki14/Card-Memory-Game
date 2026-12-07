@@ -528,11 +528,11 @@ export class SequenceCanvasGame {
       ? snapshot.players.map((p, i) => ({
           name: p.name || `Pemain ${i + 1}`,
           score: Number(p.score) || 0,
-          streak: Number(p.streak) || 0,
-          bestLevel: Number(p.bestLevel) || 0,
+          cleared: Number(p.cleared) || 0,
+          lives: typeof p.lives === 'number' ? p.lives : this.mode === 'solo' ? 1 : 2,
           surrendered: Boolean(p.surrendered)
         }))
-      : [{ name: 'Anda', score: 0, streak: 0, bestLevel: 0, surrendered: false }];
+      : [{ name: 'Anda', score: 0, cleared: 0, lives: 1, surrendered: false }];
     this.currentTurn = Math.max(0, Math.min(this.players.length - 1, Number(snapshot.currentTurn) || 0));
     this.sequence = snapshot.sequence.map((n) => Number(n) || 0);
     this.inputIndex = 0;

@@ -140,6 +140,13 @@ pub enum ClientMessage {
     SendEmote {
         emote_id: String,
     },
+    #[serde(rename_all = "camelCase")]
+    VoiceSignal {
+        kind: String,
+        to_peer: Option<String>,
+        #[serde(default)]
+        data: Option<Value>,
+    },
     Surrender,
     LeaveRoom,
 
@@ -279,6 +286,7 @@ pub enum ServerMessage {
     RoomState(Value),
     ChatMessage(ChatMessageDto),
     EmoteCast(EmotePayload),
+    VoiceSignal(VoiceSignalPayload),
     #[serde(rename_all = "camelCase")]
     Kicked {
         code: String,
@@ -340,6 +348,18 @@ pub struct EmotePayload {
     pub player_id: String,
     pub player_name: String,
     pub emote_id: String,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceSignalPayload {
+    pub kind: String,
+    pub from_peer: String,
+    pub from_name: String,
+    pub from_seat: isize,
+    pub to_peer: Option<String>,
+    pub data: Option<Value>,
     pub at: u64,
 }
 

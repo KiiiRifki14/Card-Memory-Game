@@ -32,6 +32,7 @@ import {
   markPlayerChatJoined,
   serializeRoomChat
 } from '../../shared/roomChat.js';
+import { dispatchRoomVoiceSignal } from '../../shared/roomVoice.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ALLOWED_EMOTE_IDS = new Set([
@@ -1528,6 +1529,22 @@ export class UnoRoomManager {
       text: message,
       createError: (msg, status) =>
         new UnoRuleError(msg, status, status === 429 ? 'CHAT_THROTTLED' : 'INVALID_CHAT')
+    });
+  }
+
+  sendVoiceSignal({ code, playerId, playerToken, kind, toPeer, data } = {}) {
+    const room = this._getRoom(code);
+    const idx = this._requireAuth(room, playerId, playerToken);
+    const player = room.state.players[idx];
+    return dispatchRoomVoiceSignal({
+      room,
+      playerId,
+      senderName: player?.name || `Pemain ${idx + 1}`,
+      senderSeat: idx,
+      kind,
+      toPeer,
+      data,
+      createError: (msg, status) => new UnoRuleError(msg, status, 'INVALID_VOICE')
     });
   }
 

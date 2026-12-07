@@ -296,6 +296,19 @@ export async function handleMejaMemoriRoutes({
     return true;
   }
 
+  if (method === 'POST' && action === 'voice') {
+    const body = await readJsonBody(req);
+    const result = roomManager.sendVoiceSignal({
+      code,
+      playerId: body.playerId,
+      kind: body.kind,
+      toPeer: body.toPeer,
+      data: body.data
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
   if (method === 'GET' && action === '') {
     const playerId = url.searchParams.get('playerId') || '';
     const room = roomManager.getRoomState({ code, playerId });

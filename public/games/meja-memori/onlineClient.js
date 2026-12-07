@@ -25,11 +25,12 @@ async function apiJson(url, options = {}) {
 }
 
 export class OnlineClient {
-  constructor({ onRoomState, onConnectionChange, onError, onChat } = {}) {
+  constructor({ onRoomState, onConnectionChange, onError, onChat, onVoice } = {}) {
     this.onRoomState = onRoomState;
     this.onConnectionChange = onConnectionChange;
     this.onError = onError;
     this.onChat = onChat;
+    this.onVoice = onVoice;
 
     this.code = null;
     this.playerId = null;
@@ -64,6 +65,9 @@ export class OnlineClient {
     this._onWsChat = (payload) => {
       if (this.code) this.onChat?.(payload);
     };
+    this._onWsVoice = (payload) => {
+      if (this.code) this.onVoice?.(payload);
+    };
     this._onWsConn = (status) => {
       if (this.code) this.onConnectionChange?.(status);
     };
@@ -88,6 +92,7 @@ export class OnlineClient {
     this.ws.on('RoomState', this._onWsState);
     this.ws.on('RoomJoined', this._onWsJoined);
     this.ws.on('ChatMessage', this._onWsChat);
+    this.ws.on('VoiceSignal', this._onWsVoice);
     this.ws.on('connection', this._onWsConn);
     this.ws.on('Error', this._onWsError);
   }
@@ -98,6 +103,7 @@ export class OnlineClient {
     this.ws.off('RoomState', this._onWsState);
     this.ws.off('RoomJoined', this._onWsJoined);
     this.ws.off('ChatMessage', this._onWsChat);
+    this.ws.off('VoiceSignal', this._onWsVoice);
     this.ws.off('connection', this._onWsConn);
     this.ws.off('Error', this._onWsError);
   }
@@ -390,6 +396,19 @@ export class OnlineClient {
     });
   }
 
+  async sendVoiceSignal({ kind, toPeer = null, data = null } = {}) {
+    if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      this.ws.emit('VoiceSignal', { kind, toPeer, data });
+      return { ok: true };
+    }
+    return apiJson(`/api/rooms/${encodeURIComponent(this.code)}/voice`, {
+      method: 'POST',
+      body: JSON.stringify({ playerId: this.playerId, kind, toPeer, data })
+    });
+  }
+
   async leaveRoom() {
     const code = this.code;
     const playerId = this.playerId;
@@ -451,6 +470,15 @@ export class OnlineClient {
         this.onChat?.(payload);
       } catch {
         // Ignore malformed chat payload
+      }
+    });
+
+    es.addEventListener('voice', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        this.onVoice?.(payload);
+      } catch {
+        // Ignore malformed voice payload
       }
     });
 

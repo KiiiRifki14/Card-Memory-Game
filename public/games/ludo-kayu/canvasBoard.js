@@ -147,12 +147,16 @@ export class LudoCanvasBoard {
       return FINISH_CELLS[player.color];
     };
 
-    const cells = [cellFor(fromProgress), ...stepPath.map(cellFor)];
+    const cells = [cellFor(fromProgress), ...stepPath.map(cellFor)].filter(Boolean);
+    if (cells.length < 2) {
+      onComplete?.();
+      return;
+    }
     this.animatingMove = {
       tokenId,
       color: player.color,
       cells,
-      startMs: performance.now(),
+      startMs: null,
       stepMs: 130,
       lastStepSpoken: -1,
       capturedTokens: capturedTokens || [],
@@ -272,19 +276,20 @@ export class LudoCanvasBoard {
       this.rafId = null;
       return;
     }
+    this.rafId = requestAnimationFrame((t) => this._loop(t));
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
     this._update(dt, now);
     this._render(now);
-    this.rafId = requestAnimationFrame((t) => this._loop(t));
   }
 
   _update(dt, now) {
     if (this.animatingMove) {
       const a = this.animatingMove;
+      if (a.startMs === null) a.startMs = now;
       const totalSegments = a.cells.length - 1;
-      const elapsed = now - a.startMs;
-      const segIdx = Math.floor(elapsed / a.stepMs);
+      const elapsed = Math.max(0, now - a.startMs);
+      const segIdx = Math.max(0, Math.floor(elapsed / a.stepMs));
       if (segIdx > a.lastStepSpoken && segIdx < totalSegments) {
         a.lastStepSpoken = segIdx;
         a.onStepTick?.(segIdx);
@@ -635,16 +640,21 @@ export class LudoCanvasBoard {
     // Animating token hopping step-by-step with parabolic arc
     if (this.animatingMove) {
       const a = this.animatingMove;
-      const elapsed = now - a.startMs;
+      const startMs = a.startMs === null ? now : a.startMs;
+      const elapsed = Math.max(0, now - startMs);
       const segFloat = elapsed / a.stepMs;
-      const segIdx = Math.min(a.cells.length - 2, Math.floor(segFloat));
+      const segIdx = Math.max(0, Math.min(a.cells.length - 2, Math.floor(segFloat)));
       const t = clamp01(segFloat - segIdx);
-      const p0 = this._cellCenter(a.cells[segIdx]);
-      const p1 = this._cellCenter(a.cells[segIdx + 1]);
-      const x = p0.cx + (p1.cx - p0.cx) * t;
-      const y = p0.cy + (p1.cy - p0.cy) * t;
-      const hopLift = Math.sin(t * Math.PI) * c * 0.45;
-      this._drawToken(ctx, x, y, c * 0.38, a.color, { hopLift, now });
+      const c0 = a.cells[segIdx];
+      const c1 = a.cells[segIdx + 1];
+      if (c0 && c1) {
+        const p0 = this._cellCenter(c0);
+        const p1 = this._cellCenter(c1);
+        const x = p0.cx + (p1.cx - p0.cx) * t;
+        const y = p0.cy + (p1.cy - p0.cy) * t;
+        const hopLift = Math.sin(t * Math.PI) * c * 0.45;
+        this._drawToken(ctx, x, y, c * 0.38, a.color, { hopLift, now });
+      }
     }
 
     // Shockwaves & Particles

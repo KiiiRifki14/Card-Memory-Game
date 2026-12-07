@@ -4,12 +4,13 @@ const UNO_SESSION_STORAGE_KEY = 'uno-klasik-online-session';
 export const UNO_Klasik_GAME_ID = 'uno-klasik';
 
 export class UnoOnlineClient {
-  constructor({ onRoomState, onConnectionChange, onError, onEmote, onChat, onKicked } = {}) {
+  constructor({ onRoomState, onConnectionChange, onError, onEmote, onChat, onVoice, onKicked } = {}) {
     this.onRoomState = onRoomState;
     this.onConnectionChange = onConnectionChange;
     this.onError = onError;
     this.onEmote = onEmote;
     this.onChat = onChat;
+    this.onVoice = onVoice;
     this.onKicked = onKicked;
 
     this.code = null;
@@ -46,6 +47,9 @@ export class UnoOnlineClient {
     this._onWsChat = (payload) => {
       if (this.code) this.onChat?.(payload);
     };
+    this._onWsVoice = (payload) => {
+      if (this.code) this.onVoice?.(payload);
+    };
     this._onWsKicked = (payload) => {
       if (!this.code) return;
       this.disconnect();
@@ -77,6 +81,7 @@ export class UnoOnlineClient {
     this.ws.on('RoomJoined', this._onWsJoined);
     this.ws.on('EmoteCast', this._onWsEmote);
     this.ws.on('ChatMessage', this._onWsChat);
+    this.ws.on('VoiceSignal', this._onWsVoice);
     this.ws.on('Kicked', this._onWsKicked);
     this.ws.on('connection', this._onWsConn);
     this.ws.on('Error', this._onWsError);
@@ -89,6 +94,7 @@ export class UnoOnlineClient {
     this.ws.off('RoomJoined', this._onWsJoined);
     this.ws.off('EmoteCast', this._onWsEmote);
     this.ws.off('ChatMessage', this._onWsChat);
+    this.ws.off('VoiceSignal', this._onWsVoice);
     this.ws.off('Kicked', this._onWsKicked);
     this.ws.off('connection', this._onWsConn);
     this.ws.off('Error', this._onWsError);
@@ -433,6 +439,15 @@ export class UnoOnlineClient {
       }
     });
 
+    es.addEventListener('voice', (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        this.onVoice?.(payload);
+      } catch {
+        // Ignore parse error
+      }
+    });
+
     es.addEventListener('kicked', (e) => {
       let payload = { message: 'Anda telah dikeluarkan dari room oleh Host.' };
       try {
@@ -752,6 +767,19 @@ export class UnoOnlineClient {
     return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/chat`, {
       method: 'POST',
       body: { playerId: this.playerId, message }
+    });
+  }
+
+  async sendVoiceSignal({ kind, toPeer = null, data = null } = {}) {
+    if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      this.ws.emit('VoiceSignal', { kind, toPeer, data });
+      return { ok: true };
+    }
+    return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/voice`, {
+      method: 'POST',
+      body: { playerId: this.playerId, kind, toPeer, data }
     });
   }
 

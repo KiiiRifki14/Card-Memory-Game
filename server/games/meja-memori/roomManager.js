@@ -29,6 +29,7 @@ import {
   markPlayerChatJoined,
   serializeRoomChat
 } from '../../shared/roomChat.js';
+import { dispatchRoomVoiceSignal } from '../../shared/roomVoice.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const MEJA_MEMORI_GAME_ID = 'meja-memori';
@@ -1459,6 +1460,22 @@ export class RoomManager {
       senderName: player?.name || `Pemain ${playerIndex + 1}`,
       senderSeat: playerIndex,
       text: message,
+      createError: (msg, status) => new RoomError(msg, status)
+    });
+  }
+
+  sendVoiceSignal({ code, playerId, kind, toPeer, data } = {}) {
+    const room = this._getRoom(code);
+    const playerIndex = this._requirePlayer(room, playerId);
+    const player = room.players[playerIndex];
+    return dispatchRoomVoiceSignal({
+      room,
+      playerId,
+      senderName: player?.name || `Pemain ${playerIndex + 1}`,
+      senderSeat: playerIndex,
+      kind,
+      toPeer,
+      data,
       createError: (msg, status) => new RoomError(msg, status)
     });
   }

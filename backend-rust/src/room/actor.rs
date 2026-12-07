@@ -16,7 +16,7 @@ use crate::games::uno::UnoEngine;
 use crate::games::{GameEngine, GameError, RoomPlayerMeta};
 use crate::protocol::{
     ClientMessage, EmotePayload, GameId, JoinRequestDto, RoomPublicInfo, RoomSummary,
-    ServerMessage, Visibility,
+    ServerMessage, Visibility, VoiceSignalPayload,
 };
 use crate::room::registry::{sanitize_name, timing_safe_eq, RoomRegistry};
 
@@ -1202,6 +1202,77 @@ impl RoomActor {
                 };
                 self.touch();
                 self.broadcast_msg(&ServerMessage::EmoteCast(payload));
+                (Ok(()), true)
+            }
+            ClientMessage::VoiceSignal { kind, to_peer, data } => {
+                let idx = match self.require_player(player_id) {
+                    Ok(i) => i,
+                    Err(e) => return (Err(e), true),
+                };
+                let clean_kind = kind.trim().to_ascii_lowercase();
+                const ALLOWED_VOICE_KINDS: &[&str] =
+                    &["join", "hello", "leave", "offer", "answer", "ice"];
+                if !ALLOWED_VOICE_KINDS.contains(&clean_kind.as_str()) {
+                    return (
+                        Err(("INVALID_VOICE", "Jenis sinyal voice tidak valid.".to_string(), 400)),
+                        true,
+                    );
+                }
+                let clean_to = to_peer
+                    .as_deref()
+                    .map(|s| s.trim().chars().take(32).collect::<String>())
+                    .filter(|s| !s.is_empty());
+                if matches!(clean_kind.as_str(), "offer" | "answer" | "ice" | "hello")
+                    && clean_to.is_none()
+                {
+                    return (
+                        Err((
+                            "INVALID_VOICE",
+                            "Target peer sinyal voice wajib diisi.".to_string(),
+                            400,
+                        )),
+                        true,
+                    );
+                }
+                if let Some(ref val) = data {
+                    if let Ok(serialized) = serde_json::to_string(val) {
+                        if serialized.len() > 12_000 {
+                            return (
+                                Err((
+                                    "INVALID_VOICE",
+                                    "Payload sinyal voice terlalu besar.".to_string(),
+                                    413,
+                                )),
+                                true,
+                            );
+                        }
+                    }
+                }
+                let from_peer = self.chat.player_tag(player_id);
+                let payload = VoiceSignalPayload {
+                    kind: clean_kind,
+                    from_peer,
+                    from_name: self.players[idx].name.clone(),
+                    from_seat: idx as isize,
+                    to_peer: clean_to.clone(),
+                    data,
+                    at: now_ms(),
+                };
+                let msg = ServerMessage::VoiceSignal(payload);
+                for (pid, seat) in &self.seats {
+                    if pid == player_id {
+                        continue;
+                    }
+                    if let Some(ref target_peer) = clean_to {
+                        if self.chat.player_tag(pid) != *target_peer {
+                            continue;
+                        }
+                    }
+                    if let Some(tx) = &seat.outbound {
+                        let _ = tx.try_send(msg.clone());
+                    }
+                }
+                self.touch();
                 (Ok(()), true)
             }
             ClientMessage::Surrender => {

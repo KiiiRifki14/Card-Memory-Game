@@ -1,11 +1,10 @@
 import {
-  COLOR_LABELS,
   LUDO_GAME_ID,
   createInitialState,
   resolveTurn
 } from './domain.js';
 import { chooseLudoBotToken } from './bot.js';
-import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=39';
+import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
 import { LudoOnlineClient } from './onlineClient.js';
 
 export function initLudoModule(ctx) {
@@ -79,8 +78,6 @@ export function initLudoModule(ctx) {
     canvas: document.getElementById('ludo-canvas'),
     podsLeft: document.getElementById('ludo-pods-left'),
     podsRight: document.getElementById('ludo-pods-right'),
-    skipAnimBtn: document.getElementById('ludo-skip-anim-btn'),
-    turnBadge: document.getElementById('ludo-turn-badge'),
     callout: document.getElementById('ludo-table-callout'),
     calloutText: document.getElementById('ludo-table-callout-text'),
     connBadge: document.getElementById('ludo-conn-badge'),
@@ -158,15 +155,20 @@ export function initLudoModule(ctx) {
       onDone?.();
       return;
     }
+    if (localState.diceRaf) {
+      cancelAnimationFrame(localState.diceRaf);
+      localState.diceRaf = null;
+    }
     localState.diceRolling = true;
     sound.playDiceRoll();
     const dctx = targetCanvas.getContext('2d');
     const size = targetCanvas.width;
-    const start = performance.now();
+    let start = null;
     const dur = 460;
 
     const frame = (now) => {
-      const t = Math.min(1, (now - start) / dur);
+      if (start === null) start = now;
+      const t = Math.max(0, Math.min(1, (now - start) / dur));
       if (t < 1) {
         const tempFace = ((Math.floor(t * 10) + finalValue) % 6) + 1;
         drawDiceCanvas(dctx, size, tempFace, {
@@ -176,6 +178,7 @@ export function initLudoModule(ctx) {
         });
         localState.diceRaf = requestAnimationFrame(frame);
       } else {
+        localState.diceRaf = null;
         localState.diceRolling = false;
         drawDiceCanvas(dctx, size, finalValue);
         sound.playDiceLand(finalValue);
@@ -204,7 +207,9 @@ export function initLudoModule(ctx) {
       showAlert(payload?.message || 'Anda dikeluarkan dari room.');
     },
     onChat: (msg) => ctx.onIncomingRoomChat?.('Ludo Kayu', onlineClient.code, msg),
+    onVoice: (payload) => ctx.onIncomingRoomVoice?.(payload),
     onRoomState: (room) => {
+      clearLocalSnapshot();
       localState.room = room;
       syncRoomChatUI();
       if (room.status === 'lobby') {
@@ -455,7 +460,81 @@ export function initLudoModule(ctx) {
     }
   }
 
+  const LUDO_LOCAL_SNAPSHOT_KEY = 'ludo-kayu-local-snapshot';
+
+  function clearLocalSnapshot() {
+    try {
+      sessionStorage.removeItem(LUDO_LOCAL_SNAPSHOT_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function persistLocalSnapshot() {
+    try {
+      const g = localState.game;
+      if (localState.activeMode === 'online' || !g || g.phase === 'GAME_OVER') {
+        clearLocalSnapshot();
+        return;
+      }
+      sessionStorage.setItem(
+        LUDO_LOCAL_SNAPSHOT_KEY,
+        JSON.stringify({
+          v: 1,
+          activeMode: localState.activeMode,
+          playerCount: localState.playerCount,
+          config: localState.config,
+          lastDiceByPlayer: localState.lastDiceByPlayer,
+          game: g
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function restoreLocalSnapshot() {
+    try {
+      const raw = sessionStorage.getItem(LUDO_LOCAL_SNAPSHOT_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.game || parsed.game.phase === 'GAME_OVER' || !Array.isArray(parsed.game.players)) {
+        clearLocalSnapshot();
+        return false;
+      }
+      stopTimers();
+      localState.activeMode = parsed.activeMode === 'local_multi' ? 'local_multi' : 'solo';
+      localState.room = null;
+      localState.playerCount = Number(parsed.playerCount) || parsed.game.players.length || 4;
+      if (parsed.config && typeof parsed.config === 'object') {
+        localState.config = { ...localState.config, ...parsed.config };
+      }
+      localState.lastDiceByPlayer = parsed.lastDiceByPlayer && typeof parsed.lastDiceByPlayer === 'object' ? parsed.lastDiceByPlayer : {};
+      localState.lastResolutionRevision = parsed.game.revision;
+      localState.game = parsed.game;
+      setView('ludo_play');
+      renderPlayHud(parsed.game);
+      if (
+        parsed.game.phase === 'SELECTING_TOKEN' &&
+        isMyLocalControl(parsed.game) &&
+        parsed.game.validTokenIds?.length === 1
+      ) {
+        clearTimeout(localState.botTimer);
+        localState.botTimer = setTimeout(() => {
+          handleTokenClick(parsed.game.validTokenIds[0]);
+        }, 320);
+      } else {
+        maybeScheduleBotTurn(parsed.game);
+      }
+      return true;
+    } catch {
+      clearLocalSnapshot();
+      return false;
+    }
+  }
+
   function startLocalGame(mode) {
+    ctx.onLocalGameStart?.();
     stopTimers();
     localState.activeMode = mode;
     localState.room = null;
@@ -498,13 +577,27 @@ export function initLudoModule(ctx) {
   function applyNewGameState(nextGame) {
     const prevRev = localState.lastResolutionRevision;
     localState.game = nextGame;
+    if (localState.activeMode !== 'online') {
+      if (nextGame.phase === 'GAME_OVER') clearLocalSnapshot();
+      else persistLocalSnapshot();
+    }
     const res = nextGame.lastResolution;
     const isFreshEvent = nextGame.revision !== prevRev && res;
     localState.lastResolutionRevision = nextGame.revision;
 
+    if (isFreshEvent) {
+      clearTimeout(localState.botTimer);
+      localState.botTimer = null;
+      if (localState.diceRaf) {
+        cancelAnimationFrame(localState.diceRaf);
+        localState.diceRaf = null;
+        localState.diceRolling = false;
+      }
+      board.animatingMove = null;
+    }
+
     const afterVisuals = () => {
       localState.isAnimating = false;
-      els.skipAnimBtn.hidden = true;
       renderPlayHud(nextGame);
 
       if (nextGame.phase === 'GAME_OVER') {
@@ -553,7 +646,6 @@ export function initLudoModule(ctx) {
 
     if (isFreshEvent && res.type === 'TOKEN_MOVED') {
       localState.isAnimating = true;
-      els.skipAnimBtn.hidden = sound.isReducedMotionPreferred();
       const mover = nextGame.players.find((p) => p.id === res.playerId);
       board.setState(nextGame, { canSelect: false });
       if (res.fromProgress === -1) sound.playTokenExitBase();
@@ -647,16 +739,6 @@ export function initLudoModule(ctx) {
     board.setState(g, { canSelect });
 
     const active = g.players[g.currentPlayerIndex];
-    const theme = LUDO_THEME_COLORS[active?.color] || LUDO_THEME_COLORS.RED;
-    els.turnBadge.textContent =
-      g.phase === 'GAME_OVER'
-        ? 'Permainan Selesai!'
-        : g.phase === 'SELECTING_TOKEN'
-          ? `Giliran ${active?.name} (${COLOR_LABELS[active?.color]}): Pilih Pion! (Dadu ${g.diceValue})`
-          : !localState.isAnimating && isMyLocalControl(g)
-            ? `Giliran ${active?.name} (${COLOR_LABELS[active?.color]}) · Klik Dadu!`
-            : `Giliran ${active?.name} (${COLOR_LABELS[active?.color]})`;
-    els.turnBadge.style.borderColor = theme.fill;
 
     const canRollNow = !localState.isAnimating && g.phase === 'WAITING_FOR_ROLL' && isMyLocalControl(g);
     if (els.podsLeft && els.podsRight) {
@@ -713,6 +795,8 @@ export function initLudoModule(ctx) {
   async function handleRollClick() {
     const g = localState.game;
     if (!g || localState.isAnimating || g.phase !== 'WAITING_FOR_ROLL' || !isMyLocalControl(g)) return;
+    clearTimeout(localState.botTimer);
+    localState.botTimer = null;
     if (localState.activeMode === 'online') {
       try {
         await onlineClient.rollDice(g.revision);
@@ -729,6 +813,8 @@ export function initLudoModule(ctx) {
   async function handleTokenClick(tokenId) {
     const g = localState.game;
     if (!g || localState.isAnimating || g.phase !== 'SELECTING_TOKEN' || !isMyLocalControl(g)) return;
+    clearTimeout(localState.botTimer);
+    localState.botTimer = null;
     if (localState.activeMode === 'online') {
       try {
         await onlineClient.moveToken(tokenId, g.revision);
@@ -896,7 +982,6 @@ export function initLudoModule(ctx) {
     }
   });
 
-  els.skipAnimBtn?.addEventListener('click', () => board.skipAnimation());
   els.rulesBtn?.addEventListener('click', () => openRulesModal('ludo'));
   els.chatBtn?.addEventListener('click', () => ctx.toggleRoomChat?.());
   els.soundBtn?.addEventListener('click', () => ctx.toggleSound?.());
@@ -905,6 +990,8 @@ export function initLudoModule(ctx) {
   els.resultMenuBtn?.addEventListener('click', async () => {
     els.resultModal.hidden = true;
     stopTimers();
+    clearLocalSnapshot();
+    localState.game = null;
     if (localState.activeMode === 'online') await onlineClient.leaveRoom();
     setView('ludo_setup');
   });
@@ -929,8 +1016,13 @@ export function initLudoModule(ctx) {
     isGamePlaying() {
       return localState.game && localState.game.phase !== 'GAME_OVER';
     },
+    persistLocalSnapshot,
+    clearLocalSnapshot,
+    restoreLocalSnapshot,
     async exitToMenu() {
       stopTimers();
+      clearLocalSnapshot();
+      localState.game = null;
       els.resultModal.hidden = true;
       if (localState.activeMode === 'online') await onlineClient.leaveRoom();
       setView('ludo_setup');
@@ -947,6 +1039,8 @@ export function initLudoModule(ctx) {
     },
     async cleanup() {
       stopTimers();
+      clearLocalSnapshot();
+      localState.game = null;
       if (onlineClient.code) await onlineClient.leaveRoom();
     }
   };

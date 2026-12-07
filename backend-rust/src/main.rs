@@ -364,7 +364,7 @@ async fn security_and_cache_headers(
     );
     headers.insert(
         HeaderName::from_static("permissions-policy"),
-        HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"),
+        HeaderValue::from_static("camera=(), microphone=(self), geolocation=(), payment=()"),
     );
     headers.insert(
         HeaderName::from_static("cross-origin-opener-policy"),

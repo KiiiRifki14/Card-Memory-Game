@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content" />
   <meta name="description" content="Meja Main — koleksi permainan meja &amp; adu otak online dan lokal: UNO Klasik, UNO No Mercy, Meja Memori, dan Urut Kilat langsung di browser tanpa instalasi." />
   <meta name="google-adsense-account" content="ca-pub-8407690253451748" />
   <title>Meja Main | Koleksi Permainan Meja &amp; Adu Otak</title>
@@ -26,7 +26,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="modulepreload" href="/js/core/app.js?v=44" />
+  <link rel="modulepreload" href="/js/core/app.js?v=49" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -42,7 +42,7 @@
     />
   </noscript>
   <script src="/js/core/fonts.js?v=1" defer></script>
-  <link rel="stylesheet" href="/styles.css?v=53" />
+  <link rel="stylesheet" href="/styles.css?v=56" />
 </head>
 <body>
   <div class="app-shell is-landing" id="app-shell">
@@ -413,12 +413,6 @@
             </div>
           </div>
 
-          <a href="#katalog-game" class="hero-scroll-cue" aria-label="Gulir ke bawah untuk melihat pilihan game">
-            <span>Geser untuk pilih meja</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M6 9l6 6 6-6" />
-            </svg>
-          </a>
           <div class="hero-ledge" aria-hidden="true"></div>
         </section>
 
@@ -2911,12 +2905,36 @@
                   aria-expanded="false"
                   aria-controls="room-chat-drawer"
                   aria-label="Buka riwayat chat room"
-                  title="Buka riwayat chat room"
+                  title="Buka riwayat chat room (Tekan T)"
                 >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 14a4 4 0 0 1-4 4H8l-5 3V6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
                   </svg>
                   <span class="chat-unread-badge" data-room-chat-badge hidden>0</span>
+                </button>
+                <button
+                  type="button"
+                  id="uno-voice-toggle-btn"
+                  class="uno-inline-log-btn btn-voice-trigger"
+                  data-room-voice-toggle
+                  aria-pressed="false"
+                  aria-label="Aktifkan mikrofon room"
+                  title="On-Mic Room (Tekan M)"
+                >
+                  <svg class="ico-mic-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
+                    <path d="M15 9.34V5a3 3 0 0 0-5.94-.6" />
+                    <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
+                    <line x1="12" y1="19" x2="12" y2="23" />
+                    <line x1="8" y1="23" x2="16" y2="23" />
+                    <line x1="2" y1="2" x2="22" y2="22" />
+                  </svg>
+                  <svg class="ico-mic-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" y1="19" x2="12" y2="23" />
+                    <line x1="8" y1="23" x2="16" y2="23" />
+                  </svg>
                 </button>
               </div>
             </div>
@@ -2924,24 +2942,25 @@
 
           <div class="uno-floating-actions">
             <div id="uno-action-bar" class="uno-action-bar" role="group" aria-label="Aksi permainan UNO">
-              <button type="button" id="uno-draw-btn" class="btn btn-wood-outline uno-act-btn">
+              <button type="button" id="uno-draw-btn" class="btn btn-wood-outline uno-act-btn" data-kbd="D" title="Ambil Kartu (Tekan D)">
                 Ambil 1 Kartu
               </button>
-              <button type="button" id="uno-play-drawn-btn" class="btn btn-brass uno-act-btn" hidden>
+              <button type="button" id="uno-play-drawn-btn" class="btn btn-brass uno-act-btn" data-kbd="P" title="Mainkan Kartu (Tekan P)" hidden>
                 Mainkan Kartu Diambil
               </button>
-              <button type="button" id="uno-keep-drawn-btn" class="btn btn-wood-outline uno-act-btn" hidden>
+              <button type="button" id="uno-keep-drawn-btn" class="btn btn-wood-outline uno-act-btn" data-kbd="K" title="Simpan / Lewat (Tekan K)" hidden>
                 Simpan (Lewat)
               </button>
-              <button type="button" id="uno-catch-btn" class="btn uno-catch-btn uno-act-btn" hidden>
+              <button type="button" id="uno-catch-btn" class="btn uno-catch-btn uno-act-btn" data-kbd="C" title="Tangkap UNO! (Tekan C)" hidden>
                 Tangkap UNO!
               </button>
             </div>
           </div>
 
-          <button type="button" id="uno-call-btn" class="uno-call-orb" disabled aria-label="Teriak UNO!">
+          <button type="button" id="uno-call-btn" class="uno-call-orb" disabled aria-label="Teriak UNO! (Tekan U)" title="Teriak UNO! (Tekan U)">
             <span class="uno-orb-gloss" aria-hidden="true"></span>
             <span class="uno-orb-text">UNO!</span>
+            <span class="kbd-hint is-orb" aria-hidden="true">U</span>
           </button>
 
           <div id="uno-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
@@ -3203,21 +3222,36 @@
             <span id="catur-turn-badge" class="play-subtitle">Giliran Putih</span>
             <span id="catur-conn-badge" class="conn-pill" hidden></span>
           </div>
-          <div class="play-actions">
-            <select id="catur-play-theme-select" class="btn btn-wood-quiet btn-compact" aria-label="Tema papan catur">
-              <option value="walnut">Walnut</option>
-              <option value="felt">Felt Hijau</option>
-              <option value="slate">Slate</option>
-            </select>
-            <button type="button" id="catur-flip-btn" class="btn btn-wood-quiet btn-compact">Putar</button>
-            <button type="button" id="catur-undo-btn" class="btn btn-wood-quiet btn-compact">Undo</button>
-            <button type="button" id="catur-offer-draw-btn" class="btn btn-wood-quiet btn-compact">Remis</button>
-            <button type="button" id="catur-resign-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
-            <button type="button" id="catur-play-chat-btn" class="btn btn-wood-quiet btn-compact" hidden>Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span></button>
-            <button type="button" id="catur-toggle-history-btn" class="btn btn-wood-quiet btn-compact" aria-expanded="false" aria-controls="catur-side-panel">Riwayat</button>
-            <button type="button" id="catur-play-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
-            <button type="button" id="catur-play-sound-btn" class="btn btn-wood-quiet btn-compact">Suara</button>
-            <button type="button" id="catur-play-exit-btn" class="btn btn-wood-quiet btn-compact">Keluar</button>
+          <div class="play-actions" id="catur-play-actions">
+            <button
+              type="button"
+              id="catur-play-menu-toggle"
+              class="btn btn-wood-quiet btn-compact play-hamburger-btn"
+              aria-expanded="false"
+              aria-controls="catur-play-menu-list"
+              aria-label="Menu permainan Catur Kayu"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7H20M4 12H20M4 17H20" />
+              </svg>
+              <span class="play-hamburger-label">Menu</span>
+            </button>
+            <div id="catur-play-menu-list" class="play-actions-list">
+              <select id="catur-play-theme-select" class="btn btn-wood-quiet btn-compact" aria-label="Tema papan catur">
+                <option value="walnut">Walnut</option>
+                <option value="felt">Felt Hijau</option>
+                <option value="slate">Slate</option>
+              </select>
+              <button type="button" id="catur-flip-btn" class="btn btn-wood-quiet btn-compact">Putar</button>
+              <button type="button" id="catur-undo-btn" class="btn btn-wood-quiet btn-compact">Undo</button>
+              <button type="button" id="catur-offer-draw-btn" class="btn btn-wood-quiet btn-compact">Remis</button>
+              <button type="button" id="catur-resign-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
+              <button type="button" id="catur-play-chat-btn" class="btn btn-wood-quiet btn-compact" hidden>Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span></button>
+              <button type="button" id="catur-toggle-history-btn" class="btn btn-wood-quiet btn-compact" aria-expanded="false" aria-controls="catur-side-panel">Riwayat</button>
+              <button type="button" id="catur-play-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
+              <button type="button" id="catur-play-sound-btn" class="btn btn-wood-quiet btn-compact">Suara</button>
+              <button type="button" id="catur-play-exit-btn" class="btn btn-wood-quiet btn-compact">Keluar</button>
+            </div>
           </div>
         </div>
 
@@ -3477,15 +3511,28 @@
         <div class="play-topbar">
           <div class="play-brand">
             <strong class="play-title">Ludo Kayu</strong>
-            <span id="ludo-turn-badge" class="play-subtitle">Giliran Merah</span>
             <span id="ludo-conn-badge" class="conn-pill" hidden></span>
           </div>
-          <div class="play-actions">
-            <button type="button" id="ludo-skip-anim-btn" class="btn btn-wood-quiet btn-compact" hidden>Lewati Animasi</button>
-            <button type="button" id="ludo-play-chat-btn" class="btn btn-wood-quiet btn-compact" hidden>Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span></button>
-            <button type="button" id="ludo-play-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
-            <button type="button" id="ludo-play-sound-btn" class="btn btn-wood-quiet btn-compact">Suara</button>
-            <button type="button" id="ludo-play-exit-btn" class="btn btn-wood-quiet btn-compact">Keluar</button>
+          <div class="play-actions" id="ludo-play-actions">
+            <button
+              type="button"
+              id="ludo-play-menu-toggle"
+              class="btn btn-wood-quiet btn-compact play-hamburger-btn"
+              aria-expanded="false"
+              aria-controls="ludo-play-menu-list"
+              aria-label="Menu permainan Ludo Kayu"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7H20M4 12H20M4 17H20" />
+              </svg>
+              <span class="play-hamburger-label">Menu</span>
+            </button>
+            <div id="ludo-play-menu-list" class="play-actions-list">
+              <button type="button" id="ludo-play-chat-btn" class="btn btn-wood-quiet btn-compact" hidden>Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span></button>
+              <button type="button" id="ludo-play-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
+              <button type="button" id="ludo-play-sound-btn" class="btn btn-wood-quiet btn-compact">Suara</button>
+              <button type="button" id="ludo-play-exit-btn" class="btn btn-wood-quiet btn-compact">Keluar</button>
+            </div>
           </div>
         </div>
 
@@ -3700,17 +3747,32 @@
             <span id="snakes-turn-badge" class="play-subtitle">Giliran Pemain 1</span>
             <span id="snakes-conn-badge" class="conn-pill" hidden></span>
           </div>
-          <div class="play-actions">
-            <label class="play-inline-toggle">
-              <input type="checkbox" id="snakes-auto-roll-toggle" />
-              <span>Auto-Roll</span>
-            </label>
-            <button type="button" id="snakes-skip-anim-btn" class="btn btn-wood-quiet btn-compact" hidden>Lewati Animasi</button>
-            <button type="button" id="snakes-resign-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
-            <button type="button" id="snakes-play-chat-btn" class="btn btn-wood-quiet btn-compact" hidden>Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span></button>
-            <button type="button" id="snakes-play-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
-            <button type="button" id="snakes-play-sound-btn" class="btn btn-wood-quiet btn-compact">Suara</button>
-            <button type="button" id="snakes-play-exit-btn" class="btn btn-wood-quiet btn-compact">Keluar</button>
+          <div class="play-actions" id="snakes-play-actions">
+            <button type="button" id="snakes-skip-anim-btn" class="btn btn-wood-quiet btn-compact play-skip-anim-btn" hidden>Lewati Animasi</button>
+            <button
+              type="button"
+              id="snakes-play-menu-toggle"
+              class="btn btn-wood-quiet btn-compact play-hamburger-btn"
+              aria-expanded="false"
+              aria-controls="snakes-play-menu-list"
+              aria-label="Menu permainan Ular Tangga"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7H20M4 12H20M4 17H20" />
+              </svg>
+              <span class="play-hamburger-label">Menu</span>
+            </button>
+            <div id="snakes-play-menu-list" class="play-actions-list">
+              <label class="play-inline-toggle">
+                <input type="checkbox" id="snakes-auto-roll-toggle" />
+                <span>Auto-Roll</span>
+              </label>
+              <button type="button" id="snakes-resign-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
+              <button type="button" id="snakes-play-chat-btn" class="btn btn-wood-quiet btn-compact" hidden>Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span></button>
+              <button type="button" id="snakes-play-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
+              <button type="button" id="snakes-play-sound-btn" class="btn btn-wood-quiet btn-compact">Suara</button>
+              <button type="button" id="snakes-play-exit-btn" class="btn btn-wood-quiet btn-compact">Keluar</button>
+            </div>
           </div>
         </div>
 
@@ -4489,7 +4551,7 @@
       aria-expanded="false"
       aria-controls="room-chat-drawer"
       aria-label="Buka Chat Room"
-      title="Chat Room"
+      title="Chat Room (Tekan T)"
       hidden
     >
       <svg class="room-chat-fab-ico" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -4508,6 +4570,20 @@
       <span class="room-chat-toast-cta">Balas</span>
     </button>
 
+    <div id="room-voice-bar" class="room-voice-bar" role="status" aria-live="polite" hidden>
+      <button
+        type="button"
+        id="room-voice-pill-btn"
+        class="room-voice-pill-btn btn-voice-trigger"
+        data-room-voice-toggle
+        aria-pressed="false"
+        title="On-Mic / Matikan Mic (Tekan M)"
+      >
+        <span class="voice-live-dot" aria-hidden="true"></span>
+        <span id="room-voice-status-text">Mic Aktif</span>
+      </button>
+    </div>
+
     <aside
       id="room-chat-drawer"
       class="room-chat-drawer"
@@ -4521,11 +4597,38 @@
           <strong id="room-chat-title">Chat Room</strong>
           <span id="room-chat-subtitle">Ruang Tunggu Online</span>
         </div>
-        <button type="button" id="room-chat-close-btn" class="room-chat-close-btn" aria-label="Tutup panel chat">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-            <path d="M18 6L6 18M6 6l12 12" />
-          </svg>
-        </button>
+        <div class="room-chat-head-actions">
+          <button
+            type="button"
+            id="room-chat-voice-btn"
+            class="room-chat-voice-btn btn-voice-trigger"
+            data-room-voice-toggle
+            aria-pressed="false"
+            aria-label="Aktifkan mikrofon room"
+            title="On-Mic Room (Tekan M)"
+          >
+            <svg class="ico-mic-off" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
+              <path d="M15 9.34V5a3 3 0 0 0-5.94-.6" />
+              <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
+              <line x1="12" y1="19" x2="12" y2="23" />
+              <line x1="8" y1="23" x2="16" y2="23" />
+              <line x1="2" y1="2" x2="22" y2="22" />
+            </svg>
+            <svg class="ico-mic-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" y1="19" x2="12" y2="23" />
+              <line x1="8" y1="23" x2="16" y2="23" />
+            </svg>
+            <span class="voice-btn-label">Mic</span>
+          </button>
+          <button type="button" id="room-chat-close-btn" class="room-chat-close-btn" aria-label="Tutup panel chat">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6L6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div id="room-chat-messages" class="room-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
@@ -4551,7 +4654,7 @@
           maxlength="200"
           placeholder="Ketik pesan ke room..."
           autocomplete="off"
-          aria-label="Ketik pesan chat room"
+          aria-label="Ketik pesan chat room (Tekan T untuk buka chat, Esc untuk tutup)"
         />
         <button type="submit" id="room-chat-send-btn" class="btn btn-brass btn-compact room-chat-send-btn">
           Kirim
@@ -4680,6 +4783,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=44"></script>
+    <script type="module" src="/js/core/app.js?v=49"></script>
 </body>
 </html>

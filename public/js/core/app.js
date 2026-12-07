@@ -1,17 +1,17 @@
 import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=37';
-import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=37';
-import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=37';
-import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=37';
+import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
+import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=38';
+import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=38';
 import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js?v=37';
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=37';
 import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=37';
-import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=37';
+import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=38';
 import { CATUR_GAME_ID } from '../../games/catur/domain.js?v=37';
-import { initCaturModule } from '../../games/catur/controller.js?v=40';
+import { initCaturModule } from '../../games/catur/controller.js?v=42';
 import { LUDO_GAME_ID } from '../../games/ludo-kayu/domain.js?v=37';
-import { initLudoModule } from '../../games/ludo-kayu/controller.js?v=42';
+import { initLudoModule } from '../../games/ludo-kayu/controller.js?v=46';
 import { SNAKES_GAME_ID } from '../../games/ular-tangga/domain.js?v=37';
-import { initUlarTanggaModule } from '../../games/ular-tangga/controller.js?v=44';
+import { initUlarTanggaModule } from '../../games/ular-tangga/controller.js?v=46';
 import {
   DEFAULT_CARD_COUNT,
   DEFAULT_MULTI_PLAYERS,
@@ -25,7 +25,8 @@ import {
 } from '../shared/rules.js?v=39';
 import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
 import { sound } from './sound.js?v=37';
-import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=38';
+import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=39';
+import { VoiceChatManager } from './voiceChat.js?v=1';
 
 let caturModule = null;
 let ludoModule = null;
@@ -565,6 +566,11 @@ const el = {
   roomChatForm: document.getElementById('room-chat-form'),
   roomChatInput: document.getElementById('room-chat-input'),
   roomChatSendBtn: document.getElementById('room-chat-send-btn'),
+  roomVoiceBar: document.getElementById('room-voice-bar'),
+  roomVoicePillBtn: document.getElementById('room-voice-pill-btn'),
+  roomVoiceStatusText: document.getElementById('room-voice-status-text'),
+  roomChatVoiceBtn: document.getElementById('room-chat-voice-btn'),
+  unoVoiceToggleBtn: document.getElementById('uno-voice-toggle-btn'),
 
   navFeedbackBtn: document.getElementById('nav-feedback-btn'),
   mobileNavFeedbackBtn: document.getElementById('mobile-nav-feedback-btn'),
@@ -583,7 +589,14 @@ const el = {
   feedbackAdminKeyInput: document.getElementById('feedback-admin-key-input'),
   feedbackAdminLoadBtn: document.getElementById('feedback-admin-load-btn'),
   feedbackOwnerStatus: document.getElementById('feedback-owner-status'),
-  feedbackOwnerList: document.getElementById('feedback-owner-list')
+  feedbackOwnerList: document.getElementById('feedback-owner-list'),
+
+  caturPlayMenuToggle: document.getElementById('catur-play-menu-toggle'),
+  caturPlayMenuList: document.getElementById('catur-play-menu-list'),
+  ludoPlayMenuToggle: document.getElementById('ludo-play-menu-toggle'),
+  ludoPlayMenuList: document.getElementById('ludo-play-menu-list'),
+  snakesPlayMenuToggle: document.getElementById('snakes-play-menu-toggle'),
+  snakesPlayMenuList: document.getElementById('snakes-play-menu-list')
 };
 
 const appState = {
@@ -818,7 +831,7 @@ function restoreMemLocalSnapshot() {
       sessionStorage.removeItem(MEM_SOLO_SNAPSHOT_KEY);
       return false;
     }
-    appState.activeMode = parsed.state.mode === 'multi' ? 'multi' : 'solo';
+    appState.activeMode = parsed.state.mode === 'solo' ? 'solo' : 'local_multi';
     appState.lastEventId = Number(parsed.state.lastEvent?.id) || 0;
     appState.playerIndex = 0;
     appState.room = null;
@@ -903,6 +916,57 @@ function restoreUnoSoloSnapshot() {
     clearUnoSoloSnapshot();
     return false;
   }
+}
+
+function clearAllLocalSnapshots() {
+  clearUnoSoloSnapshot();
+  clearMemLocalSnapshot();
+  clearSeqLocalSnapshot();
+  caturModule?.clearLocalSnapshot?.();
+  ludoModule?.clearLocalSnapshot?.();
+  snakesModule?.clearLocalSnapshot?.();
+}
+
+function flushActiveGameSnapshots() {
+  if (appState.view === 'play' && appState.activeMode !== 'online') {
+    persistMemLocalSnapshot();
+  } else if (appState.view === 'seq_play') {
+    persistSeqLocalSnapshot();
+  } else if (appState.view === 'uno_play' && appState.unoActiveMode === 'solo') {
+    persistUnoSoloSnapshot();
+  } else if (appState.view === 'catur_play') {
+    caturModule?.persistLocalSnapshot?.();
+  } else if (appState.view === 'ludo_play') {
+    ludoModule?.persistLocalSnapshot?.();
+  } else if (appState.view === 'snakes_play') {
+    snakesModule?.persistLocalSnapshot?.();
+  }
+}
+
+function hasActiveUnfinishedGame() {
+  if (appState.view === 'play') {
+    if (appState.activeMode === 'online') {
+      return Boolean(appState.room && appState.room.status !== 'finished');
+    }
+    const st = localEngine.getState();
+    return Boolean(st && st.status !== 'finished');
+  }
+  if (appState.view === 'seq_play') {
+    return Boolean(sequenceGame.getSnapshot());
+  }
+  if (appState.view === 'uno_play') {
+    return Boolean(appState.unoState && appState.unoState.status !== 'GAME_OVER');
+  }
+  if (appState.view === 'catur_play') {
+    return Boolean(caturModule?.isGamePlaying?.());
+  }
+  if (appState.view === 'ludo_play') {
+    return Boolean(ludoModule?.isGamePlaying?.());
+  }
+  if (appState.view === 'snakes_play') {
+    return Boolean(snakesModule?.isGamePlaying?.());
+  }
+  return false;
 }
 
 function sanitizeRoomCode(code) {
@@ -1965,6 +2029,65 @@ function formatChatTime(timestamp) {
   return `${hh}:${mm}`;
 }
 
+function isMobileTouchViewport() {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isCoarse = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  return vw < 980 || (isCoarse && Math.min(vw, vh) <= 540);
+}
+
+const voiceChat = new VoiceChatManager({
+  onStateChange: (state) => syncRoomVoiceUI(state),
+  onError: (msg) => showAlert(msg)
+});
+
+function syncRoomVoiceUI(state = voiceChat.getState()) {
+  const ctx = getActiveOnlineChatContext();
+  const micOn = Boolean(ctx && state.micEnabled);
+  const micBusy = Boolean(ctx && state.micBusy);
+  const localSpeaking = Boolean(micOn && state.localSpeaking);
+  const activePeers = ctx && Array.isArray(state.activePeers) ? state.activePeers : [];
+  const anySpeaking = localSpeaking || activePeers.some((p) => p.speaking);
+
+  document.querySelectorAll('[data-room-voice-toggle]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(micOn));
+    btn.classList.toggle('is-mic-on', micOn);
+    btn.classList.toggle('is-speaking', localSpeaking);
+    btn.classList.toggle('is-busy', micBusy);
+    btn.setAttribute(
+      'aria-label',
+      micOn ? 'Matikan mikrofon room' : 'Aktifkan mikrofon room'
+    );
+    const icoOff = btn.querySelector('.ico-mic-off');
+    const icoOn = btn.querySelector('.ico-mic-on');
+    if (icoOff) icoOff.hidden = micOn;
+    if (icoOn) icoOn.hidden = !micOn;
+    const lbl = btn.querySelector('.voice-btn-label');
+    if (lbl) lbl.textContent = micBusy ? '...' : micOn ? 'Mic On' : 'Mic';
+  });
+
+  if (el.roomVoiceBar && el.roomVoiceStatusText && el.roomVoicePillBtn) {
+    const showBar = Boolean(ctx && (micOn || activePeers.length > 0));
+    el.roomVoiceBar.hidden = !showBar;
+    if (showBar) {
+      el.roomVoicePillBtn.classList.toggle('is-speaking', anySpeaking);
+      const talkingNames = activePeers.filter((p) => p.speaking).map((p) => p.name);
+      const peerNames = activePeers.map((p) => p.name);
+      if (talkingNames.length > 0) {
+        el.roomVoiceStatusText.textContent = micOn
+          ? `Mic On · ${talkingNames.slice(0, 2).join(', ')}`
+          : `Bicara: ${talkingNames.slice(0, 2).join(', ')}`;
+      } else if (micOn && peerNames.length > 0) {
+        el.roomVoiceStatusText.textContent = `Mic On · ${peerNames.length + 1} aktif`;
+      } else if (micOn) {
+        el.roomVoiceStatusText.textContent = localSpeaking ? 'Mic On · Anda bicara' : 'Mic On (M)';
+      } else {
+        el.roomVoiceStatusText.textContent = `Mic Aktif: ${peerNames.slice(0, 2).join(', ')}`;
+      }
+    }
+  }
+}
+
 function getActiveOnlineChatContext() {
   if (
     (appState.view === 'lobby' || appState.view === 'play') &&
@@ -1978,7 +2101,8 @@ function getActiveOnlineChatContext() {
       code: onlineClient.code,
       playerCount: appState.room?.players?.length || 1,
       isPlayAnchor: appState.view === 'play',
-      sendChat: (text) => onlineClient.sendChat(text)
+      sendChat: (text) => onlineClient.sendChat(text),
+      sendVoice: (sig) => onlineClient.sendVoiceSignal(sig)
     };
   }
   if (
@@ -1994,7 +2118,8 @@ function getActiveOnlineChatContext() {
       playerCount: appState.unoState?.players?.length || 1,
       isPlayAnchor: appState.view === 'uno_play',
       isUnoPlayAnchor: appState.view === 'uno_play',
-      sendChat: (text) => unoOnlineClient.sendChat(text)
+      sendChat: (text) => unoOnlineClient.sendChat(text),
+      sendVoice: (sig) => unoOnlineClient.sendVoiceSignal(sig)
     };
   }
   if (
@@ -2008,7 +2133,8 @@ function getActiveOnlineChatContext() {
       code: caturModule.onlineClient.code,
       playerCount: caturModule.getOnlineRoom()?.players?.length || 1,
       isPlayAnchor: appState.view === 'catur_play',
-      sendChat: (text) => caturModule.onlineClient.sendChat(text)
+      sendChat: (text) => caturModule.onlineClient.sendChat(text),
+      sendVoice: (sig) => caturModule.onlineClient.sendVoiceSignal(sig)
     };
   }
   if (
@@ -2022,7 +2148,8 @@ function getActiveOnlineChatContext() {
       code: ludoModule.onlineClient.code,
       playerCount: ludoModule.getOnlineRoom()?.players?.length || 1,
       isPlayAnchor: appState.view === 'ludo_play',
-      sendChat: (text) => ludoModule.onlineClient.sendChat(text)
+      sendChat: (text) => ludoModule.onlineClient.sendChat(text),
+      sendVoice: (sig) => ludoModule.onlineClient.sendVoiceSignal(sig)
     };
   }
   if (
@@ -2036,7 +2163,8 @@ function getActiveOnlineChatContext() {
       code: snakesModule.onlineClient.code,
       playerCount: snakesModule.getOnlineRoom()?.players?.length || 1,
       isPlayAnchor: appState.view === 'snakes_play',
-      sendChat: (text) => snakesModule.onlineClient.sendChat(text)
+      sendChat: (text) => snakesModule.onlineClient.sendChat(text),
+      sendVoice: (sig) => snakesModule.onlineClient.sendVoiceSignal(sig)
     };
   }
   return null;
@@ -2143,6 +2271,8 @@ function resetRoomChatState() {
 
 function syncRoomChatUI() {
   const ctx = getActiveOnlineChatContext();
+  voiceChat.setRoomContext(ctx ? ctx.roomKey : null, ctx ? ctx.sendVoice : null);
+  syncRoomVoiceUI();
 
   if (el.roomChatFab) {
     el.roomChatFab.hidden = !Boolean(ctx && !ctx.isPlayAnchor);
@@ -2231,7 +2361,7 @@ function syncRoomChatUI() {
   });
 }
 
-function setRoomChatOpen(nextOpen, { focusInput = false } = {}) {
+function setRoomChatOpen(nextOpen, { focusInput = false, forceFocus = false } = {}) {
   const ctx = getActiveOnlineChatContext();
   if (nextOpen && !ctx) return;
 
@@ -2239,6 +2369,12 @@ function setRoomChatOpen(nextOpen, { focusInput = false } = {}) {
   if (roomChatState.open) {
     roomChatState.unread = 0;
     hideRoomChatToast();
+  } else {
+    el.appShell?.classList.remove('is-typing-drawer-chat');
+    el.roomChatDrawer?.classList.remove('is-typing-mode');
+    if (document.activeElement === el.roomChatInput) {
+      el.roomChatInput.blur();
+    }
   }
   syncRoomChatUI();
 
@@ -2246,7 +2382,7 @@ function setRoomChatOpen(nextOpen, { focusInput = false } = {}) {
     if (el.roomChatMessages) {
       el.roomChatMessages.scrollTop = el.roomChatMessages.scrollHeight;
     }
-    if (focusInput && el.roomChatInput && window.innerWidth >= 700) {
+    if (el.roomChatInput && (forceFocus || (focusInput && !isMobileTouchViewport()))) {
       requestAnimationFrame(() => el.roomChatInput.focus());
     }
   }
@@ -2380,11 +2516,19 @@ async function submitRoomChatText(rawText, { clearInput = false, source = 'drawe
     if (el.roomChatMessages) {
       el.roomChatMessages.scrollTop = el.roomChatMessages.scrollHeight;
     }
-    if (clearInput && window.innerWidth >= 700) {
-      if (source === 'inline' && el.unoInlineChatInput) {
-        el.unoInlineChatInput.focus();
-      } else if (source !== 'inline' && el.roomChatInput && roomChatState.open) {
-        el.roomChatInput.focus();
+    if (clearInput) {
+      if (isMobileTouchViewport()) {
+        if (source === 'inline' && document.activeElement === el.unoInlineChatInput) {
+          el.unoInlineChatInput.blur();
+        } else if (source !== 'inline' && document.activeElement === el.roomChatInput) {
+          el.roomChatInput.blur();
+        }
+      } else {
+        if (source === 'inline' && el.unoInlineChatInput) {
+          el.unoInlineChatInput.focus();
+        } else if (source !== 'inline' && el.roomChatInput && roomChatState.open) {
+          el.roomChatInput.focus();
+        }
       }
     }
   } catch (err) {
@@ -2451,6 +2595,9 @@ const onlineClient = new OnlineClient({
   },
   onChat: (msg) => {
     handleIncomingRoomChat(msg, MEJA_MEMORI_GAME_ID);
+  },
+  onVoice: (payload) => {
+    voiceChat.handleSignal(payload);
   },
   onRoomState: (room, playerIndex) => {
     appState.room = room;
@@ -2742,6 +2889,9 @@ const unoOnlineClient = new UnoOnlineClient({
   },
   onChat: (msg) => {
     handleIncomingRoomChat(msg, UNO_GAME_ID);
+  },
+  onVoice: (payload) => {
+    voiceChat.handleSignal(payload);
   },
   onKicked: (payload) => {
     if (appState.unoActiveMode !== 'online') return;
@@ -5216,6 +5366,7 @@ async function cleanupActiveSessions() {
   clearUnoBotEmoteTimer();
   closeUnoEmotePicker();
   resetUnoColorPickUI();
+  voiceChat.reset({ notifyPeers: true });
   resetRoomChatState();
   memServerBrowser.stop(true);
   unoServerBrowser.stop(true);
@@ -5230,9 +5381,7 @@ async function cleanupActiveSessions() {
     await unoOnlineClient.leaveRoom();
   }
   unoLocalRunner.stop();
-  clearUnoSoloSnapshot();
-  clearMemLocalSnapshot();
-  clearSeqLocalSnapshot();
+  clearAllLocalSnapshots();
   appState.unoLobbyOverride = false;
   appState.memLobbyOverride = false;
   appState.unoState = null;
@@ -5811,8 +5960,9 @@ function init() {
     },
     openRulesModal,
     openSurrenderModal,
-    toggleRoomChat: () => setRoomChatOpen(!roomChatState.open, { focusInput: true }),
+    toggleRoomChat: () => setRoomChatOpen(!roomChatState.open, { focusInput: !isMobileTouchViewport() }),
     toggleSound,
+    onLocalGameStart: () => clearAllLocalSnapshots(),
     onIncomingRoomChat: (gameName, code, msg) => {
       const gameIdMap = {
         'Catur Kayu': CATUR_GAME_ID,
@@ -5820,6 +5970,9 @@ function init() {
         'Ular Tangga Klasik': SNAKES_GAME_ID
       };
       handleIncomingRoomChat(msg, gameIdMap[gameName] || gameName, code);
+    },
+    onIncomingRoomVoice: (payload) => {
+      voiceChat.handleSignal(payload);
     }
   };
   caturModule = initCaturModule(sharedBoardCtx);
@@ -6198,13 +6351,26 @@ function init() {
     if (!t.closest('#view-play, #view-seq-play, #view-uno-play, #view-catur-play, #view-ludo-play, #view-snakes-play, #room-chat-drawer')) return;
     if (!isMobilePlayEnvironment()) return;
     document.body.classList.add('is-keyboard-typing');
-    el.appShell.classList.toggle('is-typing-inline-chat', t.id === 'uno-inline-chat-input');
+    const isInline = t.id === 'uno-inline-chat-input';
+    const isDrawer = t.id === 'room-chat-input' && el.appShell.classList.contains('is-playing');
+    el.appShell.classList.toggle('is-typing-inline-chat', isInline);
+    el.appShell.classList.toggle('is-typing-drawer-chat', isDrawer);
+    el.roomChatDrawer?.classList.toggle('is-typing-mode', isDrawer);
+    if (isInline || isDrawer) {
+      window.scrollTo(0, 0);
+      setTimeout(() => window.scrollTo(0, 0), 80);
+    }
   });
   document.addEventListener('focusout', () => {
     setTimeout(() => {
       if (isTextFieldTarget(document.activeElement)) return;
       document.body.classList.remove('is-keyboard-typing');
       el.appShell.classList.remove('is-typing-inline-chat');
+      el.appShell.classList.remove('is-typing-drawer-chat');
+      el.roomChatDrawer?.classList.remove('is-typing-mode');
+      if (roomChatState.open && el.roomChatMessages) {
+        el.roomChatMessages.scrollTop = el.roomChatMessages.scrollHeight;
+      }
       scheduleSettledPlayCanvasResize();
     }, 150);
   });
@@ -6401,7 +6567,10 @@ function init() {
   const playMenuPairs = [
     { toggle: el.memPlayMenuToggle, list: el.memPlayMenuList },
     { toggle: el.seqPlayMenuToggle, list: el.seqPlayMenuList },
-    { toggle: el.unoPlayMenuToggle, list: el.unoPlayMenuList }
+    { toggle: el.unoPlayMenuToggle, list: el.unoPlayMenuList },
+    { toggle: el.caturPlayMenuToggle, list: el.caturPlayMenuList },
+    { toggle: el.ludoPlayMenuToggle, list: el.ludoPlayMenuList },
+    { toggle: el.snakesPlayMenuToggle, list: el.snakesPlayMenuList }
   ].filter((p) => p.toggle && p.list);
 
   closeAllPlayMenus = function closeAllPlayMenusImpl() {
@@ -6423,6 +6592,11 @@ function init() {
     });
     list.addEventListener('click', (e) => {
       if (e.target.closest('button')) {
+        closeAllPlayMenus();
+      }
+    });
+    list.addEventListener('change', (e) => {
+      if (e.target.tagName === 'SELECT') {
         closeAllPlayMenus();
       }
     });
@@ -6796,6 +6970,7 @@ function init() {
       validatedNames.push(n);
     }
     tryEnterFullscreenLandscape();
+    clearAllLocalSnapshots();
     const mode = appState.setupMode === 'local_multi' ? 'local_multi' : 'solo';
     appState.activeMode = mode;
     appState.lastLocalEventId = null;
@@ -7112,18 +7287,21 @@ function init() {
       if (!readPlayerName(inp, 'Nama pemain')) return;
     }
     tryEnterFullscreenLandscape();
+    clearAllLocalSnapshots();
     startSequenceFromSetup();
   });
 
   el.seqRestartBtn.addEventListener('click', startSequenceFromSetup);
   el.seqMenuBtn.addEventListener('click', () => {
     sequenceGame.stop();
+    clearSeqLocalSnapshot();
     setView('seq_setup');
   });
   el.seqCatalogBtn.addEventListener('click', () => returnToHub());
   el.seqResultCatalogBtn.addEventListener('click', () => {
     el.seqResultModal.hidden = true;
     sequenceGame.stop();
+    clearSeqLocalSnapshot();
     setView('seq_setup');
   });
   el.seqResultRematchBtn.addEventListener('click', () => {
@@ -7294,6 +7472,7 @@ function init() {
     hideAlert();
     if (!readPlayerName(el.unoInputP1Name, 'Nama Anda')) return;
     tryEnterFullscreenLandscape();
+    clearAllLocalSnapshots();
     appState.unoActiveMode = 'solo';
     appState.unoLastEventId = 0;
     const cfg = getEffectiveUnoSetupValues();
@@ -7898,6 +8077,12 @@ function init() {
   });
 
   document.addEventListener('click', (e) => {
+    const voiceTrigger = e.target.closest('[data-room-voice-toggle]');
+    if (voiceTrigger) {
+      e.preventDefault();
+      voiceChat.toggleMic();
+      return;
+    }
     const trigger = e.target.closest('[data-room-chat-trigger]');
     if (!trigger) return;
     if (trigger.id === 'room-chat-fab' && Date.now() < roomChatState.suppressClickUntil) {
@@ -7905,7 +8090,7 @@ function init() {
       return;
     }
     e.preventDefault();
-    setRoomChatOpen(!roomChatState.open, { focusInput: true });
+    setRoomChatOpen(!roomChatState.open, { focusInput: !isMobileTouchViewport() });
   });
 
   if (el.roomChatCloseBtn) {
@@ -7914,7 +8099,7 @@ function init() {
 
   if (el.roomChatToast) {
     el.roomChatToast.addEventListener('click', () => {
-      setRoomChatOpen(true, { focusInput: true });
+      setRoomChatOpen(true, { focusInput: !isMobileTouchViewport() });
     });
   }
 
@@ -7943,6 +8128,9 @@ function init() {
   // Keyboard Escape closes open nav/play/chat drawers or informational/result modals (never mandatory UNO decision modals)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (document.activeElement === el.roomChatInput || document.activeElement === el.unoInlineChatInput) {
+        document.activeElement.blur();
+      }
       if (el.mobileNavDrawer && !el.mobileNavDrawer.hidden) {
         closeMobileNavDrawer();
         return;
@@ -7967,6 +8155,72 @@ function init() {
       if (ludoResModal && !ludoResModal.hidden) ludoResModal.hidden = true;
       if (snakesResModal && !snakesResModal.hidden) snakesResModal.hidden = true;
       return;
+    }
+
+    const activeEl = document.activeElement;
+    const isTypingInField = Boolean(
+      activeEl &&
+      (activeEl.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName))
+    );
+    const hasBlockingModal = Boolean(
+      !el.rulesModal.hidden ||
+      !el.surrenderModal.hidden ||
+      (el.feedbackModal && !el.feedbackModal.hidden)
+    );
+
+    // Global Chat & Mic keyboard shortcuts for laptop/PC (T or / to open & type chat; M to toggle mic)
+    if (!isTypingInField && !hasBlockingModal && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const chatCtx = getActiveOnlineChatContext();
+      if (chatCtx && (e.key === 't' || e.key === 'T' || e.key === '/')) {
+        e.preventDefault();
+        setRoomChatOpen(true, { focusInput: true, forceFocus: true });
+        return;
+      }
+      if (chatCtx && (e.key === 'm' || e.key === 'M')) {
+        e.preventDefault();
+        voiceChat.toggleMic();
+        return;
+      }
+    }
+
+    // Global UNO keyboard shortcuts (work anywhere in #view-uno-play without needing canvas focus!)
+    if (
+      appState.view === 'uno_play' &&
+      !isTypingInField &&
+      !hasBlockingModal &&
+      el.unoColorModal.hidden &&
+      el.unoChallengeModal.hidden &&
+      el.unoResultModal.hidden &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey
+    ) {
+      const k = e.key.toLowerCase();
+      if (k === 'u' && e.target !== el.unoCanvas && el.unoCallBtn && !el.unoCallBtn.hidden && !el.unoCallBtn.disabled) {
+        e.preventDefault();
+        el.unoCallBtn.click();
+        return;
+      }
+      if (k === 'c' && e.target !== el.unoCanvas && el.unoCatchBtn && !el.unoCatchBtn.hidden && !el.unoCatchBtn.disabled) {
+        e.preventDefault();
+        el.unoCatchBtn.click();
+        return;
+      }
+      if (k === 'd' && el.unoDrawBtn && !el.unoDrawBtn.hidden && !el.unoDrawBtn.disabled) {
+        e.preventDefault();
+        el.unoDrawBtn.click();
+        return;
+      }
+      if (k === 'p' && el.unoPlayDrawnBtn && !el.unoPlayDrawnBtn.hidden && !el.unoPlayDrawnBtn.disabled) {
+        e.preventDefault();
+        el.unoPlayDrawnBtn.click();
+        return;
+      }
+      if (k === 'k' && el.unoKeepDrawnBtn && !el.unoKeepDrawnBtn.hidden && !el.unoKeepDrawnBtn.disabled) {
+        e.preventDefault();
+        el.unoKeepDrawnBtn.click();
+        return;
+      }
     }
 
     if (
@@ -8034,6 +8288,7 @@ function init() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      flushActiveGameSnapshots();
       suspendBackgroundActivity();
       return;
     }
@@ -8063,7 +8318,16 @@ function init() {
     }
   });
 
+  window.addEventListener('beforeunload', (e) => {
+    flushActiveGameSnapshots();
+    if (hasActiveUnfinishedGame()) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
   window.addEventListener('pagehide', () => {
+    flushActiveGameSnapshots();
     suspendBackgroundActivity();
   });
 
@@ -8226,6 +8490,106 @@ function init() {
     }
   });
 
+  const reconnectWithRetry = async (joinFn, clearFn, onFail) => {
+    if (el.loadingOverlay) {
+      if (el.loadingTitle) el.loadingTitle.textContent = 'Menyambung kembali ke permainan...';
+      el.loadingOverlay.hidden = false;
+    }
+    try {
+      let lastErr = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          await joinFn();
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (err?.statusCode === 404 || err?.statusCode === 401 || err?.statusCode === 403) {
+            throw err;
+          }
+          if (attempt < 2) {
+            await new Promise((r) => setTimeout(r, 450 * (attempt + 1)));
+          }
+        }
+      }
+      if (lastErr) throw lastErr;
+    } catch {
+      clearFn();
+      onFail();
+      setView('landing');
+    } finally {
+      if (el.loadingOverlay) el.loadingOverlay.hidden = true;
+    }
+  };
+
+  const tryReconnectOnlineSession = (expectedCode = null) => {
+    const matchesCode = (code) => !expectedCode || String(code || '').toUpperCase() === expectedCode;
+
+    const savedUno = unoOnlineClient.loadSession();
+    if (savedUno && savedUno.code && savedUno.playerId && savedUno.playerToken && matchesCode(savedUno.code)) {
+      appState.unoActiveMode = 'online';
+      reconnectWithRetry(
+        () =>
+          unoOnlineClient.joinRoom({
+            code: savedUno.code,
+            playerId: savedUno.playerId,
+            playerToken: savedUno.playerToken,
+            expectedGameId: UNO_GAME_ID
+          }),
+        () => unoOnlineClient.clearSession(),
+        () => {
+          appState.unoActiveMode = 'solo';
+        }
+      );
+      return true;
+    }
+
+    for (const mod of [caturModule, ludoModule, snakesModule]) {
+      const client = mod?.onlineClient;
+      const savedBoard = client?.loadSession?.();
+      if (savedBoard && savedBoard.code && savedBoard.playerId && savedBoard.playerToken && matchesCode(savedBoard.code)) {
+        reconnectWithRetry(
+          () =>
+            client.joinRoom({
+              code: savedBoard.code,
+              playerId: savedBoard.playerId,
+              playerToken: savedBoard.playerToken
+            }),
+          () => client.clearSession(),
+          () => {}
+        );
+        return true;
+      }
+    }
+
+    const saved = onlineClient.loadSession();
+    if (
+      saved &&
+      saved.code &&
+      saved.playerId &&
+      (!saved.gameId || saved.gameId === MEJA_MEMORI_GAME_ID) &&
+      matchesCode(saved.code)
+    ) {
+      appState.activeMode = 'online';
+      reconnectWithRetry(
+        () =>
+          onlineClient.joinRoom({
+            code: saved.code,
+            playerId: saved.playerId,
+            playerToken: saved.playerToken || null,
+            expectedGameId: MEJA_MEMORI_GAME_ID
+          }),
+        () => onlineClient.clearSession(),
+        () => {
+          appState.activeMode = 'solo';
+        }
+      );
+      return true;
+    }
+
+    return false;
+  };
+
   // Initial route resolution (validates gameId so room codes never cross into the wrong game)
   const params = new URLSearchParams(window.location.search);
   const invitedCode = params.get('room');
@@ -8238,6 +8602,12 @@ function init() {
     if (!cleanCode) {
       setView('hub');
       showAlert('Kode room di tautan tidak valid.');
+      return;
+    }
+
+    // If user refreshed while already inside this exact online room, reconnect directly!
+    if (tryReconnectOnlineSession(cleanCode)) {
+      syncViewHistory(appState.view, appState.view, { replaceHistory: true });
       return;
     }
 
@@ -8375,93 +8745,20 @@ function init() {
         showAlert(err.message);
       });
   } else {
-    if (restoreUnoSoloSnapshot()) return;
-    if (restoreMemLocalSnapshot()) return;
-    if (restoreSeqLocalSnapshot()) return;
+    const restoredLocal =
+      restoreUnoSoloSnapshot() ||
+      restoreMemLocalSnapshot() ||
+      restoreSeqLocalSnapshot() ||
+      Boolean(caturModule?.restoreLocalSnapshot?.()) ||
+      Boolean(ludoModule?.restoreLocalSnapshot?.()) ||
+      Boolean(snakesModule?.restoreLocalSnapshot?.());
 
-    const reconnectWithRetry = async (joinFn, clearFn, onFail) => {
-      if (el.loadingOverlay) {
-        if (el.loadingTitle) el.loadingTitle.textContent = 'Menyambung kembali ke permainan...';
-        el.loadingOverlay.hidden = false;
-      }
-      try {
-        try {
-          await joinFn();
-        } catch (err) {
-          if (err?.statusCode === 404 || err?.statusCode === 401 || err?.statusCode === 403) {
-            throw err;
-          }
-          await new Promise((r) => setTimeout(r, 450));
-          await joinFn();
-        }
-      } catch {
-        clearFn();
-        onFail();
-        setView('landing');
-      } finally {
-        if (el.loadingOverlay) el.loadingOverlay.hidden = true;
-      }
-    };
-
-    const savedUno = unoOnlineClient.loadSession();
-    if (savedUno && savedUno.code && savedUno.playerId && savedUno.playerToken) {
-      appState.unoActiveMode = 'online';
-      reconnectWithRetry(
-        () =>
-          unoOnlineClient.joinRoom({
-            code: savedUno.code,
-            playerId: savedUno.playerId,
-            playerToken: savedUno.playerToken,
-            expectedGameId: UNO_GAME_ID
-          }),
-        () => unoOnlineClient.clearSession(),
-        () => {
-          appState.unoActiveMode = 'solo';
-        }
-      );
+    if (restoredLocal) {
+      syncViewHistory(appState.view, appState.view, { replaceHistory: true });
       return;
     }
 
-    for (const mod of [caturModule, ludoModule, snakesModule]) {
-      const client = mod?.onlineClient;
-      const savedBoard = client?.loadSession?.();
-      if (savedBoard && savedBoard.code && savedBoard.playerId && savedBoard.playerToken) {
-        reconnectWithRetry(
-          () =>
-            client.joinRoom({
-              code: savedBoard.code,
-              playerId: savedBoard.playerId,
-              playerToken: savedBoard.playerToken
-            }),
-          () => client.clearSession(),
-          () => {}
-        );
-        return;
-      }
-    }
-
-    const saved = onlineClient.loadSession();
-    if (
-      saved &&
-      saved.code &&
-      saved.playerId &&
-      (!saved.gameId || saved.gameId === MEJA_MEMORI_GAME_ID)
-    ) {
-      appState.activeMode = 'online';
-      reconnectWithRetry(
-        () =>
-          onlineClient.joinRoom({
-            code: saved.code,
-            playerId: saved.playerId,
-            playerToken: saved.playerToken || null,
-            expectedGameId: MEJA_MEMORI_GAME_ID
-          }),
-        () => onlineClient.clearSession(),
-        () => {
-          appState.activeMode = 'solo';
-        }
-      );
-    } else {
+    if (!tryReconnectOnlineSession(null)) {
       setView('landing', { replaceHistory: true });
       const params = new URLSearchParams(window.location.search || '');
       if (params.get('admin') === 'masukan') {

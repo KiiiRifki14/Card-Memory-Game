@@ -16,6 +16,7 @@ export class BoardOnlineClientBase {
     onConnectionChange,
     onError,
     onChat,
+    onVoice,
     onKicked
   }) {
     this.gameId = gameId;
@@ -25,6 +26,7 @@ export class BoardOnlineClientBase {
     this.onConnectionChange = onConnectionChange;
     this.onError = onError;
     this.onChat = onChat;
+    this.onVoice = onVoice;
     this.onKicked = onKicked;
 
     this.code = null;
@@ -55,6 +57,9 @@ export class BoardOnlineClientBase {
     };
     this._onWsChat = (payload) => {
       if (this.code) this.onChat?.(payload);
+    };
+    this._onWsVoice = (payload) => {
+      if (this.code) this.onVoice?.(payload);
     };
     this._onWsConn = (status) => {
       if (this.code) this.onConnectionChange?.(status);
@@ -90,6 +95,7 @@ export class BoardOnlineClientBase {
     this.ws.on('RoomState', this._onWsState);
     this.ws.on('RoomJoined', this._onWsJoined);
     this.ws.on('ChatMessage', this._onWsChat);
+    this.ws.on('VoiceSignal', this._onWsVoice);
     this.ws.on('Kicked', this._onWsKicked);
     this.ws.on('connection', this._onWsConn);
     this.ws.on('Error', this._onWsError);
@@ -101,6 +107,7 @@ export class BoardOnlineClientBase {
     this.ws.off('RoomState', this._onWsState);
     this.ws.off('RoomJoined', this._onWsJoined);
     this.ws.off('ChatMessage', this._onWsChat);
+    this.ws.off('VoiceSignal', this._onWsVoice);
     this.ws.off('Kicked', this._onWsKicked);
     this.ws.off('connection', this._onWsConn);
     this.ws.off('Error', this._onWsError);
@@ -439,6 +446,19 @@ export class BoardOnlineClientBase {
     });
   }
 
+  async sendVoiceSignal({ kind, toPeer = null, data = null } = {}) {
+    if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) {
+      this._bindWsListeners();
+      this.ws.emit('VoiceSignal', { kind, toPeer, data });
+      return { ok: true };
+    }
+    return this._request(`${this.apiPrefix}/${encodeURIComponent(this.code)}/voice`, {
+      method: 'POST',
+      body: { playerId: this.playerId, kind, toPeer, data }
+    });
+  }
+
   async surrender() {
     if (await this._useWs()) {
       this._bindWsListeners();
@@ -487,6 +507,13 @@ export class BoardOnlineClientBase {
     es.addEventListener('chat', (ev) => {
       try {
         this.onChat?.(JSON.parse(ev.data));
+      } catch {
+        // Ignore
+      }
+    });
+    es.addEventListener('voice', (ev) => {
+      try {
+        this.onVoice?.(JSON.parse(ev.data));
       } catch {
         // Ignore
       }

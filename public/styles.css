@@ -119,9 +119,14 @@ body {
   overflow-x: hidden;
 }
 
+html:has(body.is-viewport-locked) {
+  overscroll-behavior: none;
+}
+
 body.is-viewport-locked {
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 button,
@@ -2666,6 +2671,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   align-items: center;
   justify-content: center;
   margin: 4px 0;
+  overflow: hidden;
 }
 
 .hub-card-art svg {
@@ -2674,6 +2680,16 @@ html.js-reveal-ready [data-reveal].is-visible {
   width: auto;
   height: auto;
   filter: drop-shadow(0 4px 8px rgba(61, 36, 18, 0.14));
+}
+
+.hub-card-art canvas,
+.landing-card-canvas.is-hub-canvas {
+  max-width: 100%;
+  max-height: 122px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
 }
 
 .hub-art-img {
@@ -2911,6 +2927,14 @@ html.js-reveal-ready [data-reveal].is-visible {
   .hub-card-art svg {
     max-height: 80px;
     width: auto;
+  }
+
+  .hub-card-art canvas,
+  .landing-card-canvas.is-hub-canvas {
+    max-height: 76px;
+    max-width: 100%;
+    width: auto;
+    height: auto;
   }
 
   .hub-art-img {
@@ -7941,6 +7965,14 @@ html.js-reveal-ready [data-reveal].is-visible {
     max-height: 60px;
   }
 
+  .hub-card-art canvas,
+  .landing-card-canvas.is-hub-canvas {
+    max-height: 58px;
+    max-width: 100%;
+    width: auto;
+    height: auto;
+  }
+
   .hub-art-img {
     width: 60px;
     height: 60px;
@@ -11098,6 +11130,492 @@ html.js-reveal-ready [data-reveal].is-visible {
   .boardgame-side-panel {
     max-height: 250px;
   }
+}
+
+/* =====================================================
+   MINIMALIST MOBILE IN-GAME NAVBAR (ALL GAMES EXCEPT UNO)
+   Keeps focus on the game board with a single slim row,
+   icon-only menu trigger, and zero turn-status clutter.
+   Desktop (>= 980px) & UNO (#view-uno-play) remain intact.
+   ===================================================== */
+@media (max-width: 979px), (pointer: coarse) and (max-height: 540px) {
+  .app-shell.is-playing:not(.is-uno-play):not(.is-force-landscape):not(.is-mobile-landscape-play) {
+    padding: max(4px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-stage,
+  .app-shell.is-playing:not(.is-uno-play) .boardgame-play-stage {
+    gap: 4px;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-topbar {
+    position: relative;
+    z-index: 25;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 32px;
+    padding: 2px 5px 2px 9px;
+    gap: 6px;
+    border-radius: 10px;
+    background: rgba(42, 24, 12, 0.8);
+    border: 1px solid rgba(245, 184, 61, 0.24);
+    box-shadow: none;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-brand {
+    gap: 5px;
+    min-width: 0;
+    flex-shrink: 0;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-brand .brand-svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-title {
+    font-size: 0.78rem;
+    line-height: 1.1;
+    white-space: nowrap;
+    color: rgba(255, 248, 234, 0.92);
+  }
+
+  /* Hide all turn badges, subtitles, board tags, and connection pills in mobile navbar */
+  .app-shell.is-playing:not(.is-uno-play) .play-topbar .play-subtitle,
+  .app-shell.is-playing:not(.is-uno-play) .play-topbar .turn-live-tag,
+  .app-shell.is-playing:not(.is-uno-play) .play-topbar .conn-dot-label,
+  .app-shell.is-playing:not(.is-uno-play) .play-topbar .conn-pill,
+  .app-shell.is-playing:not(.is-uno-play) #snakes-board-badge {
+    display: none !important;
+  }
+
+  /* Keep Meja Memori & Urut Kilat scores inline on the same slim row */
+  .app-shell.is-playing:not(.is-uno-play) .play-hud-center {
+    order: 0;
+    flex: 1 1 auto;
+    flex-basis: auto;
+    min-width: 0;
+    border-top: none;
+    padding-top: 0;
+    justify-content: center;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-hud-center::-webkit-scrollbar {
+    display: none;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .hud-solo-inline {
+    gap: 8px;
+    flex-wrap: nowrap;
+    justify-content: center;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .inline-stat {
+    gap: 3px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .inline-stat span {
+    font-size: 0.61rem;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .inline-stat strong {
+    font-size: 0.78rem;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .hud-multi-players {
+    flex-wrap: nowrap;
+    gap: 4px;
+    justify-content: flex-start;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .score-pill {
+    padding: 1px 6px;
+    gap: 3px;
+    font-size: 0.65rem;
+    border-radius: 7px;
+    flex-shrink: 0;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .score-pill.is-active {
+    transform: none;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .player-badge {
+    font-size: 0.54rem;
+    padding: 1px 4px;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .player-name {
+    max-width: 50px;
+    font-size: 0.65rem;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .score-num {
+    font-size: 0.75rem;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .pairs-num {
+    font-size: 0.59rem;
+  }
+
+  /* Compact icon-only menu trigger + popover dropdown */
+  .app-shell.is-playing:not(.is-uno-play) .play-actions {
+    position: relative;
+    width: auto;
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-skip-anim-btn {
+    min-height: 28px;
+    padding: 2px 8px;
+    font-size: 0.68rem;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-hamburger-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    gap: 0;
+    border-radius: 9px;
+    background: rgba(255, 248, 234, 0.08);
+    border: 1px solid rgba(245, 184, 61, 0.44);
+    color: #FFF8EA;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-hamburger-label {
+    display: none !important;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-actions-list {
+    display: none;
+    position: absolute;
+    top: calc(100% + 5px);
+    right: 0;
+    z-index: 66;
+    min-width: 152px;
+    max-height: min(320px, calc(100dvh - 56px));
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 5px;
+    gap: 4px;
+    border-radius: 11px;
+    background: rgba(41, 23, 11, 0.97);
+    border: 1.5px solid #E8B84B;
+    box-shadow: 0 12px 28px rgba(10, 5, 2, 0.68);
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-actions-list.is-open {
+    display: flex;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-actions-list .btn {
+    width: 100%;
+    min-height: 34px;
+    justify-content: flex-start;
+    padding: 4px 10px;
+    font-size: 0.76rem;
+    border-radius: 7px;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-actions-list select.btn {
+    background-color: #3A2212;
+    color: #FFF8EA;
+    padding: 4px 8px;
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .play-actions-list .play-inline-toggle {
+    width: 100%;
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 0.76rem;
+    border-radius: 7px;
+    justify-content: flex-start;
+    background: rgba(255, 250, 240, 0.08);
+  }
+
+  .app-shell.is-playing:not(.is-uno-play) .boardgame-arena-layout {
+    padding: 2px 0 4px;
+    gap: 6px;
+  }
+}
+
+.app-shell.is-playing:not(.is-uno-play).is-force-landscape .play-topbar,
+.app-shell.is-playing:not(.is-uno-play).is-mobile-landscape-play .play-topbar {
+  position: relative;
+  z-index: 25;
+  min-height: 30px;
+  padding: 2px 5px 2px 8px;
+  background: rgba(42, 24, 12, 0.8);
+  border: 1px solid rgba(245, 184, 61, 0.24);
+  box-shadow: none;
+}
+
+.app-shell.is-playing:not(.is-uno-play).is-force-landscape .play-topbar .turn-live-tag,
+.app-shell.is-playing:not(.is-uno-play).is-mobile-landscape-play .play-topbar .turn-live-tag,
+.app-shell.is-playing:not(.is-uno-play).is-force-landscape .play-topbar .conn-dot-label,
+.app-shell.is-playing:not(.is-uno-play).is-mobile-landscape-play .play-topbar .conn-dot-label,
+.app-shell.is-playing:not(.is-uno-play).is-force-landscape .play-hamburger-label,
+.app-shell.is-playing:not(.is-uno-play).is-mobile-landscape-play .play-hamburger-label {
+  display: none !important;
+}
+
+.app-shell.is-playing:not(.is-uno-play).is-force-landscape .play-hamburger-btn,
+.app-shell.is-playing:not(.is-uno-play).is-mobile-landscape-play .play-hamburger-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  border-radius: 8px;
+  background: rgba(255, 248, 234, 0.08);
+  border: 1px solid rgba(245, 184, 61, 0.44);
+  color: #FFF8EA;
+}
+
+.app-shell.is-playing:not(.is-uno-play).is-force-landscape .play-actions-list {
+  max-height: min(240px, calc(100vw - 50px));
+  overflow-y: auto;
+}
+
+/* =====================================================
+   MOBILE CHAT DRAWER: ZERO-SCREEN-LIFT SLIM TYPING BAR
+   When user taps #room-chat-input on mobile while in-game,
+   pin a slim full-width input pill near the top so the soft
+   keyboard never pans or lifts the game table.
+   ===================================================== */
+@media (max-width: 980px), (pointer: coarse) {
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode,
+  .app-shell.is-playing.is-force-landscape.is-typing-drawer-chat .room-chat-drawer.is-typing-mode,
+  .app-shell.is-playing.is-mobile-landscape-play.is-typing-drawer-chat .room-chat-drawer.is-typing-mode {
+    position: fixed !important;
+    left: 10px !important;
+    right: 10px !important;
+    top: max(42px, env(safe-area-inset-top)) !important;
+    bottom: auto !important;
+    width: auto !important;
+    max-width: min(520px, calc(100% - 20px)) !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    padding: 4px 6px !important;
+    border-radius: 999px !important;
+    background: rgba(24, 14, 7, 0.97) !important;
+    border: 1.5px solid #FFD067 !important;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58) !important;
+    z-index: 84 !important;
+  }
+
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-head,
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-messages,
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-quick {
+    display: none !important;
+  }
+
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-form {
+    padding: 0 !important;
+    border-top: none !important;
+    background: transparent !important;
+    gap: 6px !important;
+    align-items: center !important;
+  }
+
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-input {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 12px !important;
+    border-radius: 999px !important;
+    font-size: 0.86rem !important;
+  }
+
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-send-btn {
+    min-height: 34px !important;
+    height: 34px !important;
+    padding: 0 14px !important;
+    border-radius: 999px !important;
+    font-size: 0.78rem !important;
+    flex-shrink: 0 !important;
+  }
+}
+
+/* =====================================================
+   DESKTOP KEYCAP SHORTCUT HINTS (UNO & CHAT)
+   Hidden on touch/mobile; crisp keycaps on desktop/laptop.
+   ===================================================== */
+.kbd-hint {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 980px) {
+  .uno-act-btn[data-kbd]::after {
+    content: attr(data-kbd);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    margin-left: 6px;
+    padding: 0 4px;
+    border-radius: 5px;
+    font-family: var(--font-body);
+    font-size: 0.66rem;
+    font-weight: 800;
+    line-height: 1;
+    background: rgba(20, 12, 6, 0.42);
+    border: 1px solid rgba(255, 240, 200, 0.38);
+    color: #FFF5DC;
+    vertical-align: middle;
+  }
+
+  .kbd-hint.is-orb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    bottom: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 18px;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 5px;
+    font-family: var(--font-body);
+    font-size: 0.62rem;
+    font-weight: 900;
+    letter-spacing: 0.03em;
+    background: rgba(24, 12, 5, 0.72);
+    border: 1px solid rgba(255, 238, 190, 0.55);
+    color: #FFE9A8;
+    pointer-events: none;
+    z-index: 3;
+  }
+}
+
+/* =====================================================
+   ON-MIC VOICE CHAT UI (ALL ONLINE ROOMS)
+   ===================================================== */
+.room-chat-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.room-chat-voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 232, 185, 0.28);
+  background: rgba(255, 248, 234, 0.08);
+  color: #F7E8CC;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.room-chat-voice-btn:hover {
+  background: rgba(255, 248, 234, 0.16);
+}
+
+.btn-voice-trigger.is-mic-on {
+  background: linear-gradient(180deg, #279458 0%, #1B6E41 100%) !important;
+  border-color: #7CE8AA !important;
+  color: #FFFDF8 !important;
+  box-shadow: 0 0 0 2px rgba(68, 214, 134, 0.25);
+}
+
+.btn-voice-trigger.is-speaking {
+  box-shadow: 0 0 0 3px rgba(102, 238, 160, 0.58), 0 0 14px rgba(56, 206, 122, 0.55) !important;
+}
+
+.btn-voice-trigger.is-busy {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.room-voice-bar {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 62;
+  pointer-events: none;
+}
+
+.room-voice-pill-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(22, 14, 8, 0.88);
+  border: 1.5px solid rgba(114, 230, 163, 0.65);
+  color: #F2FFF7;
+  font-size: 0.74rem;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: min(260px, calc(100vw - 32px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.voice-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4BE38D;
+  box-shadow: 0 0 8px #4BE38D;
+  flex-shrink: 0;
+  animation: voiceDotPulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes voiceDotPulse {
+  from {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+}
+
+.app-shell.is-playing .room-voice-bar {
+  top: max(46px, calc(env(safe-area-inset-top) + 40px));
+}
+
+.app-shell.is-playing.is-uno-play .room-voice-bar {
+  top: max(10px, env(safe-area-inset-top));
 }
 
 .is-reduced-motion *,

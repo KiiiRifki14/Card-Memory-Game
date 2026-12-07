@@ -865,7 +865,7 @@ export class LocalGameEngine {
       return false;
     }
 
-    this.mode = snapshotState.mode === 'multi' ? 'multi' : 'solo';
+    this.mode = snapshotState.mode === 'solo' ? 'solo' : 'local_multi';
     this.playerCount = Math.max(1, snapshotState.players.length);
     this.cardCount = Number(snapshotState.cardCount) || snapshotState.deck.length || this.cardCount;
     this.peekSeconds = Number(snapshotState.peekSeconds) || 0;

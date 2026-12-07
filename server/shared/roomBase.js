@@ -6,6 +6,7 @@ import {
   markPlayerChatJoined,
   serializeRoomChat
 } from './roomChat.js';
+import { dispatchRoomVoiceSignal } from './roomVoice.js';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -609,6 +610,22 @@ export class BoardRoomManagerBase {
     });
     this._broadcastEvent(room, 'chat', result.message);
     return { ok: true, message: result.message };
+  }
+
+  sendVoiceSignal({ code, playerId, playerToken, kind, toPeer, data }) {
+    const room = this._getRoom(code);
+    const idx = this._requireAuth(room, playerId, playerToken);
+    const p = room.players[idx];
+    return dispatchRoomVoiceSignal({
+      room,
+      playerId: p.id,
+      senderName: p.name,
+      senderSeat: idx,
+      kind,
+      toPeer,
+      data,
+      createError: (msg, status) => new BoardRoomError(msg, status || 400, 'INVALID_VOICE')
+    });
   }
 
   leaveRoom({ code, playerId, playerToken }) {

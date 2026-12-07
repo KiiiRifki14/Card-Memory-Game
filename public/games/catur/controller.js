@@ -263,7 +263,11 @@ export function initCaturModule(ctx) {
     onChat: (msg) => {
       ctx.onIncomingRoomChat?.('Catur Kayu', onlineClient.code, msg);
     },
+    onVoice: (payload) => {
+      ctx.onIncomingRoomVoice?.(payload);
+    },
     onRoomState: (room) => {
+      clearLocalSnapshot();
       localState.room = room;
       syncRoomChatUI();
       if (room.status === 'lobby') {
@@ -536,7 +540,79 @@ export function initCaturModule(ctx) {
     }
   }
 
+  const CATUR_LOCAL_SNAPSHOT_KEY = 'catur-kayu-local-snapshot';
+
+  function clearLocalSnapshot() {
+    try {
+      sessionStorage.removeItem(CATUR_LOCAL_SNAPSHOT_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function persistLocalSnapshot() {
+    try {
+      const g = localState.game;
+      if (localState.activeMode === 'online' || !g || g.status !== 'PLAYING') {
+        clearLocalSnapshot();
+        return;
+      }
+      const clocks = g.clocks?.enabled ? settleClock(g.clocks, Date.now()).clock : g.clocks;
+      sessionStorage.setItem(
+        CATUR_LOCAL_SNAPSHOT_KEY,
+        JSON.stringify({
+          v: 1,
+          activeMode: localState.activeMode,
+          config: localState.config,
+          humanColor: localState.humanColor,
+          flipped: localState.flipped,
+          game: { ...g, clocks }
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function restoreLocalSnapshot() {
+    try {
+      const raw = sessionStorage.getItem(CATUR_LOCAL_SNAPSHOT_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.game || parsed.game.status !== 'PLAYING' || !Array.isArray(parsed.game.players)) {
+        clearLocalSnapshot();
+        return false;
+      }
+      stopTimers();
+      localState.activeMode = parsed.activeMode === 'local_multi' ? 'local_multi' : 'solo';
+      localState.room = null;
+      if (parsed.config && typeof parsed.config === 'object') {
+        localState.config = { ...localState.config, ...parsed.config };
+      }
+      localState.humanColor = parsed.humanColor === 'b' ? 'b' : 'w';
+      localState.flipped = Boolean(parsed.flipped);
+      const restoredGame = parsed.game;
+      if (restoredGame.clocks?.enabled && restoredGame.clocks.activeSinceServerTime != null) {
+        restoredGame.clocks = { ...restoredGame.clocks, activeSinceServerTime: Date.now() };
+      }
+      localState.game = restoredGame;
+      localState.lastSoundMoveCount = restoredGame.moveHistory?.length || 0;
+      localState.lastStatus = restoredGame.status;
+      board.setTheme(localState.config.boardTheme);
+      board.setFlipped(localState.flipped);
+      if (els.themeQuickSelect) els.themeQuickSelect.value = localState.config.boardTheme;
+      setView('catur_play');
+      renderPlayState();
+      maybeTriggerBotOrClock();
+      return true;
+    } catch {
+      clearLocalSnapshot();
+      return false;
+    }
+  }
+
   function startLocalGame(mode) {
+    ctx.onLocalGameStart?.();
     stopTimers();
     localState.activeMode = mode;
     localState.room = null;
@@ -873,9 +949,13 @@ export function initCaturModule(ctx) {
     els.chatBtn.hidden = localState.activeMode !== 'online';
 
     if (g.status !== 'PLAYING') {
+      clearLocalSnapshot();
       openResultModal(g);
     } else {
       els.resultModal.hidden = true;
+      if (localState.activeMode !== 'online') {
+        persistLocalSnapshot();
+      }
     }
   }
 
@@ -1162,6 +1242,7 @@ export function initCaturModule(ctx) {
   els.resultMenuBtn?.addEventListener('click', async () => {
     els.resultModal.hidden = true;
     stopTimers();
+    clearLocalSnapshot();
     if (localState.activeMode === 'online') {
       await onlineClient.leaveRoom();
     }
@@ -1203,6 +1284,8 @@ export function initCaturModule(ctx) {
     },
     async exitToMenu() {
       stopTimers();
+      clearLocalSnapshot();
+      localState.game = null;
       els.resultModal.hidden = true;
       if (localState.activeMode === 'online') {
         await onlineClient.leaveRoom();
@@ -1212,6 +1295,9 @@ export function initCaturModule(ctx) {
     isGamePlaying() {
       return localState.game?.status === 'PLAYING';
     },
+    persistLocalSnapshot,
+    clearLocalSnapshot,
+    restoreLocalSnapshot,
     onlineClient,
     getOnlineRoom() {
       return localState.room;
@@ -1224,6 +1310,8 @@ export function initCaturModule(ctx) {
     },
     async cleanup() {
       stopTimers();
+      clearLocalSnapshot();
+      localState.game = null;
       if (onlineClient.code) {
         await onlineClient.leaveRoom();
       }

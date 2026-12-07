@@ -205,7 +205,9 @@ export function initUlarTanggaModule(ctx) {
       showAlert(payload?.message || 'Anda dikeluarkan dari room.');
     },
     onChat: (msg) => ctx.onIncomingRoomChat?.('Ular Tangga Klasik', onlineClient.code, msg),
+    onVoice: (payload) => ctx.onIncomingRoomVoice?.(payload),
     onRoomState: (room) => {
+      clearLocalSnapshot();
       localState.room = room;
       syncRoomChatUI();
       if (room.status === 'lobby') {
@@ -483,7 +485,79 @@ export function initUlarTanggaModule(ctx) {
     }
   }
 
+  const SNAKES_LOCAL_SNAPSHOT_KEY = 'ular-tangga-local-snapshot';
+
+  function clearLocalSnapshot() {
+    try {
+      sessionStorage.removeItem(SNAKES_LOCAL_SNAPSHOT_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function persistLocalSnapshot() {
+    try {
+      const g = localState.game;
+      if (localState.activeMode === 'online' || !g || g.phase === 'GAME_OVER') {
+        clearLocalSnapshot();
+        return;
+      }
+      sessionStorage.setItem(
+        SNAKES_LOCAL_SNAPSHOT_KEY,
+        JSON.stringify({
+          v: 1,
+          activeMode: localState.activeMode,
+          playerCount: localState.playerCount,
+          config: localState.config,
+          autoRoll: localState.autoRoll,
+          lastDiceByPlayer: localState.lastDiceByPlayer,
+          game: g
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function restoreLocalSnapshot() {
+    try {
+      const raw = sessionStorage.getItem(SNAKES_LOCAL_SNAPSHOT_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.game || parsed.game.phase === 'GAME_OVER' || !Array.isArray(parsed.game.players)) {
+        clearLocalSnapshot();
+        return false;
+      }
+      stopTimers();
+      localState.activeMode = parsed.activeMode === 'local_multi' ? 'local_multi' : 'solo';
+      localState.room = null;
+      localState.playerCount = Number(parsed.playerCount) || parsed.game.players.length || 2;
+      if (parsed.config && typeof parsed.config === 'object') {
+        localState.config = { ...localState.config, ...parsed.config };
+      }
+      localState.autoRoll = Boolean(parsed.autoRoll);
+      if (els.autoRollToggle) els.autoRollToggle.checked = localState.autoRoll;
+      localState.lastDiceByPlayer = parsed.lastDiceByPlayer && typeof parsed.lastDiceByPlayer === 'object' ? parsed.lastDiceByPlayer : {};
+      localState.lastRevision = parsed.game.revision;
+      localState.lastAnimatedTurnId = parsed.game.lastResolution?.turnId || 0;
+      localState.game = parsed.game;
+      setView('snakes_play');
+      renderPlayHud(parsed.game);
+      if (localState.autoRoll && isMyLocalControl(parsed.game)) {
+        clearTimeout(localState.botTimer);
+        localState.botTimer = setTimeout(() => handleRollClick(), 550);
+      } else {
+        maybeScheduleBotTurn(parsed.game);
+      }
+      return true;
+    } catch {
+      clearLocalSnapshot();
+      return false;
+    }
+  }
+
   function startLocalGame(mode) {
+    ctx.onLocalGameStart?.();
     stopTimers();
     localState.activeMode = mode;
     localState.room = null;
@@ -534,6 +608,10 @@ export function initUlarTanggaModule(ctx) {
     const prevGame = localState.game;
     const prevRev = localState.lastRevision;
     localState.game = nextGame;
+    if (localState.activeMode !== 'online') {
+      if (nextGame.phase === 'GAME_OVER') clearLocalSnapshot();
+      else persistLocalSnapshot();
+    }
     const res = nextGame.lastResolution;
     if (nextGame.revision === 0 || !res) {
       localState.lastAnimatedTurnId = 0;
@@ -989,6 +1067,8 @@ export function initUlarTanggaModule(ctx) {
   els.resultMenuBtn?.addEventListener('click', async () => {
     els.resultModal.hidden = true;
     stopTimers();
+    clearLocalSnapshot();
+    localState.game = null;
     if (localState.activeMode === 'online') await onlineClient.leaveRoom();
     setView('snakes_setup');
   });
@@ -1013,6 +1093,9 @@ export function initUlarTanggaModule(ctx) {
     isGamePlaying() {
       return localState.game && localState.game.phase !== 'GAME_OVER';
     },
+    persistLocalSnapshot,
+    clearLocalSnapshot,
+    restoreLocalSnapshot,
     getSurrenderInfo() {
       const g = localState.game;
       const actor = getResignActor(g);
@@ -1046,6 +1129,8 @@ export function initUlarTanggaModule(ctx) {
     },
     async exitToMenu() {
       stopTimers();
+      clearLocalSnapshot();
+      localState.game = null;
       els.resultModal.hidden = true;
       if (localState.activeMode === 'online') await onlineClient.leaveRoom();
       setView('snakes_setup');
@@ -1062,6 +1147,8 @@ export function initUlarTanggaModule(ctx) {
     },
     async cleanup() {
       stopTimers();
+      clearLocalSnapshot();
+      localState.game = null;
       if (onlineClient.code) await onlineClient.leaveRoom();
     }
   };

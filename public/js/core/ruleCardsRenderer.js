@@ -142,8 +142,8 @@ export function renderAllRuleVisuals(containerEl, { force = false } = {}) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const cssW = Number(canvas.getAttribute('width')) || 66;
-    const cssH = Number(canvas.getAttribute('height')) || 96;
+    const cssW = Number(canvas.dataset.baseW || (canvas.dataset.baseW = canvas.getAttribute('width') || '66')) || 66;
+    const cssH = Number(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute('height') || '96')) || 96;
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     if (typeof ctx.setTransform === 'function') {
@@ -778,8 +778,8 @@ export function renderLandingCardVisuals(containerEl = typeof document !== 'unde
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const cssW = Number(canvas.getAttribute('width')) || 176;
-    const cssH = Number(canvas.getAttribute('height')) || 96;
+    const cssW = Number(canvas.dataset.baseW || (canvas.dataset.baseW = canvas.getAttribute('width') || '176')) || 176;
+    const cssH = Number(canvas.dataset.baseH || (canvas.dataset.baseH = canvas.getAttribute('height') || '96')) || 96;
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     if (typeof ctx.setTransform === 'function') {

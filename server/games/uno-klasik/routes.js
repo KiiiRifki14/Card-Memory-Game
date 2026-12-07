@@ -446,6 +446,21 @@ export async function handleUnoRoutes({
     return true;
   }
 
+  if (method === 'POST' && action === 'voice') {
+    const body = await readJsonBody(req);
+    const { playerId, playerToken } = getAuthFromRequest(req, body);
+    const result = unoRoomManager.sendVoiceSignal({
+      code,
+      playerId,
+      playerToken,
+      kind: body.kind,
+      toPeer: body.toPeer,
+      data: body.data
+    });
+    sendJson(res, 200, result);
+    return true;
+  }
+
   if (method === 'POST' && action === 'surrender') {
     const body = await readJsonBody(req);
     const { playerId, playerToken } = getAuthFromRequest(req, body);
