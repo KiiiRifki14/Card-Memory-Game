@@ -21,8 +21,20 @@ describe('Security Hardening', () => {
       assert.equal(htmlRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
       const csp = htmlRes.headers.get('content-security-policy') || '';
       assert.ok(csp.includes("script-src 'self'"));
+      assert.ok(csp.includes('https://*.googlesyndication.com'));
+      assert.ok(csp.includes('frame-src'));
       assert.ok(!csp.includes("'unsafe-eval'"));
       assert.equal(htmlRes.headers.get('strict-transport-security'), null);
+
+      const htmlBody = await htmlRes.text();
+      assert.ok(htmlBody.includes('content="ca-pub-8407690253451748"'));
+      assert.ok(htmlBody.includes('pagead/js/adsbygoogle.js?client=ca-pub-8407690253451748'));
+
+      const adsTxtRes = await fetch(`${base}/ads.txt`);
+      assert.equal(adsTxtRes.status, 200);
+      assert.ok((adsTxtRes.headers.get('content-type') || '').includes('text/plain'));
+      const adsTxtBody = await adsTxtRes.text();
+      assert.equal(adsTxtBody.trim(), 'google.com, pub-8407690253451748, DIRECT, f08c47fec0942fa0');
 
       const httpsRes = await fetch(`${base}/api/health`, {
         headers: { 'X-Forwarded-Proto': 'https' }

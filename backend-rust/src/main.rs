@@ -30,12 +30,13 @@ use crate::room::RoomRegistry;
 
 const CSP_POLICY: &str = concat!(
     "default-src 'self'; ",
-    "script-src 'self'; ",
+    "script-src 'self' https://*.googlesyndication.com https://*.googleadservices.com https://*.googletagservices.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.google.com https://*.gstatic.com https://adservice.google.co.id; ",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; ",
     "font-src 'self' https://fonts.gstatic.com; ",
-    "img-src 'self' data:; ",
+    "img-src 'self' data: https:; ",
     "media-src 'self'; ",
-    "connect-src 'self' ws: wss:; ",
+    "connect-src 'self' ws: wss: https://*.googlesyndication.com https://*.googleadservices.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.google.com https://*.gstatic.com https://adservice.google.co.id; ",
+    "frame-src 'self' https://*.googlesyndication.com https://*.googleadservices.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.google.com; ",
     "object-src 'none'; ",
     "base-uri 'self'; ",
     "frame-ancestors 'none'; ",
