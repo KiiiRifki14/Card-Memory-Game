@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=81" />
+  <link rel="preload" as="style" href="/styles.min.css?v=82" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=81" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=82" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=81" />
+    <link rel="stylesheet" href="/styles.min.css?v=82" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -4145,15 +4145,33 @@
                 <strong id="catur-top-name">Hitam</strong>
                 <span id="catur-top-color" class="catur-color-tag">Hitam</span>
                 <span id="catur-top-wins" class="catur-wins-pill" title="Skor kemenangan sesi">Skor: 0</span>
-                <span id="catur-top-captured" class="catur-captured-strip"></span>
-                <span id="catur-top-adv" class="catur-adv-pill" hidden>+0</span>
               </div>
               <div id="catur-top-clock" class="catur-clock-pill" hidden>10:00</div>
             </div>
 
-            <div class="boardgame-canvas-frame">
-              <canvas id="catur-canvas" aria-label="Papan catur interaktif"></canvas>
-              <div id="catur-table-callout" class="table-callout" hidden><span id="catur-table-callout-text"></span></div>
+            <div class="catur-board-row">
+              <div class="boardgame-canvas-frame">
+                <canvas id="catur-canvas" aria-label="Papan catur interaktif"></canvas>
+                <div id="catur-table-callout" class="table-callout" hidden><span id="catur-table-callout-text"></span></div>
+              </div>
+
+              <div class="catur-captured-dock" aria-label="Bidak yang dimakan">
+                <div class="catur-captured-box is-top">
+                  <div class="catur-captured-head">
+                    <span id="catur-top-cap-label" class="catur-captured-owner">Hitam</span>
+                    <span id="catur-top-adv" class="catur-adv-pill" hidden>+0</span>
+                  </div>
+                  <div id="catur-top-captured" class="catur-captured-strip"></div>
+                </div>
+                <div class="catur-captured-divider" aria-hidden="true"></div>
+                <div class="catur-captured-box is-bottom">
+                  <div class="catur-captured-head">
+                    <span id="catur-bottom-cap-label" class="catur-captured-owner">Putih</span>
+                    <span id="catur-bottom-adv" class="catur-adv-pill" hidden>+0</span>
+                  </div>
+                  <div id="catur-bottom-captured" class="catur-captured-strip"></div>
+                </div>
+              </div>
             </div>
 
             <div class="catur-player-bar is-bottom">
@@ -4161,8 +4179,6 @@
                 <strong id="catur-bottom-name">Putih</strong>
                 <span id="catur-bottom-color" class="catur-color-tag">Putih</span>
                 <span id="catur-bottom-wins" class="catur-wins-pill" title="Skor kemenangan sesi">Skor: 0</span>
-                <span id="catur-bottom-captured" class="catur-captured-strip"></span>
-                <span id="catur-bottom-adv" class="catur-adv-pill" hidden>+0</span>
               </div>
               <div id="catur-bottom-clock" class="catur-clock-pill" hidden>10:00</div>
             </div>
@@ -4180,8 +4196,38 @@
               <button type="button" id="catur-claim-threefold-btn" class="btn btn-brass btn-compact" hidden>Klaim Remis 3x</button>
               <button type="button" id="catur-claim-fifty-btn" class="btn btn-brass btn-compact" hidden>Klaim Remis 50 Langkah</button>
             </div>
+            <div id="catur-analysis-panel" class="catur-analysis-panel" hidden>
+              <div class="catur-analysis-top">
+                <span class="catur-analysis-badge">Mode Analisis</span>
+                <div class="catur-analysis-top-actions">
+                  <button type="button" id="catur-analysis-result-btn" class="btn btn-brass btn-compact">Hasil</button>
+                  <button type="button" id="catur-analysis-close-btn" class="btn btn-linen-outline btn-compact">Tutup</button>
+                </div>
+              </div>
+              <div class="catur-eval-wrap">
+                <div class="catur-eval-meta">
+                  <span id="catur-analysis-ply" class="catur-eval-ply">Langkah 0 / 0</span>
+                  <strong id="catur-analysis-eval" class="catur-eval-label">Seimbang (0.0)</strong>
+                </div>
+                <div class="catur-eval-bar" aria-hidden="true">
+                  <div id="catur-analysis-eval-fill" class="catur-eval-fill" style="width: 50%"></div>
+                </div>
+              </div>
+              <div id="catur-analysis-note-card" class="catur-analysis-note-card">
+                <span id="catur-analysis-move-tag" class="catur-move-tag">Posisi Awal</span>
+                <p id="catur-analysis-note" class="catur-analysis-note"></p>
+              </div>
+              <div id="catur-analysis-moments" class="catur-analysis-moments" hidden></div>
+              <div class="catur-replay-controls" role="group" aria-label="Kontrol putar ulang langkah">
+                <button type="button" id="catur-replay-first" class="btn btn-linen-outline btn-compact" title="Ke posisi awal" aria-label="Posisi awal">|&lsaquo;</button>
+                <button type="button" id="catur-replay-prev" class="btn btn-linen-outline btn-compact" title="Langkah sebelumnya" aria-label="Langkah sebelumnya">&lsaquo;</button>
+                <button type="button" id="catur-replay-play" class="btn btn-brass btn-compact" title="Putar otomatis atau jeda" aria-label="Putar otomatis">&#9654;</button>
+                <button type="button" id="catur-replay-next" class="btn btn-linen-outline btn-compact" title="Langkah berikutnya" aria-label="Langkah berikutnya">&rsaquo;</button>
+                <button type="button" id="catur-replay-last" class="btn btn-linen-outline btn-compact" title="Ke langkah terakhir" aria-label="Langkah terakhir">&rsaquo;|</button>
+              </div>
+            </div>
             <div class="catur-side-head">
-              <h3>Riwayat Langkah (SAN)</h3>
+              <h3 id="catur-side-title">Riwayat Langkah (SAN)</h3>
               <button type="button" id="catur-minimize-history-btn" class="btn btn-linen-outline btn-compact" aria-label="Sembunyikan riwayat langkah">&minus;</button>
             </div>
             <div id="catur-move-history" class="catur-san-list"></div>
@@ -5036,8 +5082,10 @@
           </div>
         </div>
         <div id="catur-result-summary" class="result-summary"></div>
-        <div class="modal-actions">
+        <div id="catur-result-insight" class="catur-result-insight" hidden></div>
+        <div class="modal-actions catur-result-actions">
           <button type="button" id="catur-result-menu-btn" class="btn btn-linen-outline">Kembali ke Lobi</button>
+          <button type="button" id="catur-result-analyze-btn" class="btn btn-forest">Analisis Langkah</button>
           <button type="button" id="catur-result-rematch-btn" class="btn btn-brass">Main Lagi</button>
         </div>
       </div>
@@ -5819,6 +5867,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=72"></script>
+    <script type="module" src="/js/core/app.js?v=73"></script>
 </body>
 </html>

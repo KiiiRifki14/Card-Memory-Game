@@ -11324,6 +11324,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: nowrap;
   gap: 10px;
   padding: 5px 16px;
   border-radius: 999px;
@@ -11338,7 +11339,13 @@ html.js-reveal-ready [data-reveal].is-visible {
   text-align: center;
   gap: 8px;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.catur-player-id strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 190px;
 }
 .catur-color-tag {
   padding: 2px 8px;
@@ -11347,19 +11354,361 @@ html.js-reveal-ready [data-reveal].is-visible {
   color: #FFD067;
   font-size: 0.72rem;
   font-weight: 800;
+  flex-shrink: 0;
+}
+.catur-board-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: min(100%, 840px);
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+}
+.catur-board-row .boardgame-canvas-frame {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+.catur-captured-dock {
+  flex: 0 0 92px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  background: rgba(32, 18, 9, 0.74);
+  border: 1.5px solid rgba(245, 184, 61, 0.32);
+  box-shadow: 0 8px 20px rgba(14, 7, 3, 0.36);
+  color: var(--ink-on-dark);
+  overflow: hidden;
+}
+.catur-captured-box {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+}
+.catur-captured-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.catur-captured-owner {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #E8CC9B;
+}
+.catur-captured-divider {
+  height: 1px;
+  background: rgba(245, 184, 61, 0.24);
+  flex-shrink: 0;
 }
 .catur-captured-strip {
-  font-size: 1rem;
-  letter-spacing: 1px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 2px 3px;
+  font-size: 1.04rem;
+  line-height: 1.15;
+  letter-spacing: 0;
   color: #FBF1DE;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.catur-captured-strip.is-empty::after {
+  content: '—';
+  color: rgba(251, 241, 222, 0.3);
+  font-size: 0.82rem;
 }
 .catur-adv-pill {
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--brass);
   color: var(--brass-ink);
-  font-size: 0.74rem;
+  font-size: 0.7rem;
   font-weight: 800;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .catur-player-bar {
+    padding: 4px 12px;
+    gap: 6px;
+  }
+  .catur-player-id strong {
+    max-width: 130px;
+    font-size: 0.88rem;
+  }
+  .catur-board-row {
+    flex-direction: column;
+    max-width: 100%;
+    gap: 5px;
+  }
+  .catur-captured-dock {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    padding: 5px 10px;
+    gap: 8px;
+    border-radius: 11px;
+  }
+  .catur-captured-box {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  .catur-captured-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    white-space: nowrap;
+    font-size: 0.92rem;
+  }
+  .catur-captured-divider {
+    width: 1px;
+    height: 18px;
+  }
+}
+
+/* Catur Post-Game Analysis & Replay UI */
+.catur-analysis-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--linen-surface);
+  border: 1.5px solid var(--linen-border-strong);
+}
+.catur-analysis-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.catur-analysis-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--wood-deep);
+  color: #FFE49E;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.catur-analysis-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.catur-eval-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.catur-eval-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.76rem;
+}
+.catur-eval-ply {
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+.catur-eval-label {
+  color: var(--wood-deep);
+  font-size: 0.78rem;
+}
+.catur-eval-bar {
+  height: 9px;
+  width: 100%;
+  border-radius: 999px;
+  background: #2C211B;
+  border: 1px solid rgba(58, 33, 16, 0.35);
+  overflow: hidden;
+}
+.catur-eval-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #FFFDF7 0%, #F0D9B5 100%);
+  transition: width 0.22s ease;
+}
+.catur-analysis-note-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: rgba(255, 250, 240, 0.75);
+  border: 1px solid var(--linen-border);
+}
+.catur-move-tag {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 800;
+  background: rgba(122, 80, 44, 0.14);
+  color: var(--wood-deep);
+}
+.catur-move-tag.is-checkmate {
+  background: #F5C14D;
+  color: #2B1A0F;
+}
+.catur-move-tag.is-strong {
+  background: #2E7D4F;
+  color: #FFFDF7;
+}
+.catur-move-tag.is-blunder {
+  background: #C83A32;
+  color: #FFFDF7;
+}
+.catur-move-tag.is-mistake {
+  background: #D97724;
+  color: #FFFDF7;
+}
+.catur-move-tag.is-check,
+.catur-move-tag.is-castle {
+  background: rgba(212, 148, 36, 0.22);
+  color: #6B4208;
+}
+.catur-analysis-note {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.38;
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+.catur-analysis-moments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.catur-moment-chip {
+  border: 1px solid var(--linen-border-strong);
+  background: #FFF9EE;
+  color: var(--wood-deep);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 0.71rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.catur-moment-chip:hover {
+  transform: translateY(-1px);
+  background: #FCEAC2;
+}
+.catur-moment-chip.is-blunder {
+  border-color: rgba(200, 58, 50, 0.45);
+  color: #9E2620;
+}
+.catur-moment-chip.is-strong,
+.catur-moment-chip.is-checkmate {
+  border-color: rgba(46, 125, 79, 0.45);
+  color: #1F603B;
+}
+.catur-moment-chip.is-active {
+  background: var(--brass);
+  color: var(--brass-ink);
+  border-color: var(--brass-dark);
+}
+.catur-replay-controls {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.catur-replay-controls .btn {
+  padding: 5px 4px;
+  min-width: 0;
+  font-size: 0.86rem;
+}
+.catur-san-ply {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.catur-san-ply.is-clickable {
+  cursor: pointer;
+}
+.catur-san-ply.is-clickable:hover {
+  background: rgba(212, 148, 36, 0.16);
+}
+.catur-san-ply.is-active {
+  background: var(--brass);
+  color: var(--brass-ink);
+}
+.catur-ply-badge {
+  font-size: 0.68rem;
+  font-weight: 900;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.catur-ply-badge.is-blunder {
+  background: #C83A32;
+  color: #FFFDF7;
+}
+.catur-ply-badge.is-mistake {
+  background: #D97724;
+  color: #FFFDF7;
+}
+.catur-ply-badge.is-strong {
+  background: #2E7D4F;
+  color: #FFFDF7;
+}
+.catur-ply-badge.is-checkmate {
+  background: #2B1A0F;
+  color: #FFE49E;
+}
+.catur-result-insight {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 184, 61, 0.12);
+  border: 1.5px solid rgba(198, 138, 20, 0.35);
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--ink-primary);
+  text-align: left;
+}
+.catur-result-insight strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--wood-deep);
+  font-size: 0.82rem;
+}
+.catur-result-insight-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.catur-result-actions {
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .catur-wins-pill {
   display: inline-flex;

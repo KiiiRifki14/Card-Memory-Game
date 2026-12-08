@@ -10,6 +10,7 @@ import {
   undoMove
 } from './domain.js?v=38';
 import { chooseChessBotMove } from './bot.js';
+import { analyzeChessMatch } from './analyzer.js?v=1';
 import { ChessCanvasBoard } from './canvasBoard.js?v=41';
 import { CaturOnlineClient } from './onlineClient.js?v=51';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=2';
@@ -125,16 +126,33 @@ export function initCaturModule(ctx) {
     topPlayerName: document.getElementById('catur-top-name'),
     topPlayerColor: document.getElementById('catur-top-color'),
     topWins: document.getElementById('catur-top-wins'),
+    topCapLabel: document.getElementById('catur-top-cap-label'),
     topCaptured: document.getElementById('catur-top-captured'),
     topMatAdv: document.getElementById('catur-top-adv'),
     topClock: document.getElementById('catur-top-clock'),
     bottomPlayerName: document.getElementById('catur-bottom-name'),
     bottomPlayerColor: document.getElementById('catur-bottom-color'),
     bottomWins: document.getElementById('catur-bottom-wins'),
+    bottomCapLabel: document.getElementById('catur-bottom-cap-label'),
     bottomCaptured: document.getElementById('catur-bottom-captured'),
     bottomMatAdv: document.getElementById('catur-bottom-adv'),
     bottomClock: document.getElementById('catur-bottom-clock'),
+    sideTitle: document.getElementById('catur-side-title'),
     moveHistory: document.getElementById('catur-move-history'),
+    analysisPanel: document.getElementById('catur-analysis-panel'),
+    analysisResultBtn: document.getElementById('catur-analysis-result-btn'),
+    analysisCloseBtn: document.getElementById('catur-analysis-close-btn'),
+    analysisPly: document.getElementById('catur-analysis-ply'),
+    analysisEval: document.getElementById('catur-analysis-eval'),
+    analysisEvalFill: document.getElementById('catur-analysis-eval-fill'),
+    analysisMoveTag: document.getElementById('catur-analysis-move-tag'),
+    analysisNote: document.getElementById('catur-analysis-note'),
+    analysisMoments: document.getElementById('catur-analysis-moments'),
+    replayFirstBtn: document.getElementById('catur-replay-first'),
+    replayPrevBtn: document.getElementById('catur-replay-prev'),
+    replayPlayBtn: document.getElementById('catur-replay-play'),
+    replayNextBtn: document.getElementById('catur-replay-next'),
+    replayLastBtn: document.getElementById('catur-replay-last'),
     connBadge: document.getElementById('catur-conn-badge'),
     drawBanner: document.getElementById('catur-draw-offer-banner'),
     drawBannerText: document.getElementById('catur-draw-offer-text'),
@@ -163,6 +181,8 @@ export function initCaturModule(ctx) {
     resultTitle: document.getElementById('catur-result-title'),
     resultSubtitle: document.getElementById('catur-result-subtitle'),
     resultSummary: document.getElementById('catur-result-summary'),
+    resultInsight: document.getElementById('catur-result-insight'),
+    resultAnalyzeBtn: document.getElementById('catur-result-analyze-btn'),
     resultMenuBtn: document.getElementById('catur-result-menu-btn'),
     resultRematchBtn: document.getElementById('catur-result-rematch-btn')
   };
@@ -196,7 +216,12 @@ export function initCaturModule(ctx) {
     sessionWins: { local_p1: 0, local_p2: 0, draws: 0 },
     scoredMatchId: null,
     pendingJoinReq: null,
-    reqPollTimer: null
+    reqPollTimer: null,
+    analysis: null,
+    analysisMatchKey: null,
+    analysisActive: false,
+    analysisPly: 0,
+    analysisAutoTimer: null
   };
 
   let calloutTimer = null;
@@ -280,6 +305,9 @@ export function initCaturModule(ctx) {
       if (room.status === 'lobby') {
         const wasInPlay = Boolean(localState.game);
         stopTimers();
+        exitAnalysisMode({ keepHistoryOpen: false });
+        localState.analysis = null;
+        localState.analysisMatchKey = null;
         localState.game = null;
         localState.pendingPromoMove = null;
         if (els.promoModal) els.promoModal.hidden = true;
@@ -320,6 +348,242 @@ export function initCaturModule(ctx) {
       localState.botWorker.terminate();
       localState.botWorker = null;
     }
+    stopAnalysisAutoPlay();
+  }
+
+  function stopAnalysisAutoPlay() {
+    if (localState.analysisAutoTimer) {
+      clearInterval(localState.analysisAutoTimer);
+      localState.analysisAutoTimer = null;
+    }
+    if (els.replayPlayBtn) {
+      els.replayPlayBtn.textContent = '\u25B6';
+      els.replayPlayBtn.setAttribute('aria-label', 'Putar otomatis');
+    }
+  }
+
+  function exitAnalysisMode({ keepHistoryOpen = false } = {}) {
+    stopAnalysisAutoPlay();
+    localState.analysisActive = false;
+    if (els.analysisPanel) els.analysisPanel.hidden = true;
+    if (els.sideTitle) els.sideTitle.textContent = 'Riwayat Langkah (SAN)';
+    if (!keepHistoryOpen && localState.historyOpen) {
+      setHistoryOpen(false);
+    }
+  }
+
+  function ensureAnalysis(g) {
+    if (!g) return null;
+    const key = `${g.matchId || 'm'}:${g.moveHistory?.length || 0}:${g.status}:${g.resultReason || ''}`;
+    if (localState.analysis && localState.analysisMatchKey === key) {
+      return localState.analysis;
+    }
+    const report = analyzeChessMatch(g);
+    localState.analysis = report;
+    localState.analysisMatchKey = key;
+    return report;
+  }
+
+  function playReplayMoveSound(frame) {
+    const mv = frame?.move;
+    if (!mv) return;
+    if (mv.promotion) sound.playChessPromote();
+    else if (mv.isCastle) sound.playChessCastle();
+    else if (mv.captured || mv.isEnPassant) sound.playChessCapture();
+    else sound.playChessMove();
+    if (frame.state?.isCheck && frame.state.status === 'PLAYING') {
+      setTimeout(() => sound.playChessCheck(), 70);
+    }
+  }
+
+  function renderSanList(g) {
+    if (!els.moveHistory) return;
+    els.moveHistory.innerHTML = '';
+    const hist = g.moveHistory || [];
+    const report = localState.analysisActive ? localState.analysis : null;
+    const canJump = Boolean(report && g.status !== 'PLAYING');
+
+    const makePlyEl = (plyIdx, moveObj) => {
+      if (!moveObj) {
+        const empty = document.createElement('span');
+        empty.className = 'catur-san-ply';
+        return empty;
+      }
+      const frame = report?.frames?.[plyIdx];
+      const el = document.createElement(canJump ? 'button' : 'span');
+      if (canJump) el.type = 'button';
+      el.className = 'catur-san-ply';
+      if (canJump) {
+        el.classList.add('is-clickable');
+        el.dataset.ply = String(plyIdx);
+        if (localState.analysisPly === plyIdx) {
+          el.classList.add('is-active');
+        }
+        el.addEventListener('click', () => {
+          stopAnalysisAutoPlay();
+          renderAnalysisFrame(plyIdx, { playSound: true });
+        });
+      }
+
+      const txt = document.createElement('span');
+      txt.textContent = moveObj.san || '';
+      el.appendChild(txt);
+
+      if (frame && frame.badge && ['blunder', 'mistake', 'strong', 'checkmate'].includes(frame.quality)) {
+        const b = document.createElement('span');
+        b.className = `catur-ply-badge is-${frame.quality}`;
+        b.textContent = frame.badge;
+        el.appendChild(b);
+      }
+      return el;
+    };
+
+    for (let i = 0; i < hist.length; i += 2) {
+      const row = document.createElement('div');
+      row.className = 'catur-san-row';
+      const num = document.createElement('span');
+      num.className = 'catur-san-num';
+      num.textContent = `${Math.floor(i / 2) + 1}.`;
+      const wCell = makePlyEl(i + 1, hist[i]);
+      const bCell = makePlyEl(i + 2, hist[i + 1]);
+      row.append(num, wCell, bCell);
+      els.moveHistory.appendChild(row);
+    }
+
+    if (canJump) {
+      const activeCell = els.moveHistory.querySelector('.catur-san-ply.is-active');
+      activeCell?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } else {
+      els.moveHistory.scrollTop = els.moveHistory.scrollHeight;
+    }
+  }
+
+  function renderAnalysisMoments(report) {
+    if (!els.analysisMoments) return;
+    els.analysisMoments.replaceChildren();
+    const moments = report?.keyMoments || [];
+    if (moments.length === 0) {
+      els.analysisMoments.hidden = true;
+      return;
+    }
+    els.analysisMoments.hidden = false;
+    for (const m of moments) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `catur-moment-chip is-${m.kind}`;
+      if (localState.analysisPly === m.ply) chip.classList.add('is-active');
+      chip.textContent = m.label;
+      chip.title = m.detail;
+      chip.dataset.ply = String(m.ply);
+      chip.addEventListener('click', () => {
+        stopAnalysisAutoPlay();
+        renderAnalysisFrame(m.ply, { playSound: true });
+      });
+      els.analysisMoments.appendChild(chip);
+    }
+  }
+
+  function renderAnalysisFrame(ply, { playSound = false } = {}) {
+    const report = localState.analysis;
+    if (!report || !report.frames?.length) return;
+    const clamped = Math.max(0, Math.min(report.totalPlies, Number(ply) || 0));
+    localState.analysisPly = clamped;
+    const frame = report.frames[clamped];
+    if (!frame) return;
+
+    board.setState(frame.state, {
+      canInteract: false,
+      allowedColor: null,
+      showLegalHints: false,
+      animateLastMove: true
+    });
+
+    const topColor = localState.flipped ? 'w' : 'b';
+    const bottomColor = localState.flipped ? 'b' : 'w';
+    renderCapturedRow(els.topCaptured, els.topMatAdv, null, topColor, frame.state);
+    renderCapturedRow(els.bottomCaptured, els.bottomMatAdv, null, bottomColor, frame.state);
+
+    if (els.analysisPly) {
+      els.analysisPly.textContent = `Langkah ${frame.ply} / ${report.totalPlies}`;
+    }
+    if (els.analysisEval) {
+      els.analysisEval.textContent = frame.evalLabel;
+    }
+    if (els.analysisEvalFill) {
+      els.analysisEvalFill.style.width = `${frame.whitePct}%`;
+    }
+    if (els.analysisMoveTag) {
+      els.analysisMoveTag.textContent =
+        frame.ply === 0
+          ? 'Posisi Awal'
+          : `#${frame.moveNum} ${frame.san} · ${frame.tagLabel}`;
+      els.analysisMoveTag.className = `catur-move-tag is-${frame.quality}`;
+    }
+    if (els.analysisNote) {
+      els.analysisNote.textContent = frame.note;
+    }
+
+    if (els.replayFirstBtn) els.replayFirstBtn.disabled = clamped <= 0;
+    if (els.replayPrevBtn) els.replayPrevBtn.disabled = clamped <= 0;
+    if (els.replayNextBtn) els.replayNextBtn.disabled = clamped >= report.totalPlies;
+    if (els.replayLastBtn) els.replayLastBtn.disabled = clamped >= report.totalPlies;
+
+    renderAnalysisMoments(report);
+    if (localState.game) {
+      renderSanList(localState.game);
+    }
+
+    if (playSound && frame.move) {
+      playReplayMoveSound(frame);
+    }
+  }
+
+  function enterAnalysisMode(startPly = null) {
+    const g = localState.game;
+    if (!g || g.status === 'PLAYING') return;
+    const report = ensureAnalysis(g);
+    if (!report) return;
+
+    stopAnalysisAutoPlay();
+    if (els.resultModal) els.resultModal.hidden = true;
+    localState.analysisActive = true;
+    if (els.analysisPanel) els.analysisPanel.hidden = false;
+    if (els.sideTitle) els.sideTitle.textContent = 'Langkah & Analisis';
+    setHistoryOpen(true);
+
+    const targetPly = startPly !== null ? startPly : report.totalPlies;
+    renderAnalysisFrame(targetPly, { playSound: false });
+  }
+
+  function toggleAnalysisAutoPlay() {
+    const report = localState.analysis;
+    if (!localState.analysisActive || !report || report.totalPlies <= 0) return;
+    if (localState.analysisAutoTimer) {
+      stopAnalysisAutoPlay();
+      return;
+    }
+    if (localState.analysisPly >= report.totalPlies) {
+      renderAnalysisFrame(0, { playSound: false });
+    }
+    if (els.replayPlayBtn) {
+      els.replayPlayBtn.textContent = '\u23F8';
+      els.replayPlayBtn.setAttribute('aria-label', 'Jeda putar ulang');
+    }
+    localState.analysisAutoTimer = setInterval(() => {
+      if (!localState.analysisActive || !localState.analysis) {
+        stopAnalysisAutoPlay();
+        return;
+      }
+      const next = localState.analysisPly + 1;
+      if (next > localState.analysis.totalPlies) {
+        stopAnalysisAutoPlay();
+        return;
+      }
+      renderAnalysisFrame(next, { playSound: true });
+      if (next >= localState.analysis.totalPlies) {
+        stopAnalysisAutoPlay();
+      }
+    }, 900);
   }
 
   function setHistoryOpen(open) {
@@ -619,6 +883,9 @@ export function initCaturModule(ctx) {
   function startLocalGame(mode, { isRematch = false } = {}) {
     ctx.onLocalGameStart?.();
     stopTimers();
+    exitAnalysisMode({ keepHistoryOpen: false });
+    localState.analysis = null;
+    localState.analysisMatchKey = null;
     localState.activeMode = mode;
     localState.room = null;
     localState.lastSoundMoveCount = 0;
@@ -851,6 +1118,7 @@ export function initCaturModule(ctx) {
     const order = { q: 0, r: 1, b: 2, n: 3, p: 4 };
     const sorted = [...list].sort((a, b) => (order[a] ?? 9) - (order[b] ?? 9));
     container.textContent = sorted.map((t) => PIECE_UNICODE[enemyColor][t] || '').join('');
+    container.classList.toggle('is-empty', sorted.length === 0);
 
     const myLost = (state.capturedPieces?.[myColor] || []).reduce((acc, t) => acc + (PIECE_MAT[t] || 0), 0);
     const enemyLost = list.reduce((acc, t) => acc + (PIECE_MAT[t] || 0), 0);
@@ -901,6 +1169,12 @@ export function initCaturModule(ctx) {
     recordLocalOutcomeIfNeeded(g);
     playMoveAudio(g);
 
+    if (g.status === 'PLAYING' && localState.analysisActive) {
+      exitAnalysisMode({ keepHistoryOpen: localState.historyOpen });
+      localState.analysis = null;
+      localState.analysisMatchKey = null;
+    }
+
     const allowedColor =
       localState.activeMode === 'local_multi' ? null : localState.humanColor;
     const canInteract =
@@ -909,12 +1183,14 @@ export function initCaturModule(ctx) {
       sound.syncTurnState?.(`catur:${onlineClient.code || 'room'}`, canInteract);
     }
 
-    board.setState(g, {
-      canInteract,
-      allowedColor,
-      showLegalHints: g.rules?.showLegalHints !== false,
-      animateLastMove: true
-    });
+    if (!localState.analysisActive) {
+      board.setState(g, {
+        canInteract,
+        allowedColor,
+        showLegalHints: g.rules?.showLegalHints !== false,
+        animateLastMove: true
+      });
+    }
 
     const topColor = localState.flipped ? 'w' : 'b';
     const bottomColor = localState.flipped ? 'b' : 'w';
@@ -927,6 +1203,8 @@ export function initCaturModule(ctx) {
     els.bottomPlayerName.textContent = bottomPlayer?.name || (bottomColor === 'w' ? 'Putih' : 'Hitam');
     els.topPlayerColor.textContent = topColor === 'w' ? 'Putih' : 'Hitam';
     els.bottomPlayerColor.textContent = bottomColor === 'w' ? 'Putih' : 'Hitam';
+    if (els.topCapLabel) els.topCapLabel.textContent = topColor === 'w' ? 'Putih' : 'Hitam';
+    if (els.bottomCapLabel) els.bottomCapLabel.textContent = bottomColor === 'w' ? 'Putih' : 'Hitam';
     if (els.topWins) {
       els.topWins.textContent = `Skor: ${topWinsVal}`;
       els.topWins.classList.toggle('has-score', topWinsVal > 0);
@@ -936,8 +1214,10 @@ export function initCaturModule(ctx) {
       els.bottomWins.classList.toggle('has-score', bottomWinsVal > 0);
     }
 
-    renderCapturedRow(els.topCaptured, els.topMatAdv, null, topColor, g);
-    renderCapturedRow(els.bottomCaptured, els.bottomMatAdv, null, bottomColor, g);
+    if (!localState.analysisActive) {
+      renderCapturedRow(els.topCaptured, els.topMatAdv, null, topColor, g);
+      renderCapturedRow(els.bottomCaptured, els.bottomMatAdv, null, bottomColor, g);
+    }
 
     const turnName = g.players.find((p) => p.color === g.turn)?.name || (g.turn === 'w' ? 'Putih' : 'Hitam');
     els.turnBadge.textContent =
@@ -953,26 +1233,7 @@ export function initCaturModule(ctx) {
     }
 
     // Move history SAN table
-    if (els.moveHistory) {
-      els.moveHistory.innerHTML = '';
-      const hist = g.moveHistory || [];
-      for (let i = 0; i < hist.length; i += 2) {
-        const row = document.createElement('div');
-        row.className = 'catur-san-row';
-        const num = document.createElement('span');
-        num.className = 'catur-san-num';
-        num.textContent = `${Math.floor(i / 2) + 1}.`;
-        const wCell = document.createElement('span');
-        wCell.className = 'catur-san-ply';
-        wCell.textContent = hist[i]?.san || '';
-        const bCell = document.createElement('span');
-        bCell.className = 'catur-san-ply';
-        bCell.textContent = hist[i + 1]?.san || '';
-        row.append(num, wCell, bCell);
-        els.moveHistory.appendChild(row);
-      }
-      els.moveHistory.scrollTop = els.moveHistory.scrollHeight;
-    }
+    renderSanList(g);
 
     // Undo / Draw / Claim controls
     const undoAllowed =
@@ -1014,8 +1275,10 @@ export function initCaturModule(ctx) {
       clearLocalSnapshot();
       if (localState.room?.isTournamentRoom && !localState.room?.isSealed) {
         els.resultModal.hidden = true;
-      } else {
+      } else if (!localState.analysisActive) {
         openResultModal(g);
+      } else {
+        renderAnalysisFrame(localState.analysisPly, { playSound: false });
       }
     } else {
       els.resultModal.hidden = true;
@@ -1062,6 +1325,29 @@ export function initCaturModule(ctx) {
     addCard('Hasil Babak', g.winner === 'w' ? 'Putih Menang' : g.winner === 'b' ? 'Hitam Menang' : 'Seri (1/2 - 1/2)');
     addCard('Skor Sesi', seriesLabel);
     els.resultSummary.replaceChildren(grid);
+
+    const report = ensureAnalysis(g);
+    if (els.resultInsight) {
+      if (report && report.totalPlies > 0) {
+        els.resultInsight.replaceChildren();
+        const heading = document.createElement('strong');
+        heading.textContent = 'Analisis Singkat';
+        const body = document.createElement('span');
+        body.textContent = report.headline;
+        const statsRow = document.createElement('div');
+        statsRow.className = 'catur-result-insight-stats';
+        statsRow.textContent =
+          `Putih: ${report.stats.w.captures} makan · ${report.stats.w.checks} skak · ${report.stats.w.blunders} blunder  |  ` +
+          `Hitam: ${report.stats.b.captures} makan · ${report.stats.b.checks} skak · ${report.stats.b.blunders} blunder`;
+        els.resultInsight.append(heading, body, statsRow);
+        els.resultInsight.hidden = false;
+      } else {
+        els.resultInsight.hidden = true;
+      }
+    }
+    if (els.resultAnalyzeBtn) {
+      els.resultAnalyzeBtn.hidden = !report || report.totalPlies <= 0;
+    }
 
     const isTrn = Boolean(localState.room?.isTournamentRoom);
     if (els.resultRematchBtn) {
@@ -1240,6 +1526,9 @@ export function initCaturModule(ctx) {
     localState.flipped = !localState.flipped;
     board.setFlipped(localState.flipped);
     renderPlayState();
+    if (localState.analysisActive) {
+      renderAnalysisFrame(localState.analysisPly, { playSound: false });
+    }
   });
 
   els.themeQuickSelect?.addEventListener('change', () => {
@@ -1317,6 +1606,10 @@ export function initCaturModule(ctx) {
   });
   els.toggleHistoryBtn?.addEventListener('click', () => {
     sound.playWoodClick();
+    if (!localState.historyOpen && localState.game && localState.game.status !== 'PLAYING' && (localState.game.moveHistory?.length || 0) > 0) {
+      enterAnalysisMode(localState.analysisActive ? localState.analysisPly : null);
+      return;
+    }
     setHistoryOpen(!localState.historyOpen);
   });
   els.minimizeHistoryBtn?.addEventListener('click', () => {
@@ -1343,7 +1636,88 @@ export function initCaturModule(ctx) {
     board.clearSelection();
   });
 
+  els.resultAnalyzeBtn?.addEventListener('click', () => {
+    sound.playWoodClick();
+    enterAnalysisMode();
+  });
+
+  els.analysisResultBtn?.addEventListener('click', () => {
+    sound.playWoodClick();
+    stopAnalysisAutoPlay();
+    if (localState.game) {
+      openResultModal(localState.game);
+    }
+  });
+
+  els.analysisCloseBtn?.addEventListener('click', () => {
+    sound.playWoodClick();
+    exitAnalysisMode({ keepHistoryOpen: false });
+    if (localState.game) {
+      board.setState(localState.game, {
+        canInteract: false,
+        allowedColor: null,
+        showLegalHints: false,
+        animateLastMove: false
+      });
+      const topColor = localState.flipped ? 'w' : 'b';
+      const bottomColor = localState.flipped ? 'b' : 'w';
+      renderCapturedRow(els.topCaptured, els.topMatAdv, null, topColor, localState.game);
+      renderCapturedRow(els.bottomCaptured, els.bottomMatAdv, null, bottomColor, localState.game);
+      renderSanList(localState.game);
+    }
+  });
+
+  els.replayFirstBtn?.addEventListener('click', () => {
+    stopAnalysisAutoPlay();
+    renderAnalysisFrame(0, { playSound: false });
+  });
+  els.replayPrevBtn?.addEventListener('click', () => {
+    stopAnalysisAutoPlay();
+    renderAnalysisFrame(localState.analysisPly - 1, { playSound: true });
+  });
+  els.replayPlayBtn?.addEventListener('click', () => {
+    toggleAnalysisAutoPlay();
+  });
+  els.replayNextBtn?.addEventListener('click', () => {
+    stopAnalysisAutoPlay();
+    renderAnalysisFrame(localState.analysisPly + 1, { playSound: true });
+  });
+  els.replayLastBtn?.addEventListener('click', () => {
+    stopAnalysisAutoPlay();
+    if (localState.analysis) {
+      renderAnalysisFrame(localState.analysis.totalPlies, { playSound: true });
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (!localState.analysisActive || !localState.analysis) return;
+    if (els.resultModal && !els.resultModal.hidden) return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      stopAnalysisAutoPlay();
+      renderAnalysisFrame(localState.analysisPly - 1, { playSound: true });
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      stopAnalysisAutoPlay();
+      renderAnalysisFrame(localState.analysisPly + 1, { playSound: true });
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      stopAnalysisAutoPlay();
+      renderAnalysisFrame(0, { playSound: false });
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      stopAnalysisAutoPlay();
+      renderAnalysisFrame(localState.analysis.totalPlies, { playSound: true });
+    } else if (e.key === ' ') {
+      e.preventDefault();
+      toggleAnalysisAutoPlay();
+    }
+  });
+
   els.resultMenuBtn?.addEventListener('click', async () => {
+    exitAnalysisMode({ keepHistoryOpen: false });
     els.resultModal.hidden = true;
     if (localState.room?.isTournamentRoom) {
       document.getElementById('trn-return-btn')?.click();
@@ -1366,6 +1740,7 @@ export function initCaturModule(ctx) {
   });
 
   els.resultRematchBtn?.addEventListener('click', async () => {
+    exitAnalysisMode({ keepHistoryOpen: false });
     els.resultModal.hidden = true;
     if (localState.activeMode === 'online') {
       try {
@@ -1400,7 +1775,10 @@ export function initCaturModule(ctx) {
     },
     async exitToMenu() {
       stopTimers();
+      exitAnalysisMode({ keepHistoryOpen: false });
       clearLocalSnapshot();
+      localState.analysis = null;
+      localState.analysisMatchKey = null;
       localState.game = null;
       els.resultModal.hidden = true;
       if (localState.activeMode === 'online') {
@@ -1433,7 +1811,10 @@ export function initCaturModule(ctx) {
     },
     async cleanup() {
       stopTimers();
+      exitAnalysisMode({ keepHistoryOpen: false });
       clearLocalSnapshot();
+      localState.analysis = null;
+      localState.analysisMatchKey = null;
       localState.game = null;
       if (onlineClient.code) {
         await onlineClient.leaveRoom();
