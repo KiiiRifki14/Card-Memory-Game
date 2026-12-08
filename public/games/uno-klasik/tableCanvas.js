@@ -65,7 +65,7 @@ const UNO_EMOTE_CATALOG = {
 };
 
 export class UnoTableCanvas {
-  constructor(canvas, { onPlayCard, onDrawClick, onScrollHand, onShortcut, onDealTick, onRevealTick, onRevealHit } = {}) {
+  constructor(canvas, { onPlayCard, onDrawClick, onScrollHand, onShortcut, onDealTick, onRevealTick, onRevealHit, onHoverCard, onInvalidCard } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onPlayCard = onPlayCard;
@@ -75,6 +75,8 @@ export class UnoTableCanvas {
     this.onDealTick = onDealTick;
     this.onRevealTick = onRevealTick;
     this.onRevealHit = onRevealHit;
+    this.onHoverCard = onHoverCard;
+    this.onInvalidCard = onInvalidCard;
 
     this.state = null;
     this.viewerId = null;
@@ -1518,6 +1520,9 @@ export class UnoTableCanvas {
       const nextHoverDraw = !hitCard && !drawLocked && this._insideBox(pt, this.drawHitBox);
 
       if (nextHoverCard !== this.hoverHandIndex || nextHoverDraw !== this.hoverDrawPile) {
+        if ((nextHoverCard !== -1 && nextHoverCard !== this.hoverHandIndex) || (nextHoverDraw && !this.hoverDrawPile)) {
+          this.onHoverCard?.();
+        }
         this.hoverHandIndex = nextHoverCard;
         this.hoverDrawPile = nextHoverDraw;
         this._dirty = true;
@@ -1633,6 +1638,8 @@ export class UnoTableCanvas {
         this._dirty = true;
         if (g.playable) {
           this.onPlayCard?.(g.card);
+        } else {
+          this.onInvalidCard?.();
         }
       }
     };
@@ -1657,6 +1664,7 @@ export class UnoTableCanvas {
           if (this.selectedCardIndex < this.handScrollOffset) {
             this.handScrollOffset = this.selectedCardIndex;
           }
+          this.onHoverCard?.();
           this._dirty = true;
         }
       } else if (e.key === 'ArrowRight') {
@@ -1664,6 +1672,7 @@ export class UnoTableCanvas {
         this.showFocusRing = true;
         if (hand.length > 0) {
           this.selectedCardIndex = (this.selectedCardIndex + 1) % hand.length;
+          this.onHoverCard?.();
           this._dirty = true;
         }
       } else if (e.key === 'Enter' || e.key === ' ') {

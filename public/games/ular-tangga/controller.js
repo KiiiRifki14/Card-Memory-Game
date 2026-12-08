@@ -3,7 +3,7 @@ import { SNAKES_GAME_ID, applyAction, createInitialState } from './domain.js?v=4
 import { SnakesCanvasBoard } from './canvasBoard.js?v=44';
 import { SnakesOnlineClient } from './onlineClient.js?v=51';
 import { drawDiceCanvas } from '../ludo-kayu/canvasBoard.js?v=40';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=1';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=2';
 
 const PRESET_CARDS = [
   { id: 'CLASSIC_MEJA', name: 'Klasik Meja Main', diff: 'Seimbang', counts: '8 Tangga · 8 Ular', swatch: ['#FBF1DE', '#8A5A30'] },
@@ -206,6 +206,7 @@ export function initUlarTanggaModule(ctx) {
 
   const onlineClient = new SnakesOnlineClient({
     onConnectionChange: (status) => {
+      sound.syncConnectionState?.('snakes', status);
       if (!els.connBadge) return;
       const map = { connected: 'Live Tersambung', connecting: 'Menyambung...', reconnecting: 'Menyambung ulang...', idle: '' };
       els.connBadge.textContent = map[status] || '';
@@ -848,6 +849,9 @@ export function initUlarTanggaModule(ctx) {
       els.boardBadge.textContent = `${g.boardName} (${g.gridSize}x${g.gridSize})`;
     }
     const canRollNow = !localState.isAnimating && g.phase === 'WAITING_FOR_ROLL' && isMyLocalControl(g);
+    if (localState.activeMode === 'online') {
+      sound.syncTurnState?.(`snakes:${onlineClient.code || 'room'}`, isMyLocalControl(g) && g.phase !== 'GAME_OVER');
+    }
     els.turnBadge.textContent =
       g.phase === 'GAME_OVER'
         ? 'Permainan Selesai!'

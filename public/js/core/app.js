@@ -1,9 +1,9 @@
-import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=38';
+import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=39';
 import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
 import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=40';
-import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=40';
+import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=41';
 import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js?v=38';
-import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=37';
+import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=38';
 import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=38';
 import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=41';
 import {
@@ -18,7 +18,7 @@ import {
   normalizeTurnSeconds
 } from '../shared/rules.js?v=39';
 import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
-import { sound } from './sound.js?v=38';
+import { sound } from './sound.js?v=39';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=39';
 import { VoiceChatManager } from './voiceChat.js?v=1';
 
@@ -57,7 +57,7 @@ async function ensureTournamentModule() {
 async function ensureCaturModule() {
   if (caturModule) return caturModule;
   if (!caturLoadPromise) {
-    caturLoadPromise = import('../../games/catur/controller.js?v=51')
+    caturLoadPromise = import('../../games/catur/controller.js?v=52')
       .then((mod) => {
         if (!caturModule && boardCtxRef) {
           caturModule = mod.initCaturModule(boardCtxRef);
@@ -74,7 +74,7 @@ async function ensureCaturModule() {
 async function ensureLudoModule() {
   if (ludoModule) return ludoModule;
   if (!ludoLoadPromise) {
-    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=53')
+    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=54')
       .then((mod) => {
         if (!ludoModule && boardCtxRef) {
           ludoModule = mod.initLudoModule(boardCtxRef);
@@ -91,7 +91,7 @@ async function ensureLudoModule() {
 async function ensureSnakesModule() {
   if (snakesModule) return snakesModule;
   if (!snakesLoadPromise) {
-    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=52')
+    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=53')
       .then((mod) => {
         if (!snakesModule && boardCtxRef) {
           snakesModule = mod.initUlarTanggaModule(boardCtxRef);
@@ -1112,7 +1112,11 @@ function getPlayerAccent(playerIndex) {
 
 function showAlert(message, type = 'error', autoHideMs = 0) {
   if (type === 'info') {
-    sound.playToastInfo();
+    if (/\b(berhasil|sukses|diklaim|diumumkan|dimulai|tersalin)\b/i.test(String(message || ''))) {
+      sound.playSuccess();
+    } else {
+      sound.playToastInfo();
+    }
   } else {
     sound.playError();
   }
@@ -1960,6 +1964,9 @@ function startOnlineCountdown({ kind, remainingMs, totalMs, currentTurn }) {
       el.peekPill.hidden = true;
       const barColor = applyTurnTimerPill(rem, currentTurn, 'online');
       board.setTopBar(ratio, barColor);
+      if (currentTurn === appState.playerIndex) {
+        sound.syncTurnState('mem-timer', true, Math.ceil(rem / 1000));
+      }
     }
 
     if (rem <= 0) {
@@ -2939,6 +2946,7 @@ async function submitRoomChatText(rawText, { clearInput = false, source = 'drawe
 // GAME INSTANCES
 // =====================================================
 const board = new CanvasBoard(el.canvas, {
+  onHoverCard: () => sound.playCardHover(),
   onCardClick: async (cardIndex) => {
     if (appState.activeMode === 'online') {
       if (appState.pendingFlip) return;
@@ -2976,6 +2984,7 @@ const localEngine = new LocalGameEngine({
 
 const onlineClient = new OnlineClient({
   onConnectionChange: (status) => {
+    sound.syncConnectionState('mem', status);
     if (appState.activeMode !== 'online') return;
     el.onlineConnInfo.hidden = false;
     if (status === 'connected') el.onlineConnInfo.textContent = 'Langsung';
@@ -3152,6 +3161,7 @@ function startUnoCountdown(remainingMs, totalMs = 20000, isViewerTurn = false) {
     if (el.unoViewerTimerRing) {
       el.unoViewerTimerRing.style.strokeDashoffset = (UNO_RING_CIRCUMFERENCE * (1 - frac)).toFixed(2);
     }
+    sound.syncTurnState('uno-timer', true, sec);
     if (rem <= 0) stopUnoCountdown();
   };
   tick();
@@ -3258,6 +3268,12 @@ const unoCanvas = new UnoTableCanvas(el.unoCanvas, {
   },
   onRevealHit: (count) => {
     sound.playUnoRouletteHit(count);
+  },
+  onHoverCard: () => {
+    sound.playCardHover();
+  },
+  onInvalidCard: () => {
+    sound.playInvalidClick();
   }
 });
 
@@ -3274,6 +3290,7 @@ const unoLocalRunner = new UnoLocalRunner({
 
 const unoOnlineClient = new UnoOnlineClient({
   onConnectionChange: (status) => {
+    sound.syncConnectionState('uno', status);
     if (appState.unoActiveMode !== 'online' || !el.unoConnInfo) return;
     el.unoConnInfo.hidden = false;
     if (status === 'connected') el.unoConnInfo.textContent = 'Langsung';
@@ -4119,6 +4136,12 @@ function switchUnoSetupMode(rawMode) {
 function renderUnoLobby(room) {
   const isHost = room.hostPlayerId === room.viewerPlayerId;
   el.unoLobbyCode.textContent = room.code || '------';
+  sound.syncLobbyPresence(
+    `uno:${room.code || 'room'}`,
+    room.players,
+    room.joinRequests,
+    room.viewerPlayerId
+  );
 
   syncUnoSeatPills(el.unoLobbyMaxPlayers, room.maxPlayers, !isHost, Math.max(2, room.players.length));
   syncVisibilityPills(el.unoLobbyVisibilityGrid, room.visibility || 'public', !isHost);
@@ -4538,6 +4561,12 @@ function renderUnoPlay(state, viewerId) {
   el.unoConnInfo.hidden = appState.unoActiveMode !== 'online';
   el.unoRestartBtn.hidden = appState.unoActiveMode === 'online';
   const isOnlineUno = appState.unoActiveMode === 'online';
+  if (isOnlineUno) {
+    sound.syncTurnState(
+      `uno:${state.code || 'room'}`,
+      isViewerTurn && UNO_LIVE_STATUSES.includes(state.status)
+    );
+  }
   const isUnoHost = isOnlineUno && viewerId && viewerId === state.hostPlayerId;
   renderInGameJoinRequests(
     el.unoPlayJoinReqBar,
@@ -5233,6 +5262,12 @@ function renderLobby(room, playerIndex) {
   el.lobbyRoomCode.textContent = room.code;
 
   const joinedPlayers = (room.players || []).filter(Boolean);
+  sound.syncLobbyPresence(
+    `mem:${room.code || 'room'}`,
+    joinedPlayers,
+    room.joinRequests,
+    joinedPlayers[playerIndex]?.id
+  );
   const maxPlayers = normalizeMaxPlayers(room.maxPlayers ?? Math.max(2, joinedPlayers.length));
 
   syncPlayerCountPills(
@@ -5437,6 +5472,7 @@ function renderOnlinePlay(room, playerIndex) {
   });
 
   if (room.status === 'playing') {
+    sound.syncTurnState(`mem:${room.code || 'room'}`, isMyTurn);
     if (lastObservedTurn !== -1 && lastObservedTurn !== room.currentTurn) {
       showTableCallout(
         isMyTurn
@@ -7526,12 +7562,15 @@ function init() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        sound.playError();
         setFeedbackStatus(el.feedbackStatusMsg, data.error || 'Gagal mengirim masukan.', true);
         return;
       }
       if (el.feedbackMessage) el.feedbackMessage.value = '';
+      sound.playSuccess();
       setFeedbackStatus(el.feedbackStatusMsg, 'Terima kasih! Masukan Anda berhasil dikirim.');
     } catch {
+      sound.playError();
       setFeedbackStatus(el.feedbackStatusMsg, 'Gagal menghubungi server saat mengirim masukan.', true);
     } finally {
       if (el.feedbackSubmitBtn) el.feedbackSubmitBtn.disabled = false;

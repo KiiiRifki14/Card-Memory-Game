@@ -51,10 +51,11 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 }
 
 export class CanvasBoard {
-  constructor(canvas, { onCardClick } = {}) {
+  constructor(canvas, { onCardClick, onHoverCard } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onCardClick = onCardClick;
+    this.onHoverCard = onHoverCard;
 
     this.cards = [];
     this.visualCards = [];
@@ -132,8 +133,12 @@ export class CanvasBoard {
     this._onPointerMove = (e) => {
       if (e.pointerType === 'touch') return;
       const idx = this._hitTest(e.clientX, e.clientY);
+      const clickable = this._isCardClickable(idx);
+      if (idx !== this.hoverIndex && clickable) {
+        this.onHoverCard?.();
+      }
       this.hoverIndex = idx;
-      this.canvas.style.cursor = this._isCardClickable(idx) ? 'pointer' : 'default';
+      this.canvas.style.cursor = clickable ? 'pointer' : 'default';
     };
 
     this._onPointerLeave = () => {

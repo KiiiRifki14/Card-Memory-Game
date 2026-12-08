@@ -1,3 +1,5 @@
+import { sound } from '../../js/core/sound.js?v=39';
+
 function escapeHtml(text) {
   return String(text ?? '')
     .replaceAll('&', '&amp;')
@@ -20,6 +22,12 @@ export function renderBoardLobbySeats(container, {
 }) {
   if (!container || !room) return;
   const players = Array.isArray(room.players) ? room.players : [];
+  sound.syncLobbyPresence(
+    `board:${room.gameId || 'game'}:${room.code || 'room'}`,
+    players,
+    room.joinRequests,
+    viewerPlayerId
+  );
   const totalSlots = Math.max(1, Number(maxSlots) || room.maxPlayers || 2);
   const isHost = Boolean(room.isHost);
 

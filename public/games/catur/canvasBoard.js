@@ -404,10 +404,11 @@ export function drawChessPiece(ctx, piece, cx, cy, sq, { lifted = false, scale =
 }
 
 export class ChessCanvasBoard {
-  constructor(canvas, { onMoveIntent, isReducedMotion } = {}) {
+  constructor(canvas, { onMoveIntent, onPieceSelect, isReducedMotion } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onMoveIntent = onMoveIntent;
+    this.onPieceSelect = onPieceSelect;
     this.isReducedMotion = isReducedMotion || (() => false);
 
     this.state = null;
@@ -663,8 +664,15 @@ export class ChessCanvasBoard {
         const movesFrom = this.legalMoves.filter(
           (m) => m.from.row === sq.row && m.from.col === sq.col
         );
+        const changedSelection =
+          !this.selectedPos ||
+          this.selectedPos.row !== sq.row ||
+          this.selectedPos.col !== sq.col;
         this.selectedPos = sq;
         this.validTargetsForSelection = movesFrom;
+        if (changedSelection) {
+          this.onPieceSelect?.(piece, sq);
+        }
         this.dragState = {
           from: sq,
           piece,

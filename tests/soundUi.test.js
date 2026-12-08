@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sound } from '../public/js/core/sound.js';
 
-test('SoundEffects exposes all UI, modal, notification, and lobby SFX methods safely in Node', () => {
+test('SoundEffects exposes all UI, modal, notification, hover, and lobby SFX methods safely in Node', () => {
   const methods = [
     'playButtonClick',
     'playPrimaryAction',
@@ -31,6 +31,13 @@ test('SoundEffects exposes all UI, modal, notification, and lobby SFX methods sa
     'playVoiceToggle',
     'playConnect',
     'playDisconnect',
+    'playCardHover',
+    'playInvalidClick',
+    'syncLobbyPresence',
+    'clearLobbyPresence',
+    'syncTurnState',
+    'clearTurnState',
+    'syncConnectionState',
     'initUiSounds',
     'markUiSfxHandled'
   ];
@@ -44,4 +51,108 @@ test('SoundEffects exposes all UI, modal, notification, and lobby SFX methods sa
 test('markUiSfxHandled suppresses immediate duplicate global UI SFX', () => {
   sound.markUiSfxHandled();
   assert.equal(sound._wasRecentlyHandled(80), true);
+});
+
+test('syncLobbyPresence detects join, leave, join request, and ready toggle after initial snapshot', () => {
+  const calls = [];
+  const origJoin = sound.playPlayerJoin;
+  const origLeave = sound.playPlayerLeave;
+  const origReady = sound.playReadyToggle;
+  const origInfo = sound.playToastInfo;
+  sound.playPlayerJoin = () => calls.push('join');
+  sound.playPlayerLeave = () => calls.push('leave');
+  sound.playReadyToggle = (r) => calls.push(`ready:${r}`);
+  sound.playToastInfo = () => calls.push('req');
+
+  try {
+    sound.clearLobbyPresence('test-room');
+    sound.syncLobbyPresence('test-room', [{ id: 'p1', ready: false }], [], 'p1');
+    assert.deepEqual(calls, []);
+
+    sound.syncLobbyPresence(
+      'test-room',
+      [
+        { id: 'p1', ready: false },
+        { id: 'p2', ready: false }
+      ],
+      [],
+      'p1'
+    );
+    assert.deepEqual(calls, ['join']);
+
+    sound.syncLobbyPresence(
+      'test-room',
+      [
+        { id: 'p1', ready: false },
+        { id: 'p2', ready: true }
+      ],
+      [],
+      'p1'
+    );
+    assert.deepEqual(calls, ['join', 'ready:true']);
+
+    sound.syncLobbyPresence(
+      'test-room',
+      [
+        { id: 'p1', ready: false },
+        { id: 'p2', ready: true }
+      ],
+      [{ id: 'req1' }],
+      'p1'
+    );
+    assert.deepEqual(calls, ['join', 'ready:true', 'req']);
+
+    sound.syncLobbyPresence('test-room', [{ id: 'p1', ready: false }], [{ id: 'req1' }], 'p1');
+    assert.deepEqual(calls, ['join', 'ready:true', 'req', 'leave']);
+  } finally {
+    sound.playPlayerJoin = origJoin;
+    sound.playPlayerLeave = origLeave;
+    sound.playReadyToggle = origReady;
+    sound.playToastInfo = origInfo;
+    sound.clearLobbyPresence('test-room');
+  }
+});
+
+test('syncTurnState fires playTurnNotify on turn transition and countdown ticks at 3..1', () => {
+  const calls = [];
+  const origTurn = sound.playTurnNotify;
+  const origTick = sound.playCountdownTick;
+  sound.playTurnNotify = () => calls.push('turn');
+  sound.playCountdownTick = (isFinal) => calls.push(`tick:${isFinal}`);
+  sound._lastGameEndSfxAt = 0;
+
+  try {
+    sound.clearTurnState('test-match');
+    sound.syncTurnState('test-match', false, 10);
+    assert.deepEqual(calls, []);
+
+    sound.syncTurnState('test-match', true, 10);
+    sound.syncTurnState('test-match', true, 3);
+    sound.syncTurnState('test-match', true, 3);
+    sound.syncTurnState('test-match', true, 2);
+    sound.syncTurnState('test-match', true, 1);
+    assert.deepEqual(calls, ['turn', 'tick:false', 'tick:false', 'tick:true']);
+  } finally {
+    sound.playTurnNotify = origTurn;
+    sound.playCountdownTick = origTick;
+    sound.clearTurnState('test-match');
+  }
+});
+
+test('syncConnectionState fires playDisconnect and playConnect on transitions', () => {
+  const calls = [];
+  const origConn = sound.playConnect;
+  const origDisc = sound.playDisconnect;
+  sound.playConnect = () => calls.push('connect');
+  sound.playDisconnect = () => calls.push('disconnect');
+
+  try {
+    sound.syncConnectionState('test-conn', 'connected');
+    sound.syncConnectionState('test-conn', 'reconnecting');
+    sound.syncConnectionState('test-conn', 'connected');
+    assert.deepEqual(calls, ['disconnect', 'connect']);
+  } finally {
+    sound.playConnect = origConn;
+    sound.playDisconnect = origDisc;
+  }
 });

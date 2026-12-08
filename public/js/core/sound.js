@@ -85,9 +85,13 @@ class SoundEffects {
     this._lastModalSfxAt = 0;
     this._lastGameEndSfxAt = 0;
     this._lastSliderTickAt = 0;
+    this._lastHoverAt = 0;
     this._uiSoundsBound = false;
     this._uiModalObserver = null;
     this._dialogOpenStates = new WeakMap();
+    this._lobbySnapshots = new Map();
+    this._turnSnapshots = new Map();
+    this._connSnapshots = new Map();
 
     try {
       this.muted = localStorage.getItem(STORAGE_KEY) === 'true';
@@ -272,6 +276,7 @@ class SoundEffects {
         return;
       }
       if (!this.muted) {
+        this._ensureContext();
         this.startBgm();
       }
       document.removeEventListener('pointerdown', unlock, true);
@@ -1275,13 +1280,124 @@ class SoundEffects {
     this._tone(293.66, 0.11, { type: 'sine', gain: 0.026, delay: 0.06 });
   }
 
+  playCardHover() {
+    const now = this._nowMs();
+    if (now - this._lastHoverAt < 55) return;
+    this._lastHoverAt = now;
+    this._noiseBurst(0.018, { gain: 0.016, freq: 2300, q: 1.5, markHandled: false });
+  }
+
+  playInvalidClick() {
+    this._glide(175, 120, 0.065, { type: 'triangle', gain: 0.036 });
+  }
+
+  syncLobbyPresence(roomKey, players = [], joinRequests = [], viewerId = null) {
+    if (!roomKey) return;
+    const list = Array.isArray(players) ? players.filter(Boolean) : [];
+    const reqCount = Array.isArray(joinRequests) ? joinRequests.length : 0;
+    const ids = new Set(list.map((p, idx) => String(p.id || p.playerId || p.name || idx)));
+    const readyMap = new Map(
+      list.map((p, idx) => [String(p.id || p.playerId || p.name || idx), Boolean(p.ready)])
+    );
+
+    const prev = this._lobbySnapshots.get(roomKey);
+    this._lobbySnapshots.set(roomKey, { ids, readyMap, reqCount });
+    if (!prev) return;
+
+    let added = 0;
+    for (const id of ids) {
+      if (!prev.ids.has(id) && id !== String(viewerId)) {
+        added += 1;
+      }
+    }
+    let removed = 0;
+    for (const id of prev.ids) {
+      if (!ids.has(id) && id !== String(viewerId)) {
+        removed += 1;
+      }
+    }
+
+    if (added > 0) {
+      this.playPlayerJoin();
+      return;
+    }
+    if (removed > 0) {
+      this.playPlayerLeave();
+      return;
+    }
+    if (reqCount > prev.reqCount) {
+      this.playToastInfo();
+      return;
+    }
+    for (const [id, isReady] of readyMap.entries()) {
+      if (prev.readyMap.has(id) && prev.readyMap.get(id) !== isReady) {
+        this.playReadyToggle(isReady);
+        return;
+      }
+    }
+  }
+
+  clearLobbyPresence(roomKey) {
+    if (roomKey) this._lobbySnapshots.delete(roomKey);
+  }
+
+  syncTurnState(matchKey, isMyTurn, remainingSecs = null) {
+    if (!matchKey) return;
+    const nowTurn = Boolean(isMyTurn);
+    const prev = this._turnSnapshots.get(matchKey);
+    if (!prev) {
+      this._turnSnapshots.set(matchKey, { isMyTurn: nowTurn, lastTickSec: null });
+      return;
+    }
+
+    if (nowTurn && !prev.isMyTurn && (!this._lastGameEndSfxAt || this._nowMs() - this._lastGameEndSfxAt > 500)) {
+      this.playTurnNotify();
+    }
+
+    if (nowTurn && remainingSecs !== null && remainingSecs !== undefined) {
+      const sec = Math.ceil(Number(remainingSecs));
+      if (Number.isFinite(sec) && sec >= 1 && sec <= 3) {
+        if (prev.lastTickSec !== sec) {
+          prev.lastTickSec = sec;
+          this.playCountdownTick(sec === 1);
+        }
+      } else {
+        prev.lastTickSec = null;
+      }
+    } else {
+      prev.lastTickSec = null;
+    }
+
+    prev.isMyTurn = nowTurn;
+  }
+
+  clearTurnState(matchKey) {
+    if (matchKey) this._turnSnapshots.delete(matchKey);
+  }
+
+  syncConnectionState(connKey, status) {
+    if (!connKey || !status) return;
+    const prev = this._connSnapshots.get(connKey);
+    this._connSnapshots.set(connKey, status);
+    if (!prev || prev === status) return;
+
+    if ((prev === 'reconnecting' || prev === 'disconnected') && status === 'connected') {
+      this.playConnect();
+    } else if (prev === 'connected' && (status === 'reconnecting' || status === 'disconnected')) {
+      this.playDisconnect();
+    }
+  }
+
   _isDialogElement(el) {
     if (!el || el.nodeType !== 1) return false;
-    return el.matches('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer');
+    return el.matches('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer, #uno-lobby-config-pane');
   }
 
   _isDialogCurrentlyOpen(el) {
     if (!el) return false;
+    if (el.id === 'uno-lobby-config-pane') {
+      return el.classList.contains('is-mobile-popup-open');
+    }
     if (el.classList.contains('mobile-nav-drawer') || el.classList.contains('room-chat-drawer')) {
       return el.classList.contains('is-open') || el.getAttribute('aria-hidden') === 'false';
     }
@@ -1297,14 +1413,33 @@ class SoundEffects {
       '[role="button"]',
       '[role="tab"]',
       '[role="switch"]',
+      '[role="option"]',
       'a[href]',
       'summary',
       '.btn',
       '.mode-tab',
+      '.rules-tab',
+      '.filter-pill',
+      '.count-pill',
+      '.skill-switch',
+      '.room-chat-chip',
+      '.trn-status-filter-btn',
+      '.trn-code-chip',
+      '.trn-select-trigger',
+      '.nav-dropdown-toggle',
+      '.play-hamburger-btn',
+      '.brand-home-btn',
+      '.footer-btn',
+      '.btn-link',
+      '.btn-skip-peek',
       '.game-card',
       '.hub-game-card',
+      '.pop-game-card',
+      '.featured-spotlight-card',
       '.dock-item',
       '.uno-color-btn',
+      '.uno-emote-toggle-btn',
+      '.uno-emote-item',
       '.uno-emote-btn',
       '[data-tab]',
       '[data-view]',
@@ -1315,44 +1450,70 @@ class SoundEffects {
       '[data-rules-tab]'
     ].join(', ');
 
-    document.addEventListener('click', (e) => {
-      if (e.isTrusted === false || this.muted) return;
-      const target = e.target;
-      if (!target || typeof target.closest !== 'function') return;
-      if (target.closest('[data-no-sfx], canvas')) return;
-      const el = target.closest(interactiveSelector);
-      if (!el) return;
-      if (el.disabled || el.getAttribute('aria-disabled') === 'true') return;
-      if (el.matches('input[type="checkbox"], input[type="radio"], select, input[type="range"]')) return;
-      if (el.matches('#sound-toggle-btn, #play-sound-btn, #uno-sound-btn, #mobile-nav-sound-btn, [data-board-sound]')) return;
-      if (this._wasRecentlyHandled(80)) return;
+    const scheduleMicrotask =
+      typeof queueMicrotask === 'function'
+        ? queueMicrotask
+        : (fn) => Promise.resolve().then(fn);
 
-      if (el.matches('[role="tab"], .mode-tab, .tab-btn, [data-tab], [data-trn-tab], [data-feedback-tab], [data-rules-tab], .uno-mode-guide-tab')) {
-        this.playTabSwitch();
-        return;
-      }
-      if (el.matches('[data-game], .game-card, .hub-game-card, .dock-game-btn')) {
-        this.playGameSwitch();
-        return;
-      }
-      if (el.matches('.copy-btn, [data-copy], [id*="copy"]')) {
-        this.playCopy();
-        return;
-      }
-      if (el.matches('.modal-close, .close-btn, [data-close], .btn-cancel, .btn-danger, .btn-danger-quiet, .seat-kick-btn, [id*="close"], [id*="cancel"], [id*="leave"], [id*="back"], [id*="surrender"]')) {
-        this.playCancelClick();
-        return;
-      }
-      if (el.matches('[role="switch"], [aria-pressed]')) {
-        this.playToggle(el.getAttribute('aria-pressed') === 'true');
-        return;
-      }
-      if (el.matches('button[type="submit"], .btn-primary, .btn-forest, .primary-btn, .cta-btn, [id*="start"], [id*="create"], [id*="join"], [id*="rematch"]')) {
-        this.playPrimaryAction();
-        return;
-      }
-      this.playButtonClick();
-    });
+    // Capture phase ensures buttons that call e.stopPropagation() still trigger UI audio,
+    // while microtask deferral lets explicit click handlers fire first and mark handled.
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (e.isTrusted === false || this.muted) return;
+        const target = e.target;
+        if (!target || typeof target.closest !== 'function') return;
+        if (target.closest('[data-no-sfx], canvas')) return;
+        const el = target.closest(interactiveSelector);
+        if (!el) return;
+        if (el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+        if (el.matches('input[type="checkbox"], input[type="radio"], select, input[type="range"]')) return;
+        if (el.matches('#sound-toggle-btn, #play-sound-btn, #uno-sound-btn, #mobile-nav-sound-btn, [data-board-sound]')) return;
+
+        this._ensureContext();
+
+        scheduleMicrotask(() => {
+          if (this.muted || this._wasRecentlyHandled(80)) return;
+
+          if (el.matches('[role="tab"], .mode-tab, .tab-btn, .rules-tab, .filter-pill, .trn-status-filter-btn, [data-tab], [data-trn-tab], [data-feedback-tab], [data-rules-tab], .uno-mode-guide-tab')) {
+            this.playTabSwitch();
+            return;
+          }
+          if (el.matches('[data-game], .game-card, .hub-game-card, .pop-game-card, .featured-spotlight-card, .dock-game-btn')) {
+            this.playGameSwitch();
+            return;
+          }
+          if (el.matches('.copy-btn, .trn-code-chip, [data-copy], [id*="copy"]')) {
+            this.playCopy();
+            return;
+          }
+          if (el.matches('.modal-close, .close-btn, .mobile-nav-close-btn, .room-chat-close-btn, [data-close], .btn-cancel, .btn-danger, .btn-danger-quiet, .seat-kick-btn, [id*="close"], [id*="cancel"], [id*="leave"], [id*="back"], [id*="surrender"]')) {
+            this.playCancelClick();
+            return;
+          }
+          if (el.matches('.nav-dropdown-toggle, .play-hamburger-btn, .uno-emote-toggle-btn, .trn-select-trigger, #header-join-room-btn, #uno-lobby-mobile-settings-btn, [aria-haspopup]')) {
+            this.playDropdownOpen();
+            return;
+          }
+          if (el.matches('.count-pill, [role="option"]')) {
+            this.playSelectChange();
+            return;
+          }
+          if (el.matches('[role="switch"], .skill-switch, [aria-pressed]')) {
+            const pressed = el.getAttribute('aria-pressed');
+            const isOn = pressed !== null ? pressed === 'true' : el.classList.contains('is-on');
+            this.playToggle(isOn);
+            return;
+          }
+          if (el.matches('button[type="submit"], .btn-primary, .btn-forest, .primary-btn, .cta-btn, [id*="start"], [id*="create"], [id*="join"], [id*="rematch"]')) {
+            this.playPrimaryAction();
+            return;
+          }
+          this.playButtonClick();
+        });
+      },
+      true
+    );
 
     document.addEventListener('change', (e) => {
       if (e.isTrusted === false || this.muted) return;
@@ -1402,8 +1563,23 @@ class SoundEffects {
       }
     });
 
+    document.addEventListener(
+      'submit',
+      (e) => {
+        if (this.muted) return;
+        const target = e.target;
+        if (target?.closest?.('[data-no-sfx]')) return;
+        this._ensureContext();
+        scheduleMicrotask(() => {
+          if (this.muted || this._wasRecentlyHandled(90)) return;
+          this.playPrimaryAction();
+        });
+      },
+      true
+    );
+
     if (typeof MutationObserver !== 'undefined' && document.body) {
-      document.querySelectorAll('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer').forEach((node) => {
+      document.querySelectorAll('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer, #uno-lobby-config-pane').forEach((node) => {
         this._dialogOpenStates.set(node, this._isDialogCurrentlyOpen(node));
       });
 
@@ -1419,9 +1595,12 @@ class SoundEffects {
           this._dialogOpenStates.set(el, nextOpen);
 
           if (now - this._lastModalSfxAt < 100) continue;
-          if (nextOpen && now - this._lastGameEndSfxAt < 350) continue;
+          if (nextOpen && this._lastGameEndSfxAt > 0 && now - this._lastGameEndSfxAt < 350) continue;
 
-          const isDrawer = el.classList.contains('mobile-nav-drawer') || el.classList.contains('room-chat-drawer');
+          const isDrawer =
+            el.id === 'uno-lobby-config-pane' ||
+            el.classList.contains('mobile-nav-drawer') ||
+            el.classList.contains('room-chat-drawer');
           if (nextOpen) {
             if (isDrawer) this.playDrawerOpen();
             else this.playModalOpen();

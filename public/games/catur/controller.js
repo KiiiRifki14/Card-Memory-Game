@@ -10,9 +10,9 @@ import {
   undoMove
 } from './domain.js?v=38';
 import { chooseChessBotMove } from './bot.js';
-import { ChessCanvasBoard } from './canvasBoard.js?v=40';
+import { ChessCanvasBoard } from './canvasBoard.js?v=41';
 import { CaturOnlineClient } from './onlineClient.js?v=51';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=1';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=2';
 
 const RESULT_LABELS = {
   CHECKMATE: 'Skakmat!',
@@ -244,11 +244,13 @@ export function initCaturModule(ctx) {
 
   const board = new ChessCanvasBoard(els.canvas, {
     isReducedMotion: () => sound.isReducedMotionPreferred(),
+    onPieceSelect: () => sound.playWoodClick?.(),
     onMoveIntent: ({ from, to }) => handlePlayerMoveIntent(from, to)
   });
 
   const onlineClient = new CaturOnlineClient({
     onConnectionChange: (status) => {
+      sound.syncConnectionState?.('catur', status);
       if (!els.connBadge) return;
       const map = {
         connected: 'Live Tersambung',
@@ -903,6 +905,9 @@ export function initCaturModule(ctx) {
       localState.activeMode === 'local_multi' ? null : localState.humanColor;
     const canInteract =
       g.status === 'PLAYING' && (allowedColor === null || g.turn === allowedColor);
+    if (localState.activeMode === 'online') {
+      sound.syncTurnState?.(`catur:${onlineClient.code || 'room'}`, canInteract);
+    }
 
     board.setState(g, {
       canInteract,

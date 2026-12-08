@@ -6,7 +6,7 @@ import {
 import { chooseLudoBotToken } from './bot.js';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
 import { LudoOnlineClient } from './onlineClient.js?v=51';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=1';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=2';
 
 export function initLudoModule(ctx) {
   const { sound, setView, navigateWithTransition, showAlert, sanitizeName, syncRoomChatUI, openRulesModal } = ctx;
@@ -208,6 +208,7 @@ export function initLudoModule(ctx) {
 
   const onlineClient = new LudoOnlineClient({
     onConnectionChange: (status) => {
+      sound.syncConnectionState?.('ludo', status);
       if (!els.connBadge) return;
       const map = { connected: 'Live Tersambung', connecting: 'Menyambung...', reconnecting: 'Menyambung ulang...', idle: '' };
       els.connBadge.textContent = map[status] || '';
@@ -769,6 +770,9 @@ export function initLudoModule(ctx) {
     const active = g.players[g.currentPlayerIndex];
 
     const canRollNow = !localState.isAnimating && g.phase === 'WAITING_FOR_ROLL' && isMyLocalControl(g);
+    if (localState.activeMode === 'online') {
+      sound.syncTurnState?.(`ludo:${onlineClient.code || 'room'}`, isMyLocalControl(g) && g.phase !== 'GAME_OVER');
+    }
     if (els.podsLeft && els.podsRight) {
       els.podsLeft.innerHTML = '';
       els.podsRight.innerHTML = '';
