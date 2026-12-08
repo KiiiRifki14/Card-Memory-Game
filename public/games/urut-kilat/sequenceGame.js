@@ -1,6 +1,6 @@
 import { PLAYER_PALETTES, computeWinners, findNextActivePlayer, getCanvasPointerPos } from '../../js/shared/rules.js?v=39';
 import { drawSymbol } from '../../js/shared/symbols.js';
-import { sound } from '../../js/core/sound.js?v=37';
+import { sound } from '../../js/core/sound.js?v=38';
 
 // 9 distinct non-neon woodblock heritage tile inks & pitches (for 2x2, 3x2, and 3x3 boards)
 const TILE_SPECS = [
@@ -192,14 +192,30 @@ export class SequenceCanvasGame {
     const height = Math.floor(parent.clientHeight || parent.getBoundingClientRect().height);
     if (width < 10 || height < 10) return;
 
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.floor(width * dpr);
+    const targetH = Math.floor(height * dpr);
+    if (
+      this.width === width &&
+      this.height === height &&
+      this.dpr === dpr &&
+      this.canvas.width === targetW &&
+      this.canvas.height === targetH
+    ) {
+      return;
+    }
+
+    this.dpr = dpr;
     this.width = width;
     this.height = height;
-    this.canvas.width = Math.floor(this.width * this.dpr);
-    this.canvas.height = Math.floor(this.height * this.dpr);
+    if (this.canvas.width !== targetW) this.canvas.width = targetW;
+    if (this.canvas.height !== targetH) this.canvas.height = targetH;
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
     this._computeLayout();
+    if (!this.paused && this.tileRects.length > 0) {
+      this._render();
+    }
   }
 
   _computeLayout() {

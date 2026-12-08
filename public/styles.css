@@ -243,8 +243,21 @@ input:disabled {
 }
 
 .app-shell.is-desk {
+  position: relative;
+  isolation: isolate;
   min-height: 100dvh;
   background-color: #2B170A;
+}
+
+.app-shell.is-desk::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(24, 13, 6, 0.42) 0%, rgba(24, 13, 6, 0.24) 48%, rgba(16, 26, 18, 0.42) 100%),
+    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=3') center bottom / cover no-repeat;
 }
 
 .app-shell.is-playing {
@@ -2508,10 +2521,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  background:
-    linear-gradient(180deg, rgba(24, 13, 6, 0.42) 0%, rgba(24, 13, 6, 0.24) 48%, rgba(16, 26, 18, 0.42) 100%),
-    url('assets/Bocah%20Chibi/hub-tavern-bg.webp?v=3') center bottom / cover no-repeat;
-  background-color: #2B170A;
+  background: transparent;
   animation: viewFadeIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -3897,17 +3907,17 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .pane-config.is-uno-compact {
-  padding: 14px 16px;
+  padding: 12px 14px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   align-content: start;
 }
 
 .pane-config.is-uno-compact .config-subcard {
-  padding: 10px 12px;
-  gap: 7px;
-  border-radius: 12px;
+  padding: 8px 10px;
+  gap: 5px;
+  border-radius: 10px;
 }
 
 .pane-config.is-uno-compact .config-subcard.is-span-2 {
@@ -3915,56 +3925,105 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .pane-config.is-uno-compact .config-subcard.is-skill-card {
-  padding: 10px 12px;
-  gap: 10px;
+  padding: 8px 10px;
+  gap: 8px;
 }
 
 .pane-config.is-uno-compact .uno-hand-row {
   display: grid;
   grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
-  gap: 12px;
+  gap: 8px;
   align-items: center;
 }
 
 .pane-config.is-uno-compact .custom-slider-row {
   min-width: 0;
-  gap: 8px;
+  gap: 6px;
+}
+
+.pane-config.is-uno-compact .custom-slider-row .slider-caption {
+  font-size: 0.72rem;
 }
 
 .pane-config.is-uno-compact .custom-slider-row input[type="range"] {
-  min-width: 60px;
+  min-width: 54px;
+}
+
+.pane-config.is-uno-compact .custom-slider-row .number-unit {
+  padding: 2px 6px;
+  font-size: 0.74rem;
+}
+
+.pane-config.is-uno-compact .custom-slider-row .number-unit input {
+  width: 34px;
+  font-size: 0.76rem;
+}
+
+.pane-config.is-uno-compact .preset-grid {
+  gap: 5px;
 }
 
 .pane-config.is-uno-compact .count-pill {
-  min-height: 36px;
-  padding: 5px 7px;
-  font-size: 0.8rem;
+  min-height: 30px;
+  padding: 4px 6px;
+  font-size: 0.74rem;
+  border-radius: 8px;
 }
 
 .pane-config.is-uno-compact .count-pill strong {
-  font-size: 0.84rem;
-}
-
-.pane-config.is-uno-compact .count-pill span {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   line-height: 1.15;
 }
 
+.pane-config.is-uno-compact .count-pill span {
+  font-size: 0.61rem;
+  line-height: 1.15;
+}
+
+.pane-config.is-uno-compact .uno-variant-pill {
+  min-height: 38px;
+  padding: 5px 6px;
+  gap: 1px;
+}
+
+.pane-config.is-uno-compact .uno-variant-bots-row {
+  margin-top: 4px;
+  padding-top: 6px;
+  gap: 8px;
+}
+
+.pane-config.is-uno-compact .skill-switch {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.73rem;
+}
+
 .pane-config.is-uno-compact .block-label {
-  font-size: 0.88rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
 }
 
 .pane-config.is-uno-compact .block-hint {
-  font-size: 0.74rem;
+  font-size: 0.67rem;
+}
+
+.pane-config.is-uno-compact .block-hint.is-pill {
+  padding: 2px 7px;
+  font-size: 0.66rem;
 }
 
 @media (max-width: 960px) {
   .pane-config.is-uno-compact {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pane-config.is-uno-compact .config-subcard.uno-mobile-full {
+    grid-column: 1 / -1;
   }
 
   .pane-config.is-uno-compact .uno-hand-row {
     grid-template-columns: 1fr;
+    gap: 6px;
   }
 }
 
@@ -8363,9 +8422,9 @@ html.js-reveal-ready [data-reveal].is-visible {
   .desk-shell.is-uno-desk .pane-wood,
   .desk-shell.is-uno-desk .pane-config,
   .pane-config.is-uno-compact {
-    padding: 11px 12px;
-    gap: 9px;
-    border-radius: 13px;
+    padding: 9px 10px;
+    gap: 6px;
+    border-radius: 12px;
   }
 
   .pane-card-head h3 {
@@ -8414,46 +8473,67 @@ html.js-reveal-ready [data-reveal].is-visible {
   .pane-config.is-uno-compact .config-subcard,
   .config-subcard.is-skill-card,
   .pane-config.is-uno-compact .config-subcard.is-skill-card {
-    padding: 9px 10px;
-    gap: 6px;
-    border-radius: 10px;
+    padding: 7px 8px;
+    gap: 5px;
+    border-radius: 9px;
+  }
+
+  .pane-config.is-uno-compact .config-subcard.is-skill-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pane-config.is-uno-compact .config-subcard.is-skill-card .skill-switch {
+    width: 100%;
+    justify-content: center;
   }
 
   .block-label,
   .pane-config.is-uno-compact .block-label {
-    font-size: 0.8rem;
+    font-size: 0.72rem;
   }
 
   .block-hint,
   .pane-config.is-uno-compact .block-hint {
-    font-size: 0.69rem;
+    font-size: 0.62rem;
   }
 
   .count-pill,
   .pane-config.is-uno-compact .count-pill {
-    min-height: 38px;
-    padding: 4px 5px;
-    font-size: 0.73rem;
-    border-radius: 8px;
+    min-height: 29px;
+    padding: 3px 5px;
+    font-size: 0.69rem;
+    border-radius: 7px;
   }
 
   .pane-linen .preset-grid.cols-3 .count-pill,
   .pane-linen .preset-grid.cols-4 .count-pill {
-    min-height: 40px;
-    padding: 6px 6px;
-    font-size: 0.77rem;
+    min-height: 36px;
+    padding: 5px 6px;
+    font-size: 0.74rem;
     justify-content: center;
     text-align: center;
   }
 
   .count-pill strong,
   .pane-config.is-uno-compact .count-pill strong {
-    font-size: 0.78rem;
+    font-size: 0.71rem;
   }
 
   .count-pill span,
   .pane-config.is-uno-compact .count-pill span {
-    font-size: 0.62rem;
+    font-size: 0.58rem;
+  }
+
+  .pane-config.is-uno-compact .uno-variant-pill {
+    min-height: 34px;
+    padding: 4px;
+  }
+
+  .pane-config.is-uno-compact .skill-switch {
+    min-height: 28px;
+    padding: 3px 8px;
+    font-size: 0.69rem;
   }
 
   .desk-shell .btn-lg,
@@ -10225,32 +10305,63 @@ html.js-reveal-ready [data-reveal].is-visible {
 .config-subcard.is-info-guide {
   background: linear-gradient(180deg, #FDF6E8 0%, #F5E8CE 100%);
   border: 1.5px solid rgba(154, 107, 47, 0.34);
+  gap: 5px;
+}
+
+.uno-guide-details {
+  display: flex;
+  flex-direction: column;
+}
+
+.uno-guide-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 2px 0;
+  user-select: none;
+}
+
+.uno-guide-summary::-webkit-details-marker {
+  display: none;
+}
+
+.uno-guide-chevron {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  color: #6B4725;
+  transition: transform 0.16s ease;
+}
+
+.uno-guide-details[open] .uno-guide-chevron {
+  transform: rotate(180deg);
 }
 
 .uno-mode-guide-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .uno-mode-guide-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .uno-mode-guide-tab {
-  min-height: 30px;
-  padding: 4px 10px;
+  min-height: 26px;
+  padding: 3px 8px;
   border-radius: 999px;
   border: 1.5px solid rgba(116, 86, 52, 0.28);
   background: rgba(255, 250, 240, 0.88);
   color: #4A3018;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   font-weight: 800;
   cursor: pointer;
   transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
@@ -10276,28 +10387,31 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .uno-guide-rules-btn {
-  min-height: 30px;
-  padding: 4px 10px;
-  font-size: 0.74rem;
+  min-height: 26px;
+  padding: 3px 9px;
+  font-size: 0.69rem;
 }
 
 .uno-mode-guide-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
+  padding-top: 5px;
+  margin-top: 3px;
+  border-top: 1px dashed rgba(116, 86, 52, 0.22);
 }
 
 .uno-mode-guide-title-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .uno-mode-guide-title-row strong {
   font-family: var(--font-display);
-  font-size: 0.92rem;
+  font-size: 0.78rem;
   font-weight: 800;
   color: #2B1A0F;
 }
@@ -10338,12 +10452,23 @@ html.js-reveal-ready [data-reveal].is-visible {
 
 @media (max-width: 640px) {
   .uno-mode-guide-tab {
-    font-size: 0.7rem;
-    padding: 3px 8px;
+    font-size: 0.65rem;
+    min-height: 24px;
+    padding: 2px 7px;
+  }
+
+  .uno-guide-rules-btn {
+    min-height: 24px;
+    padding: 2px 8px;
+    font-size: 0.65rem;
+  }
+
+  .uno-mode-guide-title-row strong {
+    font-size: 0.72rem;
   }
 
   .uno-mode-guide-list {
-    font-size: 0.73rem;
+    font-size: 0.69rem;
   }
 }
 
@@ -10392,7 +10517,7 @@ html.js-reveal-ready [data-reveal].is-visible {
 
 .uno-lobby-config-modal-head strong {
   font-family: var(--font-display);
-  font-size: 1.08rem;
+  font-size: 0.94rem;
   font-weight: 800;
   color: var(--ink-primary);
 }
@@ -10455,8 +10580,8 @@ html.js-reveal-ready [data-reveal].is-visible {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     z-index: 80;
-    padding: 14px;
-    border-radius: 16px;
+    padding: 10px;
+    border-radius: 14px;
     border: 2px solid #D99B26;
     box-shadow: 0 24px 54px rgba(0, 0, 0, 0.56);
     animation: modalPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);

@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=74" />
+  <link rel="preload" as="style" href="/styles.min.css?v=76" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=74" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=76" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=74" />
+    <link rel="stylesheet" href="/styles.min.css?v=76" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -2852,14 +2852,19 @@
                   Detail Aturan
                 </button>
               </div>
-              <div class="uno-mode-guide-body">
-                <div class="uno-mode-guide-title-row">
-                  <strong id="uno-guide-title">UNO Klasik (108 Kartu Resmi)</strong>
-                  <span id="uno-guide-badge" class="block-hint is-pill">Standar Mattel</span>
+              <details class="uno-guide-details">
+                <summary class="uno-guide-summary">
+                  <span class="uno-mode-guide-title-row">
+                    <strong id="uno-guide-title">UNO Klasik (108 Kartu Resmi)</strong>
+                    <span id="uno-guide-badge" class="block-hint is-pill">Standar Mattel</span>
+                  </span>
+                  <span class="uno-guide-chevron" aria-hidden="true">&#9662;</span>
+                </summary>
+                <div class="uno-mode-guide-body">
+                  <div id="uno-guide-chips" class="uno-mode-guide-chips"></div>
+                  <ul id="uno-guide-list" class="uno-mode-guide-list"></ul>
                 </div>
-                <div id="uno-guide-chips" class="uno-mode-guide-chips"></div>
-                <ul id="uno-guide-list" class="uno-mode-guide-list"></ul>
-              </div>
+              </details>
             </div>
             <div class="uno-lock-notice" id="uno-lock-notice" hidden>
               <span><strong>Aturan resmi dikunci.</strong> Pilih <strong>Kustom</strong> untuk mengubah aturan sendiri.</span>
@@ -3030,7 +3035,7 @@
               </div>
             </div>
 
-            <div class="config-subcard">
+            <div id="uno-turn-card" class="config-subcard uno-mobile-full">
               <div class="block-head">
                 <label class="block-label">Timer Per Giliran</label>
               </div>
@@ -3058,7 +3063,7 @@
               </div>
             </div>
 
-            <div id="uno-wd4-card" class="config-subcard">
+            <div id="uno-wd4-card" class="config-subcard uno-mobile-full">
               <div class="block-head">
                 <label class="block-label">Aturan Wild +4</label>
               </div>
@@ -3127,13 +3132,23 @@
               </div>
             </div>
 
-            <div id="uno-stack-card" class="skill-toggle-row config-subcard is-skill-card is-span-2" hidden>
+            <div id="uno-stack-card" class="skill-toggle-row config-subcard is-skill-card" hidden>
               <div>
-                <strong class="block-label">Tumpuk Kartu Penalti (Stacking)</strong>
-                <span class="block-hint">Balas kartu +2/+4/+6/+8/+10/+15/+25 ke pemain berikutnya</span>
+                <strong class="block-label">Tumpuk Penalti</strong>
+                <span class="block-hint">Balas kartu +2/+4/+6..+25</span>
               </div>
               <button type="button" id="uno-stack-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
                 Tumpuk: Mati
+              </button>
+            </div>
+
+            <div id="uno-07-card" class="skill-toggle-row config-subcard is-skill-card" hidden>
+              <div>
+                <strong class="block-label">Aturan 0/7</strong>
+                <span class="block-hint">0 Pass &amp; 7 Swap</span>
+              </div>
+              <button type="button" id="uno-07-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
+                0/7 Rule: Mati
               </button>
             </div>
 
@@ -3153,7 +3168,7 @@
               </div>
             </div>
 
-            <div id="uno-stack-cap-card" class="config-subcard" hidden>
+            <div id="uno-stack-cap-card" class="config-subcard uno-mobile-full" hidden>
               <div class="block-head">
                 <label class="block-label">Batas Tumpukan Maks</label>
               </div>
@@ -3175,16 +3190,6 @@
                   <span>Tanpa Batas</span>
                 </button>
               </div>
-            </div>
-
-            <div id="uno-07-card" class="skill-toggle-row config-subcard is-skill-card is-span-2" hidden>
-              <div>
-                <strong class="block-label">Aturan 0 Pass &amp; 7 Swap</strong>
-                <span class="block-hint">0 mengoper semua tangan sesuai arah; 7 tukar tangan dengan pemain berikutnya</span>
-              </div>
-              <button type="button" id="uno-07-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
-                0/7 Rule: Mati
-              </button>
             </div>
           </div>
         </div>
@@ -3397,14 +3402,19 @@
                   Detail Aturan
                 </button>
               </div>
-              <div class="uno-mode-guide-body">
-                <div class="uno-mode-guide-title-row">
-                  <strong id="uno-lobby-guide-title">UNO Klasik (108 Kartu Resmi)</strong>
-                  <span id="uno-lobby-guide-badge" class="block-hint is-pill">Standar Mattel</span>
+              <details class="uno-guide-details">
+                <summary class="uno-guide-summary">
+                  <span class="uno-mode-guide-title-row">
+                    <strong id="uno-lobby-guide-title">UNO Klasik (108 Kartu Resmi)</strong>
+                    <span id="uno-lobby-guide-badge" class="block-hint is-pill">Standar Mattel</span>
+                  </span>
+                  <span class="uno-guide-chevron" aria-hidden="true">&#9662;</span>
+                </summary>
+                <div class="uno-mode-guide-body">
+                  <div id="uno-lobby-guide-chips" class="uno-mode-guide-chips"></div>
+                  <ul id="uno-lobby-guide-list" class="uno-mode-guide-list"></ul>
                 </div>
-                <div id="uno-lobby-guide-chips" class="uno-mode-guide-chips"></div>
-                <ul id="uno-lobby-guide-list" class="uno-mode-guide-list"></ul>
-              </div>
+              </details>
             </div>
             <div class="uno-lock-notice" id="uno-lobby-lock-notice" hidden>
               <span><strong>Aturan resmi dikunci.</strong> Pilih <strong>Kustom</strong> untuk mengubah aturan sendiri.</span>
@@ -3511,7 +3521,7 @@
               </div>
             </div>
 
-            <div class="config-subcard">
+            <div id="uno-lobby-turn-card" class="config-subcard uno-mobile-full">
               <div class="block-head">
                 <label class="block-label">Timer Per Giliran</label>
               </div>
@@ -3524,7 +3534,7 @@
               </div>
             </div>
 
-            <div id="uno-lobby-wd4-card" class="config-subcard">
+            <div id="uno-lobby-wd4-card" class="config-subcard uno-mobile-full">
               <div class="block-head">
                 <label class="block-label">Aturan Wild +4</label>
               </div>
@@ -3596,7 +3606,7 @@
               </div>
             </div>
 
-            <div id="uno-lobby-stack-cap-card" class="config-subcard" hidden>
+            <div id="uno-lobby-stack-cap-card" class="config-subcard uno-mobile-full" hidden>
               <div class="block-head">
                 <label class="block-label">Batas Tumpuk</label>
               </div>
@@ -4052,9 +4062,12 @@
               <span class="block-label">Jam Catur</span>
               <div id="catur-lobby-time-grid" class="preset-grid cols-4">
                 <button type="button" class="count-pill" data-catur-lobby-time="off">Tanpa Jam</button>
+                <button type="button" class="count-pill" data-catur-lobby-time="1+0">1+0</button>
+                <button type="button" class="count-pill" data-catur-lobby-time="3+0">3+0</button>
                 <button type="button" class="count-pill" data-catur-lobby-time="3+2">3+2</button>
                 <button type="button" class="count-pill" data-catur-lobby-time="5+0">5+0</button>
                 <button type="button" class="count-pill" data-catur-lobby-time="10+0">10+0</button>
+                <button type="button" class="count-pill" data-catur-lobby-time="15+10">15+10</button>
               </div>
             </div>
             <div class="config-block">
@@ -4063,6 +4076,13 @@
                 <button type="button" class="count-pill" data-catur-lobby-side="WHITE">Putih</button>
                 <button type="button" class="count-pill" data-catur-lobby-side="BLACK">Hitam</button>
                 <button type="button" class="count-pill" data-catur-lobby-side="RANDOM">Acak</button>
+              </div>
+            </div>
+            <div class="config-block">
+              <span class="block-label">Privasi Room</span>
+              <div id="catur-lobby-visibility-grid" class="mini-pill-group">
+                <button type="button" class="count-pill" data-catur-lobby-vis="public">Publik</button>
+                <button type="button" class="count-pill" data-catur-lobby-vis="private">Privat</button>
               </div>
             </div>
             <p id="catur-lobby-wait-note" class="modal-subtitle"></p>
@@ -4371,6 +4391,55 @@
           <div class="pane pane-linen">
             <h2 id="ludo-lobby-heading">Ruang Tunggu Ludo Kayu</h2>
             <p id="ludo-lobby-rules-summary" class="lobby-rules-pill"></p>
+            <div id="ludo-lobby-config-wrap" class="ludo-lobby-config-wrap">
+              <div class="config-block">
+                <span class="block-label">Maksimum Pemain</span>
+                <div id="ludo-lobby-max-players-grid" class="mini-pill-group">
+                  <button type="button" class="count-pill" data-ludo-lobby-max="2">2 Orang</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-max="3">3 Orang</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-max="4">4 Orang</button>
+                </div>
+              </div>
+              <div class="config-block" id="ludo-lobby-diag-wrap" hidden>
+                <span class="block-label">Posisi Diagonal (2 Pemain)</span>
+                <div id="ludo-lobby-diag-grid" class="preset-grid cols-2">
+                  <button type="button" class="count-pill" data-ludo-lobby-diag="RED_YELLOW">Merah vs Kuning</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-diag="GREEN_BLUE">Hijau vs Biru</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Level Bot AI</span>
+                <div id="ludo-lobby-bot-diff-grid" class="preset-grid cols-3">
+                  <button type="button" class="count-pill" data-ludo-lobby-diff="EASY">Santai</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-diff="MEDIUM">Taktis</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-diff="HARD">Cerdas</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Timer Giliran</span>
+                <div id="ludo-lobby-timer-grid" class="preset-grid cols-4">
+                  <button type="button" class="count-pill" data-ludo-lobby-timer="0">Bebas</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-timer="10">10d</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-timer="15">15d</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-timer="30">30d</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Privasi Room</span>
+                <div id="ludo-lobby-visibility-grid" class="mini-pill-group">
+                  <button type="button" class="count-pill" data-ludo-lobby-vis="public">Publik</button>
+                  <button type="button" class="count-pill" data-ludo-lobby-vis="private">Privat</button>
+                </div>
+              </div>
+              <div class="boardgame-toggles-grid">
+                <label class="boardgame-toggle"><input type="checkbox" id="ludo-lobby-fill-bots-toggle" /><span>Isi kursi kosong dengan Bot saat mulai</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="ludo-lobby-quick-toggle" /><span>Mode Cepat (2 Pion, 1 sudah keluar)</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="ludo-lobby-wajib-makan-toggle" /><span>Wajib Makan sebelum masuk Rumah</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="ludo-lobby-safe-stack-toggle" /><span>Tumpukan 2+ pion sewarna kebal dimakan</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="ludo-lobby-triple-six-toggle" /><span>Penalti 3x angka 6 beruntun</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="ludo-lobby-end-first-toggle" /><span>Berakhir langsung di Juara 1</span></label>
+              </div>
+            </div>
             <p id="ludo-lobby-wait-note" class="modal-subtitle"></p>
             <div class="lobby-footer-actions">
               <button type="button" id="ludo-lobby-leave-btn" class="btn btn-linen-outline">Keluar Room</button>
@@ -5746,6 +5815,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=67"></script>
+    <script type="module" src="/js/core/app.js?v=69"></script>
 </body>
 </html>

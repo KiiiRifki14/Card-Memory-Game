@@ -1,7 +1,7 @@
 import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=38';
 import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
 import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=40';
-import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=38';
+import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=40';
 import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js?v=38';
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=37';
 import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=38';
@@ -18,7 +18,7 @@ import {
   normalizeTurnSeconds
 } from '../shared/rules.js?v=39';
 import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
-import { sound } from './sound.js?v=37';
+import { sound } from './sound.js?v=38';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=39';
 import { VoiceChatManager } from './voiceChat.js?v=1';
 
@@ -57,7 +57,7 @@ async function ensureTournamentModule() {
 async function ensureCaturModule() {
   if (caturModule) return caturModule;
   if (!caturLoadPromise) {
-    caturLoadPromise = import('../../games/catur/controller.js?v=50')
+    caturLoadPromise = import('../../games/catur/controller.js?v=51')
       .then((mod) => {
         if (!caturModule && boardCtxRef) {
           caturModule = mod.initCaturModule(boardCtxRef);
@@ -74,7 +74,7 @@ async function ensureCaturModule() {
 async function ensureLudoModule() {
   if (ludoModule) return ludoModule;
   if (!ludoLoadPromise) {
-    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=52')
+    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=53')
       .then((mod) => {
         if (!ludoModule && boardCtxRef) {
           ludoModule = mod.initLudoModule(boardCtxRef);

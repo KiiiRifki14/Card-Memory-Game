@@ -71,6 +71,18 @@ export function initLudoModule(ctx) {
     lobbyRequestsWrap: document.getElementById('ludo-lobby-requests-wrap'),
     lobbyRequestsList: document.getElementById('ludo-lobby-requests-list'),
     lobbyRulesSummary: document.getElementById('ludo-lobby-rules-summary'),
+    lobbyMaxPlayersGrid: document.getElementById('ludo-lobby-max-players-grid'),
+    lobbyDiagWrap: document.getElementById('ludo-lobby-diag-wrap'),
+    lobbyDiagGrid: document.getElementById('ludo-lobby-diag-grid'),
+    lobbyBotDiffGrid: document.getElementById('ludo-lobby-bot-diff-grid'),
+    lobbyTimerGrid: document.getElementById('ludo-lobby-timer-grid'),
+    lobbyVisGrid: document.getElementById('ludo-lobby-visibility-grid'),
+    lobbyFillBotsToggle: document.getElementById('ludo-lobby-fill-bots-toggle'),
+    lobbyQuickToggle: document.getElementById('ludo-lobby-quick-toggle'),
+    lobbyWajibMakanToggle: document.getElementById('ludo-lobby-wajib-makan-toggle'),
+    lobbySafeStackToggle: document.getElementById('ludo-lobby-safe-stack-toggle'),
+    lobbyTripleSixToggle: document.getElementById('ludo-lobby-triple-six-toggle'),
+    lobbyEndFirstToggle: document.getElementById('ludo-lobby-end-first-toggle'),
     lobbyLeaveBtn: document.getElementById('ludo-lobby-leave-btn'),
     lobbyWaitNote: document.getElementById('ludo-lobby-wait-note'),
     lobbyStartBtn: document.getElementById('ludo-lobby-start-btn'),
@@ -432,6 +444,34 @@ export function initLudoModule(ctx) {
       ];
       els.lobbyRulesSummary.textContent = tags.join(' · ');
     }
+
+    const maxPlayers = Number(room.maxPlayers || 4);
+    updateGroupSelection(els.lobbyMaxPlayersGrid, 'ludo-lobby-max', maxPlayers);
+    els.lobbyMaxPlayersGrid?.querySelectorAll('button').forEach((b) => {
+      const val = Number(b.dataset.ludoLobbyMax) || 2;
+      b.disabled = !isHost || val < room.players.length;
+    });
+    if (els.lobbyDiagWrap) els.lobbyDiagWrap.hidden = maxPlayers !== 2;
+    updateGroupSelection(els.lobbyDiagGrid, 'ludo-lobby-diag', cfg.diagonalPair || 'RED_YELLOW');
+    els.lobbyDiagGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+    updateGroupSelection(els.lobbyBotDiffGrid, 'ludo-lobby-diff', cfg.botDifficulty || 'MEDIUM');
+    els.lobbyBotDiffGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+    updateGroupSelection(els.lobbyTimerGrid, 'ludo-lobby-timer', cfg.turnTimerSeconds ?? 0);
+    els.lobbyTimerGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+    updateGroupSelection(els.lobbyVisGrid, 'ludo-lobby-vis', room.visibility || 'public');
+    els.lobbyVisGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+
+    const syncLobbyToggle = (inputEl, checked) => {
+      if (!inputEl) return;
+      inputEl.checked = Boolean(checked);
+      inputEl.disabled = !isHost;
+    };
+    syncLobbyToggle(els.lobbyFillBotsToggle, cfg.fillWithBots);
+    syncLobbyToggle(els.lobbyQuickToggle, cfg.quickMode);
+    syncLobbyToggle(els.lobbyWajibMakanToggle, cfg.wajibMakan);
+    syncLobbyToggle(els.lobbySafeStackToggle, cfg.safeSameColorStack !== false);
+    syncLobbyToggle(els.lobbyTripleSixToggle, cfg.tripleSixPenalty !== false);
+    syncLobbyToggle(els.lobbyEndFirstToggle, cfg.endOnFirstWinner);
 
     if (isHost) {
       const canStart =
@@ -968,6 +1008,45 @@ export function initLudoModule(ctx) {
     const link = `${window.location.origin}/?game=${LUDO_GAME_ID}&room=${els.lobbyCode.textContent}`;
     navigator.clipboard?.writeText(link).then(() => showAlert('Link Ludo disalin!', 'info', 2200));
   });
+  function pushLobbyConfigUpdate(patch) {
+    if (!localState.room?.isHost) return;
+    sound.playWoodClick();
+    onlineClient.updateConfig(patch).catch((err) => showAlert(err.message));
+  }
+
+  els.lobbyMaxPlayersGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ludo-lobby-max]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ maxPlayers: Number(btn.dataset.ludoLobbyMax) || 2 });
+  });
+  els.lobbyDiagGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ludo-lobby-diag]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ config: { diagonalPair: btn.dataset.ludoLobbyDiag } });
+  });
+  els.lobbyBotDiffGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ludo-lobby-diff]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ config: { botDifficulty: btn.dataset.ludoLobbyDiff } });
+  });
+  els.lobbyTimerGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ludo-lobby-timer]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ config: { turnTimerSeconds: Number(btn.dataset.ludoLobbyTimer) || 0 } });
+  });
+  els.lobbyVisGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ludo-lobby-vis]');
+    if (!btn || btn.disabled) return;
+    pushLobbyConfigUpdate({ visibility: btn.dataset.ludoLobbyVis });
+  });
+
+  els.lobbyFillBotsToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { fillWithBots: els.lobbyFillBotsToggle.checked } }));
+  els.lobbyQuickToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { quickMode: els.lobbyQuickToggle.checked } }));
+  els.lobbyWajibMakanToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { wajibMakan: els.lobbyWajibMakanToggle.checked } }));
+  els.lobbySafeStackToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { safeSameColorStack: els.lobbySafeStackToggle.checked } }));
+  els.lobbyTripleSixToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { tripleSixPenalty: els.lobbyTripleSixToggle.checked } }));
+  els.lobbyEndFirstToggle?.addEventListener('change', () => pushLobbyConfigUpdate({ config: { endOnFirstWinner: els.lobbyEndFirstToggle.checked } }));
+
   els.lobbyLeaveBtn?.addEventListener('click', async () => {
     await onlineClient.leaveRoom();
     setView('ludo_setup');

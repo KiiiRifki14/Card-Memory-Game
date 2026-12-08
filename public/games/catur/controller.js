@@ -108,6 +108,7 @@ export function initCaturModule(ctx) {
     lobbyRequestsList: document.getElementById('catur-lobby-requests-list'),
     lobbyTimeGrid: document.getElementById('catur-lobby-time-grid'),
     lobbySideGrid: document.getElementById('catur-lobby-side-grid'),
+    lobbyVisGrid: document.getElementById('catur-lobby-visibility-grid'),
     lobbyLeaveBtn: document.getElementById('catur-lobby-leave-btn'),
     lobbyWaitNote: document.getElementById('catur-lobby-wait-note'),
     lobbyStartBtn: document.getElementById('catur-lobby-start-btn'),
@@ -513,8 +514,10 @@ export function initCaturModule(ctx) {
     const cfg = room.config || {};
     updateGroupSelection(els.lobbyTimeGrid, 'catur-lobby-time', cfg.timePreset || 'off');
     updateGroupSelection(els.lobbySideGrid, 'catur-lobby-side', cfg.sideSelection || 'WHITE');
-    els.lobbyTimeGrid.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
-    els.lobbySideGrid.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+    updateGroupSelection(els.lobbyVisGrid, 'catur-lobby-vis', room.visibility || 'public');
+    els.lobbyTimeGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+    els.lobbySideGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
+    els.lobbyVisGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
 
     if (isHost) {
       const canStart = room.players.length === 2 && room.players.every((p) => p.id === room.hostPlayerId || p.ready);
@@ -1200,8 +1203,15 @@ export function initCaturModule(ctx) {
   });
   els.lobbySideGrid?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-catur-lobby-side]');
-    if (!btn || !localState.room?.isHost) return;
+    if (!btn || btn.disabled || !localState.room?.isHost) return;
+    sound.playWoodClick();
     onlineClient.updateConfig({ config: { sideSelection: btn.dataset.caturLobbySide } }).catch((err) => showAlert(err.message));
+  });
+  els.lobbyVisGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-catur-lobby-vis]');
+    if (!btn || btn.disabled || !localState.room?.isHost) return;
+    sound.playWoodClick();
+    onlineClient.updateConfig({ visibility: btn.dataset.caturLobbyVis }).catch((err) => showAlert(err.message));
   });
   els.lobbyLeaveBtn?.addEventListener('click', async () => {
     await onlineClient.leaveRoom();
