@@ -122,6 +122,103 @@ function normalizeTournamentCode(raw) {
 const LETTERS_ONLY_RE = /^[A-Za-z]+(?:\s[A-Za-z]+)*$/;
 const DIGITS_ONLY_RE = /^[0-9]+$/;
 
+const PAYOUT_PROVIDERS_BY_METHOD = {
+  ewallet: [
+    { value: 'DANA', label: 'DANA' },
+    { value: 'GoPay', label: 'GoPay' },
+    { value: 'OVO', label: 'OVO' },
+    { value: 'ShopeePay', label: 'ShopeePay' },
+    { value: 'LinkAja', label: 'LinkAja' }
+  ],
+  bank: [
+    { value: 'BCA', label: 'BCA (10 digit)', min: 10, max: 10, example: '1234567890' },
+    { value: 'BRI', label: 'BRI (15 digit)', min: 15, max: 15, example: '123401000123456' },
+    { value: 'BNI', label: 'BNI (10 digit)', min: 10, max: 10, example: '0123456789' },
+    { value: 'Mandiri', label: 'Mandiri (13 digit)', min: 13, max: 13, example: '1370012345678' },
+    { value: 'BSI', label: 'BSI (10 digit)', min: 10, max: 10, example: '7123456789' },
+    { value: 'CIMB Niaga', label: 'CIMB Niaga (10-13 digit)', min: 10, max: 13, example: '701234567890' },
+    { value: 'Permata', label: 'Permata (10 digit)', min: 10, max: 10, example: '4123456789' },
+    { value: 'Danamon', label: 'Danamon (10-12 digit)', min: 10, max: 12, example: '003512345678' },
+    { value: 'BTN', label: 'BTN (16 digit)', min: 16, max: 16, example: '0012301501234567' },
+    { value: 'OCBC', label: 'OCBC (12 digit)', min: 12, max: 12, example: '123456789012' },
+    { value: 'Maybank', label: 'Maybank (10 digit)', min: 10, max: 10, example: '2123456789' },
+    { value: 'OTHER', label: 'Bank Lainnya (10-16 digit)', min: 10, max: 16, example: '123456789012' }
+  ],
+  digital_bank: [
+    { value: 'SeaBank', label: 'SeaBank (12 digit)', min: 12, max: 12, example: '901234567890' },
+    { value: 'Bank Jago', label: 'Bank Jago (12 digit)', min: 12, max: 12, example: '101234567890' },
+    { value: 'Blu by BCA Digital', label: 'Blu by BCA Digital (12 digit)', min: 12, max: 12, example: '001234567890' },
+    { value: 'Bank Neo Commerce', label: 'Bank Neo Commerce (11-16 digit)', min: 11, max: 16, example: '88012345678901' },
+    { value: 'Jenius', label: 'Jenius / SMBC (11 digit)', min: 11, max: 11, example: '90012345678' },
+    { value: 'Allo Bank', label: 'Allo Bank (10-14 digit)', min: 10, max: 14, example: '081234567890' },
+    { value: 'Superbank', label: 'Superbank (12 digit)', min: 12, max: 12, example: '001234567890' },
+    { value: 'Line Bank', label: 'Line Bank (11-12 digit)', min: 11, max: 12, example: '112345678901' },
+    { value: 'Krom Bank', label: 'Krom Bank (12 digit)', min: 12, max: 12, example: '771234567890' },
+    { value: 'Bank Saqu', label: 'Bank Saqu (10-12 digit)', min: 10, max: 12, example: '101234567890' }
+  ]
+};
+
+function hasSpamDigitPattern(digits, { checkSequential = false } = {}) {
+  if (!digits || !DIGITS_ONLY_RE.test(digits)) return true;
+  if (/^(\d)\1+$/.test(digits)) return true;
+  if (/(\d)\1{6,}/.test(digits)) return true;
+  if (new Set(digits).size <= 2) return true;
+  if (checkSequential) {
+    const asc = '01234567890123456789';
+    const desc = '98765432109876543210';
+    if (asc.includes(digits) || desc.includes(digits)) return true;
+  }
+  return false;
+}
+
+function validateIndonesianMobileDigits(digits) {
+  const clean = String(digits || '').trim();
+  if (!DIGITS_ONLY_RE.test(clean)) return { ok: false, message: 'Nomor harus hanya berisi angka.' };
+  const is08 = /^08[1-9][0-9]{7,11}$/.test(clean);
+  const is628 = /^628[1-9][0-9]{7,11}$/.test(clean);
+  if (!is08 && !is628) {
+    return {
+      ok: false,
+      message: 'Nomor HP/E-Wallet Indonesia harus diawali 08 atau 628 (10–14 digit).'
+    };
+  }
+  const suffix = clean.startsWith('628') ? clean.slice(3) : clean.slice(2);
+  if (hasSpamDigitPattern(clean) || /^(\d)\1+$/.test(suffix)) {
+    return { ok: false, message: 'Nomor HP/E-Wallet terlihat tidak valid atau pola angka berulang.' };
+  }
+  return { ok: true };
+}
+
+function getBankRule(methodType, providerName) {
+  const list = PAYOUT_PROVIDERS_BY_METHOD[methodType] || [];
+  const exact = list.find((item) => item.value.toLowerCase() === String(providerName || '').toLowerCase());
+  if (exact) return exact;
+  return { value: 'OTHER', label: 'Bank Lainnya', min: 10, max: 16, example: '123456789012' };
+}
+
+function validateBankAccountDigits(methodType, providerName, digits) {
+  const clean = String(digits || '').trim();
+  if (!DIGITS_ONLY_RE.test(clean)) {
+    return { ok: false, message: 'Nomor rekening hanya boleh berisi angka.' };
+  }
+  const rule = getBankRule(methodType, providerName);
+  if (clean.length < rule.min || clean.length > rule.max) {
+    const lenLabel = rule.min === rule.max ? `tepat ${rule.min} digit` : `${rule.min}–${rule.max} digit`;
+    const nameLabel = rule.value === 'OTHER' ? (providerName || 'Bank') : rule.value;
+    return {
+      ok: false,
+      message: `Nomor rekening ${nameLabel} harus ${lenLabel} angka.`
+    };
+  }
+  if (hasSpamDigitPattern(clean, { checkSequential: true })) {
+    return {
+      ok: false,
+      message: 'Nomor rekening terlihat tidak valid (angka berulang atau berurutan).'
+    };
+  }
+  return { ok: true };
+}
+
 function bindDigitsOnlyInput(inputEl) {
   if (!inputEl) return;
   inputEl.addEventListener('beforeinput', (e) => {
@@ -365,7 +462,10 @@ export function initTournamentModule(bridge) {
     claimForm: document.getElementById('trn-claim-form'),
     claimMethod: document.getElementById('trn-claim-method'),
     claimProvider: document.getElementById('trn-claim-provider'),
+    claimProviderOtherWrap: document.getElementById('trn-claim-provider-other-wrap'),
+    claimProviderOther: document.getElementById('trn-claim-provider-other'),
     claimAccount: document.getElementById('trn-claim-account'),
+    claimAccountHint: document.getElementById('trn-claim-account-hint'),
     claimHolder: document.getElementById('trn-claim-holder'),
     claimSubmitBtn: document.getElementById('trn-claim-submit-btn'),
 
@@ -2396,11 +2496,52 @@ export function initTournamentModule(bridge) {
 
     bindLettersOnlyInput(els.regFullName);
     bindLettersOnlyInput(els.regDisplayName);
-    bindLettersOnlyInput(els.claimProvider);
+    bindLettersOnlyInput(els.claimProviderOther);
     bindLettersOnlyInput(els.claimHolder);
     bindDigitsOnlyInput(els.regWa);
     bindDigitsOnlyInput(els.otpCodeInput);
     bindDigitsOnlyInput(els.claimAccount);
+
+    const syncClaimAccountGuidance = () => {
+      const method = els.claimMethod?.value || 'ewallet';
+      const prov = els.claimProvider?.value || '';
+      const isOther = method === 'bank' && prov === 'OTHER';
+      if (els.claimProviderOtherWrap) els.claimProviderOtherWrap.hidden = !isOther;
+      if (els.claimProviderOther) els.claimProviderOther.required = isOther;
+
+      if (!els.claimAccount || !els.claimAccountHint) return;
+      if (method === 'ewallet') {
+        els.claimAccount.maxLength = 15;
+        els.claimAccount.placeholder = 'Contoh: 081234567890';
+        els.claimAccountHint.textContent = `Nomor HP ${prov || 'E-Wallet'}: 10–14 digit angka (diawali 08 atau 628).`;
+      } else {
+        const rule = getBankRule(method, prov);
+        els.claimAccount.maxLength = rule.max;
+        els.claimAccount.placeholder = `Contoh: ${rule.example}`;
+        const lenLabel = rule.min === rule.max ? `tepat ${rule.min} digit` : `${rule.min}–${rule.max} digit`;
+        const bankLabel = isOther ? 'bank tujuan' : prov;
+        els.claimAccountHint.textContent = `Nomor rekening ${bankLabel}: ${lenLabel} angka (bukan angka acak/berulang).`;
+      }
+    };
+
+    const syncClaimProviderOptions = () => {
+      if (!els.claimProvider) return;
+      const method = els.claimMethod?.value || 'ewallet';
+      const list = PAYOUT_PROVIDERS_BY_METHOD[method] || PAYOUT_PROVIDERS_BY_METHOD.ewallet;
+      els.claimProvider.replaceChildren();
+      for (const item of list) {
+        const opt = document.createElement('option');
+        opt.value = item.value;
+        opt.textContent = item.label;
+        els.claimProvider.appendChild(opt);
+      }
+      if (list.length) els.claimProvider.value = list[0].value;
+      enhanceCustomSelect(els.claimProvider);
+      syncClaimAccountGuidance();
+    };
+
+    els.claimMethod?.addEventListener('change', syncClaimProviderOptions);
+    els.claimProvider?.addEventListener('change', syncClaimAccountGuidance);
     els.regEmail?.addEventListener('input', () => {
       const noSpace = els.regEmail.value.replace(/\s+/g, '');
       if (els.regEmail.value !== noSpace) {
@@ -2442,6 +2583,7 @@ export function initTournamentModule(bridge) {
     enhanceCustomSelect(els.createChessTime);
     enhanceCustomSelect(els.createVisibility);
     enhanceCustomSelect(els.claimMethod);
+    syncClaimProviderOptions();
 
     document.addEventListener('click', () => closeAllCustomSelects());
     document.addEventListener('keydown', (e) => {
@@ -2623,10 +2765,13 @@ export function initTournamentModule(bridge) {
         els.regDisplayName?.focus();
         return;
       }
-      if (cleanWa && (!DIGITS_ONLY_RE.test(cleanWa) || cleanWa.length < 8 || cleanWa.length > 16)) {
-        bridge.showAlert?.('Nomor WhatsApp hanya boleh berisi angka (8-16 digit).');
-        els.regWa?.focus();
-        return;
+      if (cleanWa) {
+        const waCheck = validateIndonesianMobileDigits(cleanWa);
+        if (!waCheck.ok) {
+          bridge.showAlert?.(waCheck.message);
+          els.regWa?.focus();
+          return;
+        }
       }
 
       setButtonLoading(els.otpRequestBtn, true, 'Mengirim OTP...');
@@ -2885,16 +3030,28 @@ export function initTournamentModule(bridge) {
       e.preventDefault();
       if (!state.currentCode || !state.activeClaimToken || !els.claimSubmitBtn) return;
 
-      const cleanProvider = String(els.claimProvider?.value || '').replace(/\s+/g, ' ').trim();
+      const methodType = els.claimMethod?.value || 'ewallet';
+      const selectedProvider = String(els.claimProvider?.value || '').trim();
+      const customOther = String(els.claimProviderOther?.value || '').replace(/\s+/g, ' ').trim();
+      const cleanProvider = selectedProvider === 'OTHER' ? customOther : selectedProvider;
       const cleanAccount = String(els.claimAccount?.value || '').trim();
       const cleanHolder = String(els.claimHolder?.value || '').replace(/\s+/g, ' ').trim();
-      if (!LETTERS_ONLY_RE.test(cleanProvider) || cleanProvider.length < 2) {
-        bridge.showAlert?.('Nama provider / bank hanya boleh berisi huruf dan spasi.');
-        els.claimProvider?.focus();
+      if (!cleanProvider || cleanProvider.length < 2) {
+        bridge.showAlert?.('Pilih atau isi nama provider / bank tujuan.');
+        (selectedProvider === 'OTHER' ? els.claimProviderOther : els.claimProvider)?.focus();
         return;
       }
-      if (!DIGITS_ONLY_RE.test(cleanAccount) || cleanAccount.length < 6 || cleanAccount.length > 24) {
-        bridge.showAlert?.('Nomor akun / rekening hanya boleh berisi angka (6-24 digit).');
+      if (selectedProvider === 'OTHER' && !LETTERS_ONLY_RE.test(cleanProvider)) {
+        bridge.showAlert?.('Nama bank hanya boleh berisi huruf dan spasi.');
+        els.claimProviderOther?.focus();
+        return;
+      }
+      const accountCheck =
+        methodType === 'ewallet'
+          ? validateIndonesianMobileDigits(cleanAccount)
+          : validateBankAccountDigits(methodType, selectedProvider === 'OTHER' ? 'OTHER' : cleanProvider, cleanAccount);
+      if (!accountCheck.ok) {
+        bridge.showAlert?.(accountCheck.message);
         els.claimAccount?.focus();
         return;
       }

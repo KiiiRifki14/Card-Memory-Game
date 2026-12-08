@@ -846,6 +846,57 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         hostToken: created.hostToken
       });
       assert.equal(corr.tournament.payout.status, 'correction_requested');
+
+      // Anti-troll & per-bank / digital_bank / ewallet validation
+      const badEwalletRepeat = store.submitWinnerPayout(created.code, {
+        claimToken: claimSent.claimToken,
+        methodType: 'ewallet',
+        providerName: 'DANA',
+        accountNumber: '081111111111',
+        accountName: 'Andi Wijaya'
+      });
+      assert.equal(badEwalletRepeat.ok, false);
+      assert.equal(badEwalletRepeat.code, 'INVALID_EWALLET');
+
+      const badEwalletPrefix = store.submitWinnerPayout(created.code, {
+        claimToken: claimSent.claimToken,
+        methodType: 'ewallet',
+        providerName: 'DANA',
+        accountNumber: '080123456789',
+        accountName: 'Andi Wijaya'
+      });
+      assert.equal(badEwalletPrefix.ok, false);
+      assert.equal(badEwalletPrefix.code, 'INVALID_EWALLET');
+
+      const badBcaLen = store.submitWinnerPayout(created.code, {
+        claimToken: claimSent.claimToken,
+        methodType: 'bank',
+        providerName: 'BCA',
+        accountNumber: '123456789012',
+        accountName: 'Andi Wijaya'
+      });
+      assert.equal(badBcaLen.ok, false);
+      assert.equal(badBcaLen.code, 'INVALID_BANK_ACCOUNT');
+
+      const badBcaSeq = store.submitWinnerPayout(created.code, {
+        claimToken: claimSent.claimToken,
+        methodType: 'bank',
+        providerName: 'BCA',
+        accountNumber: '1234567890',
+        accountName: 'Andi Wijaya'
+      });
+      assert.equal(badBcaSeq.ok, false);
+      assert.equal(badBcaSeq.code, 'INVALID_BANK_ACCOUNT');
+
+      const okDigitalBank = store.submitWinnerPayout(created.code, {
+        claimToken: claimSent.claimToken,
+        methodType: 'digital_bank',
+        providerName: 'SeaBank',
+        accountNumber: '901283746512',
+        accountName: 'Andi Wijaya'
+      });
+      assert.equal(okDigitalBank.ok, true);
+      assert.equal(okDigitalBank.tournament.payout.methodType, 'digital_bank');
     } finally {
       cleanupDir(dir);
     }

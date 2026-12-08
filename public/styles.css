@@ -2499,9 +2499,16 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .footer-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--brass-light);
   text-decoration: none;
   font-weight: 700;
+}
+
+.footer-social-icon {
+  flex-shrink: 0;
 }
 
 .footer-social-link:hover {
@@ -2569,6 +2576,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  margin-bottom: 6px;
 }
 
 .desk-crumb {
@@ -3220,8 +3228,13 @@ html.js-reveal-ready [data-reveal].is-visible {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   box-shadow: 0 8px 22px rgba(43, 26, 15, 0.14);
+}
+
+.game-lobby-title {
+  flex: 1 1 280px;
+  min-width: 0;
 }
 
 .game-badge-pill {
@@ -3252,6 +3265,8 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .mode-tabs {
+  flex-shrink: 0;
+  max-width: 100%;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
@@ -3259,6 +3274,21 @@ html.js-reveal-ready [data-reveal].is-visible {
   background-color: rgba(18, 10, 5, 0.48);
   border: 1px solid rgba(251, 241, 222, 0.18);
   border-radius: 13px;
+}
+
+@media (max-width: 1060px) {
+  .game-lobby-header {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .game-lobby-title {
+    flex: 1 1 100%;
+  }
+
+  .mode-tabs {
+    width: 100%;
+  }
 }
 
 .mode-tabs.is-five {
@@ -3807,8 +3837,16 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .desk-shell .desk-subbar .btn-linen-outline {
-  background: rgba(251, 244, 232, 0.92);
-  border-color: rgba(232, 184, 75, 0.55);
+  background: linear-gradient(180deg, #F8CB57 0%, #D99B26 100%);
+  color: #24160B;
+  border: 1.5px solid #FFE8A6;
+  font-weight: 800;
+  box-shadow: 0 3px 0 #8A5B14, 0 6px 14px rgba(10, 5, 2, 0.35);
+}
+
+.desk-shell .desk-subbar .btn-linen-outline:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
 }
 
 .desk-shell .desk-crumb {
@@ -9736,8 +9774,8 @@ html.js-reveal-ready [data-reveal].is-visible {
 
 .app-shell.is-playing.is-force-landscape .modal-card .podium-list,
 .app-shell.is-playing.is-mobile-landscape-play .modal-card .podium-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 5px;
 }
 
@@ -10326,6 +10364,13 @@ html.js-reveal-ready [data-reveal].is-visible {
 
 .uno-guide-summary::-webkit-details-marker {
   display: none;
+}
+
+.uno-guide-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .uno-guide-chevron {
@@ -12720,6 +12765,15 @@ html.js-reveal-ready [data-reveal].is-visible {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px 16px;
+}
+
+.trn-field-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: #6E5132;
+  font-weight: 600;
 }
 
 .trn-form-footer {

@@ -40,7 +40,7 @@ let snakesLoadPromise = null;
 async function ensureTournamentModule() {
   if (tournamentModule) return tournamentModule;
   if (!tournamentLoadPromise) {
-    tournamentLoadPromise = import('./tournament.js?v=9')
+    tournamentLoadPromise = import('./tournament.js?v=10')
       .then((mod) => {
         if (!tournamentModule && tournamentBridgeRef) {
           tournamentModule = mod.initTournamentModule(tournamentBridgeRef);
@@ -1111,6 +1111,11 @@ function getPlayerAccent(playerIndex) {
 }
 
 function showAlert(message, type = 'error', autoHideMs = 0) {
+  if (type === 'info') {
+    sound.playToastInfo();
+  } else {
+    sound.playError();
+  }
   if (appState.alertAutoHideTimer) {
     clearTimeout(appState.alertAutoHideTimer);
     appState.alertAutoHideTimer = null;
@@ -1463,6 +1468,9 @@ function setView(viewName, options = {}) {
     (prevView === 'snakes_lobby' && viewName === 'snakes_play')
   ) {
     roomChatState.open = false;
+  }
+  if (changed && isPlaying && prevView !== 'landing') {
+    sound.playMatchStart();
   }
   syncRoomChatUI();
 
@@ -2408,8 +2416,16 @@ function isMobileTouchViewport() {
   return vw < 980 || (isCoarse && Math.min(vw, vh) <= 540);
 }
 
+let lastSyncedMicEnabled = false;
 const voiceChat = new VoiceChatManager({
-  onStateChange: (state) => syncRoomVoiceUI(state),
+  onStateChange: (state) => {
+    const nextMic = Boolean(state?.micEnabled);
+    if (nextMic !== lastSyncedMicEnabled) {
+      lastSyncedMicEnabled = nextMic;
+      sound.playVoiceToggle(nextMic);
+    }
+    syncRoomVoiceUI(state);
+  },
   onError: (msg) => showAlert(msg)
 });
 
@@ -5835,6 +5851,7 @@ function openOnlineResultModal(room, isHost) {
 async function copyText(text, btn, originalLabel) {
   try {
     await navigator.clipboard.writeText(text);
+    sound.playCopy();
     btn.textContent = 'Tersalin';
     setTimeout(() => {
       btn.textContent = originalLabel;
@@ -8280,7 +8297,9 @@ function init() {
       renderUnoModeGuide('setup', appState.unoSetupGuideDeck);
     }
   });
-  el.unoGuideRulesBtn?.addEventListener('click', () => {
+  el.unoGuideRulesBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     const tab = appState.unoSetupGuideDeck === 'no_mercy' ? 'uno-mercy' : 'uno-klasik';
     openRulesModal(tab);
   });
@@ -8624,7 +8643,9 @@ function init() {
       renderUnoModeGuide('lobby', appState.unoLobbyGuideDeck);
     }
   });
-  el.unoLobbyGuideRulesBtn?.addEventListener('click', () => {
+  el.unoLobbyGuideRulesBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     const tab = appState.unoLobbyGuideDeck === 'no_mercy' ? 'uno-mercy' : 'uno-klasik';
     openRulesModal(tab);
   });

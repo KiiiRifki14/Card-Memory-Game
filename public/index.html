@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=76" />
+  <link rel="preload" as="style" href="/styles.min.css?v=81" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=76" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=81" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=76" />
+    <link rel="stylesheet" href="/styles.min.css?v=81" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -822,7 +822,12 @@
                 rel="noopener noreferrer"
                 class="footer-social-link"
               >
-                IG: @kiiirifki_14
+                <svg class="footer-social-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                </svg>
+                <span>@kiiirifki_14</span>
               </a>
               <span aria-hidden="true">&middot;</span>
               <a
@@ -831,7 +836,10 @@
                 rel="noopener noreferrer"
                 class="footer-social-link"
               >
-                GitHub: KiiiRifki14
+                <svg class="footer-social-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.64 3.01 8.58 7.18 9.97.52.1.72-.23.72-.5 0-.25-.01-1.08-.01-1.96-2.92.63-3.54-1.24-3.54-1.24-.48-1.21-1.17-1.53-1.17-1.53-.95-.65.07-.64.07-.64 1.05.07 1.61 1.08 1.61 1.08.94 1.6 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.4-2.33-.27-4.78-1.17-4.78-5.19 0-1.15.41-2.08 1.08-2.82-.11-.26-.47-1.33.1-2.78 0 0 .88-.28 2.89 1.08a10.03 10.03 0 0 1 5.26 0c2.01-1.36 2.89-1.08 2.89-1.08.57 1.45.21 2.52.1 2.78.67.74 1.08 1.67 1.08 2.82 0 4.03-2.46 4.92-4.8 5.18.38.33.71.97.71 1.96 0 1.41-.01 2.55-.01 2.9 0 .28.19.61.72.5A10.51 10.51 0 0 0 22.5 12c0-5.8-4.7-10.5-10.5-10.5Z" />
+                </svg>
+                <span>KiiiRifki14</span>
               </a>
             </div>
           </div>
@@ -1679,16 +1687,22 @@
                     <label for="trn-claim-method">Metode Pencairan</label>
                     <select id="trn-claim-method" class="feedback-select">
                       <option value="ewallet" selected>E-Wallet (DANA / GoPay / OVO / ShopeePay)</option>
-                      <option value="bank">Transfer Bank</option>
+                      <option value="bank">Transfer Bank (BCA / BRI / BNI / Mandiri)</option>
+                      <option value="digital_bank">Bank Digital (SeaBank / Jago / Blu / Neo)</option>
                     </select>
                   </div>
                   <div class="field">
                     <label for="trn-claim-provider">Nama Provider / Bank</label>
-                    <input type="text" id="trn-claim-provider" maxlength="32" placeholder="Contoh: DANA atau BCA" required />
+                    <select id="trn-claim-provider" class="feedback-select" required></select>
+                  </div>
+                  <div class="field" id="trn-claim-provider-other-wrap" hidden>
+                    <label for="trn-claim-provider-other">Nama Bank Lainnya</label>
+                    <input type="text" id="trn-claim-provider-other" maxlength="32" placeholder="Contoh: Bank Jateng" />
                   </div>
                   <div class="field">
                     <label for="trn-claim-account">Nomor Akun / Rekening</label>
-                    <input type="tel" id="trn-claim-account" inputmode="numeric" pattern="[0-9]*" maxlength="24" placeholder="Contoh: 081234567890" required />
+                    <input type="tel" id="trn-claim-account" inputmode="numeric" pattern="[0-9]*" maxlength="16" placeholder="Contoh: 081234567890" required />
+                    <small id="trn-claim-account-hint" class="trn-field-hint">Nomor HP E-Wallet: 10–14 digit angka (diawali 08 atau 628).</small>
                   </div>
                   <div class="field">
                     <label for="trn-claim-holder">Nama Pemilik Akun / Rekening</label>
@@ -2842,23 +2856,18 @@
               </div>
             </div>
             <div id="uno-mode-guide" class="config-subcard is-info-guide is-span-2" aria-label="Panduan mode dan dek UNO">
-              <div class="uno-mode-guide-head">
-                <div class="uno-mode-guide-tabs" role="tablist" aria-label="Info mode permainan UNO">
-                  <button type="button" class="uno-mode-guide-tab is-active" role="tab" aria-selected="true" data-guide="classic">Klasik (108)</button>
-                  <button type="button" class="uno-mode-guide-tab" role="tab" aria-selected="false" data-guide="extreme">Ekstrem (227)</button>
-                  <button type="button" class="uno-mode-guide-tab is-mercy" role="tab" aria-selected="false" data-guide="no_mercy">No Mercy (174)</button>
-                </div>
-                <button type="button" id="uno-guide-rules-btn" class="btn btn-linen-outline btn-compact uno-guide-rules-btn">
-                  Detail Aturan
-                </button>
-              </div>
               <details class="uno-guide-details">
                 <summary class="uno-guide-summary">
                   <span class="uno-mode-guide-title-row">
                     <strong id="uno-guide-title">UNO Klasik (108 Kartu Resmi)</strong>
                     <span id="uno-guide-badge" class="block-hint is-pill">Standar Mattel</span>
                   </span>
-                  <span class="uno-guide-chevron" aria-hidden="true">&#9662;</span>
+                  <span class="uno-guide-actions">
+                    <button type="button" id="uno-guide-rules-btn" class="btn btn-linen-outline btn-compact uno-guide-rules-btn">
+                      Detail Aturan
+                    </button>
+                    <span class="uno-guide-chevron" aria-hidden="true">&#9662;</span>
+                  </span>
                 </summary>
                 <div class="uno-mode-guide-body">
                   <div id="uno-guide-chips" class="uno-mode-guide-chips"></div>
@@ -3392,23 +3401,18 @@
               </div>
             </div>
             <div id="uno-lobby-mode-guide" class="config-subcard is-info-guide is-span-2" aria-label="Panduan mode dan dek UNO room">
-              <div class="uno-mode-guide-head">
-                <div class="uno-mode-guide-tabs" role="tablist" aria-label="Info mode permainan UNO">
-                  <button type="button" class="uno-mode-guide-tab is-active" role="tab" aria-selected="true" data-guide="classic">Klasik (108)</button>
-                  <button type="button" class="uno-mode-guide-tab" role="tab" aria-selected="false" data-guide="extreme">Ekstrem (227)</button>
-                  <button type="button" class="uno-mode-guide-tab is-mercy" role="tab" aria-selected="false" data-guide="no_mercy">No Mercy (174)</button>
-                </div>
-                <button type="button" id="uno-lobby-guide-rules-btn" class="btn btn-linen-outline btn-compact uno-guide-rules-btn">
-                  Detail Aturan
-                </button>
-              </div>
               <details class="uno-guide-details">
                 <summary class="uno-guide-summary">
                   <span class="uno-mode-guide-title-row">
                     <strong id="uno-lobby-guide-title">UNO Klasik (108 Kartu Resmi)</strong>
                     <span id="uno-lobby-guide-badge" class="block-hint is-pill">Standar Mattel</span>
                   </span>
-                  <span class="uno-guide-chevron" aria-hidden="true">&#9662;</span>
+                  <span class="uno-guide-actions">
+                    <button type="button" id="uno-lobby-guide-rules-btn" class="btn btn-linen-outline btn-compact uno-guide-rules-btn">
+                      Detail Aturan
+                    </button>
+                    <span class="uno-guide-chevron" aria-hidden="true">&#9662;</span>
+                  </span>
                 </summary>
                 <div class="uno-mode-guide-body">
                   <div id="uno-lobby-guide-chips" class="uno-mode-guide-chips"></div>
@@ -5815,6 +5819,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=69"></script>
+    <script type="module" src="/js/core/app.js?v=71"></script>
 </body>
 </html>

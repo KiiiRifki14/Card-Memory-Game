@@ -81,6 +81,13 @@ class SoundEffects {
     this.activeVoiceSource = null;
     this.activeVoiceAudio = null;
     this.pausedByVisibility = false;
+    this._lastExplicitSfxAt = 0;
+    this._lastModalSfxAt = 0;
+    this._lastGameEndSfxAt = 0;
+    this._lastSliderTickAt = 0;
+    this._uiSoundsBound = false;
+    this._uiModalObserver = null;
+    this._dialogOpenStates = new WeakMap();
 
     try {
       this.muted = localStorage.getItem(STORAGE_KEY) === 'true';
@@ -231,7 +238,7 @@ class SoundEffects {
   }
 
   _ensureContext() {
-    if (this.muted) return null;
+    if (this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
@@ -256,6 +263,7 @@ class SoundEffects {
   }
 
   initAutoBgm() {
+    this.initUiSounds();
     if (this.autoStartBound || typeof document === 'undefined') return;
     this.autoStartBound = true;
 
@@ -351,6 +359,7 @@ class SoundEffects {
 
   playUnoVoice(key, { gain = 1.18 } = {}) {
     if (this.muted) return;
+    this.markUiSfxHandled();
     const url = UNO_VOICE_FILES[key];
     if (!url) return;
 
@@ -583,11 +592,37 @@ class SoundEffects {
   }
 
   toggleMute() {
-    this.setMuted(!this.muted);
+    if (this.muted) {
+      this.setMuted(false);
+      this.playToggle(true);
+    } else {
+      this.playToggle(false);
+      this.setMuted(true);
+    }
     return this.muted;
   }
 
-  _tone(freq, duration, { type = 'sine', gain = 0.08, delay = 0 } = {}) {
+  _nowMs() {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now()
+      : Date.now();
+  }
+
+  markUiSfxHandled() {
+    this._lastExplicitSfxAt = this._nowMs();
+  }
+
+  _wasRecentlyHandled(windowMs = 80) {
+    return this._nowMs() - this._lastExplicitSfxAt < windowMs;
+  }
+
+  _markGameEndSfx() {
+    this._lastGameEndSfxAt = this._nowMs();
+    this.markUiSfxHandled();
+  }
+
+  _tone(freq, duration, { type = 'sine', gain = 0.08, delay = 0, markHandled = true } = {}) {
+    if (markHandled) this.markUiSfxHandled();
     const ctx = this._ensureContext();
     if (!ctx || this.sfxVolume <= 0.001) return;
 
@@ -608,7 +643,8 @@ class SoundEffects {
     osc.stop(start + duration + 0.02);
   }
 
-  _glide(startFreq, endFreq, duration, { type = 'triangle', gain = 0.09, delay = 0, filterFreq = 0 } = {}) {
+  _glide(startFreq, endFreq, duration, { type = 'triangle', gain = 0.09, delay = 0, filterFreq = 0, markHandled = true } = {}) {
+    if (markHandled) this.markUiSfxHandled();
     const ctx = this._ensureContext();
     if (!ctx || this.sfxVolume <= 0.001) return;
 
@@ -638,7 +674,8 @@ class SoundEffects {
     osc.stop(start + duration + 0.03);
   }
 
-  _noiseBurst(duration, { gain = 0.045, delay = 0, freq = 1400, q = 1.2 } = {}) {
+  _noiseBurst(duration, { gain = 0.045, delay = 0, freq = 1400, q = 1.2, markHandled = true } = {}) {
+    if (markHandled) this.markUiSfxHandled();
     const ctx = this._ensureContext();
     if (!ctx || this.sfxVolume <= 0.001) return;
 
@@ -691,6 +728,7 @@ class SoundEffects {
   }
 
   playSurrender() {
+    this._markGameEndSfx();
     this._tone(330, 0.14, { type: 'triangle', gain: 0.065, delay: 0 });
     this._tone(262, 0.16, { type: 'triangle', gain: 0.065, delay: 0.1 });
     this._tone(196, 0.24, { type: 'triangle', gain: 0.065, delay: 0.21 });
@@ -702,6 +740,7 @@ class SoundEffects {
   }
 
   playWin() {
+    this._markGameEndSfx();
     const notes = [392, 493.88, 587.33, 783.99];
     notes.forEach((freq, idx) => {
       this._tone(freq, 0.24, { type: 'sine', gain: 0.075, delay: idx * 0.09 });
@@ -1069,6 +1108,336 @@ class SoundEffects {
   playKickOpponent() {
     this._noiseBurst(0.08, { gain: 0.075, delay: 0, freq: 1150, q: 1.2 });
     this._glide(280, 95, 0.16, { type: 'triangle', gain: 0.095, delay: 0 });
+  }
+
+  // --- Global UI, Navigation, Modal, Notification & Lobby SFX ---
+  playButtonClick() {
+    this._noiseBurst(0.022, { gain: 0.028, freq: 1650, q: 1.7 });
+    this._tone(520, 0.038, { type: 'triangle', gain: 0.032 });
+  }
+
+  playPrimaryAction() {
+    this._noiseBurst(0.025, { gain: 0.034, freq: 1750, q: 1.6 });
+    this._glide(410, 640, 0.068, { type: 'triangle', gain: 0.048, delay: 0 });
+    this._tone(659.25, 0.095, { type: 'sine', gain: 0.038, delay: 0.028 });
+  }
+
+  playCancelClick() {
+    this._noiseBurst(0.022, { gain: 0.026, freq: 1100, q: 1.5 });
+    this._glide(340, 210, 0.062, { type: 'triangle', gain: 0.04 });
+  }
+
+  playTabSwitch() {
+    this._noiseBurst(0.028, { gain: 0.028, freq: 2100, q: 1.5 });
+    this._tone(620, 0.052, { type: 'sine', gain: 0.036 });
+  }
+
+  playGameSwitch() {
+    this._noiseBurst(0.032, { gain: 0.032, freq: 1650, q: 1.4 });
+    this._tone(440, 0.08, { type: 'triangle', gain: 0.045, delay: 0 });
+    this._tone(587.33, 0.12, { type: 'sine', gain: 0.045, delay: 0.042 });
+  }
+
+  playToggle(isOn = true) {
+    this._noiseBurst(0.02, { gain: 0.028, freq: 1900, q: 1.7 });
+    if (isOn) {
+      this._glide(360, 620, 0.06, { type: 'triangle', gain: 0.045 });
+    } else {
+      this._glide(580, 320, 0.06, { type: 'triangle', gain: 0.045 });
+    }
+  }
+
+  playDropdownOpen() {
+    this._glide(320, 520, 0.045, { type: 'sine', gain: 0.03 });
+  }
+
+  playSelectChange() {
+    this._noiseBurst(0.022, { gain: 0.026, freq: 1800, q: 1.6 });
+    this._tone(540, 0.045, { type: 'sine', gain: 0.034, delay: 0 });
+    this._tone(720, 0.068, { type: 'sine', gain: 0.034, delay: 0.03 });
+  }
+
+  playSliderTick(ratio = 0.5) {
+    const now = this._nowMs();
+    if (now - this._lastSliderTickAt < 45) return;
+    this._lastSliderTickAt = now;
+    const clamped = Math.max(0, Math.min(1, Number(ratio) || 0.5));
+    const freq = 380 + clamped * 360;
+    this._tone(freq, 0.026, { type: 'sine', gain: 0.022, markHandled: false });
+  }
+
+  playInputFocus() {
+    this._tone(480, 0.026, { type: 'sine', gain: 0.015, markHandled: false });
+  }
+
+  playCopy() {
+    this._tone(783.99, 0.055, { type: 'sine', gain: 0.04, delay: 0 });
+    this._tone(1046.5, 0.095, { type: 'sine', gain: 0.042, delay: 0.045 });
+  }
+
+  playModalOpen() {
+    this._lastModalSfxAt = this._nowMs();
+    this._noiseBurst(0.068, { gain: 0.028, freq: 1350, q: 1.2 });
+    this._glide(280, 460, 0.105, { type: 'sine', gain: 0.035, delay: 0 });
+    this._tone(587.33, 0.125, { type: 'sine', gain: 0.035, delay: 0.035 });
+  }
+
+  playModalClose() {
+    this._lastModalSfxAt = this._nowMs();
+    this._noiseBurst(0.058, { gain: 0.024, freq: 1050, q: 1.2 });
+    this._glide(440, 240, 0.095, { type: 'sine', gain: 0.032, delay: 0 });
+  }
+
+  playDrawerOpen() {
+    this._lastModalSfxAt = this._nowMs();
+    this._noiseBurst(0.06, { gain: 0.026, freq: 1500, q: 1.2 });
+    this._glide(240, 420, 0.09, { type: 'triangle', gain: 0.028, delay: 0 });
+  }
+
+  playDrawerClose() {
+    this._lastModalSfxAt = this._nowMs();
+    this._noiseBurst(0.052, { gain: 0.022, freq: 1100, q: 1.2 });
+    this._glide(400, 220, 0.085, { type: 'triangle', gain: 0.026, delay: 0 });
+  }
+
+  playToastInfo() {
+    this._tone(587.33, 0.08, { type: 'sine', gain: 0.038, delay: 0 });
+    this._tone(783.99, 0.12, { type: 'sine', gain: 0.038, delay: 0.055 });
+  }
+
+  playSuccess() {
+    this._tone(523.25, 0.085, { type: 'sine', gain: 0.042, delay: 0 });
+    this._tone(659.25, 0.085, { type: 'sine', gain: 0.042, delay: 0.05 });
+    this._tone(783.99, 0.145, { type: 'sine', gain: 0.045, delay: 0.105 });
+  }
+
+  playError() {
+    this._glide(220, 140, 0.105, { type: 'triangle', gain: 0.05, delay: 0 });
+    this._glide(185, 115, 0.13, { type: 'triangle', gain: 0.046, delay: 0.085 });
+  }
+
+  playPlayerJoin() {
+    this._tone(523.25, 0.09, { type: 'sine', gain: 0.045, delay: 0 });
+    this._tone(659.25, 0.14, { type: 'sine', gain: 0.048, delay: 0.065 });
+  }
+
+  playPlayerLeave() {
+    this._tone(440, 0.09, { type: 'sine', gain: 0.04, delay: 0 });
+    this._tone(329.63, 0.135, { type: 'sine', gain: 0.04, delay: 0.065 });
+  }
+
+  playReadyToggle(ready = true) {
+    if (ready) {
+      this._tone(523.25, 0.07, { type: 'sine', gain: 0.042, delay: 0 });
+      this._tone(783.99, 0.12, { type: 'sine', gain: 0.046, delay: 0.05 });
+    } else {
+      this._tone(440, 0.07, { type: 'triangle', gain: 0.038, delay: 0 });
+      this._tone(329.63, 0.11, { type: 'triangle', gain: 0.036, delay: 0.05 });
+    }
+  }
+
+  playMatchStart() {
+    this._markGameEndSfx();
+    this._noiseBurst(0.045, { gain: 0.034, freq: 1700, q: 1.3 });
+    [392, 523.25, 659.25, 783.99].forEach((freq, idx) => {
+      this._tone(freq, idx === 3 ? 0.22 : 0.11, { type: 'triangle', gain: 0.055, delay: idx * 0.06 });
+    });
+  }
+
+  playTurnNotify() {
+    this._tone(659.25, 0.085, { type: 'sine', gain: 0.042, delay: 0 });
+    this._tone(880, 0.145, { type: 'sine', gain: 0.045, delay: 0.058 });
+  }
+
+  playCountdownTick(isFinal = false) {
+    if (isFinal) {
+      this._tone(1174.66, 0.14, { type: 'triangle', gain: 0.05 });
+    } else {
+      this._tone(880, 0.045, { type: 'triangle', gain: 0.04 });
+    }
+  }
+
+  playVoiceToggle(active = true) {
+    if (active) {
+      this._glide(480, 820, 0.085, { type: 'sine', gain: 0.045 });
+    } else {
+      this._glide(680, 340, 0.085, { type: 'sine', gain: 0.042 });
+    }
+  }
+
+  playConnect() {
+    this._tone(440, 0.065, { type: 'sine', gain: 0.026, delay: 0 });
+    this._tone(587.33, 0.1, { type: 'sine', gain: 0.028, delay: 0.05 });
+  }
+
+  playDisconnect() {
+    this._tone(392, 0.07, { type: 'sine', gain: 0.026, delay: 0 });
+    this._tone(293.66, 0.11, { type: 'sine', gain: 0.026, delay: 0.06 });
+  }
+
+  _isDialogElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    return el.matches('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer');
+  }
+
+  _isDialogCurrentlyOpen(el) {
+    if (!el) return false;
+    if (el.classList.contains('mobile-nav-drawer') || el.classList.contains('room-chat-drawer')) {
+      return el.classList.contains('is-open') || el.getAttribute('aria-hidden') === 'false';
+    }
+    return !el.hidden && el.getAttribute('aria-hidden') !== 'true';
+  }
+
+  initUiSounds() {
+    if (this._uiSoundsBound || typeof document === 'undefined') return;
+    this._uiSoundsBound = true;
+
+    const interactiveSelector = [
+      'button',
+      '[role="button"]',
+      '[role="tab"]',
+      '[role="switch"]',
+      'a[href]',
+      'summary',
+      '.btn',
+      '.mode-tab',
+      '.game-card',
+      '.hub-game-card',
+      '.dock-item',
+      '.uno-color-btn',
+      '.uno-emote-btn',
+      '[data-tab]',
+      '[data-view]',
+      '[data-mode]',
+      '[data-game]',
+      '[data-trn-tab]',
+      '[data-feedback-tab]',
+      '[data-rules-tab]'
+    ].join(', ');
+
+    document.addEventListener('click', (e) => {
+      if (e.isTrusted === false || this.muted) return;
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      if (target.closest('[data-no-sfx], canvas')) return;
+      const el = target.closest(interactiveSelector);
+      if (!el) return;
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') return;
+      if (el.matches('input[type="checkbox"], input[type="radio"], select, input[type="range"]')) return;
+      if (el.matches('#sound-toggle-btn, #play-sound-btn, #uno-sound-btn, #mobile-nav-sound-btn, [data-board-sound]')) return;
+      if (this._wasRecentlyHandled(80)) return;
+
+      if (el.matches('[role="tab"], .mode-tab, .tab-btn, [data-tab], [data-trn-tab], [data-feedback-tab], [data-rules-tab], .uno-mode-guide-tab')) {
+        this.playTabSwitch();
+        return;
+      }
+      if (el.matches('[data-game], .game-card, .hub-game-card, .dock-game-btn')) {
+        this.playGameSwitch();
+        return;
+      }
+      if (el.matches('.copy-btn, [data-copy], [id*="copy"]')) {
+        this.playCopy();
+        return;
+      }
+      if (el.matches('.modal-close, .close-btn, [data-close], .btn-cancel, .btn-danger, .btn-danger-quiet, .seat-kick-btn, [id*="close"], [id*="cancel"], [id*="leave"], [id*="back"], [id*="surrender"]')) {
+        this.playCancelClick();
+        return;
+      }
+      if (el.matches('[role="switch"], [aria-pressed]')) {
+        this.playToggle(el.getAttribute('aria-pressed') === 'true');
+        return;
+      }
+      if (el.matches('button[type="submit"], .btn-primary, .btn-forest, .primary-btn, .cta-btn, [id*="start"], [id*="create"], [id*="join"], [id*="rematch"]')) {
+        this.playPrimaryAction();
+        return;
+      }
+      this.playButtonClick();
+    });
+
+    document.addEventListener('change', (e) => {
+      if (e.isTrusted === false || this.muted) return;
+      const target = e.target;
+      if (!target || typeof target.matches !== 'function') return;
+      if (target.closest('[data-no-sfx]')) return;
+      if (this._wasRecentlyHandled(80)) return;
+
+      if (target.matches('input[type="checkbox"], input[type="radio"]')) {
+        this.playToggle(Boolean(target.checked));
+      } else if (target.matches('select')) {
+        this.playSelectChange();
+      }
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (e.isTrusted === false || this.muted) return;
+      const target = e.target;
+      if (!target || typeof target.matches !== 'function') return;
+      if (target.closest('[data-no-sfx]')) return;
+      if (target.matches('select') && !this._wasRecentlyHandled(80)) {
+        this.playDropdownOpen();
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.isTrusted === false || this.muted) return;
+      const target = e.target;
+      if (!target || typeof target.matches !== 'function') return;
+      if (target.closest('[data-no-sfx]')) return;
+      if (target.matches('input[type="range"]')) {
+        const min = Number(target.min || 0);
+        const max = Number(target.max || 100);
+        const val = Number(target.value || 0);
+        const ratio = max > min ? (val - min) / (max - min) : 0.5;
+        this.playSliderTick(ratio);
+      }
+    });
+
+    document.addEventListener('focusin', (e) => {
+      if (this.muted) return;
+      const target = e.target;
+      if (!target || typeof target.matches !== 'function') return;
+      if (target.closest('[data-no-sfx]')) return;
+      if (target.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), textarea')) {
+        this.playInputFocus();
+      }
+    });
+
+    if (typeof MutationObserver !== 'undefined' && document.body) {
+      document.querySelectorAll('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer').forEach((node) => {
+        this._dialogOpenStates.set(node, this._isDialogCurrentlyOpen(node));
+      });
+
+      this._uiModalObserver = new MutationObserver((mutations) => {
+        if (this.muted) return;
+        const now = this._nowMs();
+        for (const m of mutations) {
+          const el = m.target;
+          if (!this._isDialogElement(el)) continue;
+          const prevOpen = this._dialogOpenStates.get(el);
+          const nextOpen = this._isDialogCurrentlyOpen(el);
+          if (prevOpen === nextOpen) continue;
+          this._dialogOpenStates.set(el, nextOpen);
+
+          if (now - this._lastModalSfxAt < 100) continue;
+          if (nextOpen && now - this._lastGameEndSfxAt < 350) continue;
+
+          const isDrawer = el.classList.contains('mobile-nav-drawer') || el.classList.contains('room-chat-drawer');
+          if (nextOpen) {
+            if (isDrawer) this.playDrawerOpen();
+            else this.playModalOpen();
+          } else {
+            if (isDrawer) this.playDrawerClose();
+            else this.playModalClose();
+          }
+        }
+      });
+
+      this._uiModalObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['hidden', 'aria-hidden', 'class'],
+        subtree: true
+      });
+    }
   }
 }
 

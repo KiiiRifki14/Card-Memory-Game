@@ -1244,6 +1244,87 @@ fn mask_account_number(raw: &str) -> String {
     format!("••••{tail}")
 }
 
+fn bank_digit_bounds(provider: &str) -> (usize, usize) {
+    match provider.trim().to_ascii_lowercase().as_str() {
+        "bca" | "bni" | "bsi" | "permata" | "maybank" => (10, 10),
+        "jenius" => (11, 11),
+        "ocbc" | "seabank" | "bank jago" | "blu by bca digital" | "superbank" | "krom bank" => {
+            (12, 12)
+        }
+        "mandiri" => (13, 13),
+        "bri" => (15, 15),
+        "btn" => (16, 16),
+        "danamon" | "bank saqu" => (10, 12),
+        "line bank" => (11, 12),
+        "cimb niaga" => (10, 13),
+        "allo bank" => (10, 14),
+        "bank neo commerce" => (11, 16),
+        _ => (10, 16),
+    }
+}
+
+fn has_spam_digit_pattern(digits: &str, check_sequential: bool) -> bool {
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
+    let bytes = digits.as_bytes();
+    if bytes.iter().all(|&b| b == bytes[0]) {
+        return true;
+    }
+    let mut run = 1usize;
+    let mut seen = [false; 10];
+    for i in 0..bytes.len() {
+        seen[(bytes[i] - b'0') as usize] = true;
+        if i > 0 {
+            if bytes[i] == bytes[i - 1] {
+                run += 1;
+                if run >= 7 {
+                    return true;
+                }
+            } else {
+                run = 1;
+            }
+        }
+    }
+    let unique_count = seen.iter().filter(|&&v| v).count();
+    if unique_count <= 2 {
+        return true;
+    }
+    if check_sequential {
+        const ASC: &str = "01234567890123456789";
+        const DESC: &str = "98765432109876543210";
+        if ASC.contains(digits) || DESC.contains(digits) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_valid_indonesian_phone_digits(digits: &str) -> bool {
+    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let (prefix_len, valid_len) = if digits.starts_with("08") {
+        (2usize, (10..=14).contains(&digits.len()))
+    } else if digits.starts_with("628") {
+        (3usize, (11..=15).contains(&digits.len()))
+    } else {
+        return false;
+    };
+    if !valid_len {
+        return false;
+    }
+    let bytes = digits.as_bytes();
+    if bytes.get(prefix_len).copied().is_none_or(|b| b == b'0') {
+        return false;
+    }
+    let suffix = &bytes[prefix_len..];
+    if suffix.iter().all(|&b| b == suffix[0]) {
+        return false;
+    }
+    !has_spam_digit_pattern(digits, false)
+}
+
 fn build_standard_seed_order(bracket_size: usize) -> Vec<usize> {
     let mut order = vec![1usize, 2usize];
     while order.len() < bracket_size {
@@ -2585,14 +2666,11 @@ impl TournamentStore {
         let clean_wa = strip_control_chars(input.whatsapp.as_deref().unwrap_or(""))
             .trim()
             .to_string();
-        if !clean_wa.is_empty()
-            && (!clean_wa.chars().all(|c| c.is_ascii_digit())
-                || !(8..=16).contains(&clean_wa.len()))
-        {
+        if !clean_wa.is_empty() && !is_valid_indonesian_phone_digits(&clean_wa) {
             return Err(TournamentError::new(
                 StatusCode::BAD_REQUEST,
                 "INVALID_WHATSAPP",
-                "Nomor WhatsApp hanya boleh berisi angka (8-16 digit).",
+                "Nomor WhatsApp harus nomor ponsel Indonesia valid (08... / 628..., 10-14 digit).",
             ));
         }
 
@@ -5744,10 +5822,10 @@ impl TournamentStore {
             }
         }
 
-        let method = if input.method_type.trim() == "bank" {
-            "bank".to_string()
-        } else {
-            "ewallet".to_string()
+        let method = match input.method_type.trim() {
+            "bank" => "bank".to_string(),
+            "digital_bank" => "digital_bank".to_string(),
+            _ => "ewallet".to_string(),
         };
         let provider = sanitize_field(Some(&input.provider_name), "", 32);
         let acc_num: String = input
@@ -5760,7 +5838,7 @@ impl TournamentStore {
             .take(60)
             .collect();
 
-        if provider.is_empty() {
+        if provider.chars().count() < 2 {
             return Err(TournamentError::new(
                 StatusCode::BAD_REQUEST,
                 "INVALID_PROVIDER",
@@ -5768,21 +5846,34 @@ impl TournamentStore {
             ));
         }
         if method == "ewallet" {
-            let valid_ewallet = (acc_num.starts_with("08") || acc_num.starts_with("628"))
-                && (9..=15).contains(&acc_num.len());
-            if !valid_ewallet {
+            if !is_valid_indonesian_phone_digits(&acc_num) {
                 return Err(TournamentError::new(
                     StatusCode::BAD_REQUEST,
                     "INVALID_EWALLET",
-                    "Nomor e-wallet harus nomor ponsel valid (08... / 628...).",
+                    "Nomor e-wallet harus nomor ponsel valid (08... / 628..., 10-14 digit) dan bukan angka asal.",
                 ));
             }
-        } else if !(6..=20).contains(&acc_num.len()) {
-            return Err(TournamentError::new(
-                StatusCode::BAD_REQUEST,
-                "INVALID_BANK_ACCOUNT",
-                "Nomor rekening bank harus 6 hingga 20 digit.",
-            ));
+        } else {
+            let (min_len, max_len) = bank_digit_bounds(&provider);
+            if !(min_len..=max_len).contains(&acc_num.len()) {
+                let msg = if min_len == max_len {
+                    format!("Nomor rekening {provider} harus tepat {min_len} digit.")
+                } else {
+                    format!("Nomor rekening {provider} harus {min_len} hingga {max_len} digit.")
+                };
+                return Err(TournamentError::new(
+                    StatusCode::BAD_REQUEST,
+                    "INVALID_BANK_ACCOUNT",
+                    msg,
+                ));
+            }
+            if has_spam_digit_pattern(&acc_num, true) {
+                return Err(TournamentError::new(
+                    StatusCode::BAD_REQUEST,
+                    "INVALID_BANK_ACCOUNT",
+                    "Nomor rekening tidak valid (terdeteksi pola angka berulang atau berurutan).",
+                ));
+            }
         }
         if acc_name.chars().count() < 3 {
             return Err(TournamentError::new(

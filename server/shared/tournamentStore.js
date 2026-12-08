@@ -187,6 +187,67 @@ function maskAccountNumber(raw) {
   return `••••${clean.slice(-4)}`;
 }
 
+const BANK_DIGIT_RULES = Object.freeze({
+  bca: [10, 10],
+  bri: [15, 15],
+  bni: [10, 10],
+  mandiri: [13, 13],
+  bsi: [10, 10],
+  'cimb niaga': [10, 13],
+  permata: [10, 10],
+  danamon: [10, 12],
+  btn: [16, 16],
+  ocbc: [12, 12],
+  maybank: [10, 10],
+  seabank: [12, 12],
+  'bank jago': [12, 12],
+  'blu by bca digital': [12, 12],
+  'bank neo commerce': [11, 16],
+  jenius: [11, 11],
+  'allo bank': [10, 14],
+  superbank: [12, 12],
+  'line bank': [11, 12],
+  'krom bank': [12, 12],
+  'bank saqu': [10, 12]
+});
+
+function hasSpamDigitPattern(digits, { checkSequential = false } = {}) {
+  if (!digits || !/^[0-9]+$/.test(digits)) return true;
+  if (/^(\d)\1+$/.test(digits)) return true;
+  if (/(\d)\1{6,}/.test(digits)) return true;
+  if (new Set(digits).size <= 2) return true;
+  if (checkSequential) {
+    const asc = '01234567890123456789';
+    const desc = '98765432109876543210';
+    if (asc.includes(digits) || desc.includes(digits)) return true;
+  }
+  return false;
+}
+
+function isValidIndonesianPhoneDigits(digits) {
+  const clean = String(digits || '').trim();
+  const is08 = /^08[1-9][0-9]{7,11}$/.test(clean);
+  const is628 = /^628[1-9][0-9]{7,11}$/.test(clean);
+  if (!is08 && !is628) return false;
+  const suffix = clean.startsWith('628') ? clean.slice(3) : clean.slice(2);
+  if (hasSpamDigitPattern(clean) || /^(\d)\1+$/.test(suffix)) return false;
+  return true;
+}
+
+function validateBankDigitsForProvider(providerName, digits) {
+  const clean = String(digits || '').trim();
+  const key = String(providerName || '').trim().toLowerCase();
+  const [minLen, maxLen] = BANK_DIGIT_RULES[key] || [10, 16];
+  if (clean.length < minLen || clean.length > maxLen) {
+    const lenMsg = minLen === maxLen ? `tepat ${minLen} digit` : `${minLen} hingga ${maxLen} digit`;
+    return { ok: false, message: `Nomor rekening ${providerName || 'bank'} harus ${lenMsg}.` };
+  }
+  if (hasSpamDigitPattern(clean, { checkSequential: true })) {
+    return { ok: false, message: 'Nomor rekening tidak valid (terdeteksi pola angka berulang atau berurutan).' };
+  }
+  return { ok: true };
+}
+
 function shuffleArray(items) {
   const arr = items.slice();
   for (let i = arr.length - 1; i > 0; i -= 1) {
@@ -1203,8 +1264,8 @@ export function createTournamentStore({
     }
 
     const rawWa = stripControlChars(typeof whatsapp === 'string' ? whatsapp : '').trim();
-    if (rawWa && !/^[0-9]{8,16}$/.test(rawWa)) {
-      return makeError(400, 'INVALID_WHATSAPP', 'Nomor WhatsApp hanya boleh berisi angka (8-16 digit).');
+    if (rawWa && (!/^[0-9]+$/.test(rawWa) || !isValidIndonesianPhoneDigits(rawWa))) {
+      return makeError(400, 'INVALID_WHATSAPP', 'Nomor WhatsApp harus nomor ponsel Indonesia valid (08... / 628..., 10-14 digit).');
     }
 
     return {
@@ -2952,18 +3013,22 @@ export function createTournamentStore({
       return makeError(400, 'INVALID_INPUT', 'Input mengandung pola yang tidak diizinkan.');
     }
 
-    const cleanMethod = methodType === 'bank' ? 'bank' : 'ewallet';
+    const rawMethod = String(methodType || '').trim();
+    const cleanMethod = rawMethod === 'bank' ? 'bank' : rawMethod === 'digital_bank' ? 'digital_bank' : 'ewallet';
     const cleanProvider = sanitizeField(providerName, '', 32);
     const cleanAccountNum = String(accountNumber || '').replace(/[^0-9]/g, '');
     const cleanAccountName = stripControlChars(String(accountName || '')).slice(0, 60);
 
-    if (!cleanProvider) return makeError(400, 'INVALID_PROVIDER', 'Pilih nama e-wallet atau bank tujuan.');
+    if (!cleanProvider || cleanProvider.length < 2) return makeError(400, 'INVALID_PROVIDER', 'Pilih nama e-wallet atau bank tujuan.');
     if (cleanMethod === 'ewallet') {
-      if (!/^(08|628)[0-9]{7,13}$/.test(cleanAccountNum)) {
-        return makeError(400, 'INVALID_EWALLET', 'Nomor e-wallet harus nomor ponsel valid (08... / 628...).');
+      if (!isValidIndonesianPhoneDigits(cleanAccountNum)) {
+        return makeError(400, 'INVALID_EWALLET', 'Nomor e-wallet harus nomor ponsel valid (08... / 628..., 10-14 digit) dan bukan angka asal.');
       }
-    } else if (cleanAccountNum.length < 6 || cleanAccountNum.length > 20) {
-      return makeError(400, 'INVALID_BANK_ACCOUNT', 'Nomor rekening bank harus 6 hingga 20 digit.');
+    } else {
+      const bankCheck = validateBankDigitsForProvider(cleanProvider, cleanAccountNum);
+      if (!bankCheck.ok) {
+        return makeError(400, 'INVALID_BANK_ACCOUNT', bankCheck.message);
+      }
     }
     if (cleanAccountName.length < 3) {
       return makeError(400, 'INVALID_ACCOUNT_NAME', 'Masukkan nama pemilik rekening/e-wallet.');
