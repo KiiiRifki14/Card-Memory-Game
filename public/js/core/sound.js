@@ -2,10 +2,11 @@ const STORAGE_KEY = 'meja-memori-muted';
 const SFX_VOLUME_KEY = 'meja-main-sfx-vol';
 const REDUCED_MOTION_KEY = 'meja-main-reduced-motion';
 const BGM_PLAYLIST = [
-  'assets/Audio/Afternoon_at_the_Oak_Desk.mp3',
-  'assets/Audio/Coffee_and_Hardcover.mp3',
-  'assets/Audio/Lazy_Porch_Swing.mp3',
-  'assets/Audio/Midnight_Desk_Lamp.mp3'
+  'assets/Audio/YTSave.to_YouTube_Media_B452TVVco2Q_SIENNA-SPIRO-Great-Expectation-Official-Music-Video_011_vbr.mp3',
+  'assets/Audio/YTSave.to_YouTube_Media_Bs4MffKz9rk_adrianne-lenker-anything-official-audio_007_vbr.mp3',
+  'assets/Audio/YTSave.to_YouTube_Media_F2PsSZKweTc_What-If-I-Call_009_vbr.mp3',
+  'assets/Audio/YTSave.to_YouTube_Media_gc5vX-zw2gA_Mud-Pies_009_vbr.mp3',
+  'assets/Audio/YTSave.to_YouTube_Media_mA9HZEJfmGw_Olivia-Rodrigo-cigarette-smoke-Lyric-Video_009_vbr.mp3'
 ];
 
 // Warm lo-fi / cozy tabletop chord progression (fallback if MP3 fails)
