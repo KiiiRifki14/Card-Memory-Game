@@ -8,9 +8,9 @@ import {
   generateLegalMoves,
   settleClock,
   undoMove
-} from './domain.js?v=37';
+} from './domain.js?v=38';
 import { chooseChessBotMove } from './bot.js';
-import { ChessCanvasBoard } from './canvasBoard.js?v=39';
+import { ChessCanvasBoard } from './canvasBoard.js?v=40';
 import { CaturOnlineClient } from './onlineClient.js?v=51';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=1';
 

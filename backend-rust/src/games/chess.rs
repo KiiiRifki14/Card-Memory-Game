@@ -1524,10 +1524,21 @@ impl GameEngine for CaturEngine {
                                 .and_then(PieceType::from_str_opt);
 
                             let legal = Self::generate_legal(&ms.board, ms.turn, ms.castling, ms.ep_target);
-                            let matching: Vec<&CandidateMove> = legal
+                            let mut matching: Vec<&CandidateMove> = legal
                                 .iter()
                                 .filter(|m| m.from == from && m.to == to)
                                 .collect();
+                            if matching.is_empty()
+                                && from.row == to.row
+                                && from.col == 4
+                                && (to.col == 7 || to.col == 0)
+                            {
+                                let castle_side = if to.col == 7 { Some('K') } else { Some('Q') };
+                                matching = legal
+                                    .iter()
+                                    .filter(|m| m.from == from && m.is_castle == castle_side)
+                                    .collect();
+                            }
                             if matching.is_empty() {
                                 return Err(GameError::new("INVALID_ACTION", "Langkah catur ilegal.", 400));
                             }

@@ -104,6 +104,17 @@ describe('Catur Kayu FIDE Domain Engine & Bot AI (Addendum H.9)', () => {
     assert.equal(castled.board[7][3]?.type, 'r');
     assert.equal(castled.board[7][2]?.type, 'k');
     assert.equal(castled.moveHistory.at(-1).san, 'O-O-O');
+
+    // Also accepts King-onto-Rook castling coordinates (e1 -> h1 for O-O, e1 -> a1 for O-O-O)
+    const castleByRookClickK = makeMove(b1Attacked, 'e1', 'h1');
+    assert.equal(castleByRookClickK.board[7][6]?.type, 'k');
+    assert.equal(castleByRookClickK.board[7][5]?.type, 'r');
+    assert.equal(castleByRookClickK.moveHistory.at(-1).san, 'O-O');
+
+    const castleByRookClickQ = makeMove(b1Attacked, 'e1', 'a1');
+    assert.equal(castleByRookClickQ.board[7][2]?.type, 'k');
+    assert.equal(castleByRookClickQ.board[7][3]?.type, 'r');
+    assert.equal(castleByRookClickQ.moveHistory.at(-1).san, 'O-O-O');
   });
 
   it('3. revokes castling rights when a rook is captured on its home square', () => {

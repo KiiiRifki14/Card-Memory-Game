@@ -741,9 +741,16 @@ function findMatchingLegalMove(state, moveInput) {
   }
   const legal = generateLegalMoves(state, state.turn);
   const promo = moveInput?.promotion ? String(moveInput.promotion).toLowerCase() : undefined;
-  const candidates = legal.filter(
+  let candidates = legal.filter(
     (m) => m.from.row === from.row && m.from.col === from.col && m.to.row === to.row && m.to.col === to.col
   );
+  // Also accept King-onto-Rook castling coordinates (e.g. e1->h1 / e1->a1)
+  if (candidates.length === 0 && from.row === to.row && from.col === 4 && (to.col === 7 || to.col === 0)) {
+    const castleSide = to.col === 7 ? 'K' : 'Q';
+    candidates = legal.filter(
+      (m) => m.from.row === from.row && m.from.col === from.col && m.isCastle === castleSide
+    );
+  }
   if (candidates.length === 0) {
     throw new ChessDomainError('INVALID_ACTION', 'Langkah tersebut ilegal menurut aturan catur FIDE.');
   }

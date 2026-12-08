@@ -1,5 +1,5 @@
 import { getCanvasPointerPos } from '../../js/shared/rules.js?v=39';
-import { generateLegalMoves } from './domain.js?v=37';
+import { generateLegalMoves } from './domain.js?v=38';
 
 export const CHESS_THEMES = Object.freeze({
   walnut: {
@@ -55,165 +55,348 @@ function easeOutCubic(t) {
 
 /**
  * Draws a sculpted Staunton-inspired vector chess piece centered at (cx, cy) with cell size `sq`.
+ * Each piece has a distinct silhouette, height hierarchy, and signature detail so King, Queen,
+ * Bishop, Knight, Rook, and Pawn are immediately distinguishable at any board size.
  */
 export function drawChessPiece(ctx, piece, cx, cy, sq, { lifted = false, scale = 1 } = {}) {
   const isWhite = piece.color === 'w';
-  const fillTop = isWhite ? '#FFFBF0' : '#3C322C';
-  const fillBot = isWhite ? '#DEC9A4' : '#191310';
-  const stroke = isWhite ? '#4A2C16' : '#E2C692';
-  const detail = isWhite ? '#7A5433' : '#C9A86A';
+  const fillTop = isWhite ? '#FFFDF7' : '#52453E';
+  const fillMid = isWhite ? '#F3E3C6' : '#2E2520';
+  const fillBot = isWhite ? '#D6BC90' : '#140F0C';
+  const stroke = isWhite ? '#3A2110' : '#E9CFA0';
+  const detail = isWhite ? '#7A502C' : '#D9B97E';
+  const accentFill = isWhite ? '#EBD5AE' : '#3E322B';
 
   ctx.save();
   ctx.translate(cx, cy - (lifted ? sq * 0.08 : 0));
   ctx.scale(scale * (lifted ? 1.12 : 1), scale * (lifted ? 1.12 : 1));
 
-  // Drop shadow
+  // Ground shadow
   ctx.save();
-  ctx.fillStyle = lifted ? 'rgba(18, 10, 4, 0.42)' : 'rgba(18, 10, 4, 0.28)';
+  ctx.fillStyle = lifted ? 'rgba(18, 10, 4, 0.44)' : 'rgba(18, 10, 4, 0.30)';
   ctx.beginPath();
-  ctx.ellipse(0, sq * (lifted ? 0.39 : 0.33), sq * 0.3, sq * 0.08, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, sq * (lifted ? 0.41 : 0.35), sq * 0.32, sq * 0.075, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  const grad = ctx.createLinearGradient(0, -sq * 0.38, 0, sq * 0.34);
+  const grad = ctx.createLinearGradient(-sq * 0.14, -sq * 0.42, sq * 0.18, sq * 0.35);
   grad.addColorStop(0, fillTop);
+  grad.addColorStop(0.55, fillMid);
   grad.addColorStop(1, fillBot);
+
+  const s = sq;
+  const mainLine = Math.max(1.6, s * 0.032);
+  const detailLine = Math.max(1.2, s * 0.024);
+
   ctx.fillStyle = grad;
   ctx.strokeStyle = stroke;
-  ctx.lineWidth = Math.max(1.5, sq * 0.032);
+  ctx.lineWidth = mainLine;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  const drawBase = (widthFrac = 0.56) => {
-    const w = sq * widthFrac;
-    const h = sq * 0.11;
+  const drawPedestal = (widthFrac = 0.56, tiered = false) => {
+    const w = s * widthFrac;
+    const h = s * 0.095;
+    // Lower rim
     ctx.beginPath();
-    ctx.roundRect(-w / 2, sq * 0.21, w, h, sq * 0.04);
+    ctx.roundRect(-w / 2, s * 0.245, w, h, s * 0.038);
+    ctx.fill();
+    ctx.stroke();
+    if (tiered) {
+      const w2 = w * 0.84;
+      ctx.beginPath();
+      ctx.roundRect(-w2 / 2, s * 0.185, w2, s * 0.068, s * 0.03);
+      ctx.fill();
+      ctx.stroke();
+    }
+  };
+
+  const drawCollar = (y, widthFrac, heightFrac = 0.055) => {
+    const w = s * widthFrac;
+    const h = s * heightFrac;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, y - h / 2, w, h, h * 0.5);
     ctx.fill();
     ctx.stroke();
   };
 
-  const s = sq;
   if (piece.type === 'p') {
-    drawBase(0.46);
+    // PAWN (Pion): compact, shortest piece with round head + collar ring
+    drawPedestal(0.48, false);
     ctx.beginPath();
-    ctx.moveTo(-s * 0.16, s * 0.21);
-    ctx.quadraticCurveTo(-s * 0.09, 0, -s * 0.07, -s * 0.08);
-    ctx.lineTo(s * 0.07, -s * 0.08);
-    ctx.quadraticCurveTo(s * 0.09, 0, s * 0.16, s * 0.21);
+    ctx.moveTo(-s * 0.17, s * 0.245);
+    ctx.quadraticCurveTo(-s * 0.11, s * 0.08, -s * 0.075, -s * 0.03);
+    ctx.lineTo(s * 0.075, -s * 0.03);
+    ctx.quadraticCurveTo(s * 0.11, s * 0.08, s * 0.17, s * 0.245);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    drawCollar(-s * 0.045, 0.24, 0.05);
+
     ctx.beginPath();
-    ctx.arc(0, -s * 0.19, s * 0.13, 0, Math.PI * 2);
+    ctx.arc(0, -s * 0.17, s * 0.125, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Subtle specular highlight on head
+    ctx.fillStyle = isWhite ? 'rgba(255,255,255,0.75)' : 'rgba(255,244,218,0.22)';
+    ctx.beginPath();
+    ctx.arc(-s * 0.04, -s * 0.205, s * 0.035, 0, Math.PI * 2);
+    ctx.fill();
   } else if (piece.type === 'r') {
-    drawBase(0.56);
+    // ROOK (Benteng): bold castle tower with 3 deep battlements & masonry lines
+    drawPedestal(0.58, true);
+    // Tower shaft + flared turret crown with 3 merlons
     ctx.beginPath();
-    ctx.moveTo(-s * 0.18, s * 0.21);
-    ctx.lineTo(-s * 0.15, -s * 0.12);
-    ctx.lineTo(-s * 0.21, -s * 0.17);
-    ctx.lineTo(-s * 0.21, -s * 0.33);
-    ctx.lineTo(-s * 0.11, -s * 0.33);
-    ctx.lineTo(-s * 0.11, -s * 0.25);
-    ctx.lineTo(-s * 0.04, -s * 0.25);
-    ctx.lineTo(-s * 0.04, -s * 0.33);
-    ctx.lineTo(s * 0.04, -s * 0.33);
-    ctx.lineTo(s * 0.04, -s * 0.25);
-    ctx.lineTo(s * 0.11, -s * 0.25);
-    ctx.lineTo(s * 0.11, -s * 0.33);
-    ctx.lineTo(s * 0.21, -s * 0.33);
-    ctx.lineTo(s * 0.21, -s * 0.17);
-    ctx.lineTo(s * 0.15, -s * 0.12);
-    ctx.lineTo(s * 0.18, s * 0.21);
+    ctx.moveTo(-s * 0.19, s * 0.185);
+    ctx.lineTo(-s * 0.155, -s * 0.13);
+    ctx.lineTo(-s * 0.23, -s * 0.18);
+    ctx.lineTo(-s * 0.23, -s * 0.34);
+    ctx.lineTo(-s * 0.125, -s * 0.34);
+    ctx.lineTo(-s * 0.125, -s * 0.245);
+    ctx.lineTo(-s * 0.05, -s * 0.245);
+    ctx.lineTo(-s * 0.05, -s * 0.34);
+    ctx.lineTo(s * 0.05, -s * 0.34);
+    ctx.lineTo(s * 0.05, -s * 0.245);
+    ctx.lineTo(s * 0.125, -s * 0.245);
+    ctx.lineTo(s * 0.125, -s * 0.34);
+    ctx.lineTo(s * 0.23, -s * 0.34);
+    ctx.lineTo(s * 0.23, -s * 0.18);
+    ctx.lineTo(s * 0.155, -s * 0.13);
+    ctx.lineTo(s * 0.19, s * 0.185);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
+    // Turret collar & stone masonry lines
+    ctx.strokeStyle = detail;
+    ctx.lineWidth = detailLine;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.195, -s * 0.165);
+    ctx.lineTo(s * 0.195, -s * 0.165);
+    ctx.moveTo(-s * 0.15, -s * 0.02);
+    ctx.lineTo(s * 0.15, -s * 0.02);
+    ctx.moveTo(-s * 0.165, s * 0.085);
+    ctx.lineTo(s * 0.165, s * 0.085);
     ctx.stroke();
   } else if (piece.type === 'n') {
-    drawBase(0.56);
+    // KNIGHT (Kuda): sculpted Staunton horse head with clear snout, ear, eye, and mane
+    drawPedestal(0.58, true);
     ctx.beginPath();
-    ctx.moveTo(-s * 0.19, s * 0.21);
-    ctx.quadraticCurveTo(-s * 0.2, 0, -s * 0.06, -s * 0.06);
-    ctx.quadraticCurveTo(-s * 0.18, -s * 0.02, -s * 0.24, -s * 0.1);
-    ctx.quadraticCurveTo(-s * 0.18, -s * 0.24, -s * 0.04, -s * 0.31);
-    ctx.lineTo(-s * 0.06, -s * 0.39);
-    ctx.lineTo(s * 0.05, -s * 0.32);
-    ctx.quadraticCurveTo(s * 0.22, -s * 0.25, s * 0.22, -s * 0.04);
-    ctx.quadraticCurveTo(s * 0.22, s * 0.1, s * 0.18, s * 0.21);
+    ctx.moveTo(-s * 0.18, s * 0.185);
+    // Chest curve up to throat
+    ctx.quadraticCurveTo(-s * 0.17, s * 0.04, -s * 0.04, -s * 0.03);
+    // Jaw tuck & chin
+    ctx.quadraticCurveTo(-s * 0.14, -s * 0.01, -s * 0.22, -s * 0.045);
+    // Snout tip & muzzle
+    ctx.quadraticCurveTo(-s * 0.295, -s * 0.075, -s * 0.28, -s * 0.145);
+    // Bridge of nose up to brow
+    ctx.quadraticCurveTo(-s * 0.21, -s * 0.24, -s * 0.08, -s * 0.305);
+    // Pointed upright ear
+    ctx.lineTo(-s * 0.095, -s * 0.39);
+    ctx.lineTo(s * 0.015, -s * 0.325);
+    // Arched crest & flowing mane down right side
+    ctx.bezierCurveTo(s * 0.21, -s * 0.31, s * 0.27, -s * 0.12, s * 0.21, s * 0.07);
+    ctx.quadraticCurveTo(s * 0.195, s * 0.13, s * 0.20, s * 0.185);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Mane ridge detail
+    ctx.strokeStyle = detail;
+    ctx.lineWidth = detailLine;
+    ctx.beginPath();
+    ctx.moveTo(s * 0.03, -s * 0.265);
+    ctx.bezierCurveTo(s * 0.15, -s * 0.23, s * 0.18, -s * 0.07, s * 0.12, s * 0.12);
+    ctx.stroke();
+
+    // Mouth / jaw line
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.26, -s * 0.09);
+    ctx.lineTo(-s * 0.165, -s * 0.08);
+    ctx.stroke();
+
+    // Eye & nostril
     ctx.fillStyle = detail;
     ctx.beginPath();
-    ctx.arc(-s * 0.06, -s * 0.22, s * 0.028, 0, Math.PI * 2);
+    ctx.ellipse(-s * 0.11, -s * 0.215, s * 0.032, s * 0.022, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-s * 0.235, -s * 0.125, s * 0.018, 0, Math.PI * 2);
     ctx.fill();
   } else if (piece.type === 'b') {
-    drawBase(0.54);
+    // BISHOP (Peluncur / Gajah): slender pointed mitre with unmistakable diagonal notch & top finial
+    drawPedestal(0.56, true);
+    // Slender pedestal neck
     ctx.beginPath();
-    ctx.moveTo(-s * 0.17, s * 0.21);
-    ctx.quadraticCurveTo(-s * 0.13, 0, -s * 0.13, -s * 0.08);
-    ctx.quadraticCurveTo(-s * 0.16, -s * 0.25, 0, -s * 0.34);
-    ctx.quadraticCurveTo(s * 0.16, -s * 0.25, s * 0.13, -s * 0.08);
-    ctx.quadraticCurveTo(s * 0.13, 0, s * 0.17, s * 0.21);
+    ctx.moveTo(-s * 0.165, s * 0.185);
+    ctx.quadraticCurveTo(-s * 0.11, s * 0.06, -s * 0.095, -s * 0.02);
+    ctx.lineTo(s * 0.095, -s * 0.02);
+    ctx.quadraticCurveTo(s * 0.11, s * 0.06, s * 0.165, s * 0.185);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+
+    // Pointed mitre dome
     ctx.beginPath();
-    ctx.arc(0, -s * 0.38, s * 0.045, 0, Math.PI * 2);
+    ctx.moveTo(-s * 0.11, -s * 0.02);
+    ctx.bezierCurveTo(-s * 0.19, -s * 0.13, -s * 0.15, -s * 0.27, 0, -s * 0.345);
+    ctx.bezierCurveTo(s * 0.15, -s * 0.27, s * 0.19, -s * 0.13, s * 0.11, -s * 0.02);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = detail;
+
+    // Collar band
+    drawCollar(-s * 0.015, 0.29, 0.052);
+
+    // Finial orb on pointed tip
     ctx.beginPath();
-    ctx.moveTo(-s * 0.06, -s * 0.22);
-    ctx.lineTo(s * 0.06, -s * 0.12);
+    ctx.arc(0, -s * 0.38, s * 0.048, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bold diagonal mitre cleft (signature Bishop cut) + small inner cross accent
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = Math.max(2, s * 0.038);
+    ctx.beginPath();
+    ctx.moveTo(s * 0.095, -s * 0.265);
+    ctx.lineTo(-s * 0.01, -s * 0.16);
+    ctx.stroke();
+
+    ctx.strokeStyle = detail;
+    ctx.lineWidth = detailLine;
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.05, -s * 0.13);
+    ctx.lineTo(s * 0.05, -s * 0.13);
+    ctx.moveTo(0, -s * 0.18);
+    ctx.lineTo(0, -s * 0.08);
     ctx.stroke();
   } else if (piece.type === 'q') {
-    drawBase(0.6);
+    // QUEEN (Ratu / Menteri): tall regal flared 5-point tiara coronet with pearl atop EVERY spike
+    drawPedestal(0.62, true);
+
+    // Waist & flared gown
     ctx.beginPath();
-    ctx.moveTo(-s * 0.2, s * 0.21);
-    ctx.lineTo(-s * 0.27, -s * 0.18);
-    ctx.lineTo(-s * 0.13, -s * 0.03);
-    ctx.lineTo(-s * 0.09, -s * 0.26);
-    ctx.lineTo(0, -s * 0.06);
-    ctx.lineTo(s * 0.09, -s * 0.26);
-    ctx.lineTo(s * 0.13, -s * 0.03);
-    ctx.lineTo(s * 0.27, -s * 0.18);
-    ctx.lineTo(s * 0.2, s * 0.21);
+    ctx.moveTo(-s * 0.20, s * 0.185);
+    ctx.quadraticCurveTo(-s * 0.16, s * 0.05, -s * 0.175, -s * 0.02);
+    ctx.lineTo(s * 0.175, -s * 0.02);
+    ctx.quadraticCurveTo(s * 0.16, s * 0.05, s * 0.20, s * 0.185);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    for (const [px, py] of [
-      [-0.27, -0.22],
-      [-0.09, -0.31],
-      [0.09, -0.31],
-      [0.27, -0.22],
-      [0, -0.35]
-    ]) {
+
+    // 5-pointed flared royal crown (each spike holds its own pearl)
+    const tips = [
+      [-0.29, -0.25],
+      [-0.155, -0.32],
+      [0, -0.365],
+      [0.155, -0.32],
+      [0.29, -0.25]
+    ];
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.185, -s * 0.01);
+    ctx.lineTo(s * tips[0][0], s * tips[0][1]);
+    ctx.lineTo(-s * 0.155, -s * 0.12);
+    ctx.lineTo(s * tips[1][0], s * tips[1][1]);
+    ctx.lineTo(-s * 0.065, -s * 0.145);
+    ctx.lineTo(s * tips[2][0], s * tips[2][1]);
+    ctx.lineTo(s * 0.065, -s * 0.145);
+    ctx.lineTo(s * tips[3][0], s * tips[3][1]);
+    ctx.lineTo(s * 0.155, -s * 0.12);
+    ctx.lineTo(s * tips[4][0], s * tips[4][1]);
+    ctx.lineTo(s * 0.185, -s * 0.01);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Coronet headband across brow
+    ctx.fillStyle = accentFill;
+    ctx.beginPath();
+    ctx.roundRect(-s * 0.20, -s * 0.045, s * 0.40, s * 0.065, s * 0.03);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pearls directly atop each of the 5 crown spikes
+    ctx.fillStyle = grad;
+    for (let i = 0; i < tips.length; i += 1) {
+      const [px, py] = tips[i];
+      const r = i === 2 ? s * 0.044 : s * 0.037;
       ctx.beginPath();
-      ctx.arc(s * px, s * py, s * 0.04, 0, Math.PI * 2);
+      ctx.arc(s * px, s * py - r * 0.65, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
-  } else if (piece.type === 'k') {
-    drawBase(0.6);
+
+    // Center gem accent on headband
+    ctx.fillStyle = detail;
     ctx.beginPath();
-    ctx.moveTo(-s * 0.19, s * 0.21);
-    ctx.quadraticCurveTo(-s * 0.22, -s * 0.02, -s * 0.18, -s * 0.15);
-    ctx.quadraticCurveTo(-s * 0.08, -s * 0.22, 0, -s * 0.13);
-    ctx.quadraticCurveTo(s * 0.08, -s * 0.22, s * 0.18, -s * 0.15);
-    ctx.quadraticCurveTo(s * 0.22, -s * 0.02, s * 0.19, s * 0.21);
+    ctx.arc(0, -s * 0.012, s * 0.022, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (piece.type === 'k') {
+    // KING (Raja): tallest & widest piece — imperial closed arched crown + bold filled Cross on top
+    drawPedestal(0.64, true);
+
+    // Broad royal body
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.215, s * 0.185);
+    ctx.quadraticCurveTo(-s * 0.175, s * 0.05, -s * 0.19, -s * 0.03);
+    ctx.lineTo(s * 0.19, -s * 0.03);
+    ctx.quadraticCurveTo(s * 0.175, s * 0.05, s * 0.215, s * 0.185);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Crown cross
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = Math.max(2, s * 0.045);
+
+    // Imperial closed crown (rounded royal lobes flanking central dome)
     ctx.beginPath();
-    ctx.moveTo(0, -s * 0.16);
-    ctx.lineTo(0, -s * 0.37);
-    ctx.moveTo(-s * 0.08, -s * 0.29);
-    ctx.lineTo(s * 0.08, -s * 0.29);
+    ctx.moveTo(-s * 0.195, -s * 0.02);
+    ctx.bezierCurveTo(-s * 0.30, -s * 0.12, -s * 0.24, -s * 0.275, -s * 0.07, -s * 0.245);
+    ctx.quadraticCurveTo(0, -s * 0.285, s * 0.07, -s * 0.245);
+    ctx.bezierCurveTo(s * 0.24, -s * 0.275, s * 0.30, -s * 0.12, s * 0.195, -s * 0.02);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Central vertical crown rib & royal brow band
+    ctx.strokeStyle = detail;
+    ctx.lineWidth = detailLine;
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.255);
+    ctx.lineTo(0, -s * 0.02);
+    ctx.stroke();
+
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = mainLine;
+    ctx.fillStyle = accentFill;
+    ctx.beginPath();
+    ctx.roundRect(-s * 0.215, -s * 0.05, s * 0.43, s * 0.068, s * 0.03);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bold solid filled Cross (Salib) unmistakably crowning the King
+    const cw = s * 0.038; // half-thickness of cross bar
+    const crossTop = -s * 0.435;
+    const crossBot = -s * 0.245;
+    const armY = -s * 0.355;
+    const armW = s * 0.105;
+    ctx.fillStyle = isWhite ? '#FFFDF7' : '#E9CFA0';
+    ctx.strokeStyle = isWhite ? '#3A2110' : '#140F0C';
+    ctx.lineWidth = Math.max(1.4, s * 0.026);
+    ctx.beginPath();
+    ctx.moveTo(-cw, crossBot);
+    ctx.lineTo(-cw, armY + cw);
+    ctx.lineTo(-armW, armY + cw);
+    ctx.lineTo(-armW, armY - cw);
+    ctx.lineTo(-cw, armY - cw);
+    ctx.lineTo(-cw, crossTop);
+    ctx.lineTo(cw, crossTop);
+    ctx.lineTo(cw, armY - cw);
+    ctx.lineTo(armW, armY - cw);
+    ctx.lineTo(armW, armY + cw);
+    ctx.lineTo(cw, armY + cw);
+    ctx.lineTo(cw, crossBot);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
   }
 
@@ -415,6 +598,34 @@ export class ChessCanvasBoard {
     };
   }
 
+  _resolveCastleIntent(fromSq, targetSq, { allowRookToKing = false } = {}) {
+    if (!fromSq || !targetSq || !this.state?.board) return null;
+    if (fromSq.row !== targetSq.row) return null;
+    const fromPiece = this.state.board[fromSq.row]?.[fromSq.col];
+    const targetPiece = this.state.board[targetSq.row]?.[targetSq.col];
+    if (!fromPiece || !targetPiece || fromPiece.color !== this.state.turn || targetPiece.color !== this.state.turn) {
+      return null;
+    }
+
+    // King -> partner Rook (click or drag)
+    if (fromPiece.type === 'k' && targetPiece.type === 'r' && fromSq.col === 4 && (targetSq.col === 7 || targetSq.col === 0)) {
+      const side = targetSq.col === 7 ? 'K' : 'Q';
+      return this.legalMoves.find(
+        (m) => m.from.row === fromSq.row && m.from.col === fromSq.col && m.isCastle === side
+      ) || null;
+    }
+
+    // Drag partner Rook -> King
+    if (allowRookToKing && fromPiece.type === 'r' && targetPiece.type === 'k' && targetSq.col === 4 && (fromSq.col === 7 || fromSq.col === 0)) {
+      const side = fromSq.col === 7 ? 'K' : 'Q';
+      return this.legalMoves.find(
+        (m) => m.from.row === targetSq.row && m.from.col === targetSq.col && m.isCastle === side
+      ) || null;
+    }
+
+    return null;
+  }
+
   _bindEvents() {
     this._ro = new ResizeObserver(() => this._resize());
     if (this.canvas.parentElement) {
@@ -435,13 +646,13 @@ export class ChessCanvasBoard {
       pointerDownSq = sq;
 
       const piece = this.state.board[sq.row][sq.col];
-      // Check if clicking a valid destination for current selection first
+      // Check if clicking a valid destination (or partner Rook for castling) for current selection first
       if (this.selectedPos) {
-        const hitMove = this.validTargetsForSelection.find(
-          (m) => m.to.row === sq.row && m.to.col === sq.col
-        );
+        const hitMove =
+          this.validTargetsForSelection.find((m) => m.to.row === sq.row && m.to.col === sq.col) ||
+          this._resolveCastleIntent(this.selectedPos, sq, { allowRookToKing: false });
         if (hitMove) {
-          this.onMoveIntent?.({ from: this.selectedPos, to: sq });
+          this.onMoveIntent?.({ from: hitMove.from, to: hitMove.to });
           this.clearSelection();
           pointerDownSq = null;
           return;
@@ -487,15 +698,17 @@ export class ChessCanvasBoard {
       this.dragState = null;
 
       if (wasDragging && targetSq && (targetSq.row !== fromSq.row || targetSq.col !== fromSq.col)) {
-        const valid = this.legalMoves.some(
+        const directMove = this.legalMoves.find(
           (m) =>
             m.from.row === fromSq.row &&
             m.from.col === fromSq.col &&
             m.to.row === targetSq.row &&
             m.to.col === targetSq.col
         );
-        if (valid) {
-          this.onMoveIntent?.({ from: fromSq, to: targetSq });
+        const resolvedMove =
+          directMove || this._resolveCastleIntent(fromSq, targetSq, { allowRookToKing: true });
+        if (resolvedMove) {
+          this.onMoveIntent?.({ from: resolvedMove.from, to: resolvedMove.to });
           this.clearSelection();
         }
       } else if (!wasDragging && pointerDownSq) {
@@ -664,7 +877,30 @@ export class ChessCanvasBoard {
         seenTargets.add(key);
         const { cx, cy } = this._boardToCanvas(mv.to.row, mv.to.col);
         const targetPiece = this.state.board[mv.to.row][mv.to.col];
-        if (targetPiece || mv.isEnPassant) {
+        if (mv.isCastle) {
+          // Castling target square: golden ring + dot
+          ctx.strokeStyle = 'rgba(245, 184, 61, 0.92)';
+          ctx.lineWidth = Math.max(2.6, this.sqSize * 0.06);
+          ctx.beginPath();
+          ctx.arc(cx, cy, this.sqSize * 0.25, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(245, 184, 61, 0.78)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, this.sqSize * 0.11, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Partner Rook square: subtle dashed golden ring showing click-to-castle affordance
+          const rookCol = mv.isCastle === 'K' ? 7 : 0;
+          const rookPos = this._boardToCanvas(mv.from.row, rookCol);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(245, 184, 61, 0.85)';
+          ctx.lineWidth = Math.max(2.6, this.sqSize * 0.065);
+          ctx.setLineDash([this.sqSize * 0.12, this.sqSize * 0.08]);
+          ctx.beginPath();
+          ctx.arc(rookPos.cx, rookPos.cy, this.sqSize * 0.42, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (targetPiece || mv.isEnPassant) {
           ctx.strokeStyle = theme.hintCapture;
           ctx.lineWidth = Math.max(3, this.sqSize * 0.08);
           ctx.beginPath();
