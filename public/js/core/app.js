@@ -1,11 +1,11 @@
-import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=37';
+import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=38';
 import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
 import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=39';
 import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=38';
-import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js?v=37';
+import { UNO_COLOR_LABELS, UNO_GAME_ID } from '../../games/uno-klasik/engine.js?v=38';
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=37';
-import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=37';
-import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=39';
+import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=38';
+import { UnoOnlineClient } from '../../games/uno-klasik/onlineClient.js?v=40';
 import {
   DEFAULT_CARD_COUNT,
   DEFAULT_MULTI_PLAYERS,
@@ -185,16 +185,8 @@ const el = {
   popularCarouselDots: document.getElementById('popular-carousel-dots'),
   flowLocalBtn: document.getElementById('flow-local-btn'),
   flowOnlineBtn: document.getElementById('flow-online-btn'),
-  footerOpenMemoryBtn: document.getElementById('footer-open-memory-btn'),
-  footerOpenUnoBtn: document.getElementById('footer-open-uno-btn'),
-  footerOpenSequenceBtn: document.getElementById('footer-open-sequence-btn'),
-  footerOpenCaturBtn: document.getElementById('footer-open-catur-btn'),
-  footerOpenLudoBtn: document.getElementById('footer-open-ludo-btn'),
-  footerOpenSnakesBtn: document.getElementById('footer-open-snakes-btn'),
-
   // Arena Pilih Game (Hub) elements
   hubBackHomeBtn: document.getElementById('hub-back-home-btn'),
-  hubOpenTournamentBtn: document.getElementById('hub-open-tournament-btn'),
   hubFilterBar: document.getElementById('hub-filter-bar'),
   hubGamesGrid: document.getElementById('hub-games-grid'),
   hubCarouselPrevBtn: document.getElementById('hub-carousel-prev'),
@@ -226,11 +218,6 @@ const el = {
   mobileNavTournamentBtn: document.getElementById('mobile-nav-tournament-btn'),
   mobileNavRulesBtn: document.getElementById('mobile-nav-rules-btn'),
   mobileNavSoundBtn: document.getElementById('mobile-nav-sound-btn'),
-  mobileNavJoinMemoryBtn: document.getElementById('mobile-nav-join-memory-btn'),
-  mobileNavJoinUnoBtn: document.getElementById('mobile-nav-join-uno-btn'),
-  mobileNavJoinCaturBtn: document.getElementById('mobile-nav-join-catur-btn'),
-  mobileNavJoinLudoBtn: document.getElementById('mobile-nav-join-ludo-btn'),
-  mobileNavJoinSnakesBtn: document.getElementById('mobile-nav-join-snakes-btn'),
   globalSfxVolume: document.getElementById('global-sfx-volume'),
   globalReducedMotion: document.getElementById('global-reduced-motion'),
 
@@ -485,6 +472,12 @@ const el = {
 
   unoVariantHint: document.getElementById('uno-variant-hint'),
   unoVariantGrid: document.getElementById('uno-variant-grid'),
+  unoModeGuide: document.getElementById('uno-mode-guide'),
+  unoGuideRulesBtn: document.getElementById('uno-guide-rules-btn'),
+  unoGuideTitle: document.getElementById('uno-guide-title'),
+  unoGuideBadge: document.getElementById('uno-guide-badge'),
+  unoGuideChips: document.getElementById('uno-guide-chips'),
+  unoGuideList: document.getElementById('uno-guide-list'),
   unoHandGrid: document.getElementById('uno-hand-grid'),
   unoHandSlider: document.getElementById('uno-hand-slider'),
   unoHandNumber: document.getElementById('uno-hand-number'),
@@ -502,13 +495,25 @@ const el = {
   unoFinishGrid: document.getElementById('uno-finish-grid'),
   unoModeGrid: document.getElementById('uno-mode-grid'),
   unoModePointsLabel: document.getElementById('uno-mode-points-label'),
+  unoPointTargetCard: document.getElementById('uno-point-target-card'),
+  unoPointTargetGrid: document.getElementById('uno-point-target-grid'),
   unoTurnGrid: document.getElementById('uno-turn-grid'),
   unoWd4Card: document.getElementById('uno-wd4-card'),
   unoWd4Grid: document.getElementById('uno-wd4-grid'),
+  unoDrawModeCard: document.getElementById('uno-draw-mode-card'),
+  unoDrawModeGrid: document.getElementById('uno-draw-mode-grid'),
+  unoOpeningCard: document.getElementById('uno-opening-card'),
+  unoOpeningGrid: document.getElementById('uno-opening-grid'),
+  unoPenaltyCard: document.getElementById('uno-penalty-card'),
+  unoPenaltyGrid: document.getElementById('uno-penalty-grid'),
   unoStackCard: document.getElementById('uno-stack-card'),
   unoStackToggle: document.getElementById('uno-stack-toggle'),
   uno07Card: document.getElementById('uno-07-card'),
   uno07Toggle: document.getElementById('uno-07-toggle'),
+  unoStackRuleCard: document.getElementById('uno-stack-rule-card'),
+  unoStackRuleGrid: document.getElementById('uno-stack-rule-grid'),
+  unoStackCapCard: document.getElementById('uno-stack-cap-card'),
+  unoStackCapGrid: document.getElementById('uno-stack-cap-grid'),
 
   unoJoinStage: document.getElementById('uno-join-stage'),
   unoJoinForm: document.getElementById('uno-join-form'),
@@ -545,6 +550,12 @@ const el = {
   unoLobbyStartBtn: document.getElementById('uno-lobby-start-btn'),
   unoLobbyVariantHint: document.getElementById('uno-lobby-variant-hint'),
   unoLobbyVariantGrid: document.getElementById('uno-lobby-variant-grid'),
+  unoLobbyModeGuide: document.getElementById('uno-lobby-mode-guide'),
+  unoLobbyGuideRulesBtn: document.getElementById('uno-lobby-guide-rules-btn'),
+  unoLobbyGuideTitle: document.getElementById('uno-lobby-guide-title'),
+  unoLobbyGuideBadge: document.getElementById('uno-lobby-guide-badge'),
+  unoLobbyGuideChips: document.getElementById('uno-lobby-guide-chips'),
+  unoLobbyGuideList: document.getElementById('uno-lobby-guide-list'),
   unoLobbyHandGrid: document.getElementById('uno-lobby-hand-grid'),
   unoLobbyHandSlider: document.getElementById('uno-lobby-hand-slider'),
   unoLobbyHandNumber: document.getElementById('uno-lobby-hand-number'),
@@ -562,13 +573,25 @@ const el = {
   unoLobbyFinishGrid: document.getElementById('uno-lobby-finish-grid'),
   unoLobbyModeGrid: document.getElementById('uno-lobby-mode-grid'),
   unoLobbyPointsBtn: document.getElementById('uno-lobby-points-btn'),
+  unoLobbyPointTargetCard: document.getElementById('uno-lobby-point-target-card'),
+  unoLobbyPointTargetGrid: document.getElementById('uno-lobby-point-target-grid'),
   unoLobbyTurnGrid: document.getElementById('uno-lobby-turn-grid'),
   unoLobbyWd4Card: document.getElementById('uno-lobby-wd4-card'),
   unoLobbyWd4Grid: document.getElementById('uno-lobby-wd4-grid'),
+  unoLobbyDrawModeCard: document.getElementById('uno-lobby-draw-mode-card'),
+  unoLobbyDrawModeGrid: document.getElementById('uno-lobby-draw-mode-grid'),
+  unoLobbyOpeningCard: document.getElementById('uno-lobby-opening-card'),
+  unoLobbyOpeningGrid: document.getElementById('uno-lobby-opening-grid'),
+  unoLobbyPenaltyCard: document.getElementById('uno-lobby-penalty-card'),
+  unoLobbyPenaltyGrid: document.getElementById('uno-lobby-penalty-grid'),
   unoLobbyStackCard: document.getElementById('uno-lobby-stack-card'),
   unoLobbyStackToggle: document.getElementById('uno-lobby-stack-toggle'),
   unoLobby07Card: document.getElementById('uno-lobby-07-card'),
   unoLobby07Toggle: document.getElementById('uno-lobby-07-toggle'),
+  unoLobbyStackRuleCard: document.getElementById('uno-lobby-stack-rule-card'),
+  unoLobbyStackRuleGrid: document.getElementById('uno-lobby-stack-rule-grid'),
+  unoLobbyStackCapCard: document.getElementById('uno-lobby-stack-cap-card'),
+  unoLobbyStackCapGrid: document.getElementById('uno-lobby-stack-cap-grid'),
   unoLobbyBotsToggle: document.getElementById('uno-lobby-bots-toggle'),
   unoLobbySpectateBanner: document.getElementById('uno-lobby-spectate-banner'),
   unoLobbySpectateBtn: document.getElementById('uno-lobby-spectate-btn'),
@@ -737,8 +760,17 @@ const appState = {
   unoFinishMode: 'first_win', // 'first_win' | 'last_loser'
   unoTurnSeconds: 20, // 0 (bebas) | 10..60
   unoGameMode: 'quick', // 'quick' | 'points500' | 'points1000'
-  unoWildDraw4Rule: 'challenge', // 'challenge' | 'strict'
+  unoWildDraw4Rule: 'challenge', // 'challenge' | 'strict' | 'none'
   unoAllowStacking: false,
+  unoDrawMode: 'single', // 'single' | 'until_playable'
+  unoStackingRule: 'hierarchy', // 'hierarchy' | 'any'
+  unoOpeningCardRule: 'classic', // 'classic' | 'number_only'
+  unoUnoPenalty: 'strict', // 'strict' | 'off'
+  unoMaxStackPenalty: 100, // 0 | 25 | 50 | 100
+  unoPointTarget: 500, // 250 | 500 | 1000
+  unoSetupGuideDeck: 'classic',
+  unoLobbyGuideDeck: 'classic',
+  unoLobbyGuideSyncedKey: '',
   unoFillWithBots: false,
   unoActiveMode: 'solo', // 'solo' | 'online'
   unoState: null,
@@ -853,7 +885,7 @@ function readPlayerName(inputEl, label = 'Nama Anda') {
 
 function applyUnoRuleLock(paneEl, locked, { restore = true } = {}) {
   if (!paneEl) return;
-  paneEl.querySelectorAll('.config-subcard:not(.is-featured)').forEach((card) => {
+  paneEl.querySelectorAll('.config-subcard:not(.is-featured):not(.is-info-guide)').forEach((card) => {
     card.classList.toggle('is-rule-locked', locked);
     card.querySelectorAll('button, input').forEach((ctrl) => {
       if (locked) {
@@ -2005,6 +2037,9 @@ function renderInGameJoinRequests(barEl, isHost, requests, onRespond) {
 }
 
 function applyTurnSpotlight(spotlightEl, titleEl, subEl, { playerIndex, isWaiting = false, title, subtitle }) {
+  const spotKey = `${playerIndex}|${isWaiting ? 1 : 0}|${title}|${subtitle}`;
+  if (spotlightEl.dataset.spotKey === spotKey) return;
+  spotlightEl.dataset.spotKey = spotKey;
   spotlightEl.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-p4', 'is-waiting');
   if (isWaiting) {
     spotlightEl.classList.add('is-waiting');
@@ -3343,6 +3378,77 @@ function formatUnoTurnLabel(sec) {
   return sec <= 0 ? 'Bebas' : `${sec}d`;
 }
 
+const UNO_MODE_GUIDE_DATA = Object.freeze({
+  classic: {
+    title: 'UNO Klasik (108 Kartu Resmi)',
+    badge: 'Standar Mattel',
+    chips: ['108 Kartu', 'Ambil 1 Kartu', 'Tantang Wild +4', '500 Poin / Quick'],
+    bullets: [
+      ['Kartu Aksi Klasik:', 'Skip, Reverse (di 2 pemain bertindak seperti Skip), +2, Wild, dan Wild +4.'],
+      ['Wild +4 Challenge:', 'Lawan bisa menantang jika menduga pelaku punya warna meja (salah = pelaku +4, benar = penantang +6).'],
+      ['Tanpa Tumpuk & Mercy:', 'Kartu +2/+4 tidak bisa ditumpuk, dan tidak ada batas maksimal kartu di tangan.']
+    ]
+  },
+  extreme: {
+    title: 'Dek Ekstrem (227 Kartu Mega Plus)',
+    badge: 'Stacking Berat (+25)',
+    chips: ['227 Kartu', 'Mega Wild +6 s/d +25', 'Tumpuk Berantai', 'Ritme Cepat'],
+    bullets: [
+      ['Kombo Penalti Raksasa:', 'Menggabungkan 2 dek UNO Klasik ditambah kartu Mega Wild +6, +8, +10, dan +25.'],
+      ['Stacking Penalti:', 'Kartu +2 s/d +25 bisa ditumpuk ke pemain berikutnya (pilih syarat Berjenjang atau Bebas di Kustom).'],
+      ['Lebih Fleksibel:', 'Atur jumlah kartu awal, aktifkan aturan 0/7, atau kurangi jumlah kartu Plus sesuai selera.']
+    ]
+  },
+  no_mercy: {
+    title: 'UNO No Mercy (174 Kartu Brutal)',
+    badge: 'Mercy 25 + 0/7 Aktif',
+    chips: ['174 Kartu Khusus', 'Batas Mercy 25', 'Aturan 0/7 Wajib', 'Roulette & Buang Semua'],
+    bullets: [
+      ['Kartu Aksi Baru:', 'Skip Semua (main lagi), Buang Semua (buang seluruh kartu sewarna), +4 berwarna, Wild Reverse +4, serta Wild +6/+8/+10/+15/+25.'],
+      ['Wild Color Roulette:', 'Pemilih menentukan warna; target wajib menggali dek hingga mendapat kartu berwarna tersebut.'],
+      ['Aturan Mercy & 0/7:', 'Pemain tersingkir otomatis bila kartu tangan mencapai batas Mercy (standar 25), 0 mengoper semua tangan, dan 7 tukar tangan.']
+    ]
+  }
+});
+
+function renderUnoModeGuide(prefix, deckKey = 'classic') {
+  const safeKey = UNO_MODE_GUIDE_DATA[deckKey] ? deckKey : 'classic';
+  const info = UNO_MODE_GUIDE_DATA[safeKey];
+  const isLobby = prefix === 'lobby';
+  const rootEl = isLobby ? el.unoLobbyModeGuide : el.unoModeGuide;
+  const titleEl = isLobby ? el.unoLobbyGuideTitle : el.unoGuideTitle;
+  const badgeEl = isLobby ? el.unoLobbyGuideBadge : el.unoGuideBadge;
+  const chipsEl = isLobby ? el.unoLobbyGuideChips : el.unoGuideChips;
+  const listEl = isLobby ? el.unoLobbyGuideList : el.unoGuideList;
+  if (!rootEl || !titleEl || !chipsEl || !listEl) return;
+
+  rootEl.querySelectorAll('.uno-mode-guide-tab').forEach((btn) => {
+    const active = btn.dataset.guide === safeKey;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  titleEl.textContent = info.title;
+  if (badgeEl) badgeEl.textContent = info.badge;
+
+  chipsEl.replaceChildren();
+  info.chips.forEach((chipText) => {
+    const span = document.createElement('span');
+    span.className = 'uno-mode-guide-chip';
+    span.textContent = chipText;
+    chipsEl.appendChild(span);
+  });
+
+  listEl.replaceChildren();
+  info.bullets.forEach(([lead, body]) => {
+    const li = document.createElement('li');
+    const strong = document.createElement('strong');
+    strong.textContent = `${lead} `;
+    li.appendChild(strong);
+    li.appendChild(document.createTextNode(body));
+    listEl.appendChild(li);
+  });
+}
+
 function getEffectiveUnoSetupValues() {
   const handSize = normalizeUnoInitialHand(appState.unoInitialHandSize);
   const turnSec = normalizeUnoTurnSec(appState.unoTurnSeconds);
@@ -3352,19 +3458,46 @@ function getEffectiveUnoSetupValues() {
   let allowStacking = Boolean(appState.unoAllowStacking);
   let mercyLimit = normalizeUnoMercy(appState.unoMercyLimit, true);
   let enable07Rules = Boolean(appState.unoEnable07Rules);
-  let wildDraw4Rule = appState.unoWildDraw4Rule === 'strict' ? 'strict' : 'challenge';
+  let wildDraw4Rule =
+    appState.unoWildDraw4Rule === 'strict' || appState.unoWildDraw4Rule === 'none'
+      ? appState.unoWildDraw4Rule
+      : 'challenge';
+  let drawMode = appState.unoDrawMode === 'until_playable' ? 'until_playable' : 'single';
+  let stackingRule = appState.unoStackingRule === 'any' ? 'any' : 'hierarchy';
+  let openingCardRule = appState.unoOpeningCardRule === 'number_only' ? 'number_only' : 'classic';
+  let unoPenalty = appState.unoUnoPenalty === 'off' ? 'off' : 'strict';
+  let maxStackPenalty =
+    appState.unoMaxStackPenalty === 0 ||
+    appState.unoMaxStackPenalty === 25 ||
+    appState.unoMaxStackPenalty === 50 ||
+    appState.unoMaxStackPenalty === 100
+      ? appState.unoMaxStackPenalty
+      : mercyLimit > 0
+        ? 0
+        : 100;
 
   if (variant === 'classic') {
     deckType = 'classic';
     allowStacking = false;
     mercyLimit = 0;
     enable07Rules = false;
+    wildDraw4Rule = wildDraw4Rule === 'strict' ? 'strict' : 'challenge';
+    drawMode = 'single';
+    stackingRule = 'hierarchy';
+    openingCardRule = 'classic';
+    unoPenalty = 'strict';
+    maxStackPenalty = 100;
   } else if (variant === 'no_mercy') {
     deckType = 'no_mercy';
     allowStacking = true;
     mercyLimit = normalizeUnoMercy(appState.unoMercyLimit, false);
     enable07Rules = true;
     wildDraw4Rule = 'none';
+    drawMode = 'single';
+    stackingRule = 'hierarchy';
+    openingCardRule = 'number_only';
+    unoPenalty = 'strict';
+    maxStackPenalty = 0;
   } else {
     if (deckType === 'no_mercy') {
       wildDraw4Rule = 'none';
@@ -3372,8 +3505,15 @@ function getEffectiveUnoSetupValues() {
   }
 
   const uses1000Target = variant === 'no_mercy' || deckType === 'no_mercy' || mercyLimit > 0;
-  const isPoints = appState.unoGameMode === 'points500' || appState.unoGameMode === 'points1000';
-  const gameMode = isPoints ? (uses1000Target ? 'points1000' : 'points500') : 'quick';
+  const defaultTarget = uses1000Target ? 1000 : 500;
+  const rawPt = Number(appState.unoPointTarget);
+  const pointTarget =
+    variant === 'custom' && (rawPt === 250 || rawPt === 500 || rawPt === 1000) ? rawPt : defaultTarget;
+  const isPoints =
+    appState.unoGameMode === 'points250' ||
+    appState.unoGameMode === 'points500' ||
+    appState.unoGameMode === 'points1000';
+  const gameMode = isPoints ? (pointTarget >= 1000 ? 'points1000' : 'points500') : 'quick';
   const rawScale = Number(appState.unoPlusCardScale);
   const plusCardScale =
     variant === 'custom' && (rawScale === 80 || rawScale === 50 || rawScale === 25) ? rawScale : 100;
@@ -3389,7 +3529,12 @@ function getEffectiveUnoSetupValues() {
     enable07Rules,
     wildDraw4Rule,
     gameMode,
-    pointTarget: uses1000Target ? 1000 : 500
+    pointTarget,
+    drawMode,
+    stackingRule,
+    openingCardRule,
+    unoPenalty,
+    maxStackPenalty
   };
 }
 
@@ -3406,10 +3551,20 @@ function refreshUnoSetupDisplays() {
   const isPointsMode = cfg.gameMode !== 'quick';
   const modeShort = isPointsMode ? `${cfg.pointTarget} Poin` : 'Quick Match';
   const variantTitle = getUnoVariantTitle(cfg.variant);
-  const wd4Label = cfg.wildDraw4Rule === 'strict' ? 'Strict (Ketat)' : 'Challenge (Boleh Bluff)';
+  const wd4Label =
+    cfg.wildDraw4Rule === 'strict'
+      ? 'Strict (Ketat)'
+      : cfg.wildDraw4Rule === 'none'
+        ? 'Bebas (Tanpa Tantangan)'
+        : 'Challenge (Boleh Bluff)';
   const deckLabelMap = { classic: '108 Kartu Klasik', extreme: '227 Kartu Ekstrem', no_mercy: '174 Kartu No Mercy' };
   const plusScaleLabel =
     cfg.plusCardScale < 100 ? ` · Plus ${cfg.plusCardScale - 100}%` : '';
+  const extraCustomTags = [];
+  if (cfg.drawMode === 'until_playable') extraCustomTags.push('Gali Terus');
+  if (cfg.allowStacking && cfg.stackingRule === 'any') extraCustomTags.push('Tumpuk Bebas');
+  if (cfg.unoPenalty === 'off') extraCustomTags.push('UNO Santai');
+  const extraTagSuffix = extraCustomTags.length > 0 ? ` · ${extraCustomTags.join(' · ')}` : '';
   const stackLabel =
     cfg.variant === 'no_mercy'
       ? `Tumpuk Nyala · Mercy ${cfg.mercyLimit}`
@@ -3417,7 +3572,7 @@ function refreshUnoSetupDisplays() {
         ? 'Mati (108 Kartu Klasik)'
         : `${deckLabelMap[cfg.deckType]}${plusScaleLabel} · ${cfg.allowStacking ? 'Tumpuk Nyala' : 'Tumpuk Mati'}${
             cfg.mercyLimit > 0 ? ` · Mercy ${cfg.mercyLimit}` : ''
-          }`;
+          }${extraTagSuffix}`;
 
   syncUnoSeatPills(el.unoSeatCountGrid, appState.unoSeatCount, false);
   syncUnoSeatPills(el.unoOnlineSeatsGrid, appState.unoOnlineSeats, false);
@@ -3485,10 +3640,19 @@ function refreshUnoSetupDisplays() {
   }
   if (el.unoStackCard) el.unoStackCard.hidden = cfg.variant !== 'custom';
   if (el.uno07Card) el.uno07Card.hidden = cfg.variant !== 'custom';
+  if (el.unoPointTargetCard) el.unoPointTargetCard.hidden = cfg.variant !== 'custom' || cfg.gameMode === 'quick';
+  if (el.unoDrawModeCard) el.unoDrawModeCard.hidden = cfg.variant !== 'custom';
+  if (el.unoOpeningCard) el.unoOpeningCard.hidden = cfg.variant !== 'custom';
+  if (el.unoPenaltyCard) el.unoPenaltyCard.hidden = cfg.variant !== 'custom';
+  if (el.unoStackRuleCard) el.unoStackRuleCard.hidden = cfg.variant !== 'custom' || !cfg.allowStacking;
+  if (el.unoStackCapCard) el.unoStackCapCard.hidden = cfg.variant !== 'custom' || !cfg.allowStacking;
 
   if (el.unoModePointsLabel) {
     el.unoModePointsLabel.textContent = `${cfg.pointTarget} Poin`;
   }
+  el.unoPointTargetGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.pointTarget) === cfg.pointTarget);
+  });
 
   el.unoFinishGrid.querySelectorAll('.count-pill').forEach((btn) => {
     const isLastLoserBtn = btn.dataset.finish === 'last_loser';
@@ -3509,8 +3673,25 @@ function refreshUnoSetupDisplays() {
     btn.classList.toggle('is-selected', Number(btn.dataset.turn) === cfg.turnSec);
   });
   el.unoWd4Grid.querySelectorAll('.count-pill').forEach((btn) => {
+    if (btn.dataset.wd4 === 'none') btn.hidden = cfg.variant === 'classic';
     btn.classList.toggle('is-selected', btn.dataset.wd4 === cfg.wildDraw4Rule);
   });
+  el.unoDrawModeGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.drawMode === cfg.drawMode);
+  });
+  el.unoOpeningGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.opening === cfg.openingCardRule);
+  });
+  el.unoPenaltyGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.unoPenalty === cfg.unoPenalty);
+  });
+  el.unoStackRuleGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.stackRule === cfg.stackingRule);
+  });
+  el.unoStackCapGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.stackCap) === cfg.maxStackPenalty);
+  });
+  renderUnoModeGuide('setup', appState.unoSetupGuideDeck || cfg.deckType);
 
   el.unoStackToggle.classList.toggle('is-on', cfg.allowStacking);
   el.unoStackToggle.setAttribute('aria-pressed', String(cfg.allowStacking));
@@ -3945,7 +4126,27 @@ function renderUnoLobby(room) {
   const isPoints = lobbyCfg.gameMode === 'points500' || lobbyCfg.gameMode === 'points1000';
   const lobbyModeShort = isPoints ? `${pointTarget} Poin` : 'Quick Match';
   const lobbyStack = Boolean(lobbyCfg.allowStacking);
+  const lobbyDrawMode = lobbyCfg.drawMode === 'until_playable' ? 'until_playable' : 'single';
+  const lobbyStackRule = lobbyCfg.stackingRule === 'any' ? 'any' : 'hierarchy';
+  const lobbyOpening = lobbyCfg.openingCardRule === 'number_only' ? 'number_only' : 'classic';
+  const lobbyPenalty = lobbyCfg.unoPenalty === 'off' ? 'off' : 'strict';
+  const lobbyStackCap =
+    lobbyCfg.maxStackPenalty === 0 ||
+    lobbyCfg.maxStackPenalty === 25 ||
+    lobbyCfg.maxStackPenalty === 50 ||
+    lobbyCfg.maxStackPenalty === 100
+      ? lobbyCfg.maxStackPenalty
+      : lobbyMercy > 0
+        ? 0
+        : 100;
   const variantTitle = getUnoVariantTitle(lobbyVariant);
+
+  const syncGuideKey = `${room.code || ''}:${lobbyVariant}:${lobbyDeck}`;
+  if (appState.unoLobbyGuideSyncedKey !== syncGuideKey) {
+    appState.unoLobbyGuideSyncedKey = syncGuideKey;
+    appState.unoLobbyGuideDeck = lobbyDeck;
+  }
+  renderUnoModeGuide('lobby', appState.unoLobbyGuideDeck || lobbyDeck);
 
   if (el.unoLobbySeatPill) {
     el.unoLobbySeatPill.textContent = `${room.players.length} / ${room.maxPlayers} Pemain`;
@@ -4016,7 +4217,17 @@ function renderUnoLobby(room) {
   }
   if (el.unoLobbyStackCard) el.unoLobbyStackCard.hidden = lobbyVariant !== 'custom';
   if (el.unoLobby07Card) el.unoLobby07Card.hidden = lobbyVariant !== 'custom';
+  if (el.unoLobbyPointTargetCard) el.unoLobbyPointTargetCard.hidden = lobbyVariant !== 'custom' || !isPoints;
+  if (el.unoLobbyDrawModeCard) el.unoLobbyDrawModeCard.hidden = lobbyVariant !== 'custom';
+  if (el.unoLobbyOpeningCard) el.unoLobbyOpeningCard.hidden = lobbyVariant !== 'custom';
+  if (el.unoLobbyPenaltyCard) el.unoLobbyPenaltyCard.hidden = lobbyVariant !== 'custom';
+  if (el.unoLobbyStackRuleCard) el.unoLobbyStackRuleCard.hidden = lobbyVariant !== 'custom' || !lobbyStack;
+  if (el.unoLobbyStackCapCard) el.unoLobbyStackCapCard.hidden = lobbyVariant !== 'custom' || !lobbyStack;
   if (el.unoLobbyPointsBtn) el.unoLobbyPointsBtn.textContent = `${pointTarget} Poin`;
+  el.unoLobbyPointTargetGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.pointTarget) === pointTarget);
+    btn.disabled = !isHost;
+  });
 
   const allowLobbyLastLoser = room.maxPlayers >= 3;
   el.unoLobbyFinishGrid.querySelectorAll('.count-pill').forEach((btn) => {
@@ -4040,7 +4251,28 @@ function renderUnoLobby(room) {
     btn.disabled = !isHost;
   });
   el.unoLobbyWd4Grid.querySelectorAll('.count-pill').forEach((btn) => {
+    if (btn.dataset.wd4 === 'none') btn.hidden = lobbyVariant === 'classic';
     btn.classList.toggle('is-selected', btn.dataset.wd4 === lobbyCfg.wildDraw4Rule);
+    btn.disabled = !isHost;
+  });
+  el.unoLobbyDrawModeGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.drawMode === lobbyDrawMode);
+    btn.disabled = !isHost;
+  });
+  el.unoLobbyOpeningGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.opening === lobbyOpening);
+    btn.disabled = !isHost;
+  });
+  el.unoLobbyPenaltyGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.unoPenalty === lobbyPenalty);
+    btn.disabled = !isHost;
+  });
+  el.unoLobbyStackRuleGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.stackRule === lobbyStackRule);
+    btn.disabled = !isHost;
+  });
+  el.unoLobbyStackCapGrid?.querySelectorAll('.count-pill').forEach((btn) => {
+    btn.classList.toggle('is-selected', Number(btn.dataset.stackCap) === lobbyStackCap);
     btn.disabled = !isHost;
   });
 
@@ -4282,8 +4514,11 @@ function renderUnoPlay(state, viewerId) {
   const finishTag = cfg.finishMode === 'last_loser' ? ' · Sisa 1 Kalah' : '';
   const mercyTag = cfg.mercyLimit > 0 ? ` · Mercy ${cfg.mercyLimit}` : '';
   const plusTag = (Number(cfg.plusCardScale) || 100) < 100 ? ` · Plus ${cfg.plusCardScale - 100}%` : '';
+  const digTag = cfg.drawMode === 'until_playable' ? ' · Gali Terus' : '';
+  const anyStackTag = cfg.allowStacking && cfg.stackingRule === 'any' ? ' · Tumpuk Bebas' : '';
+  const unoOffTag = cfg.unoPenalty === 'off' ? ' · UNO Santai' : '';
   if (el.unoPlayTitle) el.unoPlayTitle.textContent = variantTitle;
-  el.unoPlayMeta.textContent = `${modeTag} | ${scoreTag}${finishTag}${mercyTag}${plusTag}`;
+  el.unoPlayMeta.textContent = `${modeTag} | ${scoreTag}${finishTag}${mercyTag}${plusTag}${digTag}${anyStackTag}${unoOffTag}`;
   el.unoConnInfo.hidden = appState.unoActiveMode !== 'online';
   el.unoRestartBtn.hidden = appState.unoActiveMode === 'online';
   const isOnlineUno = appState.unoActiveMode === 'online';
@@ -4530,13 +4765,18 @@ function renderUnoPlay(state, viewerId) {
     Boolean(state.pendingPenaltyActive) ||
     shouldAutoDraw ||
     alreadyDrawnThisTurn;
+  const isDigMode = cfg.drawMode === 'until_playable';
   el.unoDrawBtn.textContent = shouldAutoDraw
     ? state.isStackingActive
       ? `Mengambil +${state.pendingDrawCount}...`
-      : 'Mengambil 1 Kartu...'
+      : isDigMode
+        ? 'Menggali Kartu...'
+        : 'Mengambil 1 Kartu...'
     : state.isStackingActive
       ? `Ambil +${state.pendingDrawCount} Penalti`
-      : 'Ambil 1 Kartu';
+      : isDigMode
+        ? 'Gali Sampai Dapat'
+        : 'Ambil 1 Kartu';
 
   el.unoPlayDrawnBtn.hidden = !inWaitingDrawn;
   el.unoKeepDrawnBtn.hidden = !canKeepPass;
@@ -4558,7 +4798,7 @@ function renderUnoPlay(state, viewerId) {
     vulnIds.includes(viewer.id);
   el.unoCallBtn.disabled = !(canPreCallUno || canPostCallUno);
 
-  const catchableId = vulnIds.find((id) => id !== viewerId) || null;
+  const catchableId = cfg.unoPenalty === 'off' ? null : vulnIds.find((id) => id !== viewerId) || null;
   const vulnPlayer = catchableId ? players.find((p) => p.id === catchableId) : null;
   if (vulnPlayer && !isViewerOut) {
     el.unoCatchBtn.hidden = false;
@@ -6592,7 +6832,6 @@ function init() {
     mod?.openHome();
   };
   el.navTournamentBtn?.addEventListener('click', openTournamentArena);
-  el.hubOpenTournamentBtn?.addEventListener('click', openTournamentArena);
 
   el.hubFilterBar.addEventListener('click', (e) => {
     const btn = e.target.closest('.filter-pill');
@@ -6665,7 +6904,6 @@ function init() {
     });
   };
   el.catalogPlayMemoryBtn.addEventListener('click', openMemoryLobbySolo);
-  el.footerOpenMemoryBtn.addEventListener('click', openMemoryLobbySolo);
   el.hubPlayMemoryBtn.addEventListener('click', openMemoryLobbySolo);
 
   const openMemoryCreateRoom = async () => {
@@ -6762,21 +7000,18 @@ function init() {
 
   el.catalogPlayCaturBtn?.addEventListener('click', () => openCaturLobby('solo'));
   el.catalogJoinCaturBtn?.addEventListener('click', () => openCaturLobby('online_join'));
-  el.footerOpenCaturBtn?.addEventListener('click', () => openCaturLobby('solo'));
   el.hubPlayCaturBtn?.addEventListener('click', () => openCaturLobby('solo'));
   el.hubCreateCaturBtn?.addEventListener('click', () => openCaturLobby('online_create'));
   el.hubJoinCaturBtn?.addEventListener('click', () => openCaturLobby('online_join'));
 
   el.catalogPlayLudoBtn?.addEventListener('click', () => openLudoLobby('solo'));
   el.catalogJoinLudoBtn?.addEventListener('click', () => openLudoLobby('online_join'));
-  el.footerOpenLudoBtn?.addEventListener('click', () => openLudoLobby('solo'));
   el.hubPlayLudoBtn?.addEventListener('click', () => openLudoLobby('solo'));
   el.hubCreateLudoBtn?.addEventListener('click', () => openLudoLobby('online_create'));
   el.hubJoinLudoBtn?.addEventListener('click', () => openLudoLobby('online_join'));
 
   el.catalogPlaySnakesBtn?.addEventListener('click', () => openSnakesLobby('solo'));
   el.catalogJoinSnakesBtn?.addEventListener('click', () => openSnakesLobby('online_join'));
-  el.footerOpenSnakesBtn?.addEventListener('click', () => openSnakesLobby('solo'));
   el.hubPlaySnakesBtn?.addEventListener('click', () => openSnakesLobby('solo'));
   el.hubCreateSnakesBtn?.addEventListener('click', () => openSnakesLobby('online_create'));
   el.hubJoinSnakesBtn?.addEventListener('click', () => openSnakesLobby('online_join'));
@@ -6788,7 +7023,6 @@ function init() {
     appState.unoVariant = 'classic';
     openUnoLobby('online_join');
   });
-  el.footerOpenUnoBtn.addEventListener('click', () => openUnoLobby('solo'));
   el.hubPlayUnoBtn.addEventListener('click', () => openUnoLobby('solo'));
   el.hubCreateUnoBtn.addEventListener('click', () => openUnoLobby('online_create'));
   el.hubJoinUnoBtn.addEventListener('click', () => openUnoLobby('online_join'));
@@ -6816,7 +7050,6 @@ function init() {
     });
   };
   el.catalogPlaySequenceBtn?.addEventListener('click', openSequenceDesk);
-  el.footerOpenSequenceBtn?.addEventListener('click', openSequenceDesk);
   el.hubPlaySequenceBtn?.addEventListener('click', openSequenceDesk);
 
   // Quick Launcher, Horizontal Carousel & Two-Track Landing Flows
@@ -7145,26 +7378,6 @@ function init() {
   el.mobileNavRulesBtn?.addEventListener('click', () => {
     closeMobileNavDrawer({ restoreFocus: false });
     openRulesModal();
-  });
-  el.mobileNavJoinMemoryBtn?.addEventListener('click', () => {
-    closeMobileNavDrawer({ restoreFocus: false });
-    openMemoryJoinRoom();
-  });
-  el.mobileNavJoinUnoBtn?.addEventListener('click', () => {
-    closeMobileNavDrawer({ restoreFocus: false });
-    openUnoLobby('online_join');
-  });
-  el.mobileNavJoinCaturBtn?.addEventListener('click', () => {
-    closeMobileNavDrawer({ restoreFocus: false });
-    openCaturLobby('online_join');
-  });
-  el.mobileNavJoinLudoBtn?.addEventListener('click', () => {
-    closeMobileNavDrawer({ restoreFocus: false });
-    openLudoLobby('online_join');
-  });
-  el.mobileNavJoinSnakesBtn?.addEventListener('click', () => {
-    closeMobileNavDrawer({ restoreFocus: false });
-    openSnakesLobby('online_join');
   });
 
   const playMenuPairs = [
@@ -8002,15 +8215,42 @@ function init() {
       appState.unoDeckType = 'no_mercy';
       appState.unoAllowStacking = true;
       appState.unoEnable07Rules = true;
+      appState.unoDrawMode = 'single';
+      appState.unoStackingRule = 'hierarchy';
+      appState.unoOpeningCardRule = 'number_only';
+      appState.unoUnoPenalty = 'strict';
+      appState.unoMaxStackPenalty = 0;
+      appState.unoPointTarget = 1000;
+      appState.unoSetupGuideDeck = 'no_mercy';
       if (!appState.unoMercyLimit || appState.unoMercyLimit <= 0) appState.unoMercyLimit = 25;
     } else if (nextVar === 'classic') {
       appState.unoDeckType = 'classic';
       appState.unoAllowStacking = false;
       appState.unoEnable07Rules = false;
-    } else if (nextVar === 'custom' && appState.unoMercyLimit <= 0) {
-      appState.unoMercyLimit = 0;
+      appState.unoDrawMode = 'single';
+      appState.unoStackingRule = 'hierarchy';
+      appState.unoOpeningCardRule = 'classic';
+      appState.unoUnoPenalty = 'strict';
+      appState.unoMaxStackPenalty = 100;
+      appState.unoPointTarget = 500;
+      appState.unoSetupGuideDeck = 'classic';
+    } else if (nextVar === 'custom') {
+      if (appState.unoMercyLimit <= 0) appState.unoMercyLimit = 0;
+      appState.unoSetupGuideDeck = appState.unoDeckType || 'classic';
     }
     refreshUnoSetupDisplays();
+  });
+
+  el.unoModeGuide?.addEventListener('click', (e) => {
+    const tabBtn = e.target.closest('.uno-mode-guide-tab');
+    if (tabBtn) {
+      appState.unoSetupGuideDeck = tabBtn.dataset.guide || 'classic';
+      renderUnoModeGuide('setup', appState.unoSetupGuideDeck);
+    }
+  });
+  el.unoGuideRulesBtn?.addEventListener('click', () => {
+    const tab = appState.unoSetupGuideDeck === 'no_mercy' ? 'uno-mercy' : 'uno-klasik';
+    openRulesModal(tab);
   });
 
   el.unoPlusScaleGrid?.addEventListener('click', (e) => {
@@ -8024,9 +8264,18 @@ function init() {
   el.unoDeckGrid?.addEventListener('click', (e) => {
     const btn = e.target.closest('.count-pill');
     if (!btn) return;
-    appState.unoDeckType = btn.dataset.deck || 'classic';
-    if (appState.unoDeckType === 'extreme' || appState.unoDeckType === 'no_mercy') {
+    const nextDeck = btn.dataset.deck || 'classic';
+    const prevDeck = appState.unoDeckType;
+    appState.unoDeckType = nextDeck;
+    appState.unoSetupGuideDeck = nextDeck;
+    if (nextDeck === 'extreme' || nextDeck === 'no_mercy') {
       appState.unoAllowStacking = true;
+    }
+    if (nextDeck === 'no_mercy') {
+      appState.unoOpeningCardRule = 'number_only';
+      if (appState.unoMercyLimit > 0) appState.unoMaxStackPenalty = 0;
+    } else if (prevDeck === 'no_mercy') {
+      appState.unoOpeningCardRule = 'classic';
     }
     refreshUnoSetupDisplays();
   });
@@ -8078,7 +8327,15 @@ function init() {
   el.unoModeGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('.count-pill');
     if (!btn) return;
-    appState.unoGameMode = btn.dataset.gamemode === 'points500' ? 'points500' : 'quick';
+    appState.unoGameMode = btn.dataset.gamemode === 'quick' ? 'quick' : 'points500';
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoPointTargetGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    const pt = Number(btn.dataset.pointTarget);
+    appState.unoPointTarget = pt === 250 || pt === 1000 ? pt : 500;
     refreshUnoSetupDisplays();
   });
 
@@ -8091,8 +8348,45 @@ function init() {
 
   el.unoWd4Grid.addEventListener('click', (e) => {
     const btn = e.target.closest('.count-pill');
+    if (!btn || btn.hidden) return;
+    const raw = btn.dataset.wd4;
+    appState.unoWildDraw4Rule = raw === 'strict' || raw === 'none' ? raw : 'challenge';
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoDrawModeGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
     if (!btn) return;
-    appState.unoWildDraw4Rule = btn.dataset.wd4 === 'strict' ? 'strict' : 'challenge';
+    appState.unoDrawMode = btn.dataset.drawMode === 'until_playable' ? 'until_playable' : 'single';
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoOpeningGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.unoOpeningCardRule = btn.dataset.opening === 'number_only' ? 'number_only' : 'classic';
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoPenaltyGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.unoUnoPenalty = btn.dataset.unoPenalty === 'off' ? 'off' : 'strict';
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoStackRuleGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    appState.unoStackingRule = btn.dataset.stackRule === 'any' ? 'any' : 'hierarchy';
+    refreshUnoSetupDisplays();
+  });
+
+  el.unoStackCapGrid?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn) return;
+    const cap = Number(btn.dataset.stackCap);
+    appState.unoMaxStackPenalty = cap === 0 || cap === 25 || cap === 50 ? cap : 100;
     refreshUnoSetupDisplays();
   });
 
@@ -8140,7 +8434,13 @@ function init() {
       turnSeconds: cfg.turnSec,
       mercyLimit: cfg.mercyLimit,
       enable07Rules: cfg.enable07Rules,
-      plusCardScale: cfg.plusCardScale
+      plusCardScale: cfg.plusCardScale,
+      pointTarget: cfg.pointTarget,
+      drawMode: cfg.drawMode,
+      stackingRule: cfg.stackingRule,
+      openingCardRule: cfg.openingCardRule,
+      unoPenalty: cfg.unoPenalty,
+      maxStackPenalty: cfg.maxStackPenalty
     });
   });
 
@@ -8169,6 +8469,12 @@ function init() {
         mercyLimit: cfg.mercyLimit,
         enable07Rules: cfg.enable07Rules,
         plusCardScale: cfg.plusCardScale,
+        pointTarget: cfg.pointTarget,
+        drawMode: cfg.drawMode,
+        stackingRule: cfg.stackingRule,
+        openingCardRule: cfg.openingCardRule,
+        unoPenalty: cfg.unoPenalty,
+        maxStackPenalty: cfg.maxStackPenalty,
         fillWithBots: appState.unoFillWithBots,
         visibility: appState.unoVisibility
       });
@@ -8279,6 +8585,18 @@ function init() {
     }
   });
 
+  el.unoLobbyModeGuide?.addEventListener('click', (e) => {
+    const tabBtn = e.target.closest('.uno-mode-guide-tab');
+    if (tabBtn) {
+      appState.unoLobbyGuideDeck = tabBtn.dataset.guide || 'classic';
+      renderUnoModeGuide('lobby', appState.unoLobbyGuideDeck);
+    }
+  });
+  el.unoLobbyGuideRulesBtn?.addEventListener('click', () => {
+    const tab = appState.unoLobbyGuideDeck === 'no_mercy' ? 'uno-mercy' : 'uno-klasik';
+    openRulesModal(tab);
+  });
+
   el.unoLobbyPlusScaleGrid?.addEventListener('click', async (e) => {
     const btn = e.target.closest('.count-pill');
     if (!btn || btn.disabled) return;
@@ -8383,6 +8701,22 @@ function init() {
     }
   });
 
+  el.unoLobbyPointTargetGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    const pt = Number(btn.dataset.pointTarget);
+    const nextPt = pt === 250 || pt === 1000 ? pt : 500;
+    try {
+      await unoOnlineClient.updateConfig({
+        variant: 'custom',
+        pointTarget: nextPt,
+        gameMode: nextPt >= 1000 ? 'points1000' : 'points500'
+      });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
   el.unoLobbyTurnGrid.addEventListener('click', async (e) => {
     const btn = e.target.closest('.count-pill');
     if (!btn || btn.disabled) return;
@@ -8395,9 +8729,63 @@ function init() {
 
   el.unoLobbyWd4Grid.addEventListener('click', async (e) => {
     const btn = e.target.closest('.count-pill');
-    if (!btn || btn.disabled) return;
+    if (!btn || btn.disabled || btn.hidden) return;
     try {
       await unoOnlineClient.updateConfig({ wildDraw4Rule: btn.dataset.wd4 });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyDrawModeGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ variant: 'custom', drawMode: btn.dataset.drawMode });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyOpeningGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ variant: 'custom', openingCardRule: btn.dataset.opening });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyPenaltyGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ variant: 'custom', unoPenalty: btn.dataset.unoPenalty });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyStackRuleGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    try {
+      await unoOnlineClient.updateConfig({ variant: 'custom', stackingRule: btn.dataset.stackRule });
+    } catch (err) {
+      showAlert(err.message);
+    }
+  });
+
+  el.unoLobbyStackCapGrid?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.count-pill');
+    if (!btn || btn.disabled) return;
+    const cap = Number(btn.dataset.stackCap);
+    try {
+      await unoOnlineClient.updateConfig({
+        variant: 'custom',
+        maxStackPenalty: cap === 0 || cap === 25 || cap === 50 ? cap : 100
+      });
     } catch (err) {
       showAlert(err.message);
     }

@@ -15,7 +15,7 @@ import {
   startUnoRound,
   surrenderPlayer,
   timeoutPlayerTurn
-} from './engine.js?v=37';
+} from './engine.js?v=38';
 
 function createBrowserCryptoRng() {
   if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
@@ -335,6 +335,12 @@ export class UnoLocalRunner {
     mercyLimit = 0,
     enable07Rules = false,
     plusCardScale = 100,
+    pointTarget,
+    drawMode,
+    stackingRule,
+    openingCardRule,
+    unoPenalty,
+    maxStackPenalty,
     preserveWins = false
   } = {}) {
     this._clearTimers();
@@ -367,7 +373,13 @@ export class UnoLocalRunner {
         turnSeconds,
         mercyLimit,
         enable07Rules,
-        plusCardScale
+        plusCardScale,
+        pointTarget,
+        drawMode,
+        stackingRule,
+        openingCardRule,
+        unoPenalty,
+        maxStackPenalty
       }
     });
     startUnoRound(this.state, this.rng, { rotateDealer: false });

@@ -8,6 +8,7 @@ import {
   UNO_MERCY_BONUS_POINTS,
   UNO_MERCY_DEFAULT,
   UNO_NO_MERCY_POINT_TARGET,
+  UNO_NUMBER_VALUES,
   UNO_VARIANTS,
   calculateHandPoints,
   catchUno,
@@ -21,7 +22,9 @@ import {
   isCardPlayable,
   normalizeUnoConfig,
   playCard,
+  playDrawnCard,
   releasePendingUnoHold,
+  respondToWild4,
   sanitizeViewerState,
   startUnoRound,
   surrenderPlayer
@@ -735,5 +738,221 @@ describe('UNO Online RoomManager 6-Player & Variant Presets', () => {
       unoManager.dispose();
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  it('13. preserves custom + no_mercy deck across partial UnoRoomManager.updateConfig patches', () => {
+    const unoManager = new UnoRoomManager();
+    try {
+      const created = unoManager.createRoom({
+        hostName: 'HostNM',
+        maxPlayers: 4,
+        variant: 'custom',
+        deckType: 'no_mercy'
+      });
+      const auth = {
+        code: created.room.code,
+        playerId: created.playerId,
+        playerToken: created.playerToken
+      };
+      assert.equal(created.room.config.variant, 'custom');
+      assert.equal(created.room.config.deckType, 'no_mercy');
+      assert.equal(created.room.config.openingCardRule, 'number_only');
+
+      const partialPatches = [
+        { mercyLimit: 50 },
+        { initialHandSize: 15 },
+        { plusCardScale: 80 },
+        { turnSeconds: 60 },
+        { enable07Rules: true },
+        { drawMode: 'until_playable' },
+        { stackingRule: 'any' },
+        { openingCardRule: 'classic' },
+        { unoPenalty: 'off' },
+        { maxStackPenalty: 50 },
+        { gameMode: 'points500', pointTarget: 250 }
+      ];
+      let latest = created.room;
+      for (const patch of partialPatches) {
+        latest = unoManager.updateConfig({ ...auth, ...patch });
+        assert.equal(latest.config.variant, 'custom');
+        assert.equal(latest.config.deckType, 'no_mercy');
+      }
+      assert.equal(latest.config.mercyLimit, 50);
+      assert.equal(latest.config.initialHandSize, 15);
+      assert.equal(latest.config.plusCardScale, 80);
+      assert.equal(latest.config.turnSeconds, 60);
+      assert.equal(latest.config.enable07Rules, true);
+      assert.equal(latest.config.drawMode, 'until_playable');
+      assert.equal(latest.config.stackingRule, 'any');
+      assert.equal(latest.config.openingCardRule, 'classic');
+      assert.equal(latest.config.unoPenalty, 'off');
+      assert.equal(latest.config.maxStackPenalty, 50);
+      assert.equal(latest.config.pointTarget, 250);
+    } finally {
+      unoManager.dispose();
+    }
+  });
+
+  it('14. enforces all new custom UNO rules (drawMode, stackingRule, openingCardRule, unoPenalty, maxStackPenalty, pointTarget, wd4 none)', () => {
+    // a) drawMode = until_playable digs until playable card & stops on Mercy limit
+    const digState = makeNoMercyState(
+      [
+        { id: 'p1', hand: [{ id: 'p1-g1', color: 'green', value: '1' }] },
+        { id: 'p2', hand: [{ id: 'p2-b2', color: 'blue', value: '2' }] }
+      ],
+      {
+        config: {
+          variant: 'custom',
+          deckType: 'classic',
+          drawMode: 'until_playable',
+          mercyLimit: 0,
+          unoPenalty: 'off'
+        },
+        topCard: { id: 'top-r5', color: 'red', value: '5' },
+        activeColor: 'red',
+        drawPile: [
+          { id: 'hit-r9', color: 'red', value: '9' },
+          { id: 'miss-y3', color: 'yellow', value: '3' },
+          { id: 'miss-b7', color: 'blue', value: '7' }
+        ]
+      }
+    );
+    drawOneCard(digState, 'p1');
+    assert.equal(digState.status, 'WAITING_DRAWN_ACTION');
+    assert.equal(digState.drawnCardId, 'hit-r9');
+    assert.equal(digState.players[0].hand.length, 4);
+    playDrawnCard(digState, 'p1');
+
+    // Mercy elimination mid-dig
+    const digMercy = makeNoMercyState(
+      [
+        { id: 'p1', hand: makeCards(14, 'p1m', 'green', '1') },
+        { id: 'p2', hand: [{ id: 'p2-b2', color: 'blue', value: '2' }] },
+        { id: 'p3', hand: [{ id: 'p3-r3', color: 'red', value: '3' }] }
+      ],
+      {
+        config: {
+          variant: 'custom',
+          deckType: 'no_mercy',
+          drawMode: 'until_playable',
+          mercyLimit: 15
+        },
+        topCard: { id: 'top-r5', color: 'red', value: '5' },
+        activeColor: 'red',
+        drawPile: [
+          { id: 'm-r9', color: 'red', value: '9' },
+          { id: 'm-b1', color: 'blue', value: '1' }
+        ]
+      }
+    );
+    drawOneCard(digMercy, 'p1');
+    assert.equal(digMercy.players[0].eliminated, true);
+
+    // b) unoPenalty = off skips vulnerability when playing down to 1 card
+    const penaltyOff = makeNoMercyState(
+      [
+        { id: 'p1', hand: [{ id: 'p1-r1', color: 'red', value: '1' }, { id: 'p1-b2', color: 'blue', value: '2' }] },
+        { id: 'p2', hand: [{ id: 'p2-r2', color: 'red', value: '2' }] }
+      ],
+      {
+        config: { variant: 'custom', deckType: 'classic', unoPenalty: 'off', mercyLimit: 0 },
+        topCard: { id: 'top-r5', color: 'red', value: '5' },
+        activeColor: 'red'
+      }
+    );
+    playCard(penaltyOff, 'p1', 'p1-r1');
+    assert.equal(penaltyOff.unoVulnerablePlayerIds.length, 0);
+
+    // c) stackingRule = any allows +2 on +10, and maxStackPenalty = 25 caps stack
+    const stackAny = makeNoMercyState(
+      [
+        { id: 'p1', hand: [{ id: 'p1-w10', color: 'wild', value: 'wild10' }, { id: 'p1-r1', color: 'red', value: '1' }] },
+        { id: 'p2', hand: [{ id: 'p2-rd2', color: 'red', value: 'draw2' }, { id: 'p2-g3', color: 'green', value: '3' }] },
+        { id: 'p3', hand: [{ id: 'p3-w25', color: 'wild', value: 'wild25' }, { id: 'p3-b4', color: 'blue', value: '4' }] },
+        { id: 'p4', hand: [{ id: 'p4-bd2', color: 'blue', value: 'draw2' }, { id: 'p4-y2', color: 'yellow', value: '2' }] }
+      ],
+      {
+        config: {
+          variant: 'custom',
+          deckType: 'no_mercy',
+          allowStacking: true,
+          stackingRule: 'any',
+          maxStackPenalty: 25,
+          mercyLimit: 0
+        },
+        topCard: { id: 'top-r5', color: 'red', value: '5' },
+        activeColor: 'red'
+      }
+    );
+    playCard(stackAny, 'p1', 'p1-w10');
+    chooseWildColor(stackAny, 'p1', 'red');
+    playCard(stackAny, 'p2', 'p2-rd2');
+    assert.equal(stackAny.pendingDrawCount, 12);
+    playCard(stackAny, 'p3', 'p3-w25');
+    chooseWildColor(stackAny, 'p3', 'blue');
+    assert.equal(stackAny.pendingDrawCount, 25);
+    assert.equal(isCardPlayable({ id: 'p4-bd2', color: 'blue', value: 'draw2' }, stackAny.players[3].hand, stackAny), false);
+
+    // d) openingCardRule = number_only forces numeric colored opener on classic deck
+    for (let i = 0; i < 8; i += 1) {
+      const openingMatch = createUnoMatch({
+        players: [{ id: 'p1', name: 'A' }, { id: 'p2', name: 'B' }],
+        config: { variant: 'custom', deckType: 'classic', openingCardRule: 'number_only' }
+      });
+      startUnoRound(openingMatch);
+      const top = openingMatch.discardPile[openingMatch.discardPile.length - 1];
+      assert.ok(UNO_NUMBER_VALUES.includes(top.value));
+      assert.ok(UNO_COLORS.includes(top.color));
+    }
+
+    // e) wildDraw4Rule = none applies +4 directly without challenge, and pointTarget = 250 ends game at 250+
+    const wd4None = makeNoMercyState(
+      [
+        { id: 'p1', hand: [{ id: 'p1-w4', color: 'wild', value: 'wild4' }], score: 210 },
+        { id: 'p2', hand: [{ id: 'p2-w', color: 'wild', value: 'wild' }] }
+      ],
+      {
+        config: {
+          variant: 'custom',
+          deckType: 'classic',
+          allowStacking: false,
+          wildDraw4Rule: 'none',
+          gameMode: 'points500',
+          pointTarget: 250,
+          mercyLimit: 0
+        },
+        topCard: { id: 'top-r5', color: 'red', value: '5' },
+        activeColor: 'red',
+        drawPile: makeCards(10, 'pt', 'red', '2')
+      }
+    );
+    playCard(wd4None, 'p1', 'p1-w4');
+    // P1 wins immediately: victim P2 holds 1 wild (50) + 4 drawn '2' cards (8) -> 210 + 58 = 268 >= 250
+    assert.equal(wd4None.status, 'GAME_OVER');
+    assert.equal(wd4None.players[0].score, 268);
+    assert.equal(wd4None.config.pointTarget, 250);
+
+    // Also verify wildDraw4Rule = none mid-hand skips challenge phase
+    const wd4NoneMid = makeNoMercyState(
+      [
+        { id: 'p1', hand: [{ id: 'p1-w4', color: 'wild', value: 'wild4' }, { id: 'p1-r1', color: 'red', value: '1' }] },
+        { id: 'p2', hand: [{ id: 'p2-b2', color: 'blue', value: '2' }] }
+      ],
+      {
+        config: {
+          variant: 'custom',
+          deckType: 'classic',
+          allowStacking: false,
+          wildDraw4Rule: 'none',
+          mercyLimit: 0
+        },
+        topCard: { id: 'top-r5', color: 'red', value: '5' },
+        activeColor: 'red'
+      }
+    );
+    playCard(wd4NoneMid, 'p1', 'p1-w4');
+    chooseWildColor(wd4NoneMid, 'p1', 'green');
+    assert.equal(wd4NoneMid.status, 'PLAYING');
+    assert.equal(wd4NoneMid.players[1].hand.length, 5);
   });
 });

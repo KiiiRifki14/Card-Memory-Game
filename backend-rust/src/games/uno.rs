@@ -124,6 +124,11 @@ pub struct UnoConfig {
     pub enable_07_rules: bool,
     pub plus_card_scale: u16,
     pub point_target: u32,
+    pub draw_mode: String,
+    pub stacking_rule: String,
+    pub opening_card_rule: String,
+    pub uno_penalty: String,
+    pub max_stack_penalty: usize,
 }
 
 pub fn normalize_plus_card_scale(raw: u16) -> u16 {
@@ -156,6 +161,11 @@ impl Default for UnoConfig {
             enable_07_rules: false,
             plus_card_scale: 100,
             point_target: UNO_POINT_TARGET,
+            draw_mode: "single".to_string(),
+            stacking_rule: "hierarchy".to_string(),
+            opening_card_rule: "classic".to_string(),
+            uno_penalty: "strict".to_string(),
+            max_stack_penalty: UNO_MAX_STACK_PENALTY,
         }
     }
 }
@@ -190,127 +200,223 @@ impl UnoConfig {
             .get("variant")
             .and_then(|v| v.as_str())
             .is_some_and(|v| matches!(v, "classic" | "no_mercy" | "custom"));
+        let has_explicit_deck = src
+            .get("deckType")
+            .and_then(|v| v.as_str())
+            .is_some_and(|d| matches!(d, "classic" | "extreme" | "no_mercy"));
 
         if !has_explicit_variant {
             let dt = src.get("deckType").and_then(|v| v.as_str());
             let mercy_gt0 = src.get("mercyLimit").and_then(|v| v.as_u64()).unwrap_or(0) > 0;
             let e07 = src.get("enable07Rules").and_then(|v| v.as_bool()).unwrap_or(false);
             let stack_true = src.get("allowStacking").and_then(|v| v.as_bool()).unwrap_or(false);
-            if dt == Some("no_mercy") || mercy_gt0 || e07 {
+            let has_custom_rule = src.get("drawMode").and_then(|v| v.as_str()) == Some("until_playable")
+                || src.get("stackingRule").and_then(|v| v.as_str()) == Some("any")
+                || src.get("openingCardRule").is_some()
+                || src.get("unoPenalty").and_then(|v| v.as_str()) == Some("off")
+                || src.get("maxStackPenalty").is_some()
+                || src.get("pointTarget").is_some();
+            if dt == Some("no_mercy") || mercy_gt0 || e07 || has_custom_rule {
                 variant = "custom".to_string();
             } else if stack_true || dt == Some("extreme") {
                 variant = "custom".to_string();
             }
         }
 
-        let (deck_type, allow_stacking, wild_draw4_rule, mercy_limit, enable_07_rules) =
-            if variant == "no_mercy" {
-                let raw_m = src
-                    .get("mercyLimit")
-                    .and_then(|v| v.as_u64())
-                    .map(|v| v as usize);
-                let ml = match raw_m {
-                    Some(m) if m > 0 => m.clamp(UNO_MERCY_MIN, UNO_MERCY_MAX),
-                    _ => UNO_MERCY_DEFAULT,
-                };
-                (
-                    "no_mercy".to_string(),
-                    true,
-                    "none".to_string(),
-                    ml,
-                    true,
-                )
-            } else if variant == "custom" {
-                let dt = match src.get("deckType").and_then(|v| v.as_str()) {
-                    Some(d) if matches!(d, "classic" | "extreme" | "no_mercy") => d.to_string(),
-                    _ => {
-                        let st = src
-                            .get("allowStacking")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(self.allow_stacking);
-                        if st {
-                            "extreme".to_string()
-                        } else {
-                            self.deck_type.clone()
-                        }
-                    }
-                };
-                let stack = match src.get("allowStacking").and_then(|v| v.as_bool()) {
-                    Some(b) => b,
-                    None => {
-                        if dt == "extreme" {
-                            true
-                        } else {
-                            self.allow_stacking
-                        }
-                    }
-                };
-                let e07 = src
-                    .get("enable07Rules")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(self.enable_07_rules);
-                let ml = match src.get("mercyLimit") {
-                    Some(v) if v.is_null() => 0,
-                    Some(v) => {
-                        let n = v.as_u64().unwrap_or(0) as usize;
-                        if n == 0 {
-                            0
-                        } else {
-                            n.clamp(UNO_MERCY_MIN, UNO_MERCY_MAX)
-                        }
-                    }
-                    None => self.mercy_limit,
-                };
-                let wd4 = if dt == "no_mercy" {
-                    "none".to_string()
-                } else {
-                    match src.get("wildDraw4Rule").and_then(|v| v.as_str()) {
-                        Some("strict") => "strict".to_string(),
-                        Some("challenge") => "challenge".to_string(),
-                        _ => {
-                            if self.wild_draw4_rule == "strict" {
-                                "strict".to_string()
-                            } else {
-                                "challenge".to_string()
-                            }
-                        }
-                    }
-                };
-                (dt, stack, wd4, ml, e07)
-            } else {
-                let wd4 = match src.get("wildDraw4Rule").and_then(|v| v.as_str()) {
-                    Some("strict") => "strict".to_string(),
-                    Some("challenge") => "challenge".to_string(),
-                    _ => {
-                        if self.wild_draw4_rule == "strict" {
-                            "strict".to_string()
-                        } else {
-                            "challenge".to_string()
-                        }
-                    }
-                };
-                (
-                    "classic".to_string(),
-                    false,
-                    wd4,
-                    0usize,
-                    false,
-                )
+        let (
+            deck_type,
+            allow_stacking,
+            wild_draw4_rule,
+            mercy_limit,
+            enable_07_rules,
+            draw_mode,
+            stacking_rule,
+            opening_card_rule,
+            uno_penalty,
+            max_stack_penalty,
+        ) = if variant == "no_mercy" {
+            let raw_m = src
+                .get("mercyLimit")
+                .and_then(|v| v.as_u64())
+                .map(|v| v as usize);
+            let ml = match raw_m {
+                Some(m) if m > 0 => m.clamp(UNO_MERCY_MIN, UNO_MERCY_MAX),
+                _ => UNO_MERCY_DEFAULT,
             };
+            (
+                "no_mercy".to_string(),
+                true,
+                "none".to_string(),
+                ml,
+                true,
+                "single".to_string(),
+                "hierarchy".to_string(),
+                "number_only".to_string(),
+                "strict".to_string(),
+                0usize,
+            )
+        } else if variant == "custom" {
+            let dt = match src.get("deckType").and_then(|v| v.as_str()) {
+                Some(d) if matches!(d, "classic" | "extreme" | "no_mercy") => d.to_string(),
+                _ => {
+                    let legacy_stack_flip = !has_explicit_variant
+                        && self.variant == "classic"
+                        && src.get("allowStacking").and_then(|v| v.as_bool()) == Some(true);
+                    if legacy_stack_flip {
+                        "extreme".to_string()
+                    } else {
+                        self.deck_type.clone()
+                    }
+                }
+            };
+            let stack = match src.get("allowStacking").and_then(|v| v.as_bool()) {
+                Some(b) => b,
+                None => {
+                    if has_explicit_deck && (dt == "extreme" || dt == "no_mercy") {
+                        true
+                    } else {
+                        self.allow_stacking
+                    }
+                }
+            };
+            let e07 = src
+                .get("enable07Rules")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(self.enable_07_rules);
+            let ml = match src.get("mercyLimit") {
+                Some(v) if v.is_null() => 0,
+                Some(v) => {
+                    let n = v.as_u64().unwrap_or(0) as usize;
+                    if n == 0 {
+                        0
+                    } else {
+                        n.clamp(UNO_MERCY_MIN, UNO_MERCY_MAX)
+                    }
+                }
+                None => self.mercy_limit,
+            };
+            let wd4 = if dt == "no_mercy" {
+                "none".to_string()
+            } else {
+                match src.get("wildDraw4Rule").and_then(|v| v.as_str()) {
+                    Some("strict") => "strict".to_string(),
+                    Some("none") => "none".to_string(),
+                    Some("challenge") => "challenge".to_string(),
+                    _ => match self.wild_draw4_rule.as_str() {
+                        "strict" => "strict".to_string(),
+                        "none" if self.deck_type != "no_mercy" => "none".to_string(),
+                        _ => "challenge".to_string(),
+                    },
+                }
+            };
+            let dm = match src.get("drawMode").and_then(|v| v.as_str()) {
+                Some("until_playable") => "until_playable".to_string(),
+                Some("single") => "single".to_string(),
+                _ => self.draw_mode.clone(),
+            };
+            let sr = match src.get("stackingRule").and_then(|v| v.as_str()) {
+                Some("any") => "any".to_string(),
+                Some("hierarchy") => "hierarchy".to_string(),
+                _ => self.stacking_rule.clone(),
+            };
+            let ocr = match src.get("openingCardRule").and_then(|v| v.as_str()) {
+                Some("number_only") => "number_only".to_string(),
+                Some("classic") => "classic".to_string(),
+                _ => {
+                    if has_explicit_deck && dt == "no_mercy" {
+                        "number_only".to_string()
+                    } else if has_explicit_deck && dt != "no_mercy" && self.deck_type == "no_mercy" {
+                        "classic".to_string()
+                    } else {
+                        self.opening_card_rule.clone()
+                    }
+                }
+            };
+            let up = match src.get("unoPenalty").and_then(|v| v.as_str()) {
+                Some("off") => "off".to_string(),
+                Some("strict") => "strict".to_string(),
+                _ => self.uno_penalty.clone(),
+            };
+            let msp = match src.get("maxStackPenalty").and_then(|v| v.as_u64()) {
+                Some(v) if matches!(v, 0 | 25 | 50 | 100) => v as usize,
+                _ => {
+                    if self.mercy_limit == 0 && ml > 0 {
+                        0
+                    } else {
+                        self.max_stack_penalty
+                    }
+                }
+            };
+            (dt, stack, wd4, ml, e07, dm, sr, ocr, up, msp)
+        } else {
+            let wd4 = match src.get("wildDraw4Rule").and_then(|v| v.as_str()) {
+                Some("strict") => "strict".to_string(),
+                Some("challenge") => "challenge".to_string(),
+                _ => {
+                    if self.wild_draw4_rule == "strict" {
+                        "strict".to_string()
+                    } else {
+                        "challenge".to_string()
+                    }
+                }
+            };
+            (
+                "classic".to_string(),
+                false,
+                wd4,
+                0usize,
+                false,
+                "single".to_string(),
+                "hierarchy".to_string(),
+                "classic".to_string(),
+                "strict".to_string(),
+                UNO_MAX_STACK_PENALTY,
+            )
+        };
 
         let uses_1000 = variant == "no_mercy" || deck_type == "no_mercy" || mercy_limit > 0;
-        let point_target = if uses_1000 {
+        let point_target = if variant == "no_mercy" {
             UNO_NO_MERCY_POINT_TARGET
-        } else {
+        } else if variant == "classic" {
             UNO_POINT_TARGET
+        } else if let Some(pt) = src.get("pointTarget").and_then(|v| v.as_u64()) {
+            match pt {
+                250 | 500 | 1000 => pt as u32,
+                _ => self.point_target,
+            }
+        } else if has_explicit_variant && !has_explicit_deck && self.variant != "custom" {
+            if self.variant == "no_mercy" {
+                UNO_NO_MERCY_POINT_TARGET
+            } else {
+                UNO_POINT_TARGET
+            }
+        } else if has_explicit_deck || src.get("mercyLimit").is_some() {
+            if uses_1000 {
+                UNO_NO_MERCY_POINT_TARGET
+            } else if self.point_target == 250 {
+                250
+            } else {
+                UNO_POINT_TARGET
+            }
+        } else {
+            match self.point_target {
+                250 | 500 | 1000 => self.point_target,
+                _ => {
+                    if uses_1000 {
+                        UNO_NO_MERCY_POINT_TARGET
+                    } else {
+                        UNO_POINT_TARGET
+                    }
+                }
+            }
         };
         let requested_mode = src
             .get("gameMode")
             .and_then(|v| v.as_str())
             .unwrap_or(&self.game_mode);
-        let wants_points = matches!(requested_mode, "points500" | "points1000");
+        let wants_points = matches!(requested_mode, "points250" | "points500" | "points1000");
         let game_mode = if wants_points {
-            if uses_1000 {
+            if point_target >= 1000 {
                 "points1000".to_string()
             } else {
                 "points500".to_string()
@@ -340,6 +446,11 @@ impl UnoConfig {
         self.enable_07_rules = enable_07_rules;
         self.plus_card_scale = plus_card_scale;
         self.point_target = point_target;
+        self.draw_mode = draw_mode;
+        self.stacking_rule = stacking_rule;
+        self.opening_card_rule = opening_card_rule;
+        self.uno_penalty = uno_penalty;
+        self.max_stack_penalty = max_stack_penalty;
     }
 }
 
@@ -760,6 +871,20 @@ impl UnoEngine {
         out
     }
 
+    fn effective_stack_cap(&self) -> usize {
+        self.config.max_stack_penalty
+    }
+
+    fn apply_stack_cap_value(&self, current_pending: usize, addition: usize) -> usize {
+        let sum = current_pending + addition;
+        let cap = self.effective_stack_cap();
+        if cap > 0 {
+            sum.min(cap)
+        } else {
+            sum
+        }
+    }
+
     pub fn is_card_playable(&self, card: &UnoCard, hand: &[UnoCard]) -> bool {
         let Some(top) = self.discard_pile.last() else {
             return false;
@@ -768,7 +893,8 @@ impl UnoEngine {
             if !self.config.allow_stacking {
                 return false;
             }
-            if self.config.mercy_limit == 0 && self.pending_draw_count >= UNO_MAX_STACK_PENALTY {
+            let cap = self.effective_stack_cap();
+            if cap > 0 && self.pending_draw_count >= cap {
                 return false;
             }
             let min_amt = if self.last_stack_amount > 0 {
@@ -777,6 +903,9 @@ impl UnoEngine {
                 top.draw_amount()
             };
             let card_amt = card.draw_amount();
+            if self.config.stacking_rule == "any" {
+                return card_amt > 0 && min_amt > 0;
+            }
             return card_amt > 0 && min_amt > 0 && card_amt >= min_amt;
         }
         if card.color == "wild" {
@@ -792,6 +921,9 @@ impl UnoEngine {
     }
 
     fn add_uno_vulnerable(&mut self, pid: &str) {
+        if self.config.uno_penalty == "off" {
+            return;
+        }
         if !self.uno_vulnerable_ids.iter().any(|id| id == pid) {
             self.uno_vulnerable_ids.push(pid.to_string());
         }
@@ -1200,7 +1332,9 @@ impl UnoEngine {
 
         let first_active = self.next_player_index(self.dealer_index, 1, 1);
 
-        if self.config.deck_type == "no_mercy" {
+        if self.config.opening_card_rule == "number_only"
+            || (self.config.deck_type == "no_mercy" && self.config.opening_card_rule != "classic")
+        {
             let mut initial_discard = Vec::new();
             let mut opener = deck.pop();
             while let Some(c) = opener.take() {
@@ -1227,10 +1361,15 @@ impl UnoEngine {
             self.current_player_index = first_active;
             let fa_id = self.players[first_active].id.clone();
             let fa_name = self.players[first_active].name.clone();
+            let mode_suffix = if self.config.deck_type == "no_mercy" {
+                " No Mercy"
+            } else {
+                ""
+            };
             self.record_event(
                 "round_start",
                 Some(&fa_id),
-                format!("Ronde {} No Mercy dimulai! Kartu awal {opener_label}, giliran {fa_name}.", self.round_number),
+                format!("Ronde {}{mode_suffix} dimulai! Kartu awal {opener_label}, giliran {fa_name}.", self.round_number),
                 json!({}),
             );
             self.bump_version();
@@ -1508,7 +1647,6 @@ impl UnoEngine {
 
                 if other_playing >= 2 {
                     let plus_amt = card.draw_amount();
-                    let apply_cap = self.config.mercy_limit == 0;
                     if card.value == "wild_roulette" || card.value == "wild_gali" {
                         let victim_idx = self.next_player_index(p_idx, self.direction, 1);
                         let target_col = self
@@ -1572,9 +1710,8 @@ impl UnoEngine {
                             let v_idx = self.next_player_index(p_idx, self.direction, 1);
                             if self.config.allow_stacking {
                                 self.is_stacking_active = true;
-                                let sum = self.pending_draw_count + plus_amt;
                                 self.pending_draw_count =
-                                    if apply_cap { sum.min(UNO_MAX_STACK_PENALTY) } else { sum };
+                                    self.apply_stack_cap_value(self.pending_draw_count, plus_amt);
                                 self.last_stack_amount = plus_amt;
                                 self.challenge_eligible = false;
                                 self.current_player_index = v_idx;
@@ -1607,9 +1744,8 @@ impl UnoEngine {
                             let v_idx = self.next_player_index(p_idx, self.direction, 1);
                             if self.config.allow_stacking {
                                 self.is_stacking_active = true;
-                                let sum = self.pending_draw_count + plus_amt;
                                 self.pending_draw_count =
-                                    if apply_cap { sum.min(UNO_MAX_STACK_PENALTY) } else { sum };
+                                    self.apply_stack_cap_value(self.pending_draw_count, plus_amt);
                                 self.last_stack_amount = plus_amt;
                                 self.challenge_eligible = false;
                                 self.current_player_index = v_idx;
@@ -1656,10 +1792,8 @@ impl UnoEngine {
                     .position(|p| p.id == self.finish_order[0])
                     .unwrap_or(p_idx);
                 let plus_amt = card.draw_amount();
-                let apply_cap = self.config.mercy_limit == 0;
                 let extra = if self.is_stacking_active && plus_amt > 0 {
-                    let s = self.pending_draw_count + plus_amt;
-                    if apply_cap { s.min(UNO_MAX_STACK_PENALTY) } else { s }
+                    self.apply_stack_cap_value(self.pending_draw_count, plus_amt)
                 } else {
                     0
                 };
@@ -1668,10 +1802,8 @@ impl UnoEngine {
             }
 
             let plus_amt = card.draw_amount();
-            let apply_cap = self.config.mercy_limit == 0;
             let extra = if self.is_stacking_active && plus_amt > 0 {
-                let s = self.pending_draw_count + plus_amt;
-                if apply_cap { s.min(UNO_MAX_STACK_PENALTY) } else { s }
+                self.apply_stack_cap_value(self.pending_draw_count, plus_amt)
             } else {
                 0
             };
@@ -1812,13 +1944,10 @@ impl UnoEngine {
                 let v_idx = self.next_player_index(p_idx, self.direction, 1);
                 let v_id = self.players[v_idx].id.clone();
                 let v_name = self.players[v_idx].name.clone();
-                let apply_cap = self.config.mercy_limit == 0;
 
                 if self.config.allow_stacking {
                     self.is_stacking_active = true;
-                    let sum = self.pending_draw_count + amt;
-                    self.pending_draw_count =
-                        if apply_cap { sum.min(UNO_MAX_STACK_PENALTY) } else { sum };
+                    self.pending_draw_count = self.apply_stack_cap_value(self.pending_draw_count, amt);
                     self.last_stack_amount = amt;
                     self.challenge_eligible = false;
                     self.current_player_index = v_idx;
@@ -2128,7 +2257,6 @@ impl UnoEngine {
 
         if effect_card.as_ref().is_some_and(|c| c.value == "wild_reverse4") {
             let pc = self.playing_count();
-            let apply_cap = self.config.mercy_limit == 0;
             let v_idx = if pc == 2 {
                 p_idx
             } else {
@@ -2140,9 +2268,7 @@ impl UnoEngine {
 
             if self.config.allow_stacking {
                 self.is_stacking_active = true;
-                let sum = self.pending_draw_count + 4;
-                self.pending_draw_count =
-                    if apply_cap { sum.min(UNO_MAX_STACK_PENALTY) } else { sum };
+                self.pending_draw_count = self.apply_stack_cap_value(self.pending_draw_count, 4);
                 self.last_stack_amount = 4;
                 self.challenge_eligible = false;
                 self.status = "PLAYING".to_string();
@@ -2202,7 +2328,6 @@ impl UnoEngine {
             let v_idx = self.next_player_index(p_idx, self.direction, 1);
             let v_id = self.players[v_idx].id.clone();
             let v_name = self.players[v_idx].name.clone();
-            let apply_cap = self.config.mercy_limit == 0;
             let was_stacking_before = meta.as_ref().is_some_and(|m| m.was_stacking_before);
             let was_illegal = meta.as_ref().is_some_and(|m| m.was_illegal);
             let prev_col = meta.and_then(|m| m.previous_active_color);
@@ -2210,9 +2335,7 @@ impl UnoEngine {
             if self.config.allow_stacking {
                 let first_attack = !was_stacking_before;
                 self.is_stacking_active = true;
-                let sum = self.pending_draw_count + 4;
-                self.pending_draw_count =
-                    if apply_cap { sum.min(UNO_MAX_STACK_PENALTY) } else { sum };
+                self.pending_draw_count = self.apply_stack_cap_value(self.pending_draw_count, 4);
                 self.last_stack_amount = 4;
 
                 if first_attack && self.config.wild_draw4_rule == "challenge" {
@@ -2318,13 +2441,10 @@ impl UnoEngine {
             let v_idx = self.next_player_index(p_idx, self.direction, 1);
             let v_id = self.players[v_idx].id.clone();
             let v_name = self.players[v_idx].name.clone();
-            let apply_cap = self.config.mercy_limit == 0;
 
             if self.config.allow_stacking {
                 self.is_stacking_active = true;
-                let sum = self.pending_draw_count + amt;
-                self.pending_draw_count =
-                    if apply_cap { sum.min(UNO_MAX_STACK_PENALTY) } else { sum };
+                self.pending_draw_count = self.apply_stack_cap_value(self.pending_draw_count, amt);
                 self.last_stack_amount = amt;
                 self.challenge_eligible = false;
                 self.status = "PLAYING".to_string();
@@ -2553,6 +2673,81 @@ impl UnoEngine {
                 "Anda sudah mengambil 1 kartu pada giliran ini. Mainkan kartu yang tersedia.",
                 409,
             ));
+        }
+
+        if self.config.draw_mode == "until_playable" {
+            let mut dug_cards: Vec<UnoCard> = Vec::new();
+            let mut found_playable: Option<UnoCard> = None;
+            for _ in 0..50 {
+                let (step_cards, elim) = self.draw_cards_with_mercy(p_idx, 1);
+                if step_cards.is_empty() {
+                    break;
+                }
+                let card = step_cards[0].clone();
+                dug_cards.push(card.clone());
+                if elim {
+                    self.resolve_post_elimination(p_idx, None);
+                    return Ok(());
+                }
+                if self.is_card_playable(&card, &self.players[p_idx].hand) {
+                    found_playable = Some(card);
+                    break;
+                }
+            }
+            if dug_cards.is_empty() {
+                self.has_drawn_this_turn = false;
+                self.current_player_index = self.next_player_index(p_idx, self.direction, 1);
+                self.record_event(
+                    "deck_exhausted_pass",
+                    Some(player_id),
+                    format!("Tumpukan dek habis: giliran {p_name} lewat."),
+                    json!({}),
+                );
+                self.bump_version();
+                return Ok(());
+            }
+            let dug_len = dug_cards.len();
+            if let Some(playable_card) = found_playable {
+                self.has_drawn_this_turn = true;
+                self.status = "WAITING_DRAWN_ACTION".to_string();
+                self.drawn_card_id = Some(playable_card.id.clone());
+                let msg = if dug_len == 1 {
+                    format!("{p_name} mengambil 1 kartu yang bisa langsung dimainkan.")
+                } else {
+                    format!("{p_name} menggali {dug_len} kartu hingga mendapat kartu yang bisa dimainkan!")
+                };
+                self.record_event(
+                    "draw_playable",
+                    Some(player_id),
+                    msg,
+                    json!({ "drawnCardId": playable_card.id, "drawnCount": dug_len }),
+                );
+            } else {
+                let has_other_playable = self.players[p_idx]
+                    .hand
+                    .iter()
+                    .any(|c| self.is_card_playable(c, &self.players[p_idx].hand));
+                if has_other_playable {
+                    self.has_drawn_this_turn = true;
+                    self.record_event(
+                        "draw_keep_turn",
+                        Some(player_id),
+                        format!("{p_name} menggali {dug_len} kartu dan masih dapat memainkan kartu di tangan."),
+                        json!({ "drawnCount": dug_len }),
+                    );
+                } else {
+                    self.has_drawn_this_turn = false;
+                    self.current_player_index = self.next_player_index(p_idx, self.direction, 1);
+                    self.record_event(
+                        "draw_pass",
+                        Some(player_id),
+                        format!("{p_name} menggali {dug_len} kartu tanpa kartu cocok dan mengakhiri giliran."),
+                        json!({ "drawnCount": dug_len }),
+                    );
+                }
+            }
+            self.bump_version();
+            return Ok(());
         }
 
         let (drawn, elim) = self.draw_cards_with_mercy(p_idx, 1);
@@ -2831,10 +3026,11 @@ impl UnoEngine {
                         400,
                     ));
                 }
-                if self.config.mercy_limit == 0 && self.pending_draw_count >= UNO_MAX_STACK_PENALTY {
+                let stack_cap = self.effective_stack_cap();
+                if stack_cap > 0 && self.pending_draw_count >= stack_cap {
                     return Err(GameError::new(
                         "STACK_CAP_REACHED",
-                        format!("Tumpukan penalti sudah mencapai batas maksimal +{UNO_MAX_STACK_PENALTY}."),
+                        format!("Tumpukan penalti sudah mencapai batas maksimal +{stack_cap}."),
                         400,
                     ));
                 }
@@ -2843,15 +3039,24 @@ impl UnoEngine {
                 } else {
                     4
                 };
+                let is_any_stack = self.config.stacking_rule == "any";
+                let matches_stack = |c: &UnoCard| -> bool {
+                    let amt = c.draw_amount();
+                    if is_any_stack {
+                        amt > 0
+                    } else {
+                        amt >= min_req
+                    }
+                };
                 let stack_pos = match card_id {
                     Some(cid) => self.players[victim_idx]
                         .hand
                         .iter()
-                        .position(|c| c.id == cid && c.draw_amount() >= min_req),
+                        .position(|c| c.id == cid && matches_stack(c)),
                     None => self.players[victim_idx]
                         .hand
                         .iter()
-                        .position(|c| c.draw_amount() >= min_req),
+                        .position(matches_stack),
                 }
                 .ok_or_else(|| {
                     GameError::new(
@@ -2866,11 +3071,9 @@ impl UnoEngine {
                 self.discard_pile.push(stacked_card.clone());
                 self.pending_challenge = None;
                 self.challenge_eligible = false;
-                let apply_cap = self.config.mercy_limit == 0;
 
                 if self.players[victim_idx].hand.is_empty() {
-                    let sum = self.pending_draw_count + amt;
-                    let total_pen = if apply_cap { sum.min(UNO_MAX_STACK_PENALTY) } else { sum };
+                    let total_pen = self.apply_stack_cap_value(self.pending_draw_count, amt);
                     self.finish_round_win(victim_idx, Some(&stacked_card), total_pen);
                     return Ok(());
                 }
@@ -2884,9 +3087,7 @@ impl UnoEngine {
                     let next_name = self.players[next_idx].name.clone();
                     self.active_color = Some(stacked_card.color.clone());
                     self.is_stacking_active = true;
-                    let sum = self.pending_draw_count + amt;
-                    self.pending_draw_count =
-                        if apply_cap { sum.min(UNO_MAX_STACK_PENALTY) } else { sum };
+                    self.pending_draw_count = self.apply_stack_cap_value(self.pending_draw_count, amt);
                     self.last_stack_amount = amt;
                     self.status = "PLAYING".to_string();
                     self.current_player_index = next_idx;
@@ -3380,14 +3581,18 @@ impl UnoEngine {
                 } else {
                     4
                 };
+                let stack_cap = self.effective_stack_cap();
+                let is_any_stack = self.config.stacking_rule == "any";
                 if self.config.allow_stacking
-                    && (self.config.mercy_limit > 0
-                        || self.pending_draw_count < UNO_MAX_STACK_PENALTY)
+                    && (stack_cap == 0 || self.pending_draw_count < stack_cap)
                 {
                     let mut stackable: Vec<(usize, String)> = self.players[bot_idx]
                         .hand
                         .iter()
-                        .filter(|c| c.draw_amount() >= min_req)
+                        .filter(|c| {
+                            let amt = c.draw_amount();
+                            if is_any_stack { amt > 0 } else { amt >= min_req }
+                        })
                         .map(|c| (c.draw_amount(), c.id.clone()))
                         .collect();
                     stackable.sort_by_key(|(amt, _)| *amt);
@@ -4247,7 +4452,7 @@ impl GameEngine for UnoEngine {
             "pendingChallenge": pending_challenge,
             "drawPileCount": self.draw_pile.len(),
             "deckCount": self.deck_count,
-            "maxStackPenalty": if self.config.mercy_limit > 0 { 0 } else { UNO_MAX_STACK_PENALTY },
+            "maxStackPenalty": self.effective_stack_cap(),
             "discardPileCount": self.discard_pile.len(),
             "topCard": top_card,
             "recentDiscards": recent_discards,
@@ -4528,5 +4733,93 @@ mod tests {
         assert_eq!(count_plus(80), (166, 34));
         assert_eq!(count_plus(50), (154, 22));
         assert_eq!(count_plus(25), (143, 11));
+    }
+
+    #[test]
+    fn preserves_no_mercy_deck_and_stacking_across_custom_partial_patches() {
+        let mut cfg = UnoConfig::default();
+        cfg.apply_patch(&json!({ "variant": "custom", "deckType": "no_mercy" }));
+        assert_eq!(cfg.variant, "custom");
+        assert_eq!(cfg.deck_type, "no_mercy");
+        assert!(cfg.allow_stacking);
+        assert_eq!(cfg.opening_card_rule, "number_only");
+
+        // Partial patches must never flip deck_type back to "extreme"
+        cfg.apply_patch(&json!({ "mercyLimit": 50 }));
+        assert_eq!(cfg.deck_type, "no_mercy");
+        assert_eq!(cfg.mercy_limit, 50);
+
+        cfg.apply_patch(&json!({ "initialHandSize": 15 }));
+        cfg.apply_patch(&json!({ "plusCardScale": 80 }));
+        cfg.apply_patch(&json!({ "turnSeconds": 60 }));
+        cfg.apply_patch(&json!({ "enable07Rules": true }));
+        assert_eq!(cfg.deck_type, "no_mercy");
+        assert_eq!(cfg.initial_hand_size, 15);
+        assert_eq!(cfg.plus_card_scale, 80);
+        assert_eq!(cfg.turn_seconds, 60);
+        assert!(cfg.enable_07_rules);
+
+        // Disabling stacking on extreme deck must stay false across later patches
+        cfg.apply_patch(&json!({ "variant": "custom", "deckType": "extreme" }));
+        assert_eq!(cfg.deck_type, "extreme");
+        assert!(cfg.allow_stacking);
+        cfg.apply_patch(&json!({ "allowStacking": false }));
+        assert!(!cfg.allow_stacking);
+        cfg.apply_patch(&json!({ "turnSeconds": 30 }));
+        assert_eq!(cfg.deck_type, "extreme");
+        assert!(!cfg.allow_stacking);
+    }
+
+    #[test]
+    fn enforces_custom_draw_until_playable_any_stack_uno_penalty_and_cap() {
+        let (mut eng, _) = make_engine(
+            vec![
+                ("p1", vec![UnoCard::new("p1-g1", "green", "1"), UnoCard::new("p1-y2", "yellow", "2")]),
+                ("p2", vec![UnoCard::new("p2-b4", "blue", "4"), UnoCard::new("p2-g9", "green", "9")]),
+            ],
+            json!({
+                "variant": "custom",
+                "deckType": "classic",
+                "drawMode": "until_playable",
+                "unoPenalty": "off",
+                "allowStacking": true,
+                "stackingRule": "any",
+                "maxStackPenalty": 25
+            }),
+        );
+        eng.draw_pile = vec![
+            UnoCard::new("d-hit", "red", "7"),
+            UnoCard::new("d-miss2", "green", "9"),
+            UnoCard::new("d-miss1", "blue", "4"),
+        ];
+        eng.draw_one_card("p1").unwrap();
+        assert_eq!(eng.status, "WAITING_DRAWN_ACTION");
+        assert_eq!(eng.players[0].hand.len(), 5);
+        assert_eq!(eng.drawn_card_id.as_deref(), Some("d-hit"));
+
+        // unoPenalty = off leaves vulnerable list empty when playing down to 1 card
+        eng.play_drawn_card("p1", false).unwrap();
+        eng.players[1].hand = vec![UnoCard::new("p2-g7", "green", "7"), UnoCard::new("p2-y8", "yellow", "8")];
+        eng.active_color = Some("green".to_string());
+        eng.play_card("p2", "p2-g7", false).unwrap();
+        assert!(eng.uno_vulnerable_ids.is_empty());
+
+        // stackingRule = any allows +2 on +10, capped at 25
+        let (mut st, _) = make_engine(
+            vec![
+                ("p1", vec![UnoCard::new("w10", "wild", "wild10"), UnoCard::new("r1", "red", "1")]),
+                ("p2", vec![UnoCard::new("r-d2", "red", "draw2"), UnoCard::new("b3", "blue", "3")]),
+                ("p3", vec![UnoCard::new("w25", "wild", "wild25"), UnoCard::new("g2", "green", "2")]),
+            ],
+            json!({ "variant": "custom", "allowStacking": true, "stackingRule": "any", "maxStackPenalty": 25 }),
+        );
+        st.play_card("p1", "w10", false).unwrap();
+        st.choose_wild_color("p1", "red", false).unwrap();
+        st.play_card("p2", "r-d2", false).unwrap();
+        assert_eq!(st.pending_draw_count, 12);
+        st.play_card("p3", "w25", false).unwrap();
+        st.choose_wild_color("p3", "green", false).unwrap();
+        assert_eq!(st.pending_draw_count, 25);
+        assert!(!st.is_card_playable(&UnoCard::new("x-d2", "green", "draw2"), &[]));
     }
 }

@@ -576,6 +576,12 @@ export class UnoRoomManager {
     mercyLimit,
     enable07Rules,
     plusCardScale,
+    pointTarget,
+    drawMode,
+    stackingRule,
+    openingCardRule,
+    unoPenalty,
+    maxStackPenalty,
     fillWithBots = false,
     visibility = 'public'
   } = {}) {
@@ -615,7 +621,13 @@ export class UnoRoomManager {
         turnSeconds,
         mercyLimit,
         enable07Rules,
-        plusCardScale
+        plusCardScale,
+        pointTarget,
+        drawMode,
+        stackingRule,
+        openingCardRule,
+        unoPenalty,
+        maxStackPenalty
       })
     });
 
@@ -837,6 +849,12 @@ export class UnoRoomManager {
     mercyLimit,
     enable07Rules,
     plusCardScale,
+    pointTarget,
+    drawMode,
+    stackingRule,
+    openingCardRule,
+    unoPenalty,
+    maxStackPenalty,
     fillWithBots,
     visibility
   } = {}) {
@@ -879,19 +897,31 @@ export class UnoRoomManager {
 
     const prevCfg = room.state.config;
     const nextVariant = variant !== undefined ? variant : prevCfg.variant;
+    const nextDeck = deckType !== undefined ? deckType : prevCfg.deckType;
+    const deckChanged = nextDeck !== prevCfg.deckType;
+    const nextMercy = mercyLimit !== undefined ? mercyLimit : prevCfg.mercyLimit;
+    const mercyActivated = Number(prevCfg.mercyLimit) === 0 && Number(nextMercy) > 0;
 
     room.state.config = normalizeUnoConfig({
       variant: nextVariant,
-      deckType: deckType !== undefined ? deckType : prevCfg.deckType,
+      deckType: nextDeck,
       gameMode: gameMode !== undefined ? gameMode : prevCfg.gameMode,
       wildDraw4Rule: wildDraw4Rule !== undefined ? wildDraw4Rule : prevCfg.wildDraw4Rule,
       allowStacking: allowStacking !== undefined ? allowStacking : prevCfg.allowStacking,
       initialHandSize: initialHandSize !== undefined ? initialHandSize : prevCfg.initialHandSize,
       finishMode: resolvedFinishMode,
       turnSeconds: turnSeconds !== undefined ? turnSeconds : prevCfg.turnSeconds,
-      mercyLimit: mercyLimit !== undefined ? mercyLimit : prevCfg.mercyLimit,
+      mercyLimit: nextMercy,
       enable07Rules: enable07Rules !== undefined ? enable07Rules : prevCfg.enable07Rules,
-      plusCardScale: plusCardScale !== undefined ? plusCardScale : prevCfg.plusCardScale
+      plusCardScale: plusCardScale !== undefined ? plusCardScale : prevCfg.plusCardScale,
+      pointTarget: pointTarget !== undefined ? pointTarget : deckChanged ? undefined : prevCfg.pointTarget,
+      drawMode: drawMode !== undefined ? drawMode : prevCfg.drawMode,
+      stackingRule: stackingRule !== undefined ? stackingRule : prevCfg.stackingRule,
+      openingCardRule:
+        openingCardRule !== undefined ? openingCardRule : deckChanged ? undefined : prevCfg.openingCardRule,
+      unoPenalty: unoPenalty !== undefined ? unoPenalty : prevCfg.unoPenalty,
+      maxStackPenalty:
+        maxStackPenalty !== undefined ? maxStackPenalty : mercyActivated ? undefined : prevCfg.maxStackPenalty
     });
 
     room.state.stateVersion += 1;

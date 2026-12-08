@@ -226,6 +226,12 @@ export class UnoOnlineClient {
     mercyLimit = 0,
     enable07Rules = false,
     plusCardScale = 100,
+    pointTarget,
+    drawMode,
+    stackingRule,
+    openingCardRule,
+    unoPenalty,
+    maxStackPenalty,
     fillWithBots = false,
     visibility = 'public'
   }) {
@@ -251,6 +257,12 @@ export class UnoOnlineClient {
             mercyLimit,
             enable07Rules,
             plusCardScale,
+            pointTarget,
+            drawMode,
+            stackingRule,
+            openingCardRule,
+            unoPenalty,
+            maxStackPenalty,
             fillWithBots
           }
         },
@@ -277,6 +289,12 @@ export class UnoOnlineClient {
         mercyLimit,
         enable07Rules,
         plusCardScale,
+        pointTarget,
+        drawMode,
+        stackingRule,
+        openingCardRule,
+        unoPenalty,
+        maxStackPenalty,
         fillWithBots,
         visibility
       }
@@ -501,6 +519,12 @@ export class UnoOnlineClient {
     mercyLimit,
     enable07Rules,
     plusCardScale,
+    pointTarget,
+    drawMode,
+    stackingRule,
+    openingCardRule,
+    unoPenalty,
+    maxStackPenalty,
     fillWithBots,
     visibility
   }) {
@@ -522,6 +546,12 @@ export class UnoOnlineClient {
             mercyLimit,
             enable07Rules,
             plusCardScale,
+            pointTarget,
+            drawMode,
+            stackingRule,
+            openingCardRule,
+            unoPenalty,
+            maxStackPenalty,
             fillWithBots
           }
         },
@@ -546,6 +576,12 @@ export class UnoOnlineClient {
         mercyLimit,
         enable07Rules,
         plusCardScale,
+        pointTarget,
+        drawMode,
+        stackingRule,
+        openingCardRule,
+        unoPenalty,
+        maxStackPenalty,
         fillWithBots,
         visibility
       }

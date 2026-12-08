@@ -214,7 +214,20 @@ export class CanvasBoard {
     const height = Math.floor(parent.clientHeight || parent.getBoundingClientRect().height);
     if (width < 10 || height < 10) return;
 
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.floor(width * dpr);
+    const targetH = Math.floor(height * dpr);
+    if (
+      this.width === width &&
+      this.height === height &&
+      this.dpr === dpr &&
+      this.canvas.width === targetW &&
+      this.canvas.height === targetH
+    ) {
+      return;
+    }
+
+    this.dpr = dpr;
     if (this.width !== width || this.height !== height) {
       this._spriteCache.clear();
       this._bgLayer = null;
@@ -222,13 +235,17 @@ export class CanvasBoard {
     this.width = width;
     this.height = height;
 
-    this.canvas.width = Math.floor(width * this.dpr);
-    this.canvas.height = Math.floor(height * this.dpr);
+    if (this.canvas.width !== targetW) this.canvas.width = targetW;
+    if (this.canvas.height !== targetH) this.canvas.height = targetH;
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
 
     this._computeLayout();
     this._dirty = true;
+    if (!this.paused && this.cards.length > 0) {
+      this._dirty = false;
+      this._render(performance.now());
+    }
   }
 
   _computeLayout() {
@@ -651,7 +668,6 @@ export class CanvasBoard {
       }
 
       if (vis.shakeMs > 0 || vis.matchPulseMs > 0 || vis.flipBounceMs > 0) animating = true;
-      if (card.hinted && !this.reducedMotion) animating = true;
 
       if (vis.shakeMs > 0) {
         vis.shakeMs = Math.max(0, vis.shakeMs - dtMs);
@@ -872,8 +888,7 @@ export class CanvasBoard {
         customBorder = this.mode === 'solo' ? '#E6B44C' : ownerPalette.accent;
       } else if (card.hinted) {
         customFill = '#FBF5E4';
-        const hintPulse = this.reducedMotion ? 1 : (Math.sin(nowMs / 170) + 1) / 2;
-        customBorder = hintPulse > 0.5 ? '#E8B84B' : '#B07A20';
+        customBorder = '#E8B84B';
       } else if (vis.shakeMs > 0) {
         customBorder = PALETTE.mismatchRim;
       }

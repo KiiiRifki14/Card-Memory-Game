@@ -38,11 +38,44 @@ export const UNO_MAX_INITIAL_HAND = 20;
 export const UNO_DEFAULT_INITIAL_HAND = 7;
 export const UNO_DEFAULT_TURN_SECONDS = 20;
 export const UNO_PLUS_SCALES = Object.freeze([100, 80, 50, 25]);
+export const UNO_DRAW_MODES = Object.freeze(['single', 'until_playable']);
+export const UNO_STACKING_RULES = Object.freeze(['hierarchy', 'any']);
+export const UNO_OPENING_RULES = Object.freeze(['classic', 'number_only']);
+export const UNO_PENALTY_RULES = Object.freeze(['strict', 'off']);
+export const UNO_STACK_CAPS = Object.freeze([0, 25, 50, 100]);
+export const UNO_POINT_TARGETS = Object.freeze([250, 500, 1000]);
 
 export function normalizePlusCardScale(rawVal) {
   const num = Number(rawVal);
   if (num === 80 || num === 50 || num === 25) return num;
   return 100;
+}
+
+export function normalizeStackCap(rawVal, fallback = UNO_MAX_STACK_PENALTY) {
+  if (rawVal === undefined || rawVal === null || rawVal === '') return fallback;
+  const num = Number(rawVal);
+  if (num === 0 || num === 25 || num === 50 || num === 100) return num;
+  return fallback;
+}
+
+export function normalizePointTarget(rawVal, fallback = UNO_POINT_TARGET) {
+  if (rawVal === undefined || rawVal === null || rawVal === '') return fallback;
+  const num = Number(rawVal);
+  if (num === 250 || num === 500 || num === 1000) return num;
+  return fallback;
+}
+
+export function getEffectiveStackCap(config) {
+  if (config && config.maxStackPenalty !== undefined && config.maxStackPenalty !== null) {
+    return normalizeStackCap(config.maxStackPenalty, UNO_MAX_STACK_PENALTY);
+  }
+  return config?.mercyLimit > 0 ? 0 : UNO_MAX_STACK_PENALTY;
+}
+
+function applyStackCapValue(config, currentPending, addition) {
+  const sum = (currentPending || 0) + addition;
+  const cap = getEffectiveStackCap(config);
+  return cap > 0 ? Math.min(cap, sum) : sum;
 }
 
 function scalePlusCount(baseCount, plusCardScale = 100) {
@@ -92,7 +125,12 @@ export const UNO_CONFIG_DEFAULTS = Object.freeze({
   mercyLimit: 0, // 0 (mati) atau 15..100 kartu
   enable07Rules: false,
   plusCardScale: 100, // 100 (Normal), 80 (-20%), 50 (-50%), 25 (-75%)
-  pointTarget: UNO_POINT_TARGET
+  pointTarget: UNO_POINT_TARGET,
+  drawMode: 'single', // 'single' | 'until_playable'
+  stackingRule: 'hierarchy', // 'hierarchy' | 'any'
+  openingCardRule: 'classic', // 'classic' | 'number_only'
+  unoPenalty: 'strict', // 'strict' | 'off'
+  maxStackPenalty: UNO_MAX_STACK_PENALTY // 0 (Tanpa Batas) | 25 | 50 | 100
 });
 
 export class UnoRuleError extends Error {
@@ -142,6 +180,11 @@ export function normalizeUnoConfig(rawConfig = {}) {
   let wildDraw4Rule;
   let mercyLimit;
   let enable07Rules;
+  let drawMode;
+  let stackingRule;
+  let openingCardRule;
+  let unoPenalty;
+  let maxStackPenalty;
 
   if (variant === 'no_mercy') {
     deckType = 'no_mercy';
@@ -152,17 +195,46 @@ export function normalizeUnoConfig(rawConfig = {}) {
         ? UNO_MERCY_DEFAULT
         : clampMercyLimit(src.mercyLimit, UNO_MERCY_DEFAULT);
     enable07Rules = true;
+    drawMode = 'single';
+    stackingRule = 'hierarchy';
+    openingCardRule = 'number_only';
+    unoPenalty = 'strict';
+    maxStackPenalty = 0;
   } else if (variant === 'custom') {
     deckType = UNO_DECK_TYPES.includes(src.deckType)
       ? src.deckType
-      : src.allowStacking
+      : !hasExplicitVariant && src.allowStacking
         ? 'extreme'
         : 'classic';
-    allowStacking = deckType === 'extreme' && src.allowStacking === undefined ? true : Boolean(src.allowStacking);
+    allowStacking =
+      src.allowStacking !== undefined
+        ? Boolean(src.allowStacking)
+        : deckType === 'extreme' || deckType === 'no_mercy';
     enable07Rules = Boolean(src.enable07Rules);
     const rawMercy = src.mercyLimit === undefined || src.mercyLimit === null ? 0 : Number(src.mercyLimit);
     mercyLimit = !Number.isFinite(rawMercy) || rawMercy <= 0 ? 0 : clampMercyLimit(rawMercy, UNO_MERCY_DEFAULT);
-    wildDraw4Rule = deckType === 'no_mercy' ? 'none' : src.wildDraw4Rule === 'strict' ? 'strict' : 'challenge';
+    wildDraw4Rule =
+      deckType === 'no_mercy'
+        ? 'none'
+        : src.wildDraw4Rule === 'strict' || src.wildDraw4Rule === 'none'
+          ? src.wildDraw4Rule
+          : 'challenge';
+    drawMode = src.drawMode === 'until_playable' ? 'until_playable' : 'single';
+    stackingRule = src.stackingRule === 'any' ? 'any' : 'hierarchy';
+    openingCardRule =
+      src.openingCardRule === 'number_only'
+        ? 'number_only'
+        : src.openingCardRule === 'classic'
+          ? 'classic'
+          : deckType === 'no_mercy'
+            ? 'number_only'
+            : 'classic';
+    unoPenalty = src.unoPenalty === 'off' ? 'off' : 'strict';
+    const fallbackCap = mercyLimit > 0 ? 0 : UNO_MAX_STACK_PENALTY;
+    maxStackPenalty =
+      src.maxStackPenalty !== undefined && src.maxStackPenalty !== null
+        ? normalizeStackCap(src.maxStackPenalty, fallbackCap)
+        : fallbackCap;
   } else {
     variant = 'classic';
     deckType = 'classic';
@@ -170,13 +242,23 @@ export function normalizeUnoConfig(rawConfig = {}) {
     wildDraw4Rule = src.wildDraw4Rule === 'strict' ? 'strict' : 'challenge';
     mercyLimit = 0;
     enable07Rules = false;
+    drawMode = 'single';
+    stackingRule = 'hierarchy';
+    openingCardRule = 'classic';
+    unoPenalty = 'strict';
+    maxStackPenalty = UNO_MAX_STACK_PENALTY;
   }
 
   const plusCardScale = variant === 'custom' ? normalizePlusCardScale(src.plusCardScale) : 100;
   const uses1000Target = variant === 'no_mercy' || deckType === 'no_mercy' || mercyLimit > 0;
-  const pointTarget = uses1000Target ? UNO_NO_MERCY_POINT_TARGET : UNO_POINT_TARGET;
-  const wantsPointsMode = src.gameMode === 'points500' || src.gameMode === 'points1000';
-  const gameMode = wantsPointsMode ? (uses1000Target ? 'points1000' : 'points500') : 'quick';
+  const defaultTarget = uses1000Target ? UNO_NO_MERCY_POINT_TARGET : UNO_POINT_TARGET;
+  const pointTarget =
+    variant === 'custom' && src.pointTarget !== undefined && src.pointTarget !== null
+      ? normalizePointTarget(src.pointTarget, defaultTarget)
+      : defaultTarget;
+  const wantsPointsMode =
+    src.gameMode === 'points250' || src.gameMode === 'points500' || src.gameMode === 'points1000';
+  const gameMode = wantsPointsMode ? (pointTarget >= 1000 ? 'points1000' : 'points500') : 'quick';
 
   return {
     variant,
@@ -190,7 +272,12 @@ export function normalizeUnoConfig(rawConfig = {}) {
     mercyLimit,
     enable07Rules,
     plusCardScale,
-    pointTarget
+    pointTarget,
+    drawMode,
+    stackingRule,
+    openingCardRule,
+    unoPenalty,
+    maxStackPenalty
   };
 }
 
@@ -397,10 +484,12 @@ export function getDrawCardAmount(card) {
   }
 }
 
-export function canStackCard(card, topCard, minAmount = 0) {
+export function canStackCard(card, topCard, minAmount = 0, stackingRule = 'hierarchy') {
   const cardAmt = getDrawCardAmount(card);
   const topAmt = minAmount > 0 ? minAmount : getDrawCardAmount(topCard);
-  return cardAmt > 0 && topAmt > 0 && cardAmt >= topAmt;
+  if (cardAmt <= 0 || topAmt <= 0) return false;
+  if (stackingRule === 'any') return true;
+  return cardAmt >= topAmt;
 }
 
 export function getTopDiscardCard(state) {
@@ -415,8 +504,9 @@ export function isCardPlayable(card, hand, state) {
 
   if (state.isStackingActive) {
     if (!state.config?.allowStacking) return false;
-    if (!state.config?.mercyLimit && (state.pendingDrawCount || 0) >= UNO_MAX_STACK_PENALTY) return false;
-    return canStackCard(card, topCard, state.lastStackAmount || 0);
+    const stackCap = getEffectiveStackCap(state.config);
+    if (stackCap > 0 && (state.pendingDrawCount || 0) >= stackCap) return false;
+    return canStackCard(card, topCard, state.lastStackAmount || 0, state.config?.stackingRule || 'hierarchy');
   }
 
   if (card.color === 'wild') {
@@ -508,6 +598,7 @@ function syncVulnerableLegacyField(state) {
 
 function addUnoVulnerable(state, playerId) {
   if (!playerId) return;
+  if (state?.config?.unoPenalty === 'off') return;
   const list = ensureVulnerableList(state);
   if (!list.includes(playerId)) list.push(playerId);
   syncVulnerableLegacyField(state);
@@ -1012,8 +1103,8 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
 
   const firstActive = getNextPlayerIndex(state.players, state.dealerIndex, 1, 1);
 
-  if (deckType === 'no_mercy') {
-    // No Mercy Spec Bagian 3: Flip cards into discardPile until a Number Card appears (0/7 are normal numbers!)
+  if (state.config?.openingCardRule === 'number_only' || (deckType === 'no_mercy' && state.config?.openingCardRule !== 'classic')) {
+    // Flip cards into discardPile until a colored Number Card appears (0/7 are normal numbers!)
     const initialDiscard = [];
     let opener = deck.pop();
     while (opener && (!UNO_NUMBER_VALUES.includes(opener.value) || opener.color === 'wild')) {
@@ -1027,11 +1118,12 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
     state.status = 'PLAYING';
     state.activeColor = opener && UNO_COLORS.includes(opener.color) ? opener.color : 'red';
     state.currentPlayerIndex = firstActive;
+    const modeLabel = deckType === 'no_mercy' ? ' No Mercy' : '';
     recordEvent(
       state,
       'round_start',
       state.players[firstActive].id,
-      `Ronde ${state.roundNumber} No Mercy dimulai! Kartu awal ${formatCardLabel(opener)}, giliran ${state.players[firstActive].name}.`
+      `Ronde ${state.roundNumber}${modeLabel} dimulai! Kartu awal ${formatCardLabel(opener)}, giliran ${state.players[firstActive].name}.`
     );
     bumpVersion(state);
     return state;
@@ -1246,7 +1338,6 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       if (otherPlayingCount >= 2) {
         // Round continues until only 1 loser remains!
         const plusAmt = getDrawCardAmount(card);
-        const applyStackCap = !state.config.mercyLimit;
 
         if (card.value === 'wild_roulette' || card.value === 'wild_gali') {
           const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
@@ -1300,9 +1391,7 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
             const victim = state.players[victimIdx];
             if (state.config.allowStacking) {
               state.isStackingActive = true;
-              state.pendingDrawCount = applyStackCap
-                ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
-                : state.pendingDrawCount + plusAmt;
+              state.pendingDrawCount = applyStackCapValue(state.config, state.pendingDrawCount, plusAmt);
               state.lastStackAmount = plusAmt;
               state.challengeEligible = false;
               state.currentPlayerIndex = victimIdx;
@@ -1330,9 +1419,7 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
             const victim = state.players[victimIdx];
             if (state.config.allowStacking) {
               state.isStackingActive = true;
-              state.pendingDrawCount = applyStackCap
-                ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
-                : state.pendingDrawCount + plusAmt;
+              state.pendingDrawCount = applyStackCapValue(state.config, state.pendingDrawCount, plusAmt);
               state.lastStackAmount = plusAmt;
               state.challengeEligible = false;
               state.currentPlayerIndex = victimIdx;
@@ -1373,12 +1460,9 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       }
       const firstWinnerIdx = state.players.findIndex((p) => p.id === state.finishOrder[0]);
       const plusAmt = getDrawCardAmount(card);
-      const applyStackCap = !state.config.mercyLimit;
       const extraPenalty =
         state.isStackingActive && plusAmt > 0
-          ? applyStackCap
-            ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
-            : state.pendingDrawCount + plusAmt
+          ? applyStackCapValue(state.config, state.pendingDrawCount, plusAmt)
           : 0;
       return finishRoundWin(
         state,
@@ -1390,12 +1474,9 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
     }
 
     const plusAmt = getDrawCardAmount(card);
-    const applyStackCap = !state.config.mercyLimit;
     const extraPenalty =
       state.isStackingActive && plusAmt > 0
-        ? applyStackCap
-          ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + plusAmt)
-          : state.pendingDrawCount + plusAmt
+        ? applyStackCapValue(state.config, state.pendingDrawCount, plusAmt)
         : 0;
     return finishRoundWin(state, pIdx, card, { extraPenaltyBeforeScore: extraPenalty }, rng);
   }
@@ -1521,13 +1602,10 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
     const amt = getDrawCardAmount(card);
     const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const victim = state.players[victimIdx];
-    const applyStackCap = !state.config.mercyLimit;
 
     if (state.config.allowStacking) {
       state.isStackingActive = true;
-      state.pendingDrawCount = applyStackCap
-        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt)
-        : state.pendingDrawCount + amt;
+      state.pendingDrawCount = applyStackCapValue(state.config, state.pendingDrawCount, amt);
       state.lastStackAmount = amt;
       state.challengeEligible = false;
       state.currentPlayerIndex = victimIdx;
@@ -1755,7 +1833,6 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
 
   if (effectCard && effectCard.value === 'wild_reverse4') {
     const playingCount = getPlayingPlayerCount(state.players);
-    const applyStackCap = !state.config.mercyLimit;
     let victimIdx;
     if (playingCount === 2) {
       // Spec 5.8: At A = 2, Reverse acts as Skip so actor becomes victim (can stack back!)
@@ -1768,9 +1845,7 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
 
     if (state.config.allowStacking) {
       state.isStackingActive = true;
-      state.pendingDrawCount = applyStackCap
-        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 4)
-        : state.pendingDrawCount + 4;
+      state.pendingDrawCount = applyStackCapValue(state.config, state.pendingDrawCount, 4);
       state.lastStackAmount = 4;
       state.challengeEligible = false;
       state.status = 'PLAYING';
@@ -1809,14 +1884,11 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
   if (effectCard && effectCard.value === 'wild4') {
     const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const victim = state.players[victimIdx];
-    const applyStackCap = !state.config.mercyLimit;
 
     if (state.config.allowStacking) {
       const isFirstPenaltyAttack = !meta.wasStackingBefore;
       state.isStackingActive = true;
-      state.pendingDrawCount = applyStackCap
-        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + 4)
-        : state.pendingDrawCount + 4;
+      state.pendingDrawCount = applyStackCapValue(state.config, state.pendingDrawCount, 4);
       state.lastStackAmount = 4;
 
       if (isFirstPenaltyAttack && state.config.wildDraw4Rule === 'challenge') {
@@ -1900,13 +1972,10 @@ export function chooseWildColor(state, playerId, color, rng = Math.random, { def
     const amt = getDrawCardAmount(effectCard);
     const victimIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const victim = state.players[victimIdx];
-    const applyStackCap = !state.config.mercyLimit;
 
     if (state.config.allowStacking) {
       state.isStackingActive = true;
-      state.pendingDrawCount = applyStackCap
-        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt)
-        : state.pendingDrawCount + amt;
+      state.pendingDrawCount = applyStackCapValue(state.config, state.pendingDrawCount, amt);
       state.lastStackAmount = amt;
       state.challengeEligible = false;
       state.status = 'PLAYING';
@@ -2092,6 +2161,71 @@ export function drawOneCard(state, playerId, rng = Math.random) {
       409,
       'ALREADY_DRAWN'
     );
+  }
+
+  if (state.config?.drawMode === 'until_playable') {
+    const dugCards = [];
+    let foundPlayable = null;
+    for (let step = 0; step < 50; step += 1) {
+      const stepRes = drawCardsWithMercy(state, player, 1, rng);
+      if (stepRes.drawnCards.length === 0) {
+        break;
+      }
+      const drawn = stepRes.drawnCards[0];
+      dugCards.push(drawn);
+      if (stepRes.eliminated) {
+        return resolvePostElimination(state, pIdx, rng);
+      }
+      if (isCardPlayable(drawn, player.hand, state)) {
+        foundPlayable = drawn;
+        break;
+      }
+    }
+    if (dugCards.length === 0) {
+      state.hasDrawnThisTurn = false;
+      state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+      recordEvent(state, 'deck_exhausted_pass', player.id, `Tumpukan dek habis: giliran ${player.name} lewat.`);
+      bumpVersion(state);
+      return state;
+    }
+    if (foundPlayable) {
+      state.hasDrawnThisTurn = true;
+      state.status = 'WAITING_DRAWN_ACTION';
+      state.drawnCardId = foundPlayable.id;
+      recordEvent(
+        state,
+        'draw_playable',
+        player.id,
+        dugCards.length === 1
+          ? `${player.name} mengambil 1 kartu yang bisa langsung dimainkan.`
+          : `${player.name} menggali ${dugCards.length} kartu hingga mendapat kartu yang bisa dimainkan!`,
+        { drawnCardId: foundPlayable.id, drawnCount: dugCards.length }
+      );
+    } else {
+      const remainingPlayable = player.hand.filter((c) => isCardPlayable(c, player.hand, state));
+      if (remainingPlayable.length > 0) {
+        state.hasDrawnThisTurn = true;
+        recordEvent(
+          state,
+          'draw_keep_turn',
+          player.id,
+          `${player.name} menggali ${dugCards.length} kartu dan masih dapat memainkan kartu di tangan.`,
+          { drawnCount: dugCards.length }
+        );
+      } else {
+        state.hasDrawnThisTurn = false;
+        state.currentPlayerIndex = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+        recordEvent(
+          state,
+          'draw_pass',
+          player.id,
+          `${player.name} menggali ${dugCards.length} kartu tanpa kartu cocok dan mengakhiri giliran.`,
+          { drawnCount: dugCards.length }
+        );
+      }
+    }
+    bumpVersion(state);
+    return state;
   }
 
   const { drawnCards, eliminated } = drawCardsWithMercy(state, player, 1, rng);
@@ -2288,14 +2422,17 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
     if (!state.config.allowStacking) {
       throw new UnoRuleError('Aturan Tumpuk (+2 s/d +25) sedang tidak aktif.', 400, 'STACKING_DISABLED');
     }
-    if (!state.config.mercyLimit && (state.pendingDrawCount || 0) >= UNO_MAX_STACK_PENALTY) {
-      throw new UnoRuleError(`Tumpukan penalti sudah mencapai batas maksimal +${UNO_MAX_STACK_PENALTY}.`, 400, 'STACK_CAP_REACHED');
+    const stackCap = getEffectiveStackCap(state.config);
+    if (stackCap > 0 && (state.pendingDrawCount || 0) >= stackCap) {
+      throw new UnoRuleError(`Tumpukan penalti sudah mencapai batas maksimal +${stackCap}.`, 400, 'STACK_CAP_REACHED');
     }
 
     const minReq = state.lastStackAmount || 4;
+    const isAnyStack = state.config.stackingRule === 'any';
+    const matchesStack = (c) => (isAnyStack ? getDrawCardAmount(c) > 0 : getDrawCardAmount(c) >= minReq);
     const stackIndex = cardId
-      ? victim.hand.findIndex((c) => c.id === cardId && getDrawCardAmount(c) >= minReq)
-      : victim.hand.findIndex((c) => getDrawCardAmount(c) >= minReq);
+      ? victim.hand.findIndex((c) => c.id === cardId && matchesStack(c))
+      : victim.hand.findIndex((c) => matchesStack(c));
     if (stackIndex === -1) {
       throw new UnoRuleError('Anda tidak memiliki kartu penalti yang cukup besar untuk menumpuk.', 400, 'NO_STACK_CARD');
     }
@@ -2306,13 +2443,9 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
     state.pendingChallenge = null;
     state.challengeEligible = false;
 
-    const applyStackCap = !state.config.mercyLimit;
-
     // Last-card win check BEFORE choosing color
     if (victim.hand.length === 0) {
-      const totalPenalty = applyStackCap
-        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt)
-        : state.pendingDrawCount + amt;
+      const totalPenalty = applyStackCapValue(state.config, state.pendingDrawCount, amt);
       return finishRoundWin(state, victimIdx, stackedCard, { extraPenaltyBeforeScore: totalPenalty }, rng);
     }
 
@@ -2324,9 +2457,7 @@ export function respondToWild4(state, playerId, action, { cardId = null } = {}, 
       const nextIdx = getNextPlayerIndex(state.players, victimIdx, state.direction, 1);
       state.activeColor = stackedCard.color;
       state.isStackingActive = true;
-      state.pendingDrawCount = applyStackCap
-        ? Math.min(UNO_MAX_STACK_PENALTY, state.pendingDrawCount + amt)
-        : state.pendingDrawCount + amt;
+      state.pendingDrawCount = applyStackCapValue(state.config, state.pendingDrawCount, amt);
       state.lastStackAmount = amt;
       state.status = 'PLAYING';
       state.currentPlayerIndex = nextIdx;
@@ -2732,9 +2863,11 @@ export function decideBotAction(state, botId, rng = Math.random) {
 
   if (state.status === 'CHALLENGE_WD4') {
     const minReq = state.lastStackAmount || 4;
-    if (state.config.allowStacking && (state.config.mercyLimit > 0 || (state.pendingDrawCount || 0) < UNO_MAX_STACK_PENALTY)) {
+    const stackCap = getEffectiveStackCap(state.config);
+    const isAnyStack = state.config.stackingRule === 'any';
+    if (state.config.allowStacking && (stackCap === 0 || (state.pendingDrawCount || 0) < stackCap)) {
       const stackable = hand
-        .filter((c) => getDrawCardAmount(c) >= minReq)
+        .filter((c) => (isAnyStack ? getDrawCardAmount(c) > 0 : getDrawCardAmount(c) >= minReq))
         .sort((a, b) => getDrawCardAmount(a) - getDrawCardAmount(b));
       if (stackable.length > 0) {
         return { type: 'challengeResponse', action: 'stack', cardId: stackable[0].id };
@@ -2896,7 +3029,7 @@ export function sanitizeViewerState(state, viewerId = null) {
       : null,
     drawPileCount: state.drawPile.length,
     deckCount: state.deckCount || (state.config?.allowStacking ? 2 : 1),
-    maxStackPenalty: state.config?.mercyLimit ? 0 : UNO_MAX_STACK_PENALTY,
+    maxStackPenalty: getEffectiveStackCap(state.config),
     discardPileCount: state.discardPile.length,
     topCard: topCard ? { id: topCard.id, color: topCard.color, value: topCard.value } : null,
     recentDiscards,

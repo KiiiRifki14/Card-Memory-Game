@@ -49,6 +49,12 @@ export async function handleUnoRoutes({
       mercyLimit: body.mercyLimit,
       enable07Rules: body.enable07Rules,
       plusCardScale: body.plusCardScale,
+      pointTarget: body.pointTarget,
+      drawMode: body.drawMode,
+      stackingRule: body.stackingRule,
+      openingCardRule: body.openingCardRule,
+      unoPenalty: body.unoPenalty,
+      maxStackPenalty: body.maxStackPenalty,
       fillWithBots: body.fillWithBots,
       visibility: body.visibility
     });
@@ -215,6 +221,12 @@ export async function handleUnoRoutes({
       mercyLimit: body.mercyLimit,
       enable07Rules: body.enable07Rules,
       plusCardScale: body.plusCardScale,
+      pointTarget: body.pointTarget,
+      drawMode: body.drawMode,
+      stackingRule: body.stackingRule,
+      openingCardRule: body.openingCardRule,
+      unoPenalty: body.unoPenalty,
+      maxStackPenalty: body.maxStackPenalty,
       fillWithBots: body.fillWithBots,
       visibility: body.visibility
     });
