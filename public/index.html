@@ -1690,27 +1690,9 @@
                     <input type="tel" id="trn-claim-account" inputmode="numeric" pattern="[0-9]*" maxlength="24" placeholder="Contoh: 081234567890" required />
                   </div>
                   <div class="field">
-                    <label for="trn-claim-holder">Nama Pemilik Akun (Sesuai Pendaftaran / Wali)</label>
+                    <label for="trn-claim-holder">Nama Pemilik Akun / Rekening</label>
                     <input type="text" id="trn-claim-holder" maxlength="60" placeholder="Nama lengkap penerima..." required />
                   </div>
-                </div>
-                <label class="trn-checkbox-row" for="trn-claim-guardian-check">
-                  <input type="checkbox" id="trn-claim-guardian-check" />
-                  <span>Usia di bawah 18 tahun (gunakan rekening Orang Tua / Wali)</span>
-                </label>
-                <div id="trn-claim-guardian-wrap" class="trn-form-grid" hidden>
-                  <div class="field">
-                    <label for="trn-claim-guardian-name">Nama Lengkap Orang Tua / Wali</label>
-                    <input type="text" id="trn-claim-guardian-name" maxlength="60" placeholder="Nama lengkap wali..." />
-                  </div>
-                  <div class="field">
-                    <label for="trn-claim-guardian-rel">Hubungan dengan Peserta</label>
-                    <input type="text" id="trn-claim-guardian-rel" maxlength="32" placeholder="Contoh: Ayah / Ibu / Kakak" />
-                  </div>
-                  <label class="trn-checkbox-row" for="trn-claim-guardian-consent">
-                    <input type="checkbox" id="trn-claim-guardian-consent" />
-                    <span>Orang tua/wali menyetujui penerimaan hadiah ini.</span>
-                  </label>
                 </div>
                 <button type="submit" id="trn-claim-submit-btn" class="btn btn-forest">
                   Kirim Data Pencairan Terenkripsi

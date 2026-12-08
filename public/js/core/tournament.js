@@ -367,11 +367,6 @@ export function initTournamentModule(bridge) {
     claimProvider: document.getElementById('trn-claim-provider'),
     claimAccount: document.getElementById('trn-claim-account'),
     claimHolder: document.getElementById('trn-claim-holder'),
-    claimGuardianCheck: document.getElementById('trn-claim-guardian-check'),
-    claimGuardianWrap: document.getElementById('trn-claim-guardian-wrap'),
-    claimGuardianName: document.getElementById('trn-claim-guardian-name'),
-    claimGuardianRel: document.getElementById('trn-claim-guardian-rel'),
-    claimGuardianConsent: document.getElementById('trn-claim-guardian-consent'),
     claimSubmitBtn: document.getElementById('trn-claim-submit-btn'),
 
     adminPayoutBox: document.getElementById('trn-admin-payout-box'),
@@ -2849,12 +2844,6 @@ export function initTournamentModule(bridge) {
       }
     });
 
-    els.claimGuardianCheck?.addEventListener('change', () => {
-      if (els.claimGuardianWrap) {
-        els.claimGuardianWrap.hidden = !els.claimGuardianCheck.checked;
-      }
-    });
-
     els.resendClaimBtn?.addEventListener('click', async () => {
       if (!state.currentCode || !els.resendClaimBtn) return;
       const saved = getSavedEntry(state.currentCode);
@@ -2911,11 +2900,7 @@ export function initTournamentModule(bridge) {
               methodType: els.claimMethod?.value || 'ewallet',
               providerName: cleanProvider,
               accountNumber: cleanAccount,
-              accountName: cleanHolder,
-              isGuardianAccount: Boolean(els.claimGuardianCheck?.checked),
-              guardianName: els.claimGuardianName?.value || '',
-              guardianRelation: els.claimGuardianRel?.value || '',
-              guardianConsent: Boolean(els.claimGuardianConsent?.checked)
+              accountName: cleanHolder
             }
           }
         );
