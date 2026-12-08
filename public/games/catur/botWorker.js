@@ -1,10 +1,10 @@
-import { chooseChessBotMove } from './bot.js';
+import { chooseChessBotMove } from './bot.js?v=41';
 
 self.onmessage = (event) => {
   const { requestId, state, difficulty, timeBudgetMs } = event.data || {};
   try {
     const result = chooseChessBotMove(state, difficulty || 'MEDIUM', {
-      timeBudgetMs: timeBudgetMs || 1400
+      timeBudgetMs
     });
     self.postMessage({ requestId, ok: true, result });
   } catch (err) {

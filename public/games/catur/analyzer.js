@@ -1,5 +1,5 @@
 import { applyMove, createInitialState } from './domain.js?v=38';
-import { evaluateBoard } from './bot.js';
+import { evaluateBoard } from './bot.js?v=41';
 
 const PIECE_NAME_ID = {
   p: 'Pion',

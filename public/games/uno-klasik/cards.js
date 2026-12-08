@@ -1,4 +1,4 @@
-import { UNO_COLOR_LABELS } from './engine.js?v=38';
+import { UNO_COLOR_LABELS } from './engine.js?v=39';
 
 export const UNO_CARD_PALETTE = Object.freeze({
   red: { fill: '#C8362B', dark: '#8F2118', ink: '#FFF9EC', name: 'Merah' },

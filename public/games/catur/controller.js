@@ -9,8 +9,8 @@ import {
   settleClock,
   undoMove
 } from './domain.js?v=38';
-import { chooseChessBotMove } from './bot.js';
-import { analyzeChessMatch } from './analyzer.js?v=1';
+import { chooseChessBotMove } from './bot.js?v=41';
+import { analyzeChessMatch } from './analyzer.js?v=3';
 import { ChessCanvasBoard } from './canvasBoard.js?v=41';
 import { CaturOnlineClient } from './onlineClient.js?v=51';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=2';
@@ -1004,7 +1004,7 @@ export function initCaturModule(ctx) {
     if (typeof Worker !== 'undefined') {
       try {
         if (!localState.botWorker) {
-          localState.botWorker = new Worker(new URL('./botWorker.js', import.meta.url), { type: 'module' });
+          localState.botWorker = new Worker(new URL('./botWorker.js?v=41', import.meta.url), { type: 'module' });
         }
         const reqId = Date.now();
         const onMsg = (ev) => {
@@ -1017,12 +1017,18 @@ export function initCaturModule(ctx) {
             finishBot(fallback?.move);
           }
         };
+        const budgetByDiff = {
+          EASY: 350,
+          MEDIUM: 650,
+          HARD: 1100,
+          MASTER: 1800
+        };
         localState.botWorker.addEventListener('message', onMsg);
         localState.botWorker.postMessage({
           requestId: reqId,
           state: gameSnapshot,
           difficulty: localState.config.botDifficulty,
-          timeBudgetMs: 1300
+          timeBudgetMs: budgetByDiff[localState.config.botDifficulty] || 1100
         });
         return;
       } catch {

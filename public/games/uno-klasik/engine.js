@@ -2835,17 +2835,23 @@ export function decideBotAction(state, botId, rng = Math.random) {
   const bIdx = ensurePlayerIndex(state, botId);
   const bot = state.players[bIdx];
   const hand = bot.hand || [];
+  const nextIdxGlobal = getNextPlayerIndex(state.players, bIdx, state.direction, 1);
+  const nextPlayerGlobal = state.players[nextIdxGlobal];
+  const nextDangerGlobal = Boolean(nextPlayerGlobal && nextPlayerGlobal.hand.length <= 2);
 
   if (state.status === 'CHOOSING_COLOR') {
-    const counts = { red: 0, yellow: 0, green: 0, blue: 0 };
+    const scores = { red: 0, yellow: 0, green: 0, blue: 0 };
     for (const c of hand) {
-      if (counts[c.color] !== undefined) counts[c.color] += 1;
+      if (scores[c.color] !== undefined) {
+        const w = UNO_NUMBER_VALUES.includes(c.value) ? 10 + Number(c.value) * 0.25 : 14;
+        scores[c.color] += w;
+      }
     }
     let bestColor = UNO_COLORS[Math.floor(Math.max(0, Math.min(0.999, rng())) * UNO_COLORS.length)];
     let bestScore = -1;
     for (const color of UNO_COLORS) {
-      if (counts[color] > bestScore) {
-        bestScore = counts[color];
+      if (scores[color] > bestScore) {
+        bestScore = scores[color];
         bestColor = color;
       }
     }
@@ -2855,7 +2861,11 @@ export function decideBotAction(state, botId, rng = Math.random) {
   if (state.status === 'WAITING_DRAWN_ACTION') {
     const drawnCard = hand.find((c) => c.id === state.drawnCardId);
     if (!drawnCard) return { type: 'keep' };
-    if (drawnCard.color === 'wild' && hand.length > 4) {
+    const isAttackWild =
+      drawnCard.color === 'wild' &&
+      (getDrawCardAmount(drawnCard) >= 4 || drawnCard.value === 'wild_roulette' || drawnCard.value === 'wild_gali');
+    // Don't hold back an attack Wild if next player is about to win!
+    if (drawnCard.color === 'wild' && hand.length > 4 && !(nextDangerGlobal && isAttackWild)) {
       return { type: 'keep' };
     }
     return { type: 'playDrawn' };
@@ -2877,6 +2887,12 @@ export function decideBotAction(state, botId, rng = Math.random) {
       state.config.wildDraw4Rule === 'challenge' &&
       (!state.config.allowStacking || state.challengeEligible);
     if (canChallenge) {
+      const mercyLimit = Number(state.config?.mercyLimit || 0);
+      const pendingAmt = state.isStackingActive ? state.pendingDrawCount || 4 : 4;
+      if (mercyLimit > 0 && hand.length + pendingAmt >= mercyLimit) {
+        // Accepting would cause Mercy elimination — always challenge for survival!
+        return { type: 'challengeResponse', action: 'challenge' };
+      }
       const offender = state.players.find((p) => p.id === state.pendingChallenge?.offenderId);
       const challengeProb = offender && offender.hand.length >= 5 ? 0.45 : 0.35;
       if (rng() < challengeProb) {
@@ -2907,9 +2923,13 @@ export function decideBotAction(state, botId, rng = Math.random) {
   }
 
   const playingCount = getPlayingPlayerCount(state.players);
-  const nextIdx = getNextPlayerIndex(state.players, bIdx, state.direction, 1);
-  const nextPlayer = state.players[nextIdx];
-  const nextPlayerDanger = Boolean(nextPlayer && nextPlayer.hand.length <= 2);
+  const nextIdx = nextIdxGlobal;
+  const nextPlayer = nextPlayerGlobal;
+  const prevIdx = getNextPlayerIndex(state.players, bIdx, state.direction, -1);
+  const prevPlayer = state.players[prevIdx];
+  const nextPlayerDanger = nextDangerGlobal;
+  const enable07 = Boolean(state.config?.enable07Rules) && hand.length > 1;
+  const remainingAfterPlay = hand.length - 1;
 
   // Filter out wild_reverse4 in 2P unless no other option (since it rebounds to self!)
   const safePlayable =
@@ -2920,20 +2940,46 @@ export function decideBotAction(state, botId, rng = Math.random) {
   const colored = safePlayable.filter((c) => c.color !== 'wild');
   let chosen;
 
-  if (nextPlayerDanger) {
-    const offensiveOrder = ['draw4', 'draw2', 'skip_everyone', 'skip', 'reverse'];
-    for (const val of offensiveOrder) {
-      const hit = colored.find((c) => c.value === val);
-      if (hit) {
-        chosen = hit;
-        break;
-      }
+  const score07Bonus = (card) => {
+    if (!enable07) return 0;
+    if (card.value === '7' && nextPlayer) {
+      const diff = remainingAfterPlay - nextPlayer.hand.length;
+      if (diff >= 2) return 95 + diff * 12; // Steal a much smaller hand!
+      if (diff <= -2) return -130; // Never sabotage a small hand by swapping for a huge one!
+      if (remainingAfterPlay <= 2 && diff < 0) return -110;
     }
-    if (!chosen) {
-      const attackWilds = safePlayable
-        .filter((c) => c.value === 'wild_gali' || c.value === 'wild_roulette' || getDrawCardAmount(c) >= 4)
-        .sort((a, b) => getDrawCardAmount(b) - getDrawCardAmount(a));
-      chosen = attackWilds[0] || colored[0] || safePlayable[0];
+    if (card.value === '0' && prevPlayer) {
+      const diff = remainingAfterPlay - prevPlayer.hand.length;
+      if (diff >= 2) return 85 + diff * 10; // Receive a much smaller hand!
+      if (diff <= -2) return -120; // Don't give away a small hand!
+      if (remainingAfterPlay <= 2 && diff < 0) return -105;
+    }
+    return 0;
+  };
+
+  if (nextPlayerDanger) {
+    // If 7-Swap steals a 1-2 card hand while bot holds >= 4 cards, grab it!
+    const stealSeven =
+      enable07 && remainingAfterPlay >= 3
+        ? colored.find((c) => c.value === '7' && nextPlayer && nextPlayer.hand.length <= 2)
+        : null;
+    if (stealSeven) {
+      chosen = stealSeven;
+    } else {
+      const offensiveOrder = ['draw4', 'draw2', 'skip_everyone', 'skip', 'reverse'];
+      for (const val of offensiveOrder) {
+        const hit = colored.find((c) => c.value === val);
+        if (hit) {
+          chosen = hit;
+          break;
+        }
+      }
+      if (!chosen) {
+        const attackWilds = safePlayable
+          .filter((c) => c.value === 'wild_gali' || c.value === 'wild_roulette' || getDrawCardAmount(c) >= 4)
+          .sort((a, b) => getDrawCardAmount(b) - getDrawCardAmount(a));
+        chosen = attackWilds[0] || colored[0] || safePlayable[0];
+      }
     }
   } else if (colored.length > 0) {
     const colorCounts = { red: 0, yellow: 0, green: 0, blue: 0 };
@@ -2941,8 +2987,12 @@ export function decideBotAction(state, botId, rng = Math.random) {
       if (colorCounts[c.color] !== undefined) colorCounts[c.color] += 1;
     }
     colored.sort((a, b) => {
-      const bonusA = a.value === 'discard_all' ? colorCounts[a.color] * 8 : a.value === 'skip_everyone' ? 22 : 0;
-      const bonusB = b.value === 'discard_all' ? colorCounts[b.color] * 8 : b.value === 'skip_everyone' ? 22 : 0;
+      const bonusA =
+        (a.value === 'discard_all' ? colorCounts[a.color] * 8 : a.value === 'skip_everyone' ? 22 : 0) +
+        score07Bonus(a);
+      const bonusB =
+        (b.value === 'discard_all' ? colorCounts[b.color] * 8 : b.value === 'skip_everyone' ? 22 : 0) +
+        score07Bonus(b);
       const scoreA = (UNO_NUMBER_VALUES.includes(a.value) ? Number(a.value) : 15) + (colorCounts[a.color] || 0) * 3 + bonusA;
       const scoreB = (UNO_NUMBER_VALUES.includes(b.value) ? Number(b.value) : 15) + (colorCounts[b.color] || 0) * 3 + bonusB;
       return scoreB - scoreA;

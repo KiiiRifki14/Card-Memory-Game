@@ -3,7 +3,7 @@ import {
   createInitialState,
   resolveTurn
 } from './domain.js?v=37';
-import { chooseLudoBotToken } from './bot.js';
+import { chooseLudoBotToken } from './bot.js?v=39';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
 import { LudoOnlineClient } from './onlineClient.js?v=51';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=2';
