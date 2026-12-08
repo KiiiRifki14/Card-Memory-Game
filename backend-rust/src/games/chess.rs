@@ -5,7 +5,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::games::{EngineStepResult, GameEngine, GameError, RoomPlayerMeta};
+use crate::games::{EngineStepResult, GameEngine, GameError, GameOutcome, RoomPlayerMeta};
 use crate::protocol::{ClientMessage, GameId};
 
 const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -218,8 +218,11 @@ fn resolve_preset(id: &str) -> (&'static str, bool, u64, u64) {
         "3+0" => ("3+0", true, 180_000, 0),
         "3+2" => ("3+2", true, 180_000, 2_000),
         "5+0" => ("5+0", true, 300_000, 0),
+        "5+3" => ("5+3", true, 300_000, 3_000),
         "10+0" => ("10+0", true, 600_000, 0),
+        "10+5" => ("10+5", true, 600_000, 5_000),
         "15+10" => ("15+10", true, 900_000, 10_000),
+        "armageddon" => ("armageddon", true, 300_000, 0),
         _ => ("off", false, 0, 0),
     }
 }
@@ -272,6 +275,9 @@ pub struct CaturEngine {
     series_draws: u32,
     scored_match_id: Option<String>,
     seen_actions: HashSet<String>,
+    tournament_mode: bool,
+    is_armageddon: bool,
+    clocks_paused: bool,
 }
 
 impl CaturEngine {
@@ -286,21 +292,40 @@ impl CaturEngine {
             series_draws: 0,
             scored_match_id: None,
             seen_actions: HashSet::new(),
+            tournament_mode: false,
+            is_armageddon: false,
+            clocks_paused: false,
         };
         engine.update_config(config, 2)?;
         Ok(engine)
     }
 
     fn record_outcome_if_needed(&mut self) {
+        let is_armageddon = self.is_armageddon;
+        let scored_already = {
+            let Some(ms) = self.match_state.as_mut() else {
+                return;
+            };
+            if ms.status == "PLAYING" {
+                return;
+            }
+            if self.scored_match_id.as_deref() == Some(ms.match_id.as_str()) {
+                true
+            } else {
+                if is_armageddon && ms.winner.is_none() {
+                    // Section 7.1: In Armageddon, any draw counts as a win for Black!
+                    ms.winner = Some(PieceColor::B);
+                    ms.result_reason = Some("ARMAGEDDON_DRAW_BLACK_WIN".to_string());
+                }
+                false
+            }
+        };
+        if scored_already {
+            return;
+        }
         let Some(ms) = &self.match_state else {
             return;
         };
-        if ms.status == "PLAYING" {
-            return;
-        }
-        if self.scored_match_id.as_deref() == Some(ms.match_id.as_str()) {
-            return;
-        }
         self.scored_match_id = Some(ms.match_id.clone());
         if let Some(win_color) = ms.winner {
             if let Some((pid, _)) = ms.player_colors.iter().find(|&(_, &c)| c == win_color) {
@@ -1013,7 +1038,13 @@ impl CaturEngine {
         ms.clocks.active_since_epoch_ms = None;
     }
 
-    fn execute_move(ms: &mut MatchState, mv: &CandidateMove, legal_before: &[CandidateMove], now_inst: Instant) {
+    fn execute_move(
+        ms: &mut MatchState,
+        mv: &CandidateMove,
+        legal_before: &[CandidateMove],
+        now_inst: Instant,
+        tournament_mode: bool,
+    ) {
         let next_board = Self::simulate_move(&ms.board, mv);
         if mv.piece == PieceType::K {
             if mv.color == PieceColor::W {
@@ -1146,6 +1177,25 @@ impl CaturEngine {
             ms.winner = None;
             ms.ended_at_ms = Some(now_epoch_ms());
             ms.clocks.active_color = None;
+        } else if tournament_mode && rep_count >= 3 {
+            ms.status = "DRAW_THREEFOLD_CLAIM".to_string();
+            ms.result_reason = Some("THREEFOLD_REPETITION".to_string());
+            ms.winner = None;
+            ms.ended_at_ms = Some(now_epoch_ms());
+            ms.clocks.active_color = None;
+        } else if tournament_mode && ms.half_move_clock >= 100 {
+            ms.status = "DRAW_FIFTY_MOVE_CLAIM".to_string();
+            ms.result_reason = Some("FIFTY_MOVE_RULE".to_string());
+            ms.winner = None;
+            ms.ended_at_ms = Some(now_epoch_ms());
+            ms.clocks.active_color = None;
+        }
+    }
+
+    fn apply_armageddon_if_draw(is_armageddon: bool, ms: &mut MatchState) {
+        if ms.status != "PLAYING" && is_armageddon && ms.winner.is_none() {
+            ms.winner = Some(PieceColor::B);
+            ms.result_reason = Some("ARMAGEDDON_DRAW_BLACK_WIN".to_string());
         }
     }
 
@@ -1375,6 +1425,8 @@ impl GameEngine for CaturEngine {
                 return Ok(EngineStepResult::changed());
             }
             ClientMessage::ChessAction { action } => {
+                let is_armageddon = self.is_armageddon;
+                let tournament_mode = self.tournament_mode;
                 let Some(ms) = self.match_state.as_mut() else {
                     return Err(GameError::new("INVALID_PHASE", "Pertandingan belum dimulai.", 409));
                 };
@@ -1405,6 +1457,7 @@ impl GameEngine for CaturEngine {
                 let now_inst = Instant::now();
                 if let Some(timed_out) = Self::settle_clock(ms, now_inst) {
                     Self::apply_timeout(ms, timed_out);
+                    Self::apply_armageddon_if_draw(is_armageddon, ms);
                     ms.revision += 1;
                     self.phase = "finished".to_string();
                     self.record_outcome_if_needed();
@@ -1419,6 +1472,13 @@ impl GameEngine for CaturEngine {
                         ms.ended_at_ms = Some(now_epoch_ms());
                         ms.clocks.active_color = None;
                         self.phase = "finished".to_string();
+                    }
+                    "OFFER_DRAW" | "ACCEPT_DRAW" | "DECLINE_DRAW" if self.tournament_mode => {
+                        return Err(GameError::new(
+                            "DRAW_OFFER_DISABLED",
+                            "Tawar remis tidak tersedia pada pertandingan turnamen.",
+                            403,
+                        ));
                     }
                     "OFFER_DRAW" => {
                         if ms.draw_offer_by == Some(actor_color) {
@@ -1484,8 +1544,9 @@ impl GameEngine for CaturEngine {
                             }
                             .clone();
 
-                            Self::execute_move(ms, &chosen, &legal, now_inst);
+                            Self::execute_move(ms, &chosen, &legal, now_inst, tournament_mode);
                             if ms.status != "PLAYING" {
+                                Self::apply_armageddon_if_draw(is_armageddon, ms);
                                 self.phase = "finished".to_string();
                             }
                         }
@@ -1545,11 +1606,19 @@ impl GameEngine for CaturEngine {
     }
 
     fn on_timer(&mut self, _players: &mut Vec<RoomPlayerMeta>) -> EngineStepResult {
+        if self.clocks_paused {
+            return EngineStepResult::unchanged();
+        }
         let mut timed_out_hit = false;
+        let is_armageddon = self.is_armageddon;
         if let Some(ms) = self.match_state.as_mut() {
             if ms.status == "PLAYING" && ms.clocks.enabled {
                 if let Some(timed_out) = Self::settle_clock(ms, Instant::now()) {
                     Self::apply_timeout(ms, timed_out);
+                    if is_armageddon && ms.winner.is_none() {
+                        ms.winner = Some(PieceColor::B);
+                        ms.result_reason = Some("ARMAGEDDON_DRAW_BLACK_WIN".to_string());
+                    }
                     ms.revision += 1;
                     self.phase = "finished".to_string();
                     timed_out_hit = true;
@@ -1575,6 +1644,108 @@ impl GameEngine for CaturEngine {
             PieceColor::B => ms.clocks.black_remaining_ms,
         };
         Some(since + Duration::from_millis(rem.saturating_add(25)))
+    }
+
+    fn set_clocks_paused(&mut self, paused: bool) {
+        self.clocks_paused = paused;
+        let Some(ms) = self.match_state.as_mut() else {
+            return;
+        };
+        if !ms.clocks.enabled || ms.status != "PLAYING" {
+            return;
+        }
+        if paused {
+            let _ = Self::settle_clock(ms, Instant::now());
+            ms.clocks.active_since_instant = None;
+            ms.clocks.active_since_epoch_ms = None;
+        } else {
+            ms.clocks.active_since_instant = Some(Instant::now());
+            ms.clocks.active_since_epoch_ms = Some(now_epoch_ms());
+        }
+    }
+
+    fn set_tournament_mode(&mut self, enabled: bool) {
+        self.tournament_mode = enabled;
+    }
+
+    fn start_tournament_game(
+        &mut self,
+        players: &mut Vec<RoomPlayerMeta>,
+        config: &Value,
+    ) -> Result<EngineStepResult, GameError> {
+        if players.len() != 2 {
+            return Err(GameError::new("CONFIG_INVALID", "Catur membutuhkan tepat 2 pemain.", 400));
+        }
+        self.tournament_mode = true;
+        self.is_armageddon = config.get("isArmageddon").and_then(|v| v.as_bool()).unwrap_or(false)
+            || config.get("timePreset").and_then(|v| v.as_str()) == Some("armageddon");
+        self.update_config(config, 2)?;
+        for p in players.iter_mut() {
+            p.surrendered = false;
+        }
+
+        let swap_colors = config.get("swapColors").and_then(|v| v.as_bool()).unwrap_or(false);
+        if let Some(white_id) = config.get("forcedWhitePlayerId").and_then(|v| v.as_str()) {
+            let p0_white = players[0].id == white_id;
+            self.player_colors.insert(players[0].id.clone(), if p0_white { PieceColor::W } else { PieceColor::B });
+            self.player_colors.insert(players[1].id.clone(), if p0_white { PieceColor::B } else { PieceColor::W });
+            self.spawn_match(players, false);
+        } else {
+            self.spawn_match(players, swap_colors && !self.player_colors.is_empty());
+        }
+
+        if self.is_armageddon {
+            if let Some(ms) = self.match_state.as_mut() {
+                ms.clocks.enabled = true;
+                ms.clocks.increment_ms = 0;
+                ms.clocks.white_remaining_ms = 300_000;
+                ms.clocks.black_remaining_ms = 240_000;
+            }
+        }
+        if self.clocks_paused {
+            self.set_clocks_paused(true);
+        }
+        Ok(EngineStepResult::changed())
+    }
+
+    fn game_outcome(&self, players: &[RoomPlayerMeta]) -> Option<GameOutcome> {
+        let ms = self.match_state.as_ref()?;
+        if ms.status == "PLAYING" {
+            return None;
+        }
+        let winner_id = ms.winner.and_then(|wc| {
+            ms.player_colors
+                .iter()
+                .find(|&(_, &c)| c == wc)
+                .map(|(pid, _)| pid.clone())
+        });
+        let reason = match ms.status.as_str() {
+            "RESIGNATION" => "LAWAN_MENYERAH",
+            "TIMEOUT" => "LAWAN_WAKTU_HABIS",
+            _ => {
+                if winner_id.is_some() {
+                    "MENANG_BIASA"
+                } else {
+                    "DRAW"
+                }
+            }
+        }
+        .to_string();
+        let mut placements = Vec::new();
+        if let Some(ref wid) = winner_id {
+            placements.push(wid.clone());
+            for p in players {
+                if &p.id != wid {
+                    placements.push(p.id.clone());
+                }
+            }
+        }
+        Some(GameOutcome {
+            is_draw: winner_id.is_none(),
+            winner_id,
+            placements,
+            reason,
+        })
     }
 
     fn serialize_for_viewer(&self, viewer_id: Option<&str>, players: &[RoomPlayerMeta]) -> Value {
@@ -1667,6 +1838,8 @@ impl GameEngine for CaturEngine {
                     "showLegalHints": self.config.show_legal_hints,
                     "autoQueen": self.config.auto_queen,
                     "allowUndo": false,
+                    "tournamentMode": self.tournament_mode,
+                    "isArmageddon": self.is_armageddon,
                 }
             })
         } else {
@@ -1682,6 +1855,8 @@ impl GameEngine for CaturEngine {
             "yourIndex": viewer_index,
             "players": serialized_players,
             "seriesDraws": self.series_draws,
+            "tournamentMode": self.tournament_mode,
+            "isArmageddon": self.is_armageddon,
             "config": {
                 "timePreset": self.config.time_preset,
                 "timeControlEnabled": self.config.time_enabled,

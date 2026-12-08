@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::games::{EngineStepResult, GameEngine, GameError, RoomPlayerMeta};
+use crate::games::{EngineStepResult, GameEngine, GameError, GameOutcome, RoomPlayerMeta};
 use crate::protocol::{ClientMessage, GameId};
 
 pub const UNO_COLORS: &[&str] = &["red", "yellow", "green", "blue"];
@@ -710,6 +710,9 @@ pub struct UnoEngine {
     pub human_turn_deadline: Option<Instant>,
     pub human_turn_duration_ms: u64,
     pub turn_timer_key: String,
+    pub tournament_mode: bool,
+    pub clocks_paused: bool,
+    pub pause_started_at: Option<Instant>,
 }
 
 impl UnoEngine {
@@ -771,6 +774,9 @@ impl UnoEngine {
             human_turn_deadline: None,
             human_turn_duration_ms: 0,
             turn_timer_key: String::new(),
+            tournament_mode: false,
+            clocks_paused: false,
+            pause_started_at: None,
         };
         engine.update_config(config_val, max_players)?;
         Ok(engine)
@@ -4209,6 +4215,9 @@ impl GameEngine for UnoEngine {
     }
 
     fn on_timer(&mut self, players_meta: &mut Vec<RoomPlayerMeta>) -> EngineStepResult {
+        if self.clocks_paused {
+            return EngineStepResult::unchanged();
+        }
         let now = Instant::now();
         let mut changed = false;
 
@@ -4298,6 +4307,9 @@ impl GameEngine for UnoEngine {
     }
 
     fn next_deadline(&self) -> Option<Instant> {
+        if self.clocks_paused {
+            return None;
+        }
         [
             self.auto_penalty_deadline,
             self.uno_hold_deadline,
@@ -4308,6 +4320,101 @@ impl GameEngine for UnoEngine {
         .into_iter()
         .flatten()
         .min()
+    }
+
+    fn set_tournament_mode(&mut self, enabled: bool) {
+        self.tournament_mode = enabled;
+    }
+
+    fn set_clocks_paused(&mut self, paused: bool) {
+        if self.clocks_paused == paused {
+            return;
+        }
+        let now = Instant::now();
+        if paused {
+            self.clocks_paused = true;
+            self.pause_started_at = Some(now);
+        } else {
+            self.clocks_paused = false;
+            if let Some(started) = self.pause_started_at.take() {
+                let delta = now.saturating_duration_since(started);
+                for opt_dl in [
+                    &mut self.auto_penalty_deadline,
+                    &mut self.uno_hold_deadline,
+                    &mut self.bot_catch_deadline,
+                    &mut self.bot_turn_deadline,
+                    &mut self.human_turn_deadline,
+                ] {
+                    if let Some(dl) = opt_dl.as_mut() {
+                        *dl += delta;
+                    }
+                }
+            }
+        }
+    }
+
+    fn start_tournament_game(
+        &mut self,
+        players_meta: &mut Vec<RoomPlayerMeta>,
+        config: &Value,
+    ) -> Result<EngineStepResult, GameError> {
+        self.tournament_mode = true;
+        self.fill_with_bots = false;
+        self.update_config(config, players_meta.len().clamp(2, 6))?;
+        self.status = "LOBBY".to_string();
+        for p in &mut self.players {
+            p.ready = true;
+            p.surrendered = false;
+        }
+        for m in players_meta.iter_mut() {
+            m.ready = true;
+            m.surrendered = false;
+        }
+        let res = self.start_game(players_meta, config)?;
+        if self.clocks_paused {
+            self.pause_started_at = Some(Instant::now());
+        }
+        Ok(res)
+    }
+
+    fn game_outcome(&self, _players: &[RoomPlayerMeta]) -> Option<GameOutcome> {
+        if !matches!(self.status.as_str(), "GAME_OVER" | "FINAL_GAME_OVER" | "ROUND_OVER") {
+            return None;
+        }
+        let winner_id = self
+            .winner_id
+            .clone()
+            .or_else(|| self.round_winner_id.clone());
+        let mut placements: Vec<String> = Vec::new();
+        if let Some(ref w) = winner_id {
+            placements.push(w.clone());
+        }
+        for pid in &self.finish_order {
+            if !placements.contains(pid) {
+                placements.push(pid.clone());
+            }
+        }
+        for p in &self.players {
+            if !placements.contains(&p.id) {
+                placements.push(p.id.clone());
+            }
+        }
+        let all_opp_surrendered = winner_id.as_ref().is_some_and(|w| {
+            self.players
+                .iter()
+                .filter(|p| &p.id != w)
+                .all(|p| p.surrendered)
+        });
+        Some(GameOutcome {
+            is_draw: winner_id.is_none(),
+            winner_id,
+            placements,
+            reason: if all_opp_surrendered {
+                "LAWAN_MENYERAH".to_string()
+            } else {
+                "MENANG_BIASA".to_string()
+            },
+        })
     }
 
     fn serialize_for_viewer(&self, viewer_id: Option<&str>, players_meta: &[RoomPlayerMeta]) -> Value {

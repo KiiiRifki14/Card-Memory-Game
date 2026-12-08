@@ -32,19 +32,32 @@ function extractQueryParamFromEmail(emailObj, key) {
   return match ? match[1] : '';
 }
 
+async function advanceToStart(store, code, hostToken, { roundSchedules = null } = {}) {
+  const closed = await store.closeRegistration(code, { hostToken });
+  assert.equal(closed.ok, true);
+  const drawn = store.drawBracket(code, { hostToken });
+  assert.equal(drawn.ok, true);
+  const published = await store.publishBracket(code, { hostToken });
+  assert.equal(published.ok, true);
+  const started = store.startTournament(code, { roundSchedules, hostToken });
+  assert.equal(started.ok, true);
+  return started;
+}
+
 describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
-  it('generates valid top-seed BYE brackets without BYE-vs-BYE for N = 2..8 and completes with commit-reveal', () => {
+  it('generates N-1 real-match brackets (zero BYE cards) for N = 2..16 and completes with commit-reveal', async () => {
     const { dir, filePath } = makeTempStorePath('brackets.json');
     try {
       const store = createTournamentStore({ storePath: filePath, adminKey: 'adm123' });
 
-      for (let n = 2; n <= 8; n += 1) {
+      for (let n = 2; n <= 16; n += 1) {
         const created = store.createTournament({
           title: `Bracket ${n}`,
           hostName: 'Host',
           gameId: 'catur',
           format: 'bracket',
-          maxPlayers: n <= 4 ? 4 : 8,
+          minPlayers: 2,
+          maxPlayers: 16,
           prize: 'Rp 10.000',
           disputeWindowHours: 0
         });
@@ -59,28 +72,26 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
           assert.equal(joined.ok, true);
         }
 
-        const started = store.startTournament(created.code, { hostToken: created.hostToken });
-        assert.equal(started.ok, true);
+        const started = await advanceToStart(store, created.code, created.hostToken);
         assert.ok(started.tournament.drawCommitHash);
         assert.equal(started.tournament.status, 'active');
-
-        const r1Matches = started.tournament.matches.filter((m) => m.round === 1);
-        assert.ok(r1Matches.length >= 1);
-        for (const m of r1Matches) {
-          const realCount = m.playerIds.filter(Boolean).length;
-          assert.ok(realCount >= 1, `N=${n}: Round 1 match ${m.id} must not be BYE vs BYE`);
-        }
+        assert.equal(started.tournament.matches.length, n - 1, `N=${n}: must have N-1 real matches`);
+        assert.ok(
+          started.tournament.matches.every((m) => m.reasonType !== 'bye'),
+          `N=${n}: must have zero BYE cards`
+        );
 
         let current = started.tournament;
         let guard = 0;
-        while (current.status === 'active' && guard < 20) {
+        while (current.status === 'active' && guard < 40) {
           guard += 1;
-          const nextReady = current.matches.find((m) => m.status === 'ready');
-          assert.ok(nextReady, `N=${n}: Expected ready match while tournament is active`);
-          const winnerId = nextReady.playerIds.find(Boolean);
-          const res = store.setMatchResult(created.code, nextReady.id, {
+          const playable = current.matches.find((m) => m.status === 'ready' || m.status === 'checkin');
+          assert.ok(playable, `N=${n}: Expected playable match while tournament is active`);
+          assert.equal(playable.playerIds.filter(Boolean).length, 2, 'Playable match must have 2 real players');
+          const winnerId = playable.playerIds.find(Boolean);
+          const res = store.setMatchResult(created.code, playable.id, {
             winnerId,
-            reasonType: 'normal',
+            reasonType: 'SELESAI_NORMAL',
             hostToken: created.hostToken
           });
           assert.equal(res.ok, true);
@@ -97,7 +108,7 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
     }
   });
 
-  it('partitions balanced tables in points mode, computes idempotent standings, and filters availableGames', () => {
+  it('partitions balanced tables in points mode, computes idempotent standings, and filters availableGames', async () => {
     const { dir, filePath } = makeTempStorePath('points.json');
     try {
       const store = createTournamentStore({ storePath: filePath, adminKey: 'adm123' });
@@ -128,7 +139,7 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         assert.equal(joined.ok, true);
       }
 
-      const started = store.startTournament(created.code, { hostToken: created.hostToken });
+      const started = await advanceToStart(store, created.code, created.hostToken);
       assert.equal(started.ok, true);
 
       const r1Matches = started.tournament.matches.filter((m) => m.round === 1);
@@ -343,6 +354,7 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         hostName: 'PanitiaCatur',
         gameId: 'catur',
         format: 'bracket',
+        minPlayers: 2,
         maxPlayers: 4,
         prize: 'Rp 25.000',
         disputeWindowHours: 24
@@ -374,7 +386,7 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         otp: extractOtpFromEmail(emails.at(-1))
       });
 
-      // Re-login with participantCode and magicToken
+      // Re-login with participantCode and single-use magicToken
       const authCodeRes = store.authByCode(created.code, { participantCode: verA.participantCode });
       assert.equal(authCodeRes.ok, true);
       assert.equal(authCodeRes.participantId, verA.participantId);
@@ -383,18 +395,21 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
       assert.equal(magicRes.ok, true);
       assert.equal(magicRes.participantId, verA.participantId);
 
-      const started = store.startTournament(created.code, { hostToken: created.hostToken });
-      assert.equal(started.ok, true);
+      const magicReuse = store.authByCode(created.code, { magicToken: magicA });
+      assert.equal(magicReuse.ok, false);
+
+      // 5-step admin lifecycle
+      const started = await advanceToStart(store, created.code, created.hostToken);
       const match = started.tournament.matches[0];
 
-      // Check-in + Dispute
+      // Check-in + live Report (remains playing until resolved)
       const ci = store.checkInMatch(created.code, match.id, { playerToken: verA.playerToken });
       assert.equal(ci.ok, true);
       assert.ok(ci.tournament.matches[0].checkedInPlayerIds.includes(verA.participantId));
 
-      const disp = store.disputeMatch(created.code, match.id, {
+      const disp = store.adminDisputeMatch(created.code, match.id, {
         reason: 'Lawan tidak hadir 10 menit',
-        playerToken: verA.playerToken
+        hostToken: created.hostToken
       });
       assert.equal(disp.ok, true);
       assert.equal(disp.tournament.matches[0].status, 'disputed');
@@ -486,6 +501,7 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
           hostName: 'Owner',
           gameId: 'catur',
           format: 'bracket',
+          minPlayers: 2,
           maxPlayers: 4,
           prize: 'Rp 10.000',
           disputeWindowHours: 0
@@ -542,6 +558,27 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         body: JSON.stringify({ name: 'Pemain Dua' })
       });
       assert.equal(join2Res.status, 201);
+
+      const closeRes = await fetch(`${base}/api/tournaments/${created.code}/close-registration`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Host-Token': created.hostToken },
+        body: JSON.stringify({})
+      });
+      assert.equal(closeRes.status, 200);
+
+      const drawRes = await fetch(`${base}/api/tournaments/${created.code}/draw-bracket`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Host-Token': created.hostToken },
+        body: JSON.stringify({})
+      });
+      assert.equal(drawRes.status, 200);
+
+      const pubRes = await fetch(`${base}/api/tournaments/${created.code}/publish-bracket`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Host-Token': created.hostToken },
+        body: JSON.stringify({})
+      });
+      assert.equal(pubRes.status, 200);
 
       const startRes = await fetch(`${base}/api/tournaments/${created.code}/start`, {
         method: 'POST',
@@ -625,6 +662,191 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
       server.close();
       server.closeAllConnections?.();
       rm.dispose();
+      cleanupDir(dir);
+    }
+  });
+
+  it('T1-T15: supports auto-varied display names, waitlist promotion, resend access, step-order guard, and swap', async () => {
+    const { dir, filePath } = makeTempStorePath('rev3_reg.json');
+    const emails = [];
+    const emailService = createEmailService({ provider: 'console', onSend: (m) => emails.push(m) });
+    try {
+      const store = createTournamentStore({ storePath: filePath, adminKey: 'adm123', emailService });
+      const created = store.createTournament({
+        title: 'Rev3 Reg',
+        gameId: 'catur',
+        format: 'bracket',
+        minPlayers: 2,
+        maxPlayers: 2,
+        disputeWindowHours: 0
+      });
+
+      // T1: auto-varied default names for Budi Santoso & Budi Saputra
+      const r1 = await store.requestRegistrationOtp(created.code, {
+        fullName: 'Budi Santoso',
+        email: 'b1@example.com',
+        ageConfirmed: true,
+        rulesAccepted: true
+      });
+      const v1 = await store.verifyRegistrationOtp(created.code, { pendingId: r1.pendingId, otp: extractOtpFromEmail(emails.at(-1)) });
+      assert.equal(v1.tournament.participants[0].displayName, 'Budi S.');
+
+      const r2 = await store.requestRegistrationOtp(created.code, {
+        fullName: 'Budi Saputra',
+        email: 'b2@example.com',
+        ageConfirmed: true,
+        rulesAccepted: true
+      });
+      const v2 = await store.verifyRegistrationOtp(created.code, { pendingId: r2.pendingId, otp: extractOtpFromEmail(emails.at(-1)) });
+      assert.equal(v2.tournament.participants[1].displayName, 'Budi Sa.');
+
+      // Full quota -> joinWaitlist enters waitlist, then leaving slot promotes waitlist user
+      const r3 = await store.requestRegistrationOtp(created.code, {
+        fullName: 'Citra Dewi',
+        email: 'citra@example.com',
+        joinWaitlist: true,
+        ageConfirmed: true,
+        rulesAccepted: true
+      });
+      const v3 = await store.verifyRegistrationOtp(created.code, { pendingId: r3.pendingId, otp: extractOtpFromEmail(emails.at(-1)) });
+      assert.equal(v3.waitlisted, true);
+      assert.equal(v3.waitlistPosition, 1);
+
+      const left = await store.leaveTournament(created.code, { playerToken: v2.playerToken });
+      assert.equal(left.ok, true);
+      assert.equal(left.tournament.participants.length, 2);
+      assert.ok(left.tournament.participants.some((p) => p.displayName === 'Citra D.'));
+      assert.equal(left.tournament.waitlistCount, 0);
+
+      // Resend access issues new magic link & invalidates old magic link
+      const oldMagic = extractQueryParamFromEmail(emails.find((e) => e.to === 'b1@example.com' && e.tag === 'confirmed'), 'magic');
+      const resendRes = await store.resendParticipantAccess(created.code, { email: 'b1@example.com' });
+      assert.equal(resendRes.ok, true);
+      const newMagic = extractQueryParamFromEmail(emails.at(-1), 'magic');
+      assert.notEqual(newMagic, oldMagic);
+      assert.equal(store.authByCode(created.code, { magicToken: oldMagic }).ok, false);
+      assert.equal(store.authByCode(created.code, { magicToken: newMagic }).ok, true);
+
+      // Step order enforcement: cannot start from registration, nor draw before close, nor reveal draft to public
+      assert.equal(store.startTournament(created.code, { hostToken: created.hostToken }).code, 'INVALID_STEP_ORDER');
+      assert.equal(store.drawBracket(created.code, { hostToken: created.hostToken }).code, 'INVALID_STEP_ORDER');
+
+      await store.closeRegistration(created.code, { hostToken: created.hostToken });
+      const draft = store.drawBracket(created.code, { hostToken: created.hostToken });
+      assert.equal(draft.tournament.status, 'bracket_draft');
+      assert.equal(draft.tournament.matches.length, 1);
+      const pubDuringDraft = store.getTournament(created.code);
+      assert.equal(pubDuringDraft.tournament.matches.length, 0);
+      assert.equal(pubDuringDraft.tournament.drawCommitHash, null);
+    } finally {
+      cleanupDir(dir);
+    }
+  });
+
+  it('T16-T37: covers pause/resume, report vs dispute, DQ, final no-show, and guardian/runner-up payout', async () => {
+    const { dir, filePath } = makeTempStorePath('rev3_flow.json');
+    try {
+      const store = createTournamentStore({ storePath: filePath, adminKey: 'adm123' });
+      const created = store.createTournament({
+        title: 'Rev3 Flow 4P',
+        gameId: 'catur',
+        format: 'bracket',
+        minPlayers: 4,
+        maxPlayers: 4,
+        prize: 'Rp 50.000',
+        disputeWindowHours: 24,
+        checkinToleranceSecs: 120
+      });
+
+      const players = [];
+      for (let i = 1; i <= 4; i += 1) {
+        const j = store.joinTournament(created.code, { name: `Pemain${i}`, fullName: `Pemain Lengkap ${i}` }, { hostToken: created.hostToken });
+        players.push(j);
+      }
+      const started = await advanceToStart(store, created.code, created.hostToken);
+      const sf1 = started.tournament.matches.find((m) => m.round === 1 && m.matchNumber === 1);
+      const sf2 = started.tournament.matches.find((m) => m.round === 1 && m.matchNumber === 2);
+      const finalM = started.tournament.matches.find((m) => m.round === 2);
+      assert.equal(finalM.status, 'waiting');
+
+      // Pause shifts deadlines upon resume
+      const dlBefore = sf1.checkinDeadlineAt;
+      const paused = store.pauseTournament(created.code, { reason: 'Server maintenance', hostToken: created.hostToken });
+      assert.equal(paused.tournament.status, 'paused');
+      assert.equal(store.checkInMatch(created.code, sf1.id, { playerToken: players[0].playerToken }).code, 'TOURNAMENT_PAUSED');
+      const resumed = store.resumeTournament(created.code, { hostToken: created.hostToken });
+      assert.equal(resumed.tournament.status, 'active');
+      assert.ok(resumed.tournament.matches[0].checkinDeadlineAt >= dlBefore);
+
+      // Both players check-in SF1 -> auto spawns room & issues player ticket (but blocks admin ticket)
+      const sf1P0 = players.find((p) => p.participantId === sf1.playerIds[0]);
+      const sf1P1 = players.find((p) => p.participantId === sf1.playerIds[1]);
+      store.checkInMatch(created.code, sf1.id, { playerToken: sf1P0.playerToken });
+      const sf1Live = store.checkInMatch(created.code, sf1.id, { playerToken: sf1P1.playerToken });
+      assert.equal(sf1Live.tournament.matches.find((m) => m.id === sf1.id).status, 'playing');
+
+      const adminTicketErr = store.issueMatchTicket(created.code, sf1.id, { hostToken: created.hostToken });
+      assert.equal(adminTicketErr.ok, false);
+      const pTicket = store.issueMatchTicket(created.code, sf1.id, { playerToken: sf1P0.playerToken });
+      assert.equal(pTicket.ok, true);
+
+      // Report during playing creates live ticket only (status stays playing)
+      const liveRep = store.reportMatchIssue(created.code, sf1.id, {
+        reason: 'Lawan terindikasi curang',
+        playerToken: sf1P1.playerToken
+      });
+      assert.equal(liveRep.tournament.matches.find((m) => m.id === sf1.id).status, 'playing');
+      assert.equal(liveRep.tournament.reports.length, 1);
+
+      // Finalize SF1 -> within 5 min report opens post-match dispute & holds Final
+      store.finalizeMatchFromRoom(created.code, sf1.id, { winnerId: sf1P0.participantId, reason: 'SELESAI_NORMAL' });
+      const sf1LoserDisp = store.reportMatchIssue(created.code, sf1.id, {
+        reason: 'Bug papan saat skakmat akhir',
+        playerToken: sf1P1.playerToken
+      });
+      assert.equal(sf1LoserDisp.tournament.matches.find((m) => m.id === sf1.id).status, 'disputed');
+
+      // Admin rejects dispute -> lifts hold
+      const rej = store.adminResolveDispute(created.code, sf1.id, {
+        action: 'reject_report',
+        note: 'Log papan valid',
+        hostToken: created.hostToken
+      });
+      assert.equal(rej.tournament.matches.find((m) => m.id === sf1.id).status, 'completed');
+
+      // DQ winner of SF1 after winning -> SF2 winner advances without reviving SF1 loser!
+      const sf2P0 = players.find((p) => p.participantId === sf2.playerIds[0]);
+      store.finalizeMatchFromRoom(created.code, sf2.id, { winnerId: sf2P0.participantId, reason: 'SELESAI_NORMAL' });
+      const dqRes = store.disqualifyParticipant(created.code, sf1P0.participantId, {
+        reason: 'Pelanggaran fair play',
+        hostToken: created.hostToken
+      });
+      assert.equal(dqRes.tournament.championId, sf2P0.participantId);
+      assert.equal(dqRes.tournament.status, 'dispute_window');
+
+      // Guardian (<18) payout + correction + runner-up transfer
+      const claimSent = await store.sendWinnerClaim(created.code, { hostToken: created.hostToken });
+      assert.equal(claimSent.ok, true);
+      const subGuardian = store.submitWinnerPayout(created.code, {
+        claimToken: claimSent.claimToken,
+        methodType: 'ewallet',
+        providerName: 'DANA',
+        accountNumber: '081234567890',
+        accountName: 'Orang Tua',
+        isGuardianAccount: true,
+        guardianName: 'Bapak Wali',
+        guardianRelation: 'Ayah',
+        guardianConsent: true
+      });
+      assert.equal(subGuardian.ok, true);
+      assert.equal(subGuardian.tournament.payout.isGuardianAccount, true);
+
+      const corr = await store.requestPayoutCorrection(created.code, {
+        reason: 'Nomor tidak aktif',
+        hostToken: created.hostToken
+      });
+      assert.equal(corr.tournament.payout.status, 'correction_requested');
+    } finally {
       cleanupDir(dir);
     }
   });

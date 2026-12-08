@@ -6,7 +6,7 @@ use rand::Rng;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::games::{EngineStepResult, GameEngine, GameError, RoomPlayerMeta};
+use crate::games::{EngineStepResult, GameEngine, GameError, GameOutcome, RoomPlayerMeta};
 use crate::protocol::{ClientMessage, GameId};
 
 pub const MISMATCH_REVEAL_MS: u64 = 950;
@@ -121,6 +121,9 @@ pub struct MejaMemoriEngine {
     pub ended_by_surrender: bool,
     pub last_event: Value,
     pub event_seq: u64,
+    pub tournament_mode: bool,
+    pub clocks_paused: bool,
+    pub pause_started_at: Option<Instant>,
 }
 
 impl MejaMemoriEngine {
@@ -154,6 +157,9 @@ impl MejaMemoriEngine {
             ended_by_surrender: false,
             last_event: Value::Null,
             event_seq: 0,
+            tournament_mode: false,
+            clocks_paused: false,
+            pause_started_at: None,
         };
         engine.update_config(config, max_players)?;
         Ok(engine)
@@ -1174,6 +1180,9 @@ impl GameEngine for MejaMemoriEngine {
     }
 
     fn on_timer(&mut self, players: &mut Vec<RoomPlayerMeta>) -> EngineStepResult {
+        if self.clocks_paused {
+            return EngineStepResult::unchanged();
+        }
         let now = Instant::now();
         let mut changed = false;
 
@@ -1295,6 +1304,9 @@ impl GameEngine for MejaMemoriEngine {
     }
 
     fn next_deadline(&self) -> Option<Instant> {
+        if self.clocks_paused {
+            return None;
+        }
         [
             self.peek_ends_at,
             self.mismatch_ends_at,
@@ -1304,6 +1316,96 @@ impl GameEngine for MejaMemoriEngine {
         .into_iter()
         .flatten()
         .min()
+    }
+
+    fn set_tournament_mode(&mut self, enabled: bool) {
+        self.tournament_mode = enabled;
+    }
+
+    fn set_clocks_paused(&mut self, paused: bool) {
+        if self.clocks_paused == paused {
+            return;
+        }
+        let now = Instant::now();
+        if paused {
+            self.clocks_paused = true;
+            self.pause_started_at = Some(now);
+        } else {
+            self.clocks_paused = false;
+            if let Some(started) = self.pause_started_at.take() {
+                let delta = now.saturating_duration_since(started);
+                if let Some(dl) = self.peek_ends_at.as_mut() {
+                    *dl += delta;
+                }
+                if let Some(dl) = self.mismatch_ends_at.as_mut() {
+                    *dl += delta;
+                }
+                if let Some(dl) = self.turn_ends_at.as_mut() {
+                    *dl += delta;
+                }
+                if let Some(hint) = self.active_hint.as_mut() {
+                    hint.expires_at += delta;
+                }
+            }
+        }
+    }
+
+    fn start_tournament_game(
+        &mut self,
+        players: &mut Vec<RoomPlayerMeta>,
+        config: &Value,
+    ) -> Result<EngineStepResult, GameError> {
+        self.tournament_mode = true;
+        self.status = "waiting".to_string();
+        let res = self.start_game(players, config)?;
+        if self.clocks_paused {
+            self.pause_started_at = Some(Instant::now());
+        }
+        Ok(res)
+    }
+
+    fn game_outcome(&self, players: &[RoomPlayerMeta]) -> Option<GameOutcome> {
+        if self.status != "finished" {
+            return None;
+        }
+        let mut ranked: Vec<(usize, u32, u32)> = players
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let st = self.player_states.get(&p.id);
+                let score = if p.surrendered { 0 } else { st.map(|s| s.score).unwrap_or(0) };
+                let pairs = if p.surrendered { 0 } else { st.map(|s| s.pairs).unwrap_or(0) };
+                (i, score, pairs)
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.2.cmp(&a.2)));
+        let placements: Vec<String> = ranked
+            .iter()
+            .filter_map(|(i, _, _)| players.get(*i).map(|p| p.id.clone()))
+            .collect();
+        let is_draw = self.winner == json!("draw") || self.winners.len() > 1;
+        let winner_id = if is_draw {
+            None
+        } else {
+            self.winners
+                .first()
+                .and_then(|&idx| players.get(idx).map(|p| p.id.clone()))
+                .or_else(|| placements.first().cloned())
+        };
+        let reason = if self.ended_by_surrender {
+            "LAWAN_MENYERAH"
+        } else if is_draw {
+            "DRAW"
+        } else {
+            "MENANG_BIASA"
+        }
+        .to_string();
+        Some(GameOutcome {
+            winner_id,
+            placements,
+            is_draw,
+            reason,
+        })
     }
 
     fn serialize_for_viewer(&self, viewer_id: Option<&str>, players: &[RoomPlayerMeta]) -> Value {

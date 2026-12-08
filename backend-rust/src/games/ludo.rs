@@ -5,7 +5,7 @@ use rand::Rng;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::games::{EngineStepResult, GameEngine, GameError, RoomPlayerMeta};
+use crate::games::{EngineStepResult, GameEngine, GameError, GameOutcome, RoomPlayerMeta};
 use crate::protocol::{ClientMessage, GameId};
 
 const PLAYER_COLORS: [&str; 4] = ["RED", "GREEN", "YELLOW", "BLUE"];
@@ -112,6 +112,9 @@ pub struct LudoEngine {
     match_state: Option<LudoMatch>,
     deadline: Option<Instant>,
     seen_actions: HashSet<String>,
+    tournament_mode: bool,
+    clocks_paused: bool,
+    pause_started_at: Option<Instant>,
 }
 
 impl LudoEngine {
@@ -123,6 +126,9 @@ impl LudoEngine {
             match_state: None,
             deadline: None,
             seen_actions: HashSet::new(),
+            tournament_mode: false,
+            clocks_paused: false,
+            pause_started_at: None,
         };
         engine.update_config(config, max_players)?;
         Ok(engine)
@@ -923,6 +929,9 @@ impl GameEngine for LudoEngine {
     }
 
     fn on_timer(&mut self, _players: &mut Vec<RoomPlayerMeta>) -> EngineStepResult {
+        if self.clocks_paused {
+            return EngineStepResult::unchanged();
+        }
         let Some(dl) = self.deadline else {
             return EngineStepResult::unchanged();
         };
@@ -967,7 +976,78 @@ impl GameEngine for LudoEngine {
     }
 
     fn next_deadline(&self) -> Option<Instant> {
+        if self.clocks_paused {
+            return None;
+        }
         self.deadline
+    }
+
+    fn set_tournament_mode(&mut self, enabled: bool) {
+        self.tournament_mode = enabled;
+    }
+
+    fn set_clocks_paused(&mut self, paused: bool) {
+        if self.clocks_paused == paused {
+            return;
+        }
+        let now = Instant::now();
+        if paused {
+            self.clocks_paused = true;
+            self.pause_started_at = Some(now);
+        } else {
+            self.clocks_paused = false;
+            if let Some(started) = self.pause_started_at.take() {
+                if let Some(dl) = self.deadline.as_mut() {
+                    *dl += now.saturating_duration_since(started);
+                }
+            }
+        }
+    }
+
+    fn start_tournament_game(
+        &mut self,
+        players: &mut Vec<RoomPlayerMeta>,
+        config: &Value,
+    ) -> Result<EngineStepResult, GameError> {
+        self.tournament_mode = true;
+        self.room_status = "lobby".to_string();
+        self.config.fill_with_bots = false;
+        self.update_config(config, players.len().clamp(2, 4))?;
+        for p in players.iter_mut() {
+            p.surrendered = false;
+            p.ready = true;
+        }
+        self.spawn_match(players);
+        if self.clocks_paused {
+            self.pause_started_at = Some(Instant::now());
+        }
+        Ok(EngineStepResult::changed())
+    }
+
+    fn game_outcome(&self, _players: &[RoomPlayerMeta]) -> Option<GameOutcome> {
+        let ms = self.match_state.as_ref()?;
+        if ms.phase != "GAME_OVER" {
+            return None;
+        }
+        let winner_id = ms.winner_id.clone().or_else(|| ms.rankings.first().cloned());
+        let reason = match ms.result_reason.as_deref() {
+            Some("FORFEIT_WIN") => "LAWAN_MENYERAH",
+            Some("NO_ACTIVE_PLAYER") => "TANPA_PEMENANG",
+            _ => "MENANG_BIASA",
+        }
+        .to_string();
+        let mut placements = ms.rankings.clone();
+        for p in &ms.players {
+            if !placements.contains(&p.id) {
+                placements.push(p.id.clone());
+            }
+        }
+        Some(GameOutcome {
+            is_draw: winner_id.is_none(),
+            winner_id,
+            placements,
+            reason,
+        })
     }
 
     fn serialize_for_viewer(&self, viewer_id: Option<&str>, players: &[RoomPlayerMeta]) -> Value {

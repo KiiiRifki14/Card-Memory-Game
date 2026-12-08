@@ -1,5 +1,52 @@
 import { detectBackendTransport, getSharedSocket } from '../../js/core/wsClient.js';
 
+let activeTournamentForfeitCb = null;
+
+export function syncTournamentRoomHud(room, onForfeit = null) {
+  const hud = document.getElementById('trn-room-hud');
+  const txt = document.getElementById('trn-room-hud-text');
+  const btn = document.getElementById('trn-room-forfeit-btn');
+  if (!hud || !txt) return;
+
+  if (!room || !room.isTournamentRoom) {
+    hud.hidden = true;
+    activeTournamentForfeitCb = null;
+    if (btn) btn.hidden = true;
+    return;
+  }
+
+  let label = 'Match Turnamen';
+  if (room.isPaused) {
+    label = 'Turnamen dijeda sementara oleh Panitia';
+  } else if (room.isSealed) {
+    label = 'Pertandingan selesai - hasil tercatat di bagan';
+  } else if (Number(room.prepRemainingSecs) > 0) {
+    label = `Jeda persiapan: mulai dalam ${room.prepRemainingSecs} dtk`;
+  } else if (Number(room.interGameRemainingSecs) > 0) {
+    label = `Game #${room.gameNumber || 2} mulai dalam ${room.interGameRemainingSecs} dtk`;
+  } else if (room.isSpectator) {
+    label = 'Mode Penonton (Read-Only)';
+  } else if (room.matchFormat === 'bo3') {
+    label = `Match Bo3 • Game #${room.gameNumber || 1}`;
+  }
+
+  txt.textContent = label;
+  hud.hidden = false;
+
+  if (btn) {
+    activeTournamentForfeitCb = !room.isSpectator && !room.isSealed ? onForfeit : null;
+    btn.hidden = !activeTournamentForfeitCb;
+    if (!btn.dataset.boundTournamentForfeit) {
+      btn.dataset.boundTournamentForfeit = '1';
+      btn.addEventListener('click', () => {
+        if (typeof activeTournamentForfeitCb !== 'function') return;
+        if (!window.confirm('Yakin mundur dari match turnamen ini? Lawan akan langsung dinyatakan menang.')) return;
+        activeTournamentForfeitCb();
+      });
+    }
+  }
+}
+
 export function makeActionId(prefix = 'act') {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}_${crypto.randomUUID()}`;
@@ -51,9 +98,22 @@ export class BoardOnlineClientBase {
       this.playerId = payload.playerId;
       this.playerToken = payload.playerToken || this.playerToken;
       this.playerIndex = payload.playerIndex;
-      this.saveSession();
-      this._syncReconnectSession();
+      this.isTournamentRoom = Boolean(payload.room?.isTournamentRoom);
+      this.isSpectator = Boolean(payload.room?.isSpectator || payload.playerId === '__spectator__');
+      if (!this.isSpectator) {
+        this.saveSession();
+        this._syncReconnectSession();
+      }
       if (payload.room) this._applyRoom(payload.room);
+    };
+    this._onWsTakenOver = (payload) => {
+      if (!this.code) return;
+      this.disconnect();
+      this.clearSession();
+      this.onKicked?.(payload || { message: 'Sesi pertandingan diambil alih dari tab/perangkat lain.' });
+    };
+    this._onWsTournamentFinalized = () => {
+      syncTournamentRoomHud({ isTournamentRoom: true, isSealed: true });
     };
     this._onWsChat = (payload) => {
       if (this.code) this.onChat?.(payload);
@@ -97,6 +157,8 @@ export class BoardOnlineClientBase {
     this.ws.on('ChatMessage', this._onWsChat);
     this.ws.on('VoiceSignal', this._onWsVoice);
     this.ws.on('Kicked', this._onWsKicked);
+    this.ws.on('SessionTakenOver', this._onWsTakenOver);
+    this.ws.on('TournamentMatchFinalized', this._onWsTournamentFinalized);
     this.ws.on('connection', this._onWsConn);
     this.ws.on('Error', this._onWsError);
   }
@@ -109,6 +171,8 @@ export class BoardOnlineClientBase {
     this.ws.off('ChatMessage', this._onWsChat);
     this.ws.off('VoiceSignal', this._onWsVoice);
     this.ws.off('Kicked', this._onWsKicked);
+    this.ws.off('SessionTakenOver', this._onWsTakenOver);
+    this.ws.off('TournamentMatchFinalized', this._onWsTournamentFinalized);
     this.ws.off('connection', this._onWsConn);
     this.ws.off('Error', this._onWsError);
   }
@@ -195,7 +259,39 @@ export class BoardOnlineClientBase {
     if (typeof normalized.viewerIndex === 'number' && normalized.viewerIndex >= 0) {
       this.playerIndex = normalized.viewerIndex;
     }
+    syncTournamentRoomHud(normalized, () => this.forfeitTournamentMatch());
     this.onRoomState?.(normalized, this.playerIndex);
+  }
+
+  async joinTournamentRoom({ code, ticket, takeOver = false }) {
+    const clean = String(code || '').trim().toUpperCase();
+    this.manualDisconnect = false;
+    this._bindWsListeners();
+    const { payload } = await this.ws.request(
+      'JoinTournamentRoom',
+      { code: clean, ticket, takeOver },
+      'RoomJoined'
+    );
+    this.onConnectionChange?.('connected');
+    return payload.room;
+  }
+
+  async spectateTournamentRoom({ code }) {
+    const clean = String(code || '').trim().toUpperCase();
+    this.manualDisconnect = false;
+    this._bindWsListeners();
+    const { payload } = await this.ws.request(
+      'SpectateTournamentRoom',
+      { code: clean },
+      'RoomJoined'
+    );
+    this.onConnectionChange?.('connected');
+    return payload.room;
+  }
+
+  forfeitTournamentMatch() {
+    if (!this.ws || !this.ws.isOpen() || !this.code) return;
+    this.ws.emit('TournamentForfeitMatch');
   }
 
   async fetchRoomInfo(code) {
@@ -598,6 +694,9 @@ export class BoardOnlineClientBase {
     this.playerId = null;
     this.playerToken = null;
     this.playerIndex = null;
+    this.isTournamentRoom = false;
+    this.isSpectator = false;
+    syncTournamentRoomHud(null);
     this.onConnectionChange?.('idle');
   }
 }

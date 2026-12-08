@@ -296,6 +296,45 @@ export function createEmailService({
     return sendEmail({ to, subject, text, html, tag: 'payout_paid' });
   }
 
+  async function sendResendAccessEmail({ to, displayName, tournamentTitle, tournamentCode, participantCode, magicToken }) {
+    const magicUrl = buildLink(
+      `tournament=${encodeURIComponent(tournamentCode)}&magic=${encodeURIComponent(magicToken)}`
+    );
+    const subject = `[Meja Main] Akses Masuk Turnamen: ${tournamentTitle} (${tournamentCode})`;
+    const text = `Halo ${displayName},\n\nBerikut akses masuk terbaru untuk turnamen "${tournamentTitle}" (${tournamentCode}):\nKode Peserta (PRIBADI): ${participantCode}\nMagic Link (berlaku 7 hari, sekali pakai): ${magicUrl}`;
+    const html = wrapSimpleHtml(
+      'Akses Masuk Turnamen',
+      `<p>Halo <strong>${escapeHtml(displayName)}</strong>,</p>
+       <p>Berikut akses masuk terbaru untuk turnamen <strong>${escapeHtml(tournamentTitle)}</strong> (${escapeHtml(tournamentCode)}):</p>
+       <p><strong>Kode Peserta:</strong> <span style="letter-spacing:2px;font-weight:800;">${escapeHtml(participantCode)}</span></p>
+       <p style="margin:14px 0;"><a href="${escapeHtml(magicUrl)}" style="display:inline-block;background:#F5B83D;color:#2B1A0F;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:8px;">Masuk ke Turnamen</a></p>`
+    );
+    return sendEmail({ to, subject, text, html, tag: 'resend_access' });
+  }
+
+  async function sendWaitlistConfirmedEmail({ to, displayName, tournamentTitle, tournamentCode, position }) {
+    const url = buildLink(`tournament=${encodeURIComponent(tournamentCode)}`);
+    const subject = `[Meja Main] Masuk Daftar Tunggu (#${position}): ${tournamentTitle}`;
+    const text = `Halo ${displayName},\n\nKamu berada di urutan #${position} daftar tunggu untuk turnamen "${tournamentTitle}" (${tournamentCode}).\nLihat turnamen: ${url}`;
+    const html = wrapSimpleHtml(
+      'Terdaftar di Daftar Tunggu',
+      `<p>Halo <strong>${escapeHtml(displayName)}</strong>,</p>
+       <p>Email kamu terverifikasi di <strong>urutan #${position}</strong> daftar tunggu turnamen <strong>${escapeHtml(tournamentTitle)}</strong> (${escapeHtml(tournamentCode)}).</p>`
+    );
+    return sendEmail({ to, subject, text, html, tag: 'waitlist_confirmed' });
+  }
+
+  async function sendGenericNoticeEmail({ to, displayName, tournamentTitle, tournamentCode, heading, message, tag = 'notice' }) {
+    const url = buildLink(`tournament=${encodeURIComponent(tournamentCode)}`);
+    const subject = `[Meja Main] ${heading}: ${tournamentTitle}`;
+    const text = `Halo ${displayName},\n\n${message}\n\nTurnamen: ${tournamentTitle} (${tournamentCode})\nBuka: ${url}`;
+    const html = wrapSimpleHtml(
+      heading,
+      `<p>Halo <strong>${escapeHtml(displayName)}</strong>,</p><p>${escapeHtml(message)}</p>`
+    );
+    return sendEmail({ to, subject, text, html, tag });
+  }
+
   return {
     provider: resolvedProvider,
     sendEmail,
@@ -303,6 +342,9 @@ export function createEmailService({
     sendRegistrationConfirmedEmail,
     sendBracketAnnouncedEmail,
     sendWinnerClaimEmail,
-    sendPayoutPaidEmail
+    sendPayoutPaidEmail,
+    sendResendAccessEmail,
+    sendWaitlistConfirmedEmail,
+    sendGenericNoticeEmail
   };
 }

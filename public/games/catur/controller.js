@@ -994,13 +994,21 @@ export function initCaturModule(ctx) {
     }
 
     els.offerDrawBtn.disabled =
-      g.status !== 'PLAYING' || localState.activeMode === 'solo' || g.drawOfferBy === localState.humanColor;
-    els.offerDrawBtn.hidden = localState.activeMode === 'solo';
-    els.resignBtn.disabled = g.status !== 'PLAYING';
+      g.status !== 'PLAYING' ||
+      localState.activeMode === 'solo' ||
+      Boolean(localState.room?.isTournamentRoom) ||
+      Boolean(localState.room?.isSpectator) ||
+      g.drawOfferBy === localState.humanColor;
+    els.offerDrawBtn.hidden = localState.activeMode === 'solo' || Boolean(localState.room?.isTournamentRoom);
+    els.resignBtn.disabled = g.status !== 'PLAYING' || Boolean(localState.room?.isSpectator);
 
     if (g.status !== 'PLAYING') {
       clearLocalSnapshot();
-      openResultModal(g);
+      if (localState.room?.isTournamentRoom && !localState.room?.isSealed) {
+        els.resultModal.hidden = true;
+      } else {
+        openResultModal(g);
+      }
     } else {
       els.resultModal.hidden = true;
       if (localState.activeMode !== 'online') {
@@ -1047,9 +1055,16 @@ export function initCaturModule(ctx) {
     addCard('Skor Sesi', seriesLabel);
     els.resultSummary.replaceChildren(grid);
 
+    const isTrn = Boolean(localState.room?.isTournamentRoom);
+    if (els.resultRematchBtn) {
+      els.resultRematchBtn.hidden = isTrn;
+    }
     if (els.resultMenuBtn) {
-      els.resultMenuBtn.textContent =
-        localState.activeMode === 'online' && localState.room?.isHost ? 'Kembali ke Lobi' : 'Menu Utama';
+      els.resultMenuBtn.textContent = isTrn
+        ? 'Kembali ke Bagan'
+        : localState.activeMode === 'online' && localState.room?.isHost
+          ? 'Kembali ke Lobi'
+          : 'Menu Utama';
     }
     els.resultModal.hidden = false;
   }
@@ -1315,6 +1330,10 @@ export function initCaturModule(ctx) {
 
   els.resultMenuBtn?.addEventListener('click', async () => {
     els.resultModal.hidden = true;
+    if (localState.room?.isTournamentRoom) {
+      document.getElementById('trn-return-btn')?.click();
+      return;
+    }
     if (localState.activeMode === 'online' && localState.room?.isHost) {
       try {
         await onlineClient.returnToLobby();

@@ -623,10 +623,14 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             return;
           }
 
-          const authCodeMatch = pathname.match(/^\/api\/tournaments\/([A-Za-z0-9]+)\/auth\/code$/);
+          const authCodeMatch = pathname.match(/^\/api\/tournaments\/([A-Za-z0-9]+)\/auth\/(code|resend-access)$/);
           if (authCodeMatch) {
+            const [, code, authAction] = authCodeMatch;
             const body = await readJsonBody(req);
-            const result = tournamentStore.authByCode(authCodeMatch[1], body);
+            const result =
+              authAction === 'resend-access'
+                ? await tournamentStore.resendParticipantAccess(code, body)
+                : tournamentStore.authByCode(code, body);
             if (!result.ok) {
               sendJson(res, result.status, { error: result.error, code: result.code }, req);
               return;
@@ -636,7 +640,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
           }
 
           const payoutActionMatch = pathname.match(
-            /^\/api\/tournaments\/([A-Za-z0-9]+)\/payout\/(send-claim|submit|mark-paid)$/
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/payout\/(send-claim|resend-claim|submit|request-correction|mark-paid|forfeit-to-runnerup)$/
           );
           if (payoutActionMatch) {
             const [, code, pAction] = payoutActionMatch;
@@ -644,8 +648,18 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             let result;
             if (pAction === 'send-claim') {
               result = await tournamentStore.sendWinnerClaim(code, { hostToken, adminKey });
+            } else if (pAction === 'resend-claim') {
+              result = await tournamentStore.resendWinnerClaim(code, { playerToken });
             } else if (pAction === 'submit') {
               result = tournamentStore.submitWinnerPayout(code, body);
+            } else if (pAction === 'request-correction') {
+              result = await tournamentStore.requestPayoutCorrection(code, {
+                reason: body.reason,
+                hostToken,
+                adminKey
+              });
+            } else if (pAction === 'forfeit-to-runnerup') {
+              result = tournamentStore.forfeitPayoutToRunnerUp(code, { hostToken, adminKey });
             } else {
               result = await tournamentStore.markPayoutPaid(code, {
                 proofNote: body.proofNote,
@@ -661,7 +675,9 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             return;
           }
 
-          const actionMatch = pathname.match(/^\/api\/tournaments\/([A-Za-z0-9]+)\/(join|leave|start|delete)$/);
+          const actionMatch = pathname.match(
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/(join|leave|close-registration|draw-bracket|publish-bracket|start|pause|resume|cancel|delete)$/
+          );
           if (actionMatch) {
             const code = actionMatch[1];
             const action = actionMatch[2];
@@ -685,14 +701,43 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
                 return;
               }
             } else if (action === 'leave') {
-              result = tournamentStore.leaveTournament(code, {
+              result = await tournamentStore.leaveTournament(code, {
                 participantId: body.participantId,
                 hostToken,
                 playerToken,
                 adminKey
               });
+            } else if (action === 'close-registration') {
+              result = await tournamentStore.closeRegistration(code, { hostToken, adminKey });
+            } else if (action === 'draw-bracket') {
+              result = tournamentStore.drawBracket(code, {
+                swapA: body.swapA,
+                swapB: body.swapB,
+                hostToken,
+                adminKey
+              });
+            } else if (action === 'publish-bracket') {
+              result = await tournamentStore.publishBracket(code, { hostToken, adminKey });
             } else if (action === 'start') {
-              result = tournamentStore.startTournament(code, { hostToken, adminKey });
+              result = tournamentStore.startTournament(code, {
+                roundSchedules: body.roundSchedules,
+                hostToken,
+                adminKey
+              });
+            } else if (action === 'pause') {
+              result = tournamentStore.pauseTournament(code, {
+                reason: body.reason,
+                hostToken,
+                adminKey
+              });
+            } else if (action === 'resume') {
+              result = tournamentStore.resumeTournament(code, { hostToken, adminKey });
+            } else if (action === 'cancel') {
+              result = await tournamentStore.cancelTournament(code, {
+                reason: body.reason,
+                hostToken,
+                adminKey
+              });
             } else if (action === 'delete') {
               result = tournamentStore.deleteTournament(code, { hostToken, adminKey });
               if (result.ok) {
@@ -710,8 +755,27 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             }
           }
 
+          const dqMatch = pathname.match(
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/participants\/([A-Za-z0-9_-]+)\/disqualify$/
+          );
+          if (dqMatch) {
+            const [, code, pid] = dqMatch;
+            const body = await readJsonBody(req);
+            const result = tournamentStore.disqualifyParticipant(code, pid, {
+              reason: body.reason,
+              hostToken,
+              adminKey
+            });
+            if (!result.ok) {
+              sendJson(res, result.status, { error: result.error, code: result.code }, req);
+              return;
+            }
+            sendJson(res, 200, { ok: true, tournament: result.tournament }, req);
+            return;
+          }
+
           const matchAction = pathname.match(
-            /^\/api\/tournaments\/([A-Za-z0-9]+)\/matches\/([A-Za-z0-9_-]+)\/(checkin|room|report|dispute|result)$/
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/matches\/([A-Za-z0-9_-]+)\/(checkin|ticket|room|report|ticket-report|dispute|admin-dispute|admin-resolve|result)$/
           );
           if (matchAction) {
             const [, code, matchId, subAction] = matchAction;
@@ -719,6 +783,16 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             let result;
             if (subAction === 'checkin') {
               result = tournamentStore.checkInMatch(code, matchId, { playerToken });
+            } else if (subAction === 'ticket') {
+              result = tournamentStore.issueMatchTicket(code, matchId, {
+                playerToken,
+                hostToken,
+                adminKey
+              });
+              if (result.ok) {
+                sendJson(res, 200, { ok: true, ticket: result.ticket, roomCode: result.roomCode }, req);
+                return;
+              }
             } else if (subAction === 'room') {
               result = tournamentStore.attachMatchRoom(code, matchId, {
                 roomCode: body.roomCode,
@@ -726,16 +800,26 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
                 playerToken,
                 adminKey
               });
-            } else if (subAction === 'report') {
-              result = tournamentStore.reportMatchResult(code, matchId, {
-                winnerId: body.winnerId,
-                placements: body.placements,
-                playerToken
-              });
-            } else if (subAction === 'dispute') {
-              result = tournamentStore.disputeMatch(code, matchId, {
+            } else if (subAction === 'report' || subAction === 'ticket-report' || subAction === 'dispute') {
+              result = tournamentStore.reportMatchIssue(code, matchId, {
                 reason: body.reason,
                 playerToken
+              });
+            } else if (subAction === 'admin-dispute') {
+              result = tournamentStore.adminDisputeMatch(code, matchId, {
+                reason: body.reason,
+                hostToken,
+                adminKey
+              });
+            } else if (subAction === 'admin-resolve') {
+              result = tournamentStore.adminResolveDispute(code, matchId, {
+                action: body.action,
+                winnerId: body.winnerId,
+                placements: body.placements,
+                reasonType: body.reasonType,
+                note: body.note,
+                hostToken,
+                adminKey
               });
             } else if (subAction === 'result') {
               result = tournamentStore.setMatchResult(code, matchId, {
@@ -743,6 +827,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
                 placements: body.placements,
                 reasonType: body.reasonType,
                 note: body.note,
+                confirmCascade: body.confirmCascade,
                 hostToken,
                 adminKey
               });

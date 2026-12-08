@@ -12,14 +12,18 @@ export const TOURNAMENT_GAMES = Object.freeze({
 });
 
 const ALLOWED_GAME_IDS = new Set(Object.keys(TOURNAMENT_GAMES));
-const ALLOWED_BRACKET_SIZES = new Set([4, 8, 16]);
-// Unambiguous alphabet (no 0/O/1/I/L per Section 1)
+// Unambiguous alphabet (no 0/O/1/I/L)
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_TOURNAMENTS = 100;
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
 const HOLD_EXPIRY_MS = 15 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
-const CLAIM_EXPIRY_MS = 72 * 60 * 60 * 1000;
+const MAGIC_LINK_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
+const CLAIM_LINK_EXPIRY_MS = 72 * 60 * 60 * 1000;
+const CLAIM_DEADLINE_MS = 7 * 24 * 60 * 60 * 1000;
+const CORRECTION_DEADLINE_MS = 3 * 24 * 60 * 60 * 1000;
+const REPORT_WINDOW_MS = 5 * 60 * 1000;
+const FINAL_NOSHOW_AUTO_CLOSE_MS = 24 * 60 * 60 * 1000;
 
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
   'mailinator.com',
@@ -138,16 +142,38 @@ function maskEmail(email) {
   return `${head}***@${domain}`;
 }
 
-function defaultDisplayName(fullName) {
+function defaultDisplayName(fullName, existingNames = []) {
   const parts = String(fullName || '')
     .trim()
     .split(/\s+/)
     .filter(Boolean);
+  const existingSet = new Set(existingNames.map((n) => String(n || '').toLowerCase()));
   if (parts.length === 0) return 'Peserta';
-  if (parts.length === 1) return parts[0].slice(0, 24);
   const first = parts[0].slice(0, 18);
-  const lastInitial = parts[parts.length - 1][0]?.toUpperCase() || '';
-  return `${first} ${lastInitial}.`.slice(0, 24);
+  const lastWord = parts.length > 1 ? parts[parts.length - 1] : '';
+  const initial1 = lastWord ? lastWord[0].toUpperCase() : '';
+  const candidates = [];
+  if (initial1) {
+    candidates.push(`${first} ${initial1}.`.slice(0, 24));
+    if (lastWord.length >= 2) {
+      candidates.push(`${first} ${lastWord.slice(0, 2)}.`.slice(0, 24));
+    }
+    if (lastWord.length >= 3) {
+      candidates.push(`${first} ${lastWord.slice(0, 3)}.`.slice(0, 24));
+    }
+    candidates.push(`${first} ${lastWord}`.slice(0, 24));
+  } else {
+    candidates.push(first.slice(0, 24));
+  }
+  for (const c of candidates) {
+    if (!existingSet.has(c.toLowerCase())) return c;
+  }
+  const base = candidates[0].slice(0, 20);
+  for (let i = 2; i <= 99; i += 1) {
+    const suffix = `${base} ${i}`.slice(0, 24);
+    if (!existingSet.has(suffix.toLowerCase())) return suffix;
+  }
+  return candidates[0];
 }
 
 function containsImpersonationOrUrl(text) {
@@ -172,10 +198,10 @@ function shuffleArray(items) {
   return arr;
 }
 
-/**
- * Generates standard tournament seed ordering of size 2^k (e.g. 8 -> [1,8,4,5,3,6,2,7])
- * so top seeds receive BYEs when N < bracketSize and meet as late as possible.
- */
+function participantDisplay(p) {
+  return (p?.displayName || p?.name || 'Peserta');
+}
+
 function buildStandardSeedOrder(bracketSize) {
   let order = [1, 2];
   while (order.length < bracketSize) {
@@ -187,6 +213,37 @@ function buildStandardSeedOrder(bracketSize) {
     order = next;
   }
   return order;
+}
+
+function roundNameForMatchCount(matchCount, isPreliminary, roundNum) {
+  if (isPreliminary) return 'Babak Pendahuluan';
+  if (matchCount === 1) return 'Final';
+  if (matchCount === 2) return 'Semifinal';
+  if (matchCount === 4) return 'Perempat Final';
+  if (matchCount === 8) return 'Babak 16 Besar';
+  return `Babak ${roundNum}`;
+}
+
+const VALID_REASONS = new Set([
+  'SELESAI_NORMAL',
+  'LAWAN_MENYERAH',
+  'MUNDUR',
+  'LAWAN_TIDAK_HADIR',
+  'LAWAN_DISKUALIFIKASI',
+  'LAWAN_TERPUTUS',
+  'KEPUTUSAN_ADMIN',
+  'TANPA_PEMENANG'
+]);
+
+function normalizeReasonCode(raw) {
+  const clean = String(raw || '').trim().toUpperCase();
+  if (clean === 'NORMAL') return 'SELESAI_NORMAL';
+  if (clean === 'WO') return 'LAWAN_TIDAK_HADIR';
+  if (clean === 'TIMEOUT') return 'LAWAN_TERPUTUS';
+  if (clean === 'DQ') return 'LAWAN_DISKUALIFIKASI';
+  if (clean === 'DISPUTE_DECISION') return 'KEPUTUSAN_ADMIN';
+  if (VALID_REASONS.has(clean)) return clean;
+  return 'SELESAI_NORMAL';
 }
 
 function recomputePointsStandings(tournament) {
@@ -238,7 +295,7 @@ function buildSortedStandings(tournament) {
     .map((p, idx) => ({
       rank: idx + 1,
       id: p.id,
-      name: p.displayName || p.name,
+      name: participantDisplay(p),
       points: p.points || 0,
       wins: p.wins || 0,
       losses: p.losses || 0,
@@ -246,31 +303,56 @@ function buildSortedStandings(tournament) {
     }));
 }
 
-function buildBracketMatches(participantIds) {
-  const shuffled = shuffleArray(participantIds);
-  const n = shuffled.length;
-  let bracketSize = 2;
-  while (bracketSize < n) {
-    bracketSize *= 2;
+/**
+ * Section 6.1: Real-match-only elimination bracket builder.
+ * Always generates exactly N - 1 real matches, zero BYE match cards.
+ */
+function buildBracketFromSeededIds(seededIds, gameId, chessFormat) {
+  const n = seededIds.length;
+  if (n < 2) {
+    return { matches: [], totalRounds: 0, autoAdvanceMap: new Map() };
   }
-  const totalRounds = Math.round(Math.log2(bracketSize));
-  const seedOrder = buildStandardSeedOrder(bracketSize);
-  const half = bracketSize / 2;
 
+  const floorLog2 = Math.floor(Math.log2(n));
+  const pSize = 2 ** floorLog2;
+  const eCount = n - pSize;
+  const mainRounds = floorLog2;
+  const totalRounds = eCount > 0 ? mainRounds + 1 : mainRounds;
+  const mainRoundStart = eCount > 0 ? 2 : 1;
+
+  const autoAdvanceMap = new Map();
   const matches = [];
-  for (let idx = 0; idx < half; idx += 1) {
-    const matchNumber = idx + 1;
-    const seedA = seedOrder[2 * idx];
-    const seedB = seedOrder[2 * idx + 1];
-    const pA = seedA <= n ? shuffled[seedA - 1] : null;
-    const pB = seedB <= n ? shuffled[seedB - 1] : null;
+  let globalMatchNo = 1;
+  const prelimForVirtualSeed = new Map();
 
-    if (pA && pB) {
+  if (eCount > 0) {
+    const autoCount = pSize - eCount;
+    for (let i = 0; i < autoCount; i += 1) {
+      autoAdvanceMap.set(seededIds[i], mainRoundStart);
+    }
+    const prelimStartIdx = autoCount;
+    for (let k = 0; k < eCount; k += 1) {
+      const strongIdx = prelimStartIdx + k;
+      const weakIdx = n - 1 - k;
+      const virtualSeed = prelimStartIdx + k + 1;
+      const matchNumber = globalMatchNo;
+      globalMatchNo += 1;
+      const mid = `m_r1_${matchNumber}`;
+      prelimForVirtualSeed.set(virtualSeed, mid);
+
       matches.push({
-        id: `m_r1_${matchNumber}`,
+        id: mid,
         round: 1,
+        roundName: 'Babak Pendahuluan',
+        isPreliminary: true,
         matchNumber,
-        playerIds: [pA, pB],
+        playerIds: [seededIds[strongIdx], seededIds[weakIdx]],
+        sourceMatchIds: [null, null],
+        slotEmpty: [false, false],
+        nextMatchId: null,
+        nextSlot: null,
+        matchFormat: 'bo1',
+        score: '',
         checkedInPlayerIds: [],
         roomCode: null,
         status: 'ready',
@@ -280,75 +362,118 @@ function buildBracketMatches(participantIds) {
         placements: [],
         pendingReport: null,
         dispute: null,
+        scheduledStartAt: null,
+        checkinOpensAt: null,
+        checkinDeadlineAt: null,
+        reportWindowEndsAt: null,
+        heldByDisputeMatchId: null,
+        reportedByPlayerIds: [],
+        finalRescheduledCount: 0,
+        disputeOpenedAt: null,
+        isSealed: false,
         completedAt: null
-      });
-    } else {
-      const winner = pA || pB;
-      matches.push({
-        id: `m_r1_${matchNumber}`,
-        round: 1,
-        matchNumber,
-        playerIds: [pA, pB],
-        checkedInPlayerIds: [],
-        roomCode: null,
-        status: 'completed',
-        winnerId: winner,
-        reasonType: 'bye',
-        note: 'BYE otomatis',
-        placements: winner ? [winner] : [],
-        pendingReport: null,
-        dispute: null,
-        completedAt: Date.now()
       });
     }
   }
 
-  for (let round = 2; round <= totalRounds; round += 1) {
-    const count = bracketSize / (2 ** round);
-    for (let idx = 0; idx < count; idx += 1) {
-      const matchNumber = idx + 1;
+  const seedOrder = buildStandardSeedOrder(pSize);
+  let prevRoundIds = [];
+
+  for (let rOffset = 0; rOffset < mainRounds; rOffset += 1) {
+    const roundNum = mainRoundStart + rOffset;
+    const matchCount = pSize >> (rOffset + 1);
+    const roundName = roundNameForMatchCount(matchCount, false, roundNum);
+    let matchFormat = 'bo1';
+    if (gameId === 'catur') {
+      if (chessFormat === 'bo3') matchFormat = 'bo3';
+      else if (chessFormat === 'bo1') matchFormat = 'bo1';
+      else matchFormat = matchCount <= 2 ? 'bo3' : 'bo1';
+    } else if (gameId === 'meja-memori') {
+      matchFormat = 'bo3';
+    }
+
+    const curRoundIds = [];
+    for (let idx = 0; idx < matchCount; idx += 1) {
+      const matchNumber = globalMatchNo;
+      globalMatchNo += 1;
+      const mid = `m_r${roundNum}_${matchNumber}`;
+      curRoundIds.push(mid);
+
+      let playerIds;
+      let sourceMatchIds;
+      let status;
+      if (rOffset === 0) {
+        const sA = seedOrder[2 * idx];
+        const sB = seedOrder[2 * idx + 1];
+        const prelimA = prelimForVirtualSeed.get(sA) || null;
+        const prelimB = prelimForVirtualSeed.get(sB) || null;
+        const pA = prelimA ? null : seededIds[sA - 1];
+        const pB = prelimB ? null : seededIds[sB - 1];
+        playerIds = [pA, pB];
+        sourceMatchIds = [prelimA, prelimB];
+        status = pA && pB ? 'ready' : 'waiting';
+      } else {
+        const srcA = prevRoundIds[2 * idx];
+        const srcB = prevRoundIds[2 * idx + 1];
+        playerIds = [null, null];
+        sourceMatchIds = [srcA, srcB];
+        status = 'waiting';
+      }
+
+      sourceMatchIds.forEach((srcId, slotIdx) => {
+        if (!srcId) return;
+        const srcM = matches.find((m) => m.id === srcId);
+        if (srcM) {
+          srcM.nextMatchId = mid;
+          srcM.nextSlot = slotIdx;
+        }
+      });
+
       matches.push({
-        id: `m_r${round}_${matchNumber}`,
-        round,
+        id: mid,
+        round: roundNum,
+        roundName,
+        isPreliminary: false,
         matchNumber,
-        playerIds: [null, null],
+        playerIds,
+        sourceMatchIds,
+        slotEmpty: [false, false],
+        nextMatchId: null,
+        nextSlot: null,
+        matchFormat,
+        score: '',
         checkedInPlayerIds: [],
         roomCode: null,
-        status: 'pending',
+        status,
         winnerId: null,
         reasonType: null,
         note: '',
         placements: [],
         pendingReport: null,
         dispute: null,
+        scheduledStartAt: null,
+        checkinOpensAt: null,
+        checkinDeadlineAt: null,
+        reportWindowEndsAt: null,
+        heldByDisputeMatchId: null,
+        reportedByPlayerIds: [],
+        finalRescheduledCount: 0,
+        disputeOpenedAt: null,
+        isSealed: false,
         completedAt: null
       });
     }
+    prevRoundIds = curRoundIds;
   }
 
-  const byId = new Map(matches.map((m) => [m.id, m]));
-  for (let idx = 0; idx < half; idx += 1) {
-    const r1Match = matches[idx];
-    if (r1Match.status === 'completed' && r1Match.winnerId && totalRounds >= 2) {
-      const nextMatchNumber = Math.floor(idx / 2) + 1;
-      const nextSlot = idx % 2;
-      const nextMatch = byId.get(`m_r2_${nextMatchNumber}`);
-      if (nextMatch) {
-        nextMatch.playerIds[nextSlot] = r1Match.winnerId;
-        if (nextMatch.playerIds[0] && nextMatch.playerIds[1]) {
-          nextMatch.status = 'ready';
-        }
-      }
-    }
-  }
-
-  return { matches, totalRounds, seedMap: shuffled };
+  return { matches, totalRounds, autoAdvanceMap };
 }
 
 function buildPointsMatches(participantIds, tableSize, totalRounds) {
   const n = participantIds.length;
   const numTables = Math.max(1, Math.min(Math.ceil(n / tableSize), Math.floor(n / 2)));
   const matches = [];
+  let matchNo = 1;
 
   for (let round = 1; round <= totalRounds; round += 1) {
     const shuffled = shuffleArray(participantIds);
@@ -356,13 +481,22 @@ function buildPointsMatches(participantIds, tableSize, totalRounds) {
     shuffled.forEach((pid, idx) => {
       tables[idx % numTables].push(pid);
     });
-    tables.forEach((playerIds, tIdx) => {
-      const matchNumber = tIdx + 1;
+    tables.forEach((playerIds) => {
+      const matchNumber = matchNo;
+      matchNo += 1;
       matches.push({
         id: `m_r${round}_${matchNumber}`,
         round,
+        roundName: `Putaran ${round}`,
+        isPreliminary: false,
         matchNumber,
         playerIds,
+        sourceMatchIds: [],
+        slotEmpty: [],
+        nextMatchId: null,
+        nextSlot: null,
+        matchFormat: 'ffa_1game',
+        score: '',
         checkedInPlayerIds: [],
         roomCode: null,
         status: 'ready',
@@ -372,12 +506,68 @@ function buildPointsMatches(participantIds, tableSize, totalRounds) {
         placements: [],
         pendingReport: null,
         dispute: null,
+        scheduledStartAt: null,
+        checkinOpensAt: null,
+        checkinDeadlineAt: null,
+        reportWindowEndsAt: null,
+        heldByDisputeMatchId: null,
+        reportedByPlayerIds: [],
+        finalRescheduledCount: 0,
+        disputeOpenedAt: null,
+        isSealed: false,
         completedAt: null
       });
     });
   }
 
   return { matches, totalRounds };
+}
+
+function buildBracketSummary(t) {
+  if (t.format !== 'bracket' || !Array.isArray(t.matches) || t.matches.length === 0) {
+    return null;
+  }
+  const roundMap = new Map();
+  for (const m of t.matches) {
+    if (!roundMap.has(m.round)) {
+      roundMap.set(m.round, {
+        round: m.round,
+        name: m.roundName || `Babak ${m.round}`,
+        matchCount: 1,
+        isPreliminary: Boolean(m.isPreliminary)
+      });
+    } else {
+      roundMap.get(m.round).matchCount += 1;
+    }
+  }
+  const rounds = Array.from(roundMap.values()).sort((a, b) => a.round - b.round);
+  const autoAdvance = t.participants
+    .filter((p) => p.status !== 'withdrawn' && Number.isFinite(p.autoAdvanceRound) && p.autoAdvanceRound > 0)
+    .map((p) => {
+      const target = rounds.find((r) => r.round === p.autoAdvanceRound);
+      return {
+        participantId: p.id,
+        displayName: participantDisplay(p),
+        seed: p.seed || 0,
+        targetRound: p.autoAdvanceRound,
+        targetRoundName: target ? target.name : `Babak ${p.autoAdvanceRound}`
+      };
+    })
+    .sort((a, b) => a.seed - b.seed);
+
+  const activeCount = t.participants.filter((p) => p.status !== 'withdrawn').length;
+  const partsText = rounds.map((r) => `${r.name}: ${r.matchCount} match`).join(' | ');
+  const summaryText = `${activeCount} peserta • ${t.matches.length} pertandingan nyata (${partsText})${
+    autoAdvance.length ? ` • ${autoAdvance.length} unggulan lolos otomatis` : ''
+  }`;
+
+  return {
+    participantCount: activeCount,
+    totalMatches: t.matches.length,
+    rounds,
+    autoAdvance,
+    summaryText
+  };
 }
 
 export function createTournamentStore({
@@ -387,6 +577,7 @@ export function createTournamentStore({
   emailService = null
 } = {}) {
   const tournaments = new Map();
+  const matchTickets = new Map();
   const normalizedAdminKey = typeof adminKey === 'string' ? adminKey.trim() : '';
   const rawCryptoSecret =
     String(payoutKey || '').trim() || normalizedAdminKey || 'meja-main-dev-payout';
@@ -434,6 +625,15 @@ export function createTournamentStore({
     return Boolean(normalizedAdminKey && timingSafeMatch(normalizedAdminKey, provided));
   }
 
+  function isAuthorizedHost(t, hostToken = '', providedAdmin = '') {
+    return timingSafeMatch(t.hostToken, hostToken) || isAdminMatch(providedAdmin);
+  }
+
+  function bumpVersion(t) {
+    t.version = (Number(t.version) || 1) + 1;
+    t.updatedAt = Date.now();
+  }
+
   function appendAudit(t, action, detail = '') {
     if (!Array.isArray(t.auditLog)) t.auditLog = [];
     t.auditLog.push({
@@ -456,6 +656,35 @@ export function createTournamentStore({
     t.pendingRegistrations = t.pendingRegistrations.filter((item) => item.holdExpiresAt > now);
   }
 
+  function normalizeLoadedTournament(t) {
+    if (!t.version) t.version = 1;
+    if (!t.scheduleMode) t.scheduleMode = 'auto_advance';
+    if (!Number.isFinite(t.checkinDelaySecs)) t.checkinDelaySecs = 0;
+    if (!Number.isFinite(t.checkinToleranceSecs)) t.checkinToleranceSecs = 600;
+    if (!t.chessFormat) t.chessFormat = 'bo3_semi_final';
+    if (!t.chessTimeControl) t.chessTimeControl = '10+5';
+    if (!Array.isArray(t.waitlist)) t.waitlist = [];
+    if (!Array.isArray(t.reports)) t.reports = [];
+    if (!Array.isArray(t.payoutAccountHashes)) t.payoutAccountHashes = [];
+    if (!t.accessResendLog || typeof t.accessResendLog !== 'object') t.accessResendLog = {};
+    if (!t.roundSchedules || typeof t.roundSchedules !== 'object') t.roundSchedules = {};
+    t.participants = (t.participants || []).map((p) => ({
+      extraTokens: [],
+      ...p,
+      status: p.status || 'registered'
+    }));
+    t.matches = (t.matches || []).map((m) => ({
+      sourceMatchIds: [],
+      slotEmpty: [false, false],
+      reportedByPlayerIds: [],
+      finalRescheduledCount: 0,
+      matchFormat: 'bo1',
+      score: '',
+      ...m
+    }));
+    return t;
+  }
+
   function loadFromDisk() {
     try {
       if (!fs.existsSync(storePath)) return;
@@ -464,7 +693,7 @@ export function createTournamentStore({
       const list = Array.isArray(parsed?.tournaments) ? parsed.tournaments : Array.isArray(parsed) ? parsed : [];
       for (const item of list) {
         if (item && typeof item === 'object' && typeof item.code === 'string') {
-          tournaments.set(item.code, item);
+          tournaments.set(item.code, normalizeLoadedTournament(item));
         }
       }
     } catch {
@@ -517,14 +746,24 @@ export function createTournamentStore({
     }
   }
 
+  function participantMatchesToken(p, token) {
+    if (!token) return false;
+    if (timingSafeMatch(p.token, token)) return true;
+    return Array.isArray(p.extraTokens) && p.extraTokens.some((tok) => timingSafeMatch(tok, token));
+  }
+
   function resolveViewer(t, { hostToken = '', playerToken = '', adminKey: providedAdmin = '' } = {}) {
-    const isHost = timingSafeMatch(t.hostToken, hostToken) || isAdminMatch(providedAdmin);
+    const isHost = isAuthorizedHost(t, hostToken, providedAdmin);
     let viewerParticipantId = null;
     if (playerToken) {
-      const matched = t.participants.find((p) => timingSafeMatch(p.token, playerToken));
+      const matched = t.participants.find((p) => participantMatchesToken(p, playerToken));
       if (matched) viewerParticipantId = matched.id;
     }
     return { isHost, viewerParticipantId };
+  }
+
+  function activeParticipantCount(t) {
+    return t.participants.filter((p) => p.status !== 'withdrawn').length;
   }
 
   function serializeTournament(t, { isHost = false, viewerParticipantId = null } = {}) {
@@ -534,6 +773,9 @@ export function createTournamentStore({
       if (p.ipHash) ipCounts.set(p.ipHash, (ipCounts.get(p.ipHash) || 0) + 1);
     }
 
+    const hideDraftBracket = !isHost && t.status === 'bracket_draft';
+    const revealSeedStatuses = new Set(['bracket_published', 'active', 'paused', 'dispute_window', 'payout_pending', 'finished']);
+
     const payoutPublic = t.payout
       ? {
           status: t.payout.status || 'unpaid',
@@ -541,6 +783,13 @@ export function createTournamentStore({
           providerName: t.payout.providerName || null,
           accountMasked: t.payout.accountMasked || null,
           nameMatches: typeof t.payout.nameMatches === 'boolean' ? t.payout.nameMatches : null,
+          claimDeadlineAt: t.payout.claimDeadlineAt || null,
+          claimExpiresAt: t.payout.claimExpiresAt || null,
+          correctionDeadlineAt: t.payout.correctionDeadlineAt || null,
+          correctionReason: t.payout.correctionReason || '',
+          transferredToRunnerUp: Boolean(t.payout.transferredToRunnerUp),
+          activeClaimantId: t.payout.activeClaimantId || null,
+          isGuardianAccount: Boolean(t.payout.isGuardianAccount),
           proofNote: t.payout.proofNote || '',
           submittedAt: t.payout.submittedAt || null,
           paidAt: t.payout.paidAt || null
@@ -551,10 +800,19 @@ export function createTournamentStore({
           providerName: null,
           accountMasked: null,
           nameMatches: null,
+          claimDeadlineAt: null,
+          claimExpiresAt: null,
+          correctionDeadlineAt: null,
+          correctionReason: '',
+          transferredToRunnerUp: false,
+          activeClaimantId: null,
+          isGuardianAccount: false,
           proofNote: '',
           submittedAt: null,
           paidAt: null
         };
+
+    const actCount = activeParticipantCount(t);
 
     return {
       code: t.code,
@@ -565,11 +823,23 @@ export function createTournamentStore({
       format: t.format,
       visibility: t.visibility,
       status: t.status,
+      version: Number(t.version) || 1,
       minPlayers: t.minPlayers || 2,
       maxPlayers: t.maxPlayers,
+      isFull: actCount >= t.maxPlayers,
+      waitlistCount: (t.waitlist || []).length,
       tableSize: t.tableSize,
       totalRounds: t.totalRounds,
       scheduleText: t.scheduleText || '',
+      scheduleMode: t.scheduleMode || 'auto_advance',
+      checkinDelaySecs: Number(t.checkinDelaySecs) || 0,
+      checkinToleranceSecs: Number(t.checkinToleranceSecs) || 600,
+      chessFormat: t.chessFormat || 'bo3_semi_final',
+      chessTimeControl: t.chessTimeControl || '10+5',
+      pausedAt: t.pausedAt || null,
+      pauseReason: t.pauseReason || '',
+      noChampion: Boolean(t.noChampion),
+      cancelReason: t.cancelReason || '',
       prize: t.prize,
       prizeSource: t.prizeSource || 'Dana Penyelenggara',
       prizeReady: t.prizeReady !== false,
@@ -578,12 +848,12 @@ export function createTournamentStore({
       tier: t.tier || 1,
       nextTournamentCode: t.nextTournamentCode || null,
       rules: t.rules,
-      drawCommitHash: t.drawCommitHash || null,
-      drawSeedReveal: t.status === 'active' || t.status === 'dispute_window' || t.status === 'payout_pending' || t.status === 'finished' ? t.drawSeedReveal || null : null,
-      participantCount: t.participants.length,
+      drawCommitHash: hideDraftBracket ? null : t.drawCommitHash || null,
+      drawSeedReveal: revealSeedStatuses.has(t.status) ? t.drawSeedReveal || null : null,
+      participantCount: actCount,
       pendingHoldCount: (t.pendingRegistrations || []).length,
       participants: t.participants.map((p) => {
-        const displayName = p.displayName || p.name;
+        const displayName = participantDisplay(p);
         const canSeeSelf = p.id === viewerParticipantId;
         const canSeePrivate = isHost || canSeeSelf;
         return {
@@ -594,8 +864,10 @@ export function createTournamentStore({
           email: canSeePrivate ? p.email || null : null,
           whatsapp: canSeePrivate ? p.whatsapp || null : null,
           contact: canSeePrivate ? p.contact || null : null,
-          ipFlag: isHost && p.ipHash && (ipCounts.get(p.ipHash) || 0) > 1,
-          seed: p.seed || null,
+          ipFlag: Boolean(isHost && p.ipHash && (ipCounts.get(p.ipHash) || 0) > 1),
+          seed: hideDraftBracket ? null : p.seed || null,
+          autoAdvanceRound: hideDraftBracket ? null : p.autoAdvanceRound || null,
+          eliminatedRoundName: p.eliminatedRoundName || null,
           status: p.status || 'registered',
           points: p.points || 0,
           wins: p.wins || 0,
@@ -605,24 +877,27 @@ export function createTournamentStore({
         };
       }),
       standings: buildSortedStandings(t),
-      matches: t.matches.map((m) => ({
-        id: m.id,
-        round: m.round,
-        matchNumber: m.matchNumber,
-        playerIds: m.playerIds.slice(),
-        checkedInPlayerIds: Array.isArray(m.checkedInPlayerIds) ? m.checkedInPlayerIds.slice() : [],
-        roomCode: m.roomCode,
-        status: m.status,
-        winnerId: m.winnerId,
-        reasonType: m.reasonType || null,
-        note: m.note || '',
-        placements: Array.isArray(m.placements) ? m.placements.slice() : [],
-        pendingReport: m.pendingReport ? { ...m.pendingReport } : null,
-        dispute: m.dispute ? { ...m.dispute } : null,
-        completedAt: m.completedAt
-      })),
+      matches: hideDraftBracket
+        ? []
+        : t.matches.map((m) => ({
+            ...m,
+            playerIds: m.playerIds.slice(),
+            sourceMatchIds: Array.isArray(m.sourceMatchIds) ? m.sourceMatchIds.slice() : [],
+            slotEmpty: Array.isArray(m.slotEmpty) ? m.slotEmpty.slice() : [false, false],
+            checkedInPlayerIds: Array.isArray(m.checkedInPlayerIds) ? m.checkedInPlayerIds.slice() : [],
+            placements: Array.isArray(m.placements) ? m.placements.slice() : [],
+            reportedByPlayerIds: Array.isArray(m.reportedByPlayerIds) ? m.reportedByPlayerIds.slice() : [],
+            pendingReport: m.pendingReport ? { ...m.pendingReport } : null,
+            dispute: m.dispute ? { ...m.dispute } : null
+          })),
+      bracketSummary: hideDraftBracket ? null : buildBracketSummary(t),
+      reports: isHost
+        ? (t.reports || []).slice()
+        : viewerParticipantId
+          ? (t.reports || []).filter((r) => r.reporterId === viewerParticipantId)
+          : [],
       payout: payoutPublic,
-      auditLog: isHost ? (t.auditLog || []).slice(-40) : [],
+      auditLog: isHost ? (t.auditLog || []).slice(-60) : [],
       championId: t.championId,
       runnerUpId: t.runnerUpId,
       thirdPlaceId: t.thirdPlaceId,
@@ -635,6 +910,7 @@ export function createTournamentStore({
 
   function serializeSummary(t) {
     prunePending(t);
+    const actCount = activeParticipantCount(t);
     return {
       code: t.code,
       title: t.title,
@@ -646,13 +922,17 @@ export function createTournamentStore({
       status: t.status,
       minPlayers: t.minPlayers || 2,
       maxPlayers: t.maxPlayers,
+      isFull: actCount >= t.maxPlayers,
+      waitlistCount: (t.waitlist || []).length,
       tableSize: t.tableSize,
       totalRounds: t.totalRounds,
       scheduleText: t.scheduleText || '',
+      scheduleMode: t.scheduleMode || 'auto_advance',
       prize: t.prize,
       prizeReady: t.prizeReady !== false,
-      participantCount: t.participants.length,
+      participantCount: actCount,
       pendingHoldCount: (t.pendingRegistrations || []).length,
+      noChampion: Boolean(t.noChampion),
       championId: t.championId,
       createdAt: t.createdAt,
       updatedAt: t.updatedAt
@@ -676,9 +956,10 @@ export function createTournamentStore({
 
     const rank = (s) => {
       if (s === 'registration') return 0;
-      if (s === 'active' || s === 'dispute_window' || s === 'payout_pending') return 1;
-      if (s === 'finished') return 2;
-      return 3;
+      if (['registration_closed', 'bracket_draft', 'bracket_published'].includes(s)) return 1;
+      if (s === 'active' || s === 'paused') return 2;
+      if (['dispute_window', 'payout_pending', 'finished'].includes(s)) return 3;
+      return 4;
     };
 
     const filtered = publicItems
@@ -728,9 +1009,7 @@ export function createTournamentStore({
     }
 
     let format = input.format === 'points' ? 'points' : 'bracket';
-    if (gameId === 'catur') {
-      format = 'bracket';
-    }
+    if (gameId === 'catur') format = 'bracket';
 
     const rawMax = Number(input.maxPlayers);
     let maxPlayers = 8;
@@ -738,11 +1017,11 @@ export function createTournamentStore({
     let totalRounds = 1;
 
     if (format === 'bracket') {
-      maxPlayers = ALLOWED_BRACKET_SIZES.has(rawMax) ? rawMax : 8;
+      maxPlayers = Number.isFinite(rawMax) ? Math.max(2, Math.min(32, Math.round(rawMax))) : 8;
       tableSize = 2;
-      totalRounds = Math.round(Math.log2(maxPlayers));
+      totalRounds = Math.ceil(Math.log2(maxPlayers));
     } else {
-      maxPlayers = Number.isFinite(rawMax) ? Math.max(4, Math.min(16, Math.round(rawMax))) : 8;
+      maxPlayers = Number.isFinite(rawMax) ? Math.max(4, Math.min(32, Math.round(rawMax))) : 8;
       const rawTableSize = Number(input.tableSize);
       tableSize = Number.isFinite(rawTableSize) ? Math.max(2, Math.min(4, Math.round(rawTableSize))) : 4;
       const rawRounds = Number(input.totalRounds);
@@ -755,6 +1034,15 @@ export function createTournamentStore({
       : Math.min(4, maxPlayers);
 
     const visibility = input.visibility === 'private' ? 'private' : 'public';
+    const scheduleMode = input.scheduleMode === 'synchronized' ? 'synchronized' : 'auto_advance';
+    const rawDelay = Number(input.checkinDelaySecs);
+    const checkinDelaySecs = Number.isFinite(rawDelay) ? Math.max(0, Math.min(1800, Math.round(rawDelay))) : 0;
+    const rawTol = Number(input.checkinToleranceSecs);
+    const checkinToleranceSecs = Number.isFinite(rawTol) ? Math.max(60, Math.min(3600, Math.round(rawTol))) : 600;
+    const chessFormat = ['bo1', 'bo3', 'bo3_semi_final'].includes(input.chessFormat)
+      ? input.chessFormat
+      : 'bo3_semi_final';
+    const chessTimeControl = input.chessTimeControl === '5+3' ? '5+3' : '10+5';
 
     evictIfNeeded();
     const code = generateCode();
@@ -773,11 +1061,23 @@ export function createTournamentStore({
       format,
       visibility,
       status: 'registration',
+      version: 1,
       minPlayers,
       maxPlayers,
       tableSize,
       totalRounds,
       scheduleText,
+      scheduleMode,
+      checkinDelaySecs,
+      checkinToleranceSecs,
+      roundSchedules: {},
+      chessFormat,
+      chessTimeControl,
+      pausedAt: null,
+      pauseReason: '',
+      statusBeforePause: null,
+      noChampion: false,
+      cancelReason: '',
       prize,
       prizeSource,
       prizeReady,
@@ -789,22 +1089,36 @@ export function createTournamentStore({
       drawCommitHash: null,
       drawSeedReveal: null,
       pendingRegistrations: [],
+      waitlist: [],
       participants: [],
       matches: [],
+      reports: [],
       payout: {
         status: 'unpaid',
         methodType: null,
         providerName: null,
         accountMasked: null,
         accountEncrypted: null,
+        accountHash: null,
         accountName: null,
         nameMatches: null,
         claimTokenHash: null,
         claimExpiresAt: null,
+        claimDeadlineAt: null,
+        correctionDeadlineAt: null,
+        correctionReason: '',
+        transferredToRunnerUp: false,
+        activeClaimantId: null,
+        isGuardianAccount: false,
+        guardianName: null,
+        guardianRelation: null,
+        guardianConsent: false,
         proofNote: '',
         submittedAt: null,
         paidAt: null
       },
+      payoutAccountHashes: [],
+      accessResendLog: {},
       auditLog: [],
       championId: null,
       runnerUpId: null,
@@ -815,7 +1129,6 @@ export function createTournamentStore({
       finishedAt: null
     };
     appendAudit(tournament, 'CREATE_TOURNAMENT', `${title} (${TOURNAMENT_GAMES[gameId]})`);
-
     tournaments.set(code, tournament);
     persistToDisk();
 
@@ -844,7 +1157,7 @@ export function createTournamentStore({
     };
   }
 
-  function validateRegistrationProfile({ fullName, displayName, email, whatsapp, ageConfirmed, rulesAccepted }) {
+  function validateRegistrationProfile({ fullName, displayName, email, whatsapp, ageConfirmed, rulesAccepted }, existingNames = []) {
     if (
       [fullName, displayName, email, whatsapp].some(
         (v) => typeof v === 'string' && containsDangerousCodePattern(v)
@@ -852,7 +1165,6 @@ export function createTournamentStore({
     ) {
       return makeError(400, 'INVALID_INPUT', 'Input mengandung pola kode atau skrip yang tidak diizinkan.');
     }
-
     if (!ageConfirmed) {
       return makeError(400, 'AGE_REQUIRED', 'Konfirmasi usia 18+ atau izin orang tua/wali wajib dicentang.');
     }
@@ -864,35 +1176,22 @@ export function createTournamentStore({
       .replace(/\s+/g, ' ')
       .trim();
     if (!/^[A-Za-z]+(?:\s[A-Za-z]+)*$/.test(rawFullName) || rawFullName.length < 3 || rawFullName.length > 60) {
-      return makeError(
-        400,
-        'INVALID_FULL_NAME',
-        'Nama lengkap hanya boleh berisi huruf dan spasi (3-60 karakter).'
-      );
+      return makeError(400, 'INVALID_FULL_NAME', 'Nama lengkap hanya boleh berisi huruf dan spasi (3-60 karakter).');
     }
-    const cleanFullName = rawFullName;
 
     const rawDisplay = sanitizeChatText(typeof displayName === 'string' ? displayName : '')
       .replace(/\u2014/g, '-')
       .replace(/\s+/g, ' ')
       .trim();
     if (rawDisplay && (!/^[A-Za-z]+(?:\s[A-Za-z]+)*$/.test(rawDisplay) || rawDisplay.length < 2 || rawDisplay.length > 24)) {
-      return makeError(
-        400,
-        'INVALID_DISPLAY_NAME',
-        'Nama tampilan hanya boleh berisi huruf dan spasi (2-24 karakter).'
-      );
+      return makeError(400, 'INVALID_DISPLAY_NAME', 'Nama tampilan hanya boleh berisi huruf dan spasi (2-24 karakter).');
     }
-    const cleanDisplay = rawDisplay || defaultDisplayName(cleanFullName);
+    const cleanDisplay = rawDisplay || defaultDisplayName(rawFullName, existingNames);
     if (cleanDisplay.length < 2) {
       return makeError(400, 'INVALID_DISPLAY_NAME', 'Nama tampilan minimal 2 karakter.');
     }
     if (containsImpersonationOrUrl(cleanDisplay)) {
-      return makeError(
-        400,
-        'DISPLAY_NAME_BLOCKED',
-        'Nama tampilan tidak boleh memakai kata admin/panitia/resmi atau tautan.'
-      );
+      return makeError(400, 'DISPLAY_NAME_BLOCKED', 'Nama tampilan tidak boleh memakai kata admin/panitia/resmi atau tautan.');
     }
 
     const parsedEmail = normalizeEmail(email);
@@ -900,95 +1199,75 @@ export function createTournamentStore({
       return makeError(400, 'INVALID_EMAIL', 'Format alamat email tidak valid.');
     }
     if (DISPOSABLE_EMAIL_DOMAINS.has(parsedEmail.domain)) {
-      return makeError(
-        400,
-        'DISPOSABLE_EMAIL_BLOCKED',
-        'Domain email sementara/sekali-pakai tidak diizinkan. Gunakan email utama kamu.'
-      );
+      return makeError(400, 'DISPOSABLE_EMAIL_BLOCKED', 'Domain email sementara/sekali-pakai tidak diizinkan. Gunakan email utama kamu.');
     }
 
     const rawWa = stripControlChars(typeof whatsapp === 'string' ? whatsapp : '').trim();
     if (rawWa && !/^[0-9]{8,16}$/.test(rawWa)) {
-      return makeError(
-        400,
-        'INVALID_WHATSAPP',
-        'Nomor WhatsApp hanya boleh berisi angka (8-16 digit).'
-      );
+      return makeError(400, 'INVALID_WHATSAPP', 'Nomor WhatsApp hanya boleh berisi angka (8-16 digit).');
     }
-    const cleanWa = rawWa;
 
     return {
       ok: true,
-      fullName: cleanFullName,
+      fullName: rawFullName,
       displayName: cleanDisplay,
       emailRaw: parsedEmail.raw,
       normalizedEmail: parsedEmail.normalized,
-      whatsapp: cleanWa
+      whatsapp: rawWa
     };
   }
 
   async function requestRegistrationOtp(rawCode, input = {}, clientIp = '') {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
     if (t.status !== 'registration') {
       return makeError(409, 'REGISTRATION_CLOSED', 'Pendaftaran turnamen sudah ditutup.');
     }
 
-    const profile = validateRegistrationProfile(input);
+    const existingNames = t.participants
+      .filter((p) => p.status !== 'withdrawn')
+      .map((p) => participantDisplay(p));
+    const profile = validateRegistrationProfile(input, existingNames);
     if (!profile.ok) return profile;
 
     prunePending(t);
 
-    if (t.participants.some((p) => p.normalizedEmail && p.normalizedEmail === profile.normalizedEmail)) {
+    if (t.participants.some((p) => p.status !== 'withdrawn' && p.normalizedEmail && p.normalizedEmail === profile.normalizedEmail)) {
       return makeError(
         409,
         'EMAIL_ALREADY_REGISTERED',
         'Email ini sudah terdaftar di turnamen ini. Gunakan Kode Peserta atau Magic Link dari email konfirmasi.'
       );
     }
+    if (t.waitlist.some((w) => w.normalizedEmail === profile.normalizedEmail)) {
+      return makeError(409, 'ALREADY_IN_WAITLIST', 'Email ini sudah berada di daftar tunggu turnamen ini.');
+    }
 
     if (
       t.participants.some(
-        (p) => (p.displayName || p.name).toLowerCase() === profile.displayName.toLowerCase()
+        (p) => p.status !== 'withdrawn' && participantDisplay(p).toLowerCase() === profile.displayName.toLowerCase()
       )
     ) {
-      return makeError(
-        409,
-        'DUPLICATE_NAME',
-        `Nama tampilan "${profile.displayName}" sudah dipakai peserta lain.`
-      );
+      return makeError(409, 'DUPLICATE_NAME', `Nama tampilan "${profile.displayName}" sudah dipakai peserta lain.`);
     }
 
     const existingPendingIdx = t.pendingRegistrations.findIndex(
       (item) => item.normalizedEmail === profile.normalizedEmail
     );
-    const effectiveCount =
-      t.participants.length +
-      t.pendingRegistrations.length -
-      (existingPendingIdx >= 0 ? 1 : 0);
-    if (effectiveCount >= t.maxPlayers) {
+    const now = Date.now();
+    if (existingPendingIdx >= 0 && t.pendingRegistrations[existingPendingIdx].resendAvailableAt > now) {
+      const waitSecs = Math.ceil((t.pendingRegistrations[existingPendingIdx].resendAvailableAt - now) / 1000);
+      return makeError(429, 'OTP_COOLDOWN', `Tunggu ${waitSecs} detik sebelum meminta kode OTP baru.`);
+    }
+
+    const actCount = activeParticipantCount(t);
+    const joiningWaitlist = actCount >= t.maxPlayers && Boolean(input.joinWaitlist);
+    if (actCount >= t.maxPlayers && !input.joinWaitlist) {
       return makeError(
         409,
         'TOURNAMENT_FULL',
-        `Kuota turnamen penuh (${t.maxPlayers} slot termasuk peserta yang sedang verifikasi email).`
-      );
-    }
-
-    const now = Date.now();
-    if (
-      existingPendingIdx >= 0 &&
-      t.pendingRegistrations[existingPendingIdx].resendAvailableAt > now
-    ) {
-      const waitSecs = Math.ceil(
-        (t.pendingRegistrations[existingPendingIdx].resendAvailableAt - now) / 1000
-      );
-      return makeError(
-        429,
-        'OTP_COOLDOWN',
-        `Tunggu ${waitSecs} detik sebelum meminta kode OTP baru.`
+        `Kuota turnamen penuh (${t.maxPlayers} peserta). Anda dapat mendaftar ke Daftar Tunggu.`
       );
     }
 
@@ -1009,6 +1288,7 @@ export function createTournamentStore({
       otpExpiresAt: now + OTP_EXPIRY_MS,
       holdExpiresAt: now + HOLD_EXPIRY_MS,
       resendAvailableAt: now + RESEND_COOLDOWN_MS,
+      joiningWaitlist,
       createdAt: now
     };
 
@@ -1040,27 +1320,20 @@ export function createTournamentStore({
       pendingId,
       maskedEmail: maskEmail(profile.emailRaw),
       expiresInSecs: Math.floor(OTP_EXPIRY_MS / 1000),
-      resendAfterSecs: Math.floor(RESEND_COOLDOWN_MS / 1000)
+      resendAfterSecs: Math.floor(RESEND_COOLDOWN_MS / 1000),
+      willWaitlist: joiningWaitlist
     };
   }
 
   async function resendRegistrationOtp(rawCode, { pendingId = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (t.status !== 'registration') {
-      return makeError(409, 'REGISTRATION_CLOSED', 'Pendaftaran turnamen sudah ditutup.');
-    }
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (t.status !== 'registration') return makeError(409, 'REGISTRATION_CLOSED', 'Pendaftaran turnamen sudah ditutup.');
     prunePending(t);
     const entry = t.pendingRegistrations.find((item) => item.pendingId === String(pendingId || '').trim());
     if (!entry) {
-      return makeError(
-        404,
-        'PENDING_NOT_FOUND',
-        'Sesi OTP tidak ditemukan atau sudah kedaluwarsa. Silakan daftar ulang.'
-      );
+      return makeError(404, 'PENDING_NOT_FOUND', 'Sesi OTP tidak ditemukan atau sudah kedaluwarsa. Silakan daftar ulang.');
     }
 
     const now = Date.now();
@@ -1103,20 +1376,12 @@ export function createTournamentStore({
   async function verifyRegistrationOtp(rawCode, { pendingId = '', otp = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (t.status !== 'registration') {
-      return makeError(409, 'REGISTRATION_CLOSED', 'Pendaftaran turnamen sudah ditutup.');
-    }
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (t.status !== 'registration') return makeError(409, 'REGISTRATION_CLOSED', 'Pendaftaran turnamen sudah ditutup.');
     prunePending(t);
     const idx = t.pendingRegistrations.findIndex((item) => item.pendingId === String(pendingId || '').trim());
     if (idx === -1) {
-      return makeError(
-        404,
-        'PENDING_NOT_FOUND',
-        'Sesi verifikasi kedaluwarsa. Silakan ulangi pendaftaran.'
-      );
+      return makeError(404, 'PENDING_NOT_FOUND', 'Sesi verifikasi kedaluwarsa. Silakan ulangi pendaftaran.');
     }
 
     const entry = t.pendingRegistrations[idx];
@@ -1139,13 +1404,48 @@ export function createTournamentStore({
       return makeError(400, 'OTP_INVALID', `Kode OTP salah. Sisa percobaan: ${left}.`);
     }
 
-    if (t.participants.length >= t.maxPlayers) {
-      t.pendingRegistrations.splice(idx, 1);
+    t.pendingRegistrations.splice(idx, 1);
+    const actCount = activeParticipantCount(t);
+
+    if (actCount >= t.maxPlayers) {
+      const wid = `wl_${crypto.randomBytes(6).toString('hex')}`;
+      t.waitlist.push({
+        id: wid,
+        fullName: entry.fullName,
+        displayName: entry.displayName,
+        email: entry.email,
+        normalizedEmail: entry.normalizedEmail,
+        whatsapp: entry.whatsapp,
+        ipHash: entry.ipHash,
+        verifiedAt: now
+      });
+      const waitlistPosition = t.waitlist.length;
+      appendAudit(t, 'WAITLIST_VERIFIED', `${entry.displayName} (#${waitlistPosition})`);
+      bumpVersion(t);
       persistToDisk();
-      return makeError(409, 'TOURNAMENT_FULL', `Kuota turnamen sudah penuh (${t.maxPlayers} peserta).`);
+
+      if (emailService?.sendWaitlistConfirmedEmail) {
+        await emailService.sendWaitlistConfirmedEmail({
+          to: entry.email,
+          displayName: entry.displayName,
+          tournamentTitle: t.title,
+          tournamentCode: t.code,
+          position: waitlistPosition
+        });
+      }
+
+      return {
+        ok: true,
+        status: 201,
+        waitlisted: true,
+        waitlistPosition,
+        participantId: wid,
+        participantCode: '',
+        playerToken: '',
+        tournament: serializeTournament(t, { isHost: false })
+      };
     }
 
-    t.pendingRegistrations.splice(idx, 1);
     const participantId = `tp_${crypto.randomBytes(6).toString('hex')}`;
     const playerToken = crypto.randomBytes(16).toString('hex');
     const participantCode = generateParticipantCode(t);
@@ -1154,8 +1454,11 @@ export function createTournamentStore({
     t.participants.push({
       id: participantId,
       token: playerToken,
+      extraTokens: [],
       participantCode,
       magicToken,
+      magicExpiresAt: now + MAGIC_LINK_EXPIRY_MS,
+      magicUsed: false,
       name: entry.displayName,
       displayName: entry.displayName,
       fullName: entry.fullName,
@@ -1165,6 +1468,8 @@ export function createTournamentStore({
       contact: '',
       ipHash: entry.ipHash,
       seed: null,
+      autoAdvanceRound: null,
+      eliminatedRoundName: null,
       status: 'registered',
       points: 0,
       wins: 0,
@@ -1173,7 +1478,7 @@ export function createTournamentStore({
       joinedAt: now
     });
     appendAudit(t, 'PARTICIPANT_VERIFIED', `${entry.displayName} (${maskEmail(entry.email)})`);
-    t.updatedAt = now;
+    bumpVersion(t);
     persistToDisk();
 
     if (emailService) {
@@ -1194,6 +1499,8 @@ export function createTournamentStore({
     return {
       ok: true,
       status: 201,
+      waitlisted: false,
+      waitlistPosition: null,
       participantId,
       participantCode,
       playerToken,
@@ -1201,59 +1508,117 @@ export function createTournamentStore({
     };
   }
 
-  function authByCode(rawCode, { participantCode = '', magicToken = '' } = {}) {
+  function authByCode(rawCode, { participantCode = '', email = '', magicToken = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
 
     const cleanPCode = normalizeCode(participantCode);
     const cleanMagic = String(magicToken || '').trim();
-    const matched = t.participants.find(
-      (p) =>
-        (cleanPCode && p.participantCode && timingSafeMatch(p.participantCode, cleanPCode)) ||
-        (cleanMagic && p.magicToken && timingSafeMatch(p.magicToken, cleanMagic))
-    );
-    if (!matched) {
-      return makeError(401, 'INVALID_PARTICIPANT_CODE', 'Kode Peserta atau Magic Link tidak valid.');
+    const parsedEmail = email ? normalizeEmail(email) : null;
+    const now = Date.now();
+
+    let matched = null;
+    let issuedToken = '';
+
+    if (cleanMagic) {
+      matched = t.participants.find((p) => p.magicToken && timingSafeMatch(p.magicToken, cleanMagic));
+      if (!matched) {
+        return makeError(401, 'INVALID_MAGIC_LINK', 'Tautan masuk sudah terpakai atau kedaluwarsa.');
+      }
+      if (matched.magicUsed || (matched.magicExpiresAt && now > matched.magicExpiresAt)) {
+        return makeError(401, 'INVALID_MAGIC_LINK', 'Tautan masuk sudah terpakai atau kedaluwarsa.');
+      }
+      matched.magicUsed = true;
+      issuedToken = crypto.randomBytes(16).toString('hex');
+      if (!Array.isArray(matched.extraTokens)) matched.extraTokens = [];
+      matched.extraTokens.push(issuedToken);
+      if (matched.extraTokens.length > 6) matched.extraTokens = matched.extraTokens.slice(-6);
+      t.updatedAt = now;
+      persistToDisk();
+    } else if (cleanPCode) {
+      matched = t.participants.find((p) => p.participantCode && timingSafeMatch(p.participantCode, cleanPCode));
+      if (!matched) {
+        return makeError(401, 'INVALID_PARTICIPANT_CODE', 'Kode Peserta atau Email tidak cocok.');
+      }
+      if (matched.normalizedEmail && parsedEmail && matched.normalizedEmail !== parsedEmail.normalized) {
+        return makeError(401, 'INVALID_PARTICIPANT_CODE', 'Kode Peserta atau Email tidak cocok.');
+      }
+      issuedToken = crypto.randomBytes(16).toString('hex');
+      if (!Array.isArray(matched.extraTokens)) matched.extraTokens = [];
+      matched.extraTokens.push(issuedToken);
+      if (matched.extraTokens.length > 6) matched.extraTokens = matched.extraTokens.slice(-6);
+      t.updatedAt = now;
+      persistToDisk();
+    } else {
+      return makeError(401, 'INVALID_PARTICIPANT_CODE', 'Masukkan Kode Peserta atau Magic Link.');
     }
 
     return {
       ok: true,
       status: 200,
       participantId: matched.id,
-      playerToken: matched.token,
-      displayName: matched.displayName || matched.name,
+      playerToken: issuedToken || matched.token,
+      displayName: participantDisplay(matched),
       tournament: serializeTournament(t, { isHost: false, viewerParticipantId: matched.id })
     };
   }
 
-  /**
-   * Direct join is reserved for Host/Admin manual roster addition (legacy / testing).
-   * Public users must register via OTP email verification.
-   */
+  async function resendParticipantAccess(rawCode, { email = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    const parsed = normalizeEmail(email);
+    if (!parsed) return makeError(400, 'INVALID_EMAIL', 'Masukkan alamat email yang valid.');
+
+    const now = Date.now();
+    const recent = (t.accessResendLog[parsed.normalized] || []).filter((ts) => now - ts < 3600_000);
+    if (recent.length >= 3) {
+      return makeError(429, 'RATE_LIMITED', 'Maksimal 3 kali kirim ulang akses per jam untuk email ini.');
+    }
+
+    const p = t.participants.find((item) => item.status !== 'withdrawn' && item.normalizedEmail === parsed.normalized);
+    if (p) {
+      const magicToken = crypto.randomBytes(16).toString('hex');
+      p.magicToken = magicToken;
+      p.magicUsed = false;
+      p.magicExpiresAt = now + MAGIC_LINK_EXPIRY_MS;
+      recent.push(now);
+      t.accessResendLog[parsed.normalized] = recent;
+      appendAudit(t, 'RESEND_PARTICIPANT_ACCESS', participantDisplay(p));
+      t.updatedAt = now;
+      persistToDisk();
+
+      if (emailService?.sendResendAccessEmail) {
+        await emailService.sendResendAccessEmail({
+          to: p.email,
+          displayName: participantDisplay(p),
+          tournamentTitle: t.title,
+          tournamentCode: t.code,
+          participantCode: p.participantCode,
+          magicToken
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      message: 'Jika email terdaftar pada turnamen ini, akses masuk baru telah dikirim.'
+    };
+  }
+
   function joinTournament(rawCode, input = {}, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(403, 'OTP_REQUIRED', 'Pendaftaran peserta wajib melalui verifikasi OTP email.');
     }
-    const isHost = timingSafeMatch(t.hostToken, hostToken) || isAdminMatch(providedAdmin);
-    if (!isHost) {
-      return makeError(
-        403,
-        'OTP_REQUIRED',
-        'Pendaftaran peserta wajib melalui verifikasi OTP email.'
-      );
-    }
-    if (t.status !== 'registration') {
-      return makeError(409, 'REGISTRATION_CLOSED', 'Pendaftaran turnamen sudah ditutup.');
-    }
-    if (t.participants.length >= t.maxPlayers) {
+    if (t.status !== 'registration') return makeError(409, 'REGISTRATION_CLOSED', 'Pendaftaran turnamen sudah ditutup.');
+    if (activeParticipantCount(t) >= t.maxPlayers) {
       return makeError(409, 'TOURNAMENT_FULL', `Kuota turnamen sudah penuh (${t.maxPlayers} peserta).`);
     }
-
     if (
       (typeof input.name === 'string' && containsDangerousCodePattern(input.name)) ||
       (typeof input.contact === 'string' && containsDangerousCodePattern(input.contact))
@@ -1265,19 +1630,11 @@ export function createTournamentStore({
       .replace(/\u2014/g, '-')
       .slice(0, 24)
       .trim();
-    if (!cleanName) {
-      return makeError(400, 'INVALID_NAME', 'Masukkan nama peserta terlebih dahulu.');
-    }
-
-    const duplicate = t.participants.some(
-      (p) => (p.displayName || p.name).toLowerCase() === cleanName.toLowerCase()
-    );
-    if (duplicate) {
+    if (!cleanName) return makeError(400, 'INVALID_NAME', 'Masukkan nama peserta terlebih dahulu.');
+    if (t.participants.some((p) => p.status !== 'withdrawn' && participantDisplay(p).toLowerCase() === cleanName.toLowerCase())) {
       return makeError(409, 'DUPLICATE_NAME', `Nama "${cleanName}" sudah terdaftar di turnamen ini.`);
     }
 
-    const cleanFullName = sanitizeField(input.fullName, cleanName, 60);
-    const cleanContact = sanitizeField(input.contact, '', 60);
     const participantId = `tp_${crypto.randomBytes(6).toString('hex')}`;
     const playerToken = crypto.randomBytes(16).toString('hex');
     const participantCode = generateParticipantCode(t);
@@ -1287,17 +1644,22 @@ export function createTournamentStore({
     t.participants.push({
       id: participantId,
       token: playerToken,
+      extraTokens: [],
       participantCode,
       magicToken,
+      magicExpiresAt: now + MAGIC_LINK_EXPIRY_MS,
+      magicUsed: false,
       name: cleanName,
       displayName: cleanName,
-      fullName: cleanFullName,
+      fullName: sanitizeField(input.fullName, cleanName, 60),
       email: input.email ? String(input.email).trim().toLowerCase() : '',
-      normalizedEmail: '',
+      normalizedEmail: input.email ? normalizeEmail(input.email)?.normalized || '' : '',
       whatsapp: '',
-      contact: cleanContact,
+      contact: sanitizeField(input.contact, '', 60),
       ipHash: '',
       seed: null,
+      autoAdvanceRound: null,
+      eliminatedRoundName: null,
       status: 'registered',
       points: 0,
       wins: 0,
@@ -1306,7 +1668,7 @@ export function createTournamentStore({
       joinedAt: now
     });
     appendAudit(t, 'ADMIN_ADD_PARTICIPANT', cleanName);
-    t.updatedAt = now;
+    bumpVersion(t);
     persistToDisk();
 
     return {
@@ -1319,14 +1681,23 @@ export function createTournamentStore({
     };
   }
 
-  function leaveTournament(rawCode, { participantId = '', hostToken = '', playerToken = '', adminKey: providedAdmin = '' } = {}) {
+  function applyParticipantForfeitLocked(t, pid, reason) {
+    const m = t.matches.find(
+      (item) => item.status !== 'completed' && Array.isArray(item.playerIds) && item.playerIds.includes(pid)
+    );
+    if (!m) return;
+    if (t.format === 'bracket') {
+      const opp = m.playerIds.find((id) => id && id !== pid) || null;
+      finalizeMatchLocked(t, m.id, opp, [], reason, '', { kind: 'timer' });
+    }
+  }
+
+  async function leaveTournament(rawCode, { participantId = '', hostToken = '', playerToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (t.status !== 'registration') {
-      return makeError(409, 'ALREADY_STARTED', 'Turnamen sudah berjalan, peserta tidak dapat keluar dari daftar.');
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (['dispute_window', 'payout_pending', 'finished', 'cancelled'].includes(t.status)) {
+      return makeError(409, 'ALREADY_FINISHED', 'Turnamen sudah selesai sehingga peserta tidak dapat mengundurkan diri.');
     }
 
     const viewer = resolveViewer(t, { hostToken, playerToken, adminKey: providedAdmin });
@@ -1337,23 +1708,95 @@ export function createTournamentStore({
     if (!viewer.isHost && !viewer.viewerParticipantId) {
       return makeError(401, 'UNAUTHORIZED', 'Token peserta atau host tidak valid.');
     }
-    if (!targetId) {
-      return makeError(400, 'MISSING_PARTICIPANT', 'Pilih peserta yang ingin dihapus.');
-    }
+    if (!targetId) return makeError(400, 'MISSING_PARTICIPANT', 'Pilih peserta yang ingin mengundurkan diri.');
     if (!viewer.isHost && targetId !== viewer.viewerParticipantId) {
-      return makeError(403, 'FORBIDDEN', 'Anda hanya bisa membatalkan pendaftaran diri sendiri.');
+      return makeError(403, 'FORBIDDEN', 'Anda hanya bisa mengundurkan diri sendiri.');
     }
 
     const idx = t.participants.findIndex((p) => p.id === targetId);
-    if (idx === -1) {
-      return makeError(404, 'PARTICIPANT_NOT_FOUND', 'Peserta tidak ditemukan.');
+    if (idx === -1) return makeError(404, 'PARTICIPANT_NOT_FOUND', 'Peserta tidak ditemukan.');
+
+    const now = Date.now();
+    const target = t.participants[idx];
+    const displayName = participantDisplay(target);
+
+    if (['registration', 'registration_closed', 'bracket_draft'].includes(t.status)) {
+      t.participants.splice(idx, 1);
+      appendAudit(t, viewer.isHost ? 'ADMIN_REMOVE_PARTICIPANT' : 'PARTICIPANT_WITHDRAW', displayName);
+
+      if (t.status === 'registration' && Array.isArray(t.waitlist) && t.waitlist.length > 0 && activeParticipantCount(t) < t.maxPlayers) {
+        const wl = t.waitlist.shift();
+        const existingNames = t.participants.filter((p) => p.status !== 'withdrawn').map((p) => participantDisplay(p));
+        const finalDname = existingNames.some((n) => n.toLowerCase() === wl.displayName.toLowerCase())
+          ? defaultDisplayName(wl.fullName, existingNames)
+          : wl.displayName;
+        const pidNew = `tp_${crypto.randomBytes(6).toString('hex')}`;
+        const tokNew = crypto.randomBytes(16).toString('hex');
+        const pcodeNew = generateParticipantCode(t);
+        const magicNew = crypto.randomBytes(16).toString('hex');
+
+        t.participants.push({
+          id: pidNew,
+          token: tokNew,
+          extraTokens: [],
+          participantCode: pcodeNew,
+          magicToken: magicNew,
+          magicExpiresAt: now + MAGIC_LINK_EXPIRY_MS,
+          magicUsed: false,
+          name: finalDname,
+          displayName: finalDname,
+          fullName: wl.fullName,
+          email: wl.email,
+          normalizedEmail: wl.normalizedEmail,
+          whatsapp: wl.whatsapp,
+          contact: '',
+          ipHash: wl.ipHash,
+          seed: null,
+          autoAdvanceRound: null,
+          eliminatedRoundName: null,
+          status: 'registered',
+          points: 0,
+          wins: 0,
+          losses: 0,
+          matchesPlayed: 0,
+          joinedAt: now
+        });
+        appendAudit(t, 'WAITLIST_PROMOTED', `${finalDname} naik dari daftar tunggu`);
+        if (emailService && wl.email) {
+          await emailService.sendRegistrationConfirmedEmail({
+            to: wl.email,
+            fullName: wl.fullName,
+            displayName: finalDname,
+            tournamentTitle: t.title,
+            tournamentCode: t.code,
+            participantCode: pcodeNew,
+            magicToken: magicNew,
+            scheduleText: t.scheduleText,
+            prize: t.prize,
+            rules: t.rules
+          });
+        }
+      }
+    } else {
+      target.status = 'withdrawn';
+      appendAudit(t, 'PARTICIPANT_WITHDRAW_WO', displayName);
+      applyParticipantForfeitLocked(t, targetId, 'LAWAN_MUNDUR');
     }
 
-    const [removed] = t.participants.splice(idx, 1);
-    appendAudit(t, viewer.isHost ? 'ADMIN_REMOVE_PARTICIPANT' : 'PARTICIPANT_WITHDRAW', removed.displayName || removed.name);
-    t.updatedAt = Date.now();
-    persistToDisk();
+    if (emailService?.sendGenericNoticeEmail && target.email) {
+      await emailService.sendGenericNoticeEmail({
+        to: target.email,
+        displayName,
+        tournamentTitle: t.title,
+        tournamentCode: t.code,
+        heading: 'Pengunduran Diri Tercatat',
+        message: 'Kamu telah mengundurkan diri dari turnamen ini.',
+        tag: 'withdraw'
+      });
+    }
 
+    bumpVersion(t);
+    persistToDisk();
     const nextViewer = resolveViewer(t, { hostToken, playerToken, adminKey: providedAdmin });
     return {
       ok: true,
@@ -1362,70 +1805,177 @@ export function createTournamentStore({
     };
   }
 
-  function startTournament(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
+  async function closeRegistration(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (!timingSafeMatch(t.hostToken, hostToken) && !isAdminMatch(providedAdmin)) {
-      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia (Host) yang dapat memulai turnamen.');
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat menutup pendaftaran.');
     }
     if (t.status !== 'registration') {
-      return makeError(409, 'ALREADY_STARTED', 'Turnamen sudah dimulai.');
+      return makeError(409, 'INVALID_STATUS', 'Pendaftaran turnamen sudah ditutup.');
     }
-    if (t.participants.length < 2) {
-      return makeError(400, 'NOT_ENOUGH_PLAYERS', 'Minimal dibutuhkan 2 peserta untuk memulai turnamen.');
+    if (activeParticipantCount(t) < t.minPlayers) {
+      return makeError(400, 'NOT_ENOUGH_PLAYERS', `Minimal ${t.minPlayers} peserta terdaftar untuk menutup pendaftaran.`);
     }
 
-    const seedReveal = crypto.randomBytes(16).toString('hex');
-    const commitHash = sha256Hex(seedReveal);
-    t.drawSeedReveal = seedReveal;
-    t.drawCommitHash = commitHash;
     t.pendingRegistrations = [];
+    t.status = 'registration_closed';
+    const waitlistNotice = t.waitlist.splice(0, t.waitlist.length);
+    appendAudit(t, 'CLOSE_REGISTRATION', `Pendaftaran ditutup (${activeParticipantCount(t)} peserta)`);
+    bumpVersion(t);
+    persistToDisk();
 
-    const ids = t.participants.map((p) => p.id);
-    if (t.format === 'bracket') {
-      const built = buildBracketMatches(ids);
-      t.matches = built.matches;
-      t.totalRounds = built.totalRounds;
-      built.seedMap.forEach((pid, idx) => {
-        const p = t.participants.find((item) => item.id === pid);
-        if (p) p.seed = idx + 1;
-      });
-    } else {
-      const built = buildPointsMatches(ids, t.tableSize, t.totalRounds);
-      t.matches = built.matches;
-      t.totalRounds = built.totalRounds;
+    if (emailService?.sendGenericNoticeEmail) {
+      for (const wl of waitlistNotice) {
+        if (!wl.email) continue;
+        await emailService.sendGenericNoticeEmail({
+          to: wl.email,
+          displayName: wl.displayName,
+          tournamentTitle: t.title,
+          tournamentCode: t.code,
+          heading: 'Pendaftaran Ditutup',
+          message: 'Maaf, pendaftaran turnamen telah ditutup dan semua slot terisi penuh.',
+          tag: 'waitlist_closed'
+        });
+      }
     }
 
-    const now = Date.now();
-    t.status = 'active';
-    t.startedAt = now;
-    t.updatedAt = now;
-    appendAudit(t, 'START_TOURNAMENT', `${t.participants.length} peserta, hash=${commitHash.slice(0, 12)}`);
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  function drawBracket(rawCode, { swapA = '', swapB = '', hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat mengundi bagan.');
+    }
+    if (t.status !== 'registration_closed' && t.status !== 'bracket_draft') {
+      return makeError(
+        409,
+        'INVALID_STEP_ORDER',
+        t.status === 'registration'
+          ? 'Tutup pendaftaran terlebih dahulu (Langkah 1) sebelum mengundi bagan.'
+          : 'Bagan sudah diumumkan/terkunci sehingga tidak dapat diundi ulang.'
+      );
+    }
+
+    const activeIds = t.participants.filter((p) => p.status !== 'withdrawn').map((p) => p.id);
+    if (activeIds.length < t.minPlayers) {
+      return makeError(409, 'BELOW_MINIMUM_PARTICIPANTS', `Minimal ${t.minPlayers} peserta dibutuhkan untuk mengundi bagan.`);
+    }
+
+    if (swapA && swapB && t.status === 'bracket_draft' && t.format === 'bracket') {
+      const seededIds = t.participants
+        .filter((p) => p.status !== 'withdrawn')
+        .sort((a, b) => (a.seed || 999) - (b.seed || 999))
+        .map((p) => p.id);
+      const ia = seededIds.indexOf(swapA);
+      const ib = seededIds.indexOf(swapB);
+      if (ia === -1 || ib === -1) {
+        return makeError(400, 'INVALID_SWAP', 'Peserta yang ditukar tidak ditemukan di bagan draft.');
+      }
+      const tmp = seededIds[ia];
+      seededIds[ia] = seededIds[ib];
+      seededIds[ib] = tmp;
+
+      t.participants.forEach((p) => {
+        p.seed = null;
+        p.autoAdvanceRound = null;
+        if (p.status === 'auto_advance') p.status = 'registered';
+      });
+      const built = buildBracketFromSeededIds(seededIds, t.gameId, t.chessFormat);
+      t.matches = built.matches;
+      t.totalRounds = built.totalRounds;
+      seededIds.forEach((pid, idx) => {
+        const p = t.participants.find((item) => item.id === pid);
+        if (p) {
+          p.seed = idx + 1;
+          if (built.autoAdvanceMap.has(pid)) {
+            p.autoAdvanceRound = built.autoAdvanceMap.get(pid);
+            p.status = 'auto_advance';
+          }
+        }
+      });
+      appendAudit(t, 'SWAP_BRACKET_SEED', `${swapA} <-> ${swapB}`);
+    } else {
+      const seedReveal = crypto.randomBytes(16).toString('hex');
+      const commitHash = sha256Hex(seedReveal);
+      t.drawSeedReveal = seedReveal;
+      t.drawCommitHash = commitHash;
+      t.participants.forEach((p) => {
+        p.seed = null;
+        p.autoAdvanceRound = null;
+        if (p.status === 'auto_advance') p.status = 'registered';
+      });
+
+      if (t.format === 'bracket') {
+        const shuffled = shuffleArray(activeIds);
+        const built = buildBracketFromSeededIds(shuffled, t.gameId, t.chessFormat);
+        t.matches = built.matches;
+        t.totalRounds = built.totalRounds;
+        shuffled.forEach((pid, idx) => {
+          const p = t.participants.find((item) => item.id === pid);
+          if (p) {
+            p.seed = idx + 1;
+            if (built.autoAdvanceMap.has(pid)) {
+              p.autoAdvanceRound = built.autoAdvanceMap.get(pid);
+              p.status = 'auto_advance';
+            }
+          }
+        });
+      } else {
+        const built = buildPointsMatches(activeIds, t.tableSize, t.totalRounds);
+        t.matches = built.matches;
+        t.totalRounds = built.totalRounds;
+      }
+      const actionLabel = t.status === 'bracket_draft' ? 'REDRAW_BRACKET' : 'DRAW_BRACKET';
+      t.status = 'bracket_draft';
+      appendAudit(t, actionLabel, `${activeIds.length} peserta, hash=${commitHash.slice(0, 12)}`);
+    }
+
+    bumpVersion(t);
+    persistToDisk();
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  async function publishBracket(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat mengumumkan bagan.');
+    }
+    if (t.status !== 'bracket_draft' || t.matches.length === 0) {
+      return makeError(409, 'INVALID_STEP_ORDER', 'Undi bagan draft terlebih dahulu (Langkah 2) sebelum mengumumkan bagan.');
+    }
+
+    t.status = 'bracket_published';
+    appendAudit(t, 'PUBLISH_BRACKET', 'Bagan dikunci dan diumumkan ke publik');
+    bumpVersion(t);
     persistToDisk();
 
     if (emailService) {
-      const byId = new Map(t.participants.map((p) => [p.id, p]));
+      const nameMap = new Map(t.participants.map((p) => [p.id, participantDisplay(p)]));
       for (const p of t.participants) {
-        if (!p.email) continue;
-        const r1 = t.matches.find((m) => m.round === 1 && m.playerIds.includes(p.id));
-        let opponentText = 'Cek halaman bagan untuk lawan kamu.';
-        if (r1) {
-          if (r1.reasonType === 'bye') {
-            opponentText = 'Lolos otomatis (BYE) ke ronde berikutnya!';
-          } else {
-            const others = r1.playerIds
-              .filter((pid) => pid && pid !== p.id)
-              .map((pid) => byId.get(pid)?.displayName || 'Lawan');
-            opponentText = others.length ? `Lawan: ${others.join(', ')}` : opponentText;
+        if (!p.email || p.status === 'withdrawn') continue;
+        let opponentText = 'Cek halaman bagan turnamen.';
+        if (p.autoAdvanceRound) {
+          opponentText = `Kamu lolos otomatis ke Babak ${p.autoAdvanceRound} (Unggulan #${p.seed || 1}).`;
+        } else {
+          const firstM = t.matches.find((m) => Array.isArray(m.playerIds) && m.playerIds.includes(p.id));
+          if (firstM) {
+            const others = firstM.playerIds.filter((pid) => pid && pid !== p.id).map((pid) => nameMap.get(pid) || 'Lawan');
+            opponentText = others.length
+              ? `${firstM.roundName} (Match #${firstM.matchNumber}): Lawan ${others.join(', ')}`
+              : `Menunggu lawan di ${firstM.roundName} (Match #${firstM.matchNumber}).`;
           }
         }
         emailService
           .sendBracketAnnouncedEmail({
             to: p.email,
-            displayName: p.displayName || p.name,
+            displayName: participantDisplay(p),
             tournamentTitle: t.title,
             tournamentCode: t.code,
             opponentText,
@@ -1435,6 +1985,64 @@ export function createTournamentStore({
       }
     }
 
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  function startTournament(rawCode, { roundSchedules = null, hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia (Host) yang dapat memulai turnamen.');
+    }
+    if (t.status !== 'bracket_published') {
+      const msg =
+        t.status === 'registration'
+          ? 'Langkah 1 (Tutup Pendaftaran), Langkah 2 (Undi Bagan), dan Langkah 3 (Umumkan Bagan) harus diselesaikan dulu.'
+          : t.status === 'registration_closed'
+            ? 'Undi dan umumkan bagan terlebih dahulu sebelum memulai turnamen.'
+            : t.status === 'bracket_draft'
+              ? 'Umumkan bagan terlebih dahulu (Langkah 3) sebelum memulai turnamen.'
+              : 'Turnamen sudah dimulai atau selesai.';
+      return makeError(409, 'INVALID_STEP_ORDER', msg);
+    }
+
+    if (roundSchedules && typeof roundSchedules === 'object') {
+      t.roundSchedules = { ...roundSchedules };
+    }
+
+    const now = Date.now();
+    const delayMs = (Number(t.checkinDelaySecs) || 0) * 1000;
+    const tolMs = (Number(t.checkinToleranceSecs) || 600) * 1000;
+    t.status = 'active';
+    t.startedAt = now;
+
+    for (const m of t.matches) {
+      if (m.status !== 'ready') continue;
+      if (t.scheduleMode === 'synchronized') {
+        const startAt = Number(t.roundSchedules[m.round]) || now;
+        const opensAt = Math.max(0, startAt - 10 * 60 * 1000);
+        m.scheduledStartAt = startAt;
+        m.checkinOpensAt = opensAt;
+        m.checkinDeadlineAt = startAt + tolMs;
+        if (now >= opensAt) m.status = 'checkin';
+      } else if (delayMs === 0) {
+        m.checkinOpensAt = now;
+        m.scheduledStartAt = now;
+        m.checkinDeadlineAt = now + tolMs;
+        m.status = 'checkin';
+      } else {
+        const opens = now + delayMs;
+        m.checkinOpensAt = opens;
+        m.scheduledStartAt = opens;
+        m.checkinDeadlineAt = opens + tolMs;
+      }
+    }
+
+    appendAudit(t, 'START_TOURNAMENT', 'Turnamen resmi dimulai');
+    bumpVersion(t);
+    persistToDisk();
+
     return {
       ok: true,
       status: 200,
@@ -1442,25 +2050,125 @@ export function createTournamentStore({
     };
   }
 
+  function pauseTournament(rawCode, { reason = '', hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat menjeda turnamen.');
+    }
+    if (t.status !== 'active' && t.status !== 'dispute_window') {
+      return makeError(409, 'INVALID_STATUS', 'Turnamen tidak sedang berjalan.');
+    }
+    const cleanReason = sanitizeField(reason, '', 160);
+    if (cleanReason.length < 3) {
+      return makeError(400, 'INVALID_REASON', 'Tuliskan alasan jeda turnamen minimal 3 karakter.');
+    }
+
+    const now = Date.now();
+    t.statusBeforePause = t.status;
+    t.status = 'paused';
+    t.pausedAt = now;
+    t.pauseReason = cleanReason;
+    appendAudit(t, 'PAUSE_TOURNAMENT', cleanReason);
+    bumpVersion(t);
+    persistToDisk();
+
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  function resumeTournament(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat melanjutkan turnamen.');
+    }
+    if (t.status !== 'paused') {
+      return makeError(409, 'NOT_PAUSED', 'Turnamen tidak sedang dijeda.');
+    }
+
+    const now = Date.now();
+    const pausedMs = t.pausedAt ? Math.max(0, now - t.pausedAt) : 0;
+    t.status = t.statusBeforePause || 'active';
+    t.statusBeforePause = null;
+    t.pausedAt = null;
+    t.pauseReason = '';
+    if (t.disputeWindowEndsAt) t.disputeWindowEndsAt += pausedMs;
+
+    for (const m of t.matches) {
+      if (m.scheduledStartAt) m.scheduledStartAt += pausedMs;
+      if (m.checkinOpensAt) m.checkinOpensAt += pausedMs;
+      if (m.checkinDeadlineAt) m.checkinDeadlineAt += pausedMs;
+      if (m.reportWindowEndsAt) m.reportWindowEndsAt += pausedMs;
+      if (m.disputeOpenedAt) m.disputeOpenedAt += pausedMs;
+    }
+
+    appendAudit(t, 'RESUME_TOURNAMENT', `Turnamen dilanjutkan (geser tenggat ${Math.round(pausedMs / 1000)} dtk)`);
+    bumpVersion(t);
+    persistToDisk();
+
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  async function cancelTournament(rawCode, { reason = '', hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat membatalkan turnamen.');
+    }
+    if (t.status === 'finished' || t.status === 'cancelled') {
+      return makeError(409, 'ALREADY_FINISHED', 'Turnamen sudah berakhir.');
+    }
+    const cleanReason = sanitizeField(reason, 'Dibatalkan oleh panitia', 200);
+    const now = Date.now();
+    t.status = 'cancelled';
+    t.cancelReason = cleanReason;
+    t.finishedAt = now;
+    appendAudit(t, 'CANCEL_TOURNAMENT', cleanReason);
+    bumpVersion(t);
+    persistToDisk();
+
+    if (emailService?.sendGenericNoticeEmail) {
+      for (const p of t.participants) {
+        if (!p.email || p.status === 'withdrawn') continue;
+        await emailService.sendGenericNoticeEmail({
+          to: p.email,
+          displayName: participantDisplay(p),
+          tournamentTitle: t.title,
+          tournamentCode: t.code,
+          heading: 'Turnamen Dibatalkan',
+          message: `Turnamen ini dibatalkan oleh panitia (${cleanReason}).`,
+          tag: 'cancelled'
+        });
+      }
+    }
+
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
   function checkInMatch(rawCode, matchId, { playerToken = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (t.status !== 'active') {
-      return makeError(409, 'TOURNAMENT_NOT_ACTIVE', 'Turnamen belum aktif.');
-    }
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (t.status === 'paused') return makeError(409, 'TOURNAMENT_PAUSED', 'Turnamen sedang dijeda oleh admin.');
+    if (t.status !== 'active') return makeError(409, 'TOURNAMENT_NOT_ACTIVE', 'Turnamen belum aktif.');
+
     const viewer = resolveViewer(t, { playerToken });
     const m = t.matches.find((item) => item.id === String(matchId || '').trim());
-    if (!m) {
-      return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
-    }
+    if (!m) return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
     if (!viewer.viewerParticipantId || !m.playerIds.includes(viewer.viewerParticipantId)) {
       return makeError(401, 'UNAUTHORIZED', 'Hanya peserta di match ini yang bisa melakukan check-in.');
     }
-    if (m.status !== 'ready') {
-      return makeError(409, 'MATCH_NOT_READY', 'Match ini belum siap untuk check-in.');
+    if (m.heldByDisputeMatchId) {
+      return makeError(409, 'HELD_BY_DISPUTE', 'Match ini ditunda sementara sengketa ronde sebelumnya diperiksa.');
+    }
+    if (m.playerIds.some((pid) => !pid)) {
+      return makeError(409, 'WAITING_OPPONENT', 'Check-in baru dibuka setelah kedua pemain dipastikan.');
+    }
+    if (m.status !== 'checkin') {
+      return makeError(409, 'CHECKIN_NOT_OPEN', 'Check-in belum dibuka atau sudah lewat.');
     }
 
     if (!Array.isArray(m.checkedInPlayerIds)) m.checkedInPlayerIds = [];
@@ -1468,350 +2176,679 @@ export function createTournamentStore({
       m.checkedInPlayerIds.push(viewer.viewerParticipantId);
     }
     const p = t.participants.find((item) => item.id === viewer.viewerParticipantId);
-    if (p && p.status === 'registered') {
+    if (p && (p.status === 'registered' || p.status === 'auto_advance' || p.status === 'active')) {
       p.status = 'checked_in';
     }
-    t.updatedAt = Date.now();
+
+    const reqPlayers = m.playerIds.filter(Boolean);
+    const allChecked = reqPlayers.length > 0 && reqPlayers.every((pid) => m.checkedInPlayerIds.includes(pid));
+    const now = Date.now();
+    if (allChecked && (t.scheduleMode !== 'synchronized' || !m.scheduledStartAt || now >= m.scheduledStartAt)) {
+      m.status = 'playing';
+      if (!m.roomCode) {
+        m.roomCode = `T${randomCodeFromAlphabet(5)}`;
+      }
+      reqPlayers.forEach((pid) => {
+        const seatP = t.participants.find((item) => item.id === pid);
+        if (seatP) seatP.status = 'playing';
+      });
+      appendAudit(t, 'MATCH_STARTED', `${m.id} room ${m.roomCode}`);
+    }
+
+    bumpVersion(t);
     persistToDisk();
 
-    return {
-      ok: true,
-      status: 200,
-      tournament: serializeTournament(t, viewer)
-    };
+    return { ok: true, status: 200, tournament: serializeTournament(t, viewer) };
+  }
+
+  function issueMatchTicket(rawCode, matchId, { playerToken = '', hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    const viewer = resolveViewer(t, { hostToken, playerToken, adminKey: providedAdmin });
+    if (viewer.isHost) {
+      return makeError(403, 'ADMIN_CANNOT_PLAY', 'Admin/Panitia hanya dapat memantau (Tonton) meja, tidak dapat masuk sebagai pemain.');
+    }
+    const pid = viewer.viewerParticipantId;
+    if (!pid) return makeError(401, 'UNAUTHORIZED', 'Login sebagai peserta untuk meminta tiket masuk meja.');
+    const m = t.matches.find((item) => item.id === String(matchId || '').trim());
+    if (!m) return makeError(404, 'MATCH_NOT_FOUND', 'Match tidak ditemukan.');
+    if (!m.playerIds.includes(pid)) {
+      return makeError(403, 'FORBIDDEN', 'Anda bukan pemilik kursi pada pertandingan ini.');
+    }
+    if (m.status !== 'playing') {
+      return makeError(409, 'MATCH_NOT_PLAYING', 'Meja pertandingan belum dimulai atau sudah selesai.');
+    }
+    if (!m.roomCode) {
+      return makeError(409, 'ROOM_NOT_READY', 'Room meja pertandingan sedang disiapkan.');
+    }
+    const pObj = t.participants.find((p) => p.id === pid);
+    const ticket = crypto.randomBytes(18).toString('hex');
+    matchTickets.set(ticket, {
+      ticket,
+      tournamentCode: t.code,
+      matchId: m.id,
+      roomCode: m.roomCode,
+      participantId: pid,
+      displayName: pObj ? participantDisplay(pObj) : 'Peserta',
+      expiresAt: Date.now() + 2 * 60 * 1000,
+      used: false
+    });
+    return { ok: true, status: 200, ticket, roomCode: m.roomCode };
   }
 
   function attachMatchRoom(rawCode, matchId, { roomCode = '', hostToken = '', playerToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (t.status !== 'active') {
-      return makeError(409, 'TOURNAMENT_NOT_ACTIVE', 'Turnamen belum aktif atau sudah selesai.');
-    }
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (t.status !== 'active') return makeError(409, 'TOURNAMENT_NOT_ACTIVE', 'Turnamen belum aktif.');
     const viewer = resolveViewer(t, { hostToken, playerToken, adminKey: providedAdmin });
     const m = t.matches.find((item) => item.id === String(matchId || '').trim());
-    if (!m) {
-      return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
-    }
+    if (!m) return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
     const isInMatch = Boolean(viewer.viewerParticipantId && m.playerIds.includes(viewer.viewerParticipantId));
     if (!viewer.isHost && !isInMatch) {
       return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia atau pemain di meja ini yang dapat menautkan kode room.');
     }
-    if (m.status !== 'ready') {
-      return makeError(409, 'MATCH_NOT_READY', 'Meja pertandingan ini belum siap atau sudah selesai.');
-    }
-
     const cleanRoomCode = normalizeCode(roomCode);
     if (cleanRoomCode.length < 4 || cleanRoomCode.length > 12) {
       return makeError(400, 'INVALID_ROOM_CODE', 'Kode room harus 4 hingga 12 huruf/angka.');
     }
-
     m.roomCode = cleanRoomCode;
-    t.updatedAt = Date.now();
+    bumpVersion(t);
     persistToDisk();
-
-    return {
-      ok: true,
-      status: 200,
-      tournament: serializeTournament(t, viewer)
-    };
+    return { ok: true, status: 200, tournament: serializeTournament(t, viewer) };
   }
 
-  function reportMatchResult(rawCode, matchId, { winnerId = '', placements = null, playerToken = '' } = {}) {
-    const code = normalizeCode(rawCode);
-    const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+  function countActiveOrCompletedDownstream(t, matchId) {
+    let count = 0;
+    let cur = t.matches.find((m) => m.id === matchId)?.nextMatchId || null;
+    while (cur) {
+      const nm = t.matches.find((m) => m.id === cur);
+      if (!nm) break;
+      if (['playing', 'completed', 'disputed'].includes(nm.status)) count += 1;
+      cur = nm.nextMatchId || null;
     }
-    if (t.status !== 'active') {
-      return makeError(409, 'TOURNAMENT_NOT_ACTIVE', 'Turnamen belum aktif atau sudah selesai.');
-    }
-    const viewer = resolveViewer(t, { playerToken });
-    const m = t.matches.find((item) => item.id === String(matchId || '').trim());
-    if (!m) {
-      return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
-    }
-    if (!viewer.viewerParticipantId || !m.playerIds.includes(viewer.viewerParticipantId)) {
-      return makeError(401, 'UNAUTHORIZED', 'Hanya peserta di pertandingan ini yang dapat melapor hasil.');
-    }
-    if (m.status !== 'ready') {
-      return makeError(409, 'MATCH_NOT_READY', 'Pertandingan belum siap atau sudah disahkan.');
-    }
+    return count;
+  }
 
-    const reporter = t.participants.find((p) => p.id === viewer.viewerParticipantId);
-    let reportWinner = null;
-    let reportPlacements = [];
+  function resetDownstreamMatchesLocked(t, matchId) {
+    let cur = t.matches.find((m) => m.id === matchId);
+    const chain = [];
+    while (cur && cur.nextMatchId) {
+      chain.push({ nid: cur.nextMatchId, slot: cur.nextSlot });
+      cur = t.matches.find((m) => m.id === cur.nextMatchId);
+    }
+    for (const { nid, slot } of chain) {
+      const nm = t.matches.find((m) => m.id === nid);
+      if (!nm) continue;
+      if (Number.isInteger(slot) && slot < nm.playerIds.length) {
+        nm.playerIds[slot] = null;
+        if (!Array.isArray(nm.slotEmpty)) nm.slotEmpty = [false, false];
+        nm.slotEmpty[slot] = false;
+      }
+      nm.status = 'waiting';
+      nm.winnerId = null;
+      nm.reasonType = null;
+      nm.score = '';
+      nm.placements = [];
+      nm.roomCode = null;
+      nm.checkedInPlayerIds = [];
+      nm.isSealed = false;
+      nm.completedAt = null;
+    }
+    t.championId = null;
+    t.runnerUpId = null;
+    t.noChampion = false;
+    t.status = 'active';
+  }
+
+  function evaluateNextMatchLocked(t, nextId) {
+    const nm = t.matches.find((m) => m.id === nextId);
+    if (!nm) return;
+    const p0 = nm.playerIds[0] || null;
+    const p1 = nm.playerIds[1] || null;
+    const e0 = Boolean(nm.slotEmpty?.[0]);
+    const e1 = Boolean(nm.slotEmpty?.[1]);
+    const now = Date.now();
+
+    if (p0 && p1) {
+      nm.status = 'ready';
+      if (t.status === 'active' && !nm.heldByDisputeMatchId) {
+        const delayMs = (Number(t.checkinDelaySecs) || 0) * 1000;
+        const tolMs = (Number(t.checkinToleranceSecs) || 600) * 1000;
+        if (t.scheduleMode === 'synchronized') {
+          const sched = Number(t.roundSchedules?.[nm.round]) || now;
+          const opens = Math.max(now, sched - 10 * 60 * 1000);
+          nm.scheduledStartAt = Math.max(now, sched);
+          nm.checkinOpensAt = opens;
+          nm.checkinDeadlineAt = nm.scheduledStartAt + tolMs;
+          if (now >= opens) nm.status = 'checkin';
+        } else if (delayMs === 0) {
+          nm.checkinOpensAt = now;
+          nm.scheduledStartAt = now;
+          nm.checkinDeadlineAt = now + tolMs;
+          nm.status = 'checkin';
+        } else {
+          const opens = now + delayMs;
+          nm.checkinOpensAt = opens;
+          nm.scheduledStartAt = opens;
+          nm.checkinDeadlineAt = opens + tolMs;
+        }
+      }
+    } else if ((p0 && e1) || (p1 && e0)) {
+      finalizeMatchLocked(t, nm.id, p0 || p1, [], 'LAWAN_TIDAK_HADIR', '', { kind: 'timer' });
+    } else if (e0 && e1) {
+      finalizeMatchLocked(t, nm.id, null, [], 'TANPA_PEMENANG', '', { kind: 'timer' });
+    } else {
+      nm.status = 'waiting';
+    }
+  }
+
+  function finalizeMatchLocked(t, matchId, winnerId, placements, reasonCode, score, source) {
+    const m = t.matches.find((item) => item.id === matchId);
+    if (!m) return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
+
+    const now = Date.now();
+    const normReason = normalizeReasonCode(reasonCode);
+
+    if (m.status === 'completed') {
+      if (source.kind === 'room' || source.kind === 'timer') {
+        if (m.winnerId === (winnerId || null) && m.reasonType === normReason) {
+          return { ok: true };
+        }
+        appendAudit(t, 'CONFLICTING_MATCH_REPORT', `${matchId}: ditolak laporan bertentangan`);
+        return makeError(409, 'MATCH_ALREADY_FINALIZED', 'Match sudah selesai dengan hasil berbeda.');
+      }
+      if (t.format === 'bracket') {
+        const affected = countActiveOrCompletedDownstream(t, matchId);
+        if (affected > 0 && !source.confirmCascade) {
+          return makeError(
+            409,
+            'CASCADE_CONFIRMATION_REQUIRED',
+            `${affected} match turunan sudah berjalan atau selesai dan akan dibatalkan/dibuat ulang. Konfirmasi untuk melanjutkan.`
+          );
+        }
+        if (affected > 0) resetDownstreamMatchesLocked(t, matchId);
+      }
+    }
 
     if (t.format === 'bracket') {
-      const cleanWinner = String(winnerId || '').trim();
-      if (!cleanWinner || !m.playerIds.includes(cleanWinner)) {
-        return makeError(400, 'INVALID_WINNER', 'Pemenang harus merupakan peserta di pertandingan ini.');
+      const matchPlayers = m.playerIds.filter(Boolean);
+      if (winnerId && !matchPlayers.includes(winnerId)) {
+        appendAudit(t, 'INVALID_MATCH_WINNER', `${matchId}: bukan pemilik kursi`);
+        return makeError(400, 'INVALID_WINNER', 'Pemenang harus merupakan pemilik kursi di match ini.');
       }
-      reportWinner = cleanWinner;
-      reportPlacements = [cleanWinner];
+      if (!winnerId && normReason !== 'TANPA_PEMENANG') {
+        return makeError(400, 'INVALID_WINNER', 'Pemenang wajib diisi kecuali TANPA_PEMENANG.');
+      }
+
+      const isFinal = !m.nextMatchId;
+      if (
+        isFinal &&
+        !winnerId &&
+        normReason === 'TANPA_PEMENANG' &&
+        (source.kind === 'timer' || source.kind === 'room') &&
+        m.playerIds.every(Boolean) &&
+        (m.finalRescheduledCount || 0) === 0
+      ) {
+        m.status = 'disputed';
+        m.reasonType = 'TANPA_PEMENANG';
+        m.disputeOpenedAt = now;
+        m.dispute = {
+          reportedById: 'system',
+          reportedByName: 'Sistem',
+          reason: 'Kedua finalis tidak hadir / habis jatah sambung ulang bersamaan. Menunggu keputusan panitia (jadwal ulang 1x atau tanpa juara).',
+          reportedAt: now
+        };
+        appendAudit(t, 'FINAL_DOUBLE_NO_SHOW', 'Final masuk DISENGKETAKAN');
+        return { ok: true };
+      }
+
+      m.status = 'completed';
+      m.winnerId = winnerId || null;
+      m.placements = winnerId ? [winnerId] : [];
+      m.reasonType = normReason;
+      m.score = score || '';
+      m.isSealed = true;
+      m.pendingReport = null;
+      m.dispute = null;
+      m.completedAt = now;
+      m.reportWindowEndsAt = isFinal ? null : now + REPORT_WINDOW_MS;
+      if (source.note) m.note = source.note;
+
+      const hadBoth = m.playerIds.every(Boolean);
+      if (winnerId) {
+        const wp = t.participants.find((p) => p.id === winnerId);
+        if (wp) {
+          if (hadBoth) {
+            wp.wins = (wp.wins || 0) + 1;
+            wp.matchesPlayed = (wp.matchesPlayed || 0) + 1;
+          }
+          wp.status = isFinal ? 'champion' : 'active';
+        }
+        matchPlayers.forEach((pid) => {
+          if (pid === winnerId) return;
+          const lp = t.participants.find((p) => p.id === pid);
+          if (lp) {
+            lp.losses = (lp.losses || 0) + 1;
+            lp.matchesPlayed = (lp.matchesPlayed || 0) + 1;
+            lp.eliminatedRoundName = m.roundName || `Babak ${m.round}`;
+            if (lp.status !== 'withdrawn' && lp.status !== 'dq') {
+              lp.status = ['LAWAN_TIDAK_HADIR', 'LAWAN_MUNDUR'].includes(normReason)
+                ? 'wo'
+                : normReason === 'LAWAN_DISKUALIFIKASI'
+                  ? 'dq'
+                  : 'eliminated';
+            }
+          }
+        });
+      } else {
+        matchPlayers.forEach((pid) => {
+          const lp = t.participants.find((p) => p.id === pid);
+          if (lp) {
+            lp.losses = (lp.losses || 0) + 1;
+            lp.matchesPlayed = (lp.matchesPlayed || 0) + 1;
+            lp.eliminatedRoundName = m.roundName || `Babak ${m.round}`;
+            if (lp.status !== 'withdrawn' && lp.status !== 'dq') lp.status = 'wo';
+          }
+        });
+      }
+
+      const wLabel = winnerId ? participantDisplay(t.participants.find((p) => p.id === winnerId)) : 'Tanpa Pemenang';
+      appendAudit(t, 'FINALIZE_MATCH', `${matchId} -> ${wLabel} (${normReason})`);
+
+      if (isFinal) {
+        if (winnerId) {
+          t.championId = winnerId;
+          t.runnerUpId = matchPlayers.find((pid) => pid !== winnerId) || null;
+          t.payout.activeClaimantId = winnerId;
+          t.noChampion = false;
+          const winHrs = Number.isFinite(t.disputeWindowHours) ? t.disputeWindowHours : 24;
+          if (winHrs > 0) {
+            t.status = 'dispute_window';
+            t.disputeWindowEndsAt = now + winHrs * 60 * 60 * 1000;
+          } else {
+            t.status = 'payout_pending';
+            t.disputeWindowEndsAt = now;
+          }
+        } else {
+          t.championId = null;
+          t.runnerUpId = null;
+          t.noChampion = true;
+          t.status = 'finished';
+          t.finishedAt = now;
+          appendAudit(t, 'TOURNAMENT_NO_CHAMPION', 'Final selesai tanpa pemenang');
+        }
+      } else if (m.nextMatchId && Number.isInteger(m.nextSlot)) {
+        const nm = t.matches.find((item) => item.id === m.nextMatchId);
+        if (nm) {
+          if (!Array.isArray(nm.slotEmpty)) nm.slotEmpty = [false, false];
+          if (winnerId) {
+            nm.playerIds[m.nextSlot] = winnerId;
+            nm.slotEmpty[m.nextSlot] = false;
+          } else {
+            nm.playerIds[m.nextSlot] = null;
+            nm.slotEmpty[m.nextSlot] = true;
+          }
+          evaluateNextMatchLocked(t, m.nextMatchId);
+        }
+      }
     } else {
-      if (!Array.isArray(placements) || placements.length !== m.playerIds.length) {
+      const matchPlayers = m.playerIds.filter(Boolean);
+      if (!Array.isArray(placements) || placements.length !== matchPlayers.length) {
         return makeError(400, 'INVALID_PLACEMENTS', 'Urutan juara harus mencakup semua pemain di meja ini.');
       }
       const unique = new Set(placements);
-      if (unique.size !== m.playerIds.length || !m.playerIds.every((pid) => unique.has(pid))) {
+      if (unique.size !== matchPlayers.length || !matchPlayers.every((pid) => unique.has(pid))) {
         return makeError(400, 'INVALID_PLACEMENTS', 'Urutan juara tidak cocok dengan pemain di meja ini.');
       }
-      reportPlacements = placements.slice();
-      reportWinner = reportPlacements[0];
+      m.placements = placements.slice();
+      m.winnerId = placements[0];
+      m.reasonType = normReason;
+      m.status = 'completed';
+      m.isSealed = true;
+      m.completedAt = now;
+      if (source.note) m.note = source.note;
+
+      recomputePointsStandings(t);
+      if (t.matches.every((item) => item.status === 'completed')) {
+        const standings = buildSortedStandings(t);
+        t.championId = standings[0]?.id || null;
+        t.runnerUpId = standings[1]?.id || null;
+        t.thirdPlaceId = standings[2]?.id || null;
+        t.payout.activeClaimantId = t.championId;
+        const champ = t.participants.find((p) => p.id === t.championId);
+        if (champ) champ.status = 'champion';
+        const winHrs = Number.isFinite(t.disputeWindowHours) ? t.disputeWindowHours : 24;
+        if (winHrs > 0) {
+          t.status = 'dispute_window';
+          t.disputeWindowEndsAt = now + winHrs * 60 * 60 * 1000;
+        } else {
+          t.status = 'payout_pending';
+          t.disputeWindowEndsAt = now;
+        }
+      }
+      appendAudit(t, 'FINALIZE_MATCH', `${matchId} (${normReason})`);
     }
-
-    const now = Date.now();
-    m.pendingReport = {
-      reportedById: viewer.viewerParticipantId,
-      reportedByName: reporter ? reporter.displayName || reporter.name : 'Peserta',
-      winnerId: reportWinner,
-      placements: reportPlacements,
-      reportedAt: now
-    };
-    t.updatedAt = now;
-    persistToDisk();
-
-    return {
-      ok: true,
-      status: 200,
-      tournament: serializeTournament(t, viewer)
-    };
+    return { ok: true };
   }
 
-  function disputeMatch(rawCode, matchId, { reason = '', playerToken = '' } = {}) {
+  function finalizeMatchFromRoom(rawCode, matchId, { winnerId = null, placements = [], reason = 'SELESAI_NORMAL', score = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (t.status !== 'active' && t.status !== 'dispute_window') {
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    const res = finalizeMatchLocked(t, matchId, winnerId, placements, reason, score, { kind: 'room' });
+    if (!res.ok) return res;
+    bumpVersion(t);
+    persistToDisk();
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  function reportMatchIssue(rawCode, matchId, { reason = '', playerToken = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!['active', 'paused', 'dispute_window'].includes(t.status)) {
       return makeError(409, 'TOURNAMENT_NOT_ACTIVE', 'Turnamen tidak dalam masa pertandingan atau sanggahan.');
     }
     if (typeof reason === 'string' && containsDangerousCodePattern(reason)) {
-      return makeError(400, 'INVALID_INPUT', 'Alasan sengketa mengandung karakter yang tidak diizinkan.');
+      return makeError(400, 'INVALID_INPUT', 'Alasan laporan mengandung karakter yang tidak diizinkan.');
     }
     const cleanReason = sanitizeField(reason, '', 240);
     if (cleanReason.length < 5) {
-      return makeError(400, 'INVALID_REASON', 'Tuliskan alasan laporan/sengketa minimal 5 karakter.');
+      return makeError(400, 'INVALID_REASON', 'Tuliskan alasan laporan minimal 5 karakter.');
     }
 
     const viewer = resolveViewer(t, { playerToken });
+    const reporterId = viewer.viewerParticipantId;
+    if (!reporterId) return makeError(401, 'UNAUTHORIZED', 'Login sebagai peserta untuk mengirim laporan.');
     const m = t.matches.find((item) => item.id === String(matchId || '').trim());
-    if (!m) {
-      return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
-    }
-    if (!viewer.viewerParticipantId || !m.playerIds.includes(viewer.viewerParticipantId)) {
-      return makeError(401, 'UNAUTHORIZED', 'Hanya peserta di pertandingan ini yang dapat mengajukan sengketa.');
+    if (!m) return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
+    if (!m.playerIds.includes(reporterId)) {
+      return makeError(403, 'FORBIDDEN', 'Hanya peserta pada match ini yang dapat melapor.');
     }
 
-    const reporter = t.participants.find((p) => p.id === viewer.viewerParticipantId);
+    const reporter = t.participants.find((p) => p.id === reporterId);
+    const reporterName = reporter ? participantDisplay(reporter) : 'Peserta';
+    const now = Date.now();
+    let kind = 'live_ticket';
+
+    if (m.status === 'completed') {
+      const isFinal = !m.nextMatchId;
+      const withinWindow = isFinal
+        ? t.status === 'dispute_window' && (!t.disputeWindowEndsAt || now <= t.disputeWindowEndsAt)
+        : !m.reportWindowEndsAt || now <= m.reportWindowEndsAt;
+
+      if (!Array.isArray(m.reportedByPlayerIds)) m.reportedByPlayerIds = [];
+      if (m.reportedByPlayerIds.includes(reporterId)) {
+        return makeError(429, 'ALREADY_REPORTED', 'Anda sudah mengajukan laporan sengketa untuk hasil match ini.');
+      }
+      if (withinWindow) {
+        const nextM = m.nextMatchId ? t.matches.find((item) => item.id === m.nextMatchId) : null;
+        if (!nextM || !['playing', 'completed'].includes(nextM.status)) {
+          m.reportedByPlayerIds.push(reporterId);
+          m.status = 'disputed';
+          m.disputeOpenedAt = now;
+          m.dispute = {
+            reportedById: reporterId,
+            reportedByName: reporterName,
+            reason: cleanReason,
+            reportedAt: now
+          };
+          if (nextM) {
+            nextM.heldByDisputeMatchId = m.id;
+            if (nextM.status === 'checkin') nextM.status = 'ready';
+          }
+          kind = 'post_match_dispute';
+        }
+      }
+    }
+
+    t.reports.push({
+      id: `rep_${crypto.randomBytes(4).toString('hex')}`,
+      matchId: m.id,
+      reporterId,
+      reporterName,
+      reason: cleanReason,
+      kind,
+      status: 'open',
+      createdAt: now
+    });
+    appendAudit(t, 'PARTICIPANT_REPORT', `${m.id} (${kind}): ${cleanReason}`);
+    bumpVersion(t);
+    persistToDisk();
+
+    return { ok: true, status: 200, tournament: serializeTournament(t, viewer) };
+  }
+
+  function adminDisputeMatch(rawCode, matchId, { reason = '', hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat menandai match DISENGKETAKAN.');
+    }
+    const cleanReason = sanitizeField(reason, '', 240);
+    if (cleanReason.length < 3) return makeError(400, 'INVALID_REASON', 'Alasan sengketa minimal 3 karakter.');
+    const m = t.matches.find((item) => item.id === String(matchId || '').trim());
+    if (!m) return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
+
     const now = Date.now();
     m.status = 'disputed';
+    m.disputeOpenedAt = now;
     m.dispute = {
-      reportedById: viewer.viewerParticipantId,
-      reportedByName: reporter ? reporter.displayName || reporter.name : 'Peserta',
+      reportedById: 'admin',
+      reportedByName: 'Panitia',
       reason: cleanReason,
       reportedAt: now
     };
-    appendAudit(t, 'MATCH_DISPUTED', `${m.id}: ${cleanReason}`);
-    t.updatedAt = now;
+    if (m.nextMatchId) {
+      const nm = t.matches.find((item) => item.id === m.nextMatchId);
+      if (nm && nm.status !== 'completed') {
+        nm.heldByDisputeMatchId = m.id;
+        if (nm.status === 'checkin') nm.status = 'ready';
+      }
+    }
+    appendAudit(t, 'ADMIN_DISPUTE_MATCH', `${m.id}: ${cleanReason}`);
+    bumpVersion(t);
     persistToDisk();
 
-    return {
-      ok: true,
-      status: 200,
-      tournament: serializeTournament(t, viewer)
-    };
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  function adminResolveDispute(
+    rawCode,
+    matchId,
+    { action = '', winnerId = '', placements = null, reasonType = 'KEPUTUSAN_ADMIN', note = '', hostToken = '', adminKey: providedAdmin = '' } = {}
+  ) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat menyelesaikan sengketa.');
+    }
+    const m = t.matches.find((item) => item.id === String(matchId || '').trim());
+    if (!m) return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
+
+    const cleanNote = sanitizeField(note, '', 200);
+    const now = Date.now();
+    (t.reports || []).forEach((r) => {
+      if (r.matchId === m.id) r.status = 'resolved';
+    });
+
+    if (action === 'reject_report') {
+      if (!m.completedAt) return makeError(409, 'INVALID_STATE', 'Match ini belum memiliki hasil sebelumnya.');
+      m.status = 'completed';
+      m.dispute = null;
+      if (m.nextMatchId) {
+        const nm = t.matches.find((item) => item.id === m.nextMatchId);
+        if (nm && nm.heldByDisputeMatchId === m.id) nm.heldByDisputeMatchId = null;
+        evaluateNextMatchLocked(t, m.nextMatchId);
+      }
+      appendAudit(t, 'DISPUTE_REJECTED', `${m.id}: ${cleanNote}`);
+    } else if (action === 'resume_match') {
+      if (!m.roomCode) return makeError(409, 'NO_ACTIVE_ROOM', 'Match tidak memiliki room aktif untuk dilanjutkan.');
+      m.status = 'playing';
+      m.dispute = null;
+      appendAudit(t, 'DISPUTE_RESUME_MATCH', `${m.id}: ${cleanNote}`);
+    } else if (action === 'rematch' || action === 'reschedule_final') {
+      const isFinal = !m.nextMatchId;
+      if (action === 'reschedule_final') {
+        if (!isFinal || (m.finalRescheduledCount || 0) >= 1) {
+          return makeError(409, 'FINAL_RESCHEDULE_LIMIT', 'Final hanya dapat dijadwal ulang maksimal 1 kali.');
+        }
+        m.finalRescheduledCount = (m.finalRescheduledCount || 0) + 1;
+      }
+      resetDownstreamMatchesLocked(t, m.id);
+      m.roomCode = null;
+      m.status = 'checkin';
+      m.winnerId = null;
+      m.reasonType = null;
+      m.dispute = null;
+      m.disputeOpenedAt = null;
+      m.completedAt = null;
+      m.isSealed = false;
+      m.checkedInPlayerIds = [];
+      m.checkinOpensAt = now;
+      m.scheduledStartAt = now;
+      m.checkinDeadlineAt = now + (Number(t.checkinToleranceSecs) || 600) * 1000;
+      appendAudit(t, 'DISPUTE_REMATCH', `${m.id}: ${cleanNote}`);
+    } else if (action === 'close_no_champion') {
+      const res = finalizeMatchLocked(t, m.id, null, [], 'TANPA_PEMENANG', '', {
+        kind: 'admin',
+        confirmCascade: true,
+        note: cleanNote
+      });
+      if (!res.ok) return res;
+    } else if (action === 'set_result') {
+      const res = finalizeMatchLocked(t, m.id, winnerId || null, placements || [], reasonType, '', {
+        kind: 'admin',
+        confirmCascade: true,
+        note: cleanNote
+      });
+      if (!res.ok) return res;
+    } else {
+      return makeError(400, 'INVALID_ACTION', 'Aksi penyelesaian sengketa tidak dikenal.');
+    }
+
+    bumpVersion(t);
+    persistToDisk();
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
   }
 
   function setMatchResult(
     rawCode,
     matchId,
-    { winnerId = '', placements = null, reasonType = 'normal', note = '', hostToken = '', adminKey: providedAdmin = '' } = {}
+    { winnerId = '', placements = null, reasonType = 'SELESAI_NORMAL', note = '', confirmCascade = false, hostToken = '', adminKey: providedAdmin = '' } = {}
   ) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (!timingSafeMatch(t.hostToken, hostToken) && !isAdminMatch(providedAdmin)) {
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
       return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia (Host) yang dapat mengesahkan hasil pertandingan.');
     }
-    if (t.status !== 'active' && t.status !== 'dispute_window') {
+    if (!['active', 'paused', 'dispute_window'].includes(t.status)) {
       return makeError(409, 'TOURNAMENT_NOT_ACTIVE', 'Turnamen belum aktif atau sudah selesai.');
     }
-
-    const m = t.matches.find((item) => item.id === String(matchId || '').trim());
-    if (!m) {
-      return makeError(404, 'MATCH_NOT_FOUND', 'Pertandingan tidak ditemukan.');
-    }
-    if (m.status === 'pending') {
-      return makeError(409, 'MATCH_NOT_READY', 'Pertandingan ini masih menunggu pemenang babak sebelumnya.');
-    }
-
-    const cleanReasonType = ['normal', 'wo', 'timeout', 'dispute_decision', 'dq'].includes(String(reasonType || '').toLowerCase())
-      ? String(reasonType).toLowerCase()
-      : 'normal';
     const cleanNote = sanitizeField(note, '', 180);
-    const now = Date.now();
+    const res = finalizeMatchLocked(
+      t,
+      String(matchId || '').trim(),
+      winnerId ? String(winnerId).trim() : null,
+      placements || [],
+      reasonType,
+      '',
+      { kind: 'admin', confirmCascade: Boolean(confirmCascade), note: cleanNote }
+    );
+    if (!res.ok) return res;
 
-    if (t.format === 'bracket') {
-      if (m.playerIds.some((pid) => !pid)) {
-        return makeError(409, 'MATCH_BYE_LOCKED', 'Pertandingan BYE otomatis sudah selesai.');
-      }
-      const cleanWinner = String(winnerId || '').trim();
-      if (!cleanWinner || !m.playerIds.includes(cleanWinner)) {
-        return makeError(400, 'INVALID_WINNER', 'Pemenang harus merupakan peserta di pertandingan ini.');
-      }
+    bumpVersion(t);
+    persistToDisk();
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
 
-      const loserId = m.playerIds.find((pid) => pid !== cleanWinner) || null;
+  function disqualifyParticipant(rawCode, participantId, { reason = 'Diskualifikasi oleh panitia', hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat mendiskualifikasi peserta.');
+    }
+    const p = t.participants.find((item) => item.id === String(participantId || '').trim());
+    if (!p) return makeError(404, 'PARTICIPANT_NOT_FOUND', 'Peserta tidak ditemukan.');
+    const cleanReason = sanitizeField(reason, 'Diskualifikasi oleh panitia', 200);
+    const dname = participantDisplay(p);
+    p.status = 'dq';
+    appendAudit(t, 'DISQUALIFY_PARTICIPANT', `${dname}: ${cleanReason}`);
 
-      if (m.round < t.totalRounds) {
-        const nextRound = m.round + 1;
-        const nextMatchNumber = Math.floor((m.matchNumber - 1) / 2) + 1;
-        const nextSlot = (m.matchNumber - 1) % 2;
-        const nextMatch = t.matches.find((item) => item.id === `m_r${nextRound}_${nextMatchNumber}`);
-        if (nextMatch) {
-          if (nextMatch.status === 'completed') {
-            return makeError(409, 'NEXT_MATCH_COMPLETED', 'Babak selanjutnya sudah selesai sehingga hasil ini tidak dapat diubah.');
-          }
-          const prevSlotVal = nextMatch.playerIds[nextSlot];
-          nextMatch.playerIds[nextSlot] = cleanWinner;
-          if (prevSlotVal !== cleanWinner) {
-            nextMatch.roomCode = null;
-            nextMatch.pendingReport = null;
-            nextMatch.checkedInPlayerIds = [];
-          }
-          if (nextMatch.playerIds[0] && nextMatch.playerIds[1]) {
-            nextMatch.status = 'ready';
-          }
+    if (t.championId === p.id) {
+      if (t.runnerUpId && t.runnerUpId !== p.id) {
+        const ru = t.participants.find((item) => item.id === t.runnerUpId && item.status !== 'dq' && item.status !== 'withdrawn');
+        if (ru) {
+          t.championId = ru.id;
+          t.runnerUpId = null;
+          t.payout.activeClaimantId = ru.id;
+          ru.status = 'champion';
+          appendAudit(t, 'CHAMPION_DQ_RUNNER_UP_PROMOTED', participantDisplay(ru));
+        } else {
+          t.championId = null;
+          t.noChampion = true;
+          t.status = 'finished';
+          t.finishedAt = Date.now();
         }
       } else {
-        t.championId = cleanWinner;
-        t.runnerUpId = loserId;
-        t.thirdPlaceId = null;
-        const winHrs = Number.isFinite(t.disputeWindowHours) ? t.disputeWindowHours : 24;
-        if (winHrs > 0) {
-          t.status = 'dispute_window';
-          t.disputeWindowEndsAt = now + winHrs * 60 * 60 * 1000;
-        } else {
-          t.status = 'payout_pending';
-          t.disputeWindowEndsAt = now;
-        }
+        t.championId = null;
+        t.noChampion = true;
+        t.status = 'finished';
+        t.finishedAt = Date.now();
       }
-
-      const winnerObj = t.participants.find((p) => p.id === cleanWinner);
-      const loserObj = t.participants.find((p) => p.id === loserId);
-      if (winnerObj) {
-        winnerObj.wins = (winnerObj.wins || 0) + 1;
-        winnerObj.matchesPlayed = (winnerObj.matchesPlayed || 0) + 1;
-        winnerObj.status = m.round === t.totalRounds ? 'champion' : 'active';
-      }
-      if (loserObj) {
-        loserObj.losses = (loserObj.losses || 0) + 1;
-        loserObj.matchesPlayed = (loserObj.matchesPlayed || 0) + 1;
-        loserObj.status = cleanReasonType === 'wo' ? 'wo' : cleanReasonType === 'dq' ? 'dq' : 'eliminated';
-      }
-
-      m.winnerId = cleanWinner;
-      m.placements = [cleanWinner];
-      m.reasonType = cleanReasonType;
-      m.note = cleanNote;
-      m.status = 'completed';
-      m.pendingReport = null;
-      m.dispute = null;
-      m.completedAt = now;
-      appendAudit(t, 'SET_MATCH_RESULT', `${m.id} -> ${winnerObj?.displayName || cleanWinner} (${cleanReasonType})`);
     } else {
-      if (!Array.isArray(placements) || placements.length !== m.playerIds.length) {
-        return makeError(400, 'INVALID_PLACEMENTS', 'Urutan juara harus mencakup semua pemain di meja ini.');
-      }
-      const unique = new Set(placements);
-      if (unique.size !== m.playerIds.length || !m.playerIds.every((pid) => unique.has(pid))) {
-        return makeError(400, 'INVALID_PLACEMENTS', 'Urutan juara tidak cocok dengan pemain di meja ini.');
-      }
-
-      m.placements = placements.slice();
-      m.winnerId = placements[0];
-      m.reasonType = cleanReasonType;
-      m.note = cleanNote;
-      m.status = 'completed';
-      m.pendingReport = null;
-      m.dispute = null;
-      m.completedAt = now;
-
-      recomputePointsStandings(t);
-      const allDone = t.matches.every((item) => item.status === 'completed');
-      if (allDone) {
-        const standings = buildSortedStandings(t);
-        t.championId = standings[0]?.id || null;
-        t.runnerUpId = standings[1]?.id || null;
-        t.thirdPlaceId = standings[2]?.id || null;
-        const champObj = t.participants.find((p) => p.id === t.championId);
-        if (champObj) champObj.status = 'champion';
-        const winHrs = Number.isFinite(t.disputeWindowHours) ? t.disputeWindowHours : 24;
-        if (winHrs > 0) {
-          t.status = 'dispute_window';
-          t.disputeWindowEndsAt = now + winHrs * 60 * 60 * 1000;
-        } else {
-          t.status = 'payout_pending';
-          t.disputeWindowEndsAt = now;
-        }
-      }
-      appendAudit(t, 'SET_MATCH_RESULT', `${m.id} (${cleanReasonType})`);
+      applyParticipantForfeitLocked(t, p.id, 'LAWAN_DISKUALIFIKASI');
     }
 
-    t.updatedAt = now;
+    bumpVersion(t);
     persistToDisk();
-
-    return {
-      ok: true,
-      status: 200,
-      tournament: serializeTournament(t, { isHost: true })
-    };
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
   }
 
   async function sendWinnerClaim(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (!timingSafeMatch(t.hostToken, hostToken) && !isAdminMatch(providedAdmin)) {
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
       return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat mengirim tautan klaim hadiah.');
     }
-    if (!t.championId) {
-      return makeError(409, 'NO_CHAMPION', 'Belum ada juara yang ditetapkan.');
+    if (t.noChampion) {
+      return makeError(409, 'NO_CHAMPION', 'Turnamen selesai tanpa juara; tidak ada hadiah yang dicairkan.');
     }
-    const champ = t.participants.find((p) => p.id === t.championId);
-    if (!champ) {
-      return makeError(404, 'CHAMPION_NOT_FOUND', 'Data pemenang tidak ditemukan.');
-    }
-    const openDispute = t.matches.some((m) => m.status === 'disputed');
-    if (openDispute) {
+    const claimantId = t.payout?.activeClaimantId || t.championId;
+    if (!claimantId) return makeError(409, 'NO_CHAMPION', 'Belum ada juara yang ditetapkan.');
+    const champ = t.participants.find((p) => p.id === claimantId);
+    if (!champ) return makeError(404, 'CHAMPION_NOT_FOUND', 'Data pemenang tidak ditemukan.');
+    if (t.matches.some((m) => m.status === 'disputed')) {
       return makeError(409, 'DISPUTE_OPEN', 'Selesaikan sengketa yang masih terbuka sebelum memproses hadiah.');
     }
 
     const claimToken = crypto.randomBytes(20).toString('hex');
     const now = Date.now();
+    const deadline = t.payout?.claimDeadlineAt || now + CLAIM_DEADLINE_MS;
     t.status = 'payout_pending';
     t.payout = {
       ...(t.payout || {}),
       status: 'claim_sent',
+      activeClaimantId: claimantId,
+      claimDeadlineAt: deadline,
       claimTokenHash: sha256Hex(claimToken),
-      claimExpiresAt: now + CLAIM_EXPIRY_MS
+      claimExpiresAt: Math.min(now + CLAIM_LINK_EXPIRY_MS, deadline)
     };
-    appendAudit(t, 'SEND_WINNER_CLAIM', `Dikirim ke ${champ.displayName || champ.name}`);
-    t.updatedAt = now;
+    appendAudit(t, 'SEND_WINNER_CLAIM', `Dikirim ke ${participantDisplay(champ)}`);
+    bumpVersion(t);
     persistToDisk();
 
     if (emailService && champ.email) {
       const sent = await emailService.sendWinnerClaimEmail({
         to: champ.email,
-        fullName: champ.fullName || champ.displayName || champ.name,
+        fullName: champ.fullName || participantDisplay(champ),
         tournamentTitle: t.title,
         tournamentCode: t.code,
         prize: t.prize,
@@ -1831,15 +2868,67 @@ export function createTournamentStore({
     };
   }
 
+  async function resendWinnerClaim(rawCode, { playerToken = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    const viewer = resolveViewer(t, { playerToken });
+    const claimantId = t.payout?.activeClaimantId || t.championId;
+    if (!viewer.viewerParticipantId || viewer.viewerParticipantId !== claimantId) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya pemenang aktif yang dapat meminta ulang tautan klaim.');
+    }
+    const deadline = t.payout?.claimDeadlineAt;
+    if (!deadline) return makeError(409, 'CLAIM_NOT_STARTED', 'Tautan klaim belum diterbitkan panitia.');
+    const now = Date.now();
+    if (now > deadline) return makeError(410, 'CLAIM_DEADLINE_PASSED', 'Batas waktu klaim 7 hari sudah berakhir.');
+
+    const champ = t.participants.find((p) => p.id === claimantId);
+    if (!champ) return makeError(404, 'CHAMPION_NOT_FOUND', 'Data pemenang tidak ditemukan.');
+
+    const claimToken = crypto.randomBytes(20).toString('hex');
+    t.payout.claimTokenHash = sha256Hex(claimToken);
+    t.payout.claimExpiresAt = Math.min(now + CLAIM_LINK_EXPIRY_MS, deadline);
+    appendAudit(t, 'RESEND_WINNER_CLAIM', 'Tautan klaim baru diterbitkan (batas 7 hari tetap)');
+    bumpVersion(t);
+    persistToDisk();
+
+    if (emailService && champ.email) {
+      await emailService.sendWinnerClaimEmail({
+        to: champ.email,
+        fullName: champ.fullName || participantDisplay(champ),
+        tournamentTitle: t.title,
+        tournamentCode: t.code,
+        prize: t.prize,
+        claimToken,
+        expiresHours: 72
+      });
+    }
+
+    return {
+      ok: true,
+      status: 200,
+      claimToken: champ.email ? undefined : claimToken,
+      tournament: serializeTournament(t, viewer)
+    };
+  }
+
   function submitWinnerPayout(
     rawCode,
-    { claimToken = '', methodType = '', providerName = '', accountNumber = '', accountName = '' } = {}
+    {
+      claimToken = '',
+      methodType = '',
+      providerName = '',
+      accountNumber = '',
+      accountName = '',
+      isGuardianAccount = false,
+      guardianName = '',
+      guardianRelation = '',
+      guardianConsent = false
+    } = {}
   ) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
     if (!t.payout?.claimTokenHash || !claimToken) {
       return makeError(401, 'INVALID_CLAIM_TOKEN', 'Tautan klaim hadiah tidak valid.');
     }
@@ -1847,14 +2936,19 @@ export function createTournamentStore({
       return makeError(401, 'INVALID_CLAIM_TOKEN', 'Tautan klaim hadiah tidak cocok.');
     }
     const now = Date.now();
-    if (t.payout.claimExpiresAt && t.payout.claimExpiresAt < now) {
-      return makeError(410, 'CLAIM_EXPIRED', 'Tautan klaim hadiah sudah kedaluwarsa (72 jam). Hubungi panitia.');
+    if (t.payout.status === 'correction_requested') {
+      if (t.payout.correctionDeadlineAt && t.payout.correctionDeadlineAt < now) {
+        return makeError(410, 'CORRECTION_EXPIRED', 'Batas waktu koreksi data 3 hari sudah berakhir.');
+      }
+    } else {
+      if (t.payout.claimDeadlineAt && t.payout.claimDeadlineAt < now) {
+        return makeError(410, 'CLAIM_DEADLINE_PASSED', 'Batas klaim hadiah 7 hari sudah berakhir.');
+      }
+      if (t.payout.claimExpiresAt && t.payout.claimExpiresAt < now) {
+        return makeError(410, 'CLAIM_EXPIRED', 'Tautan klaim hadiah sudah kedaluwarsa (72 jam). Gunakan Kirim Ulang Tautan Klaim.');
+      }
     }
-    if (
-      [providerName, accountNumber, accountName].some(
-        (v) => typeof v === 'string' && containsDangerousCodePattern(v)
-      )
-    ) {
+    if ([providerName, accountNumber, accountName].some((v) => typeof v === 'string' && containsDangerousCodePattern(v))) {
       return makeError(400, 'INVALID_INPUT', 'Input mengandung pola yang tidak diizinkan.');
     }
 
@@ -1863,9 +2957,7 @@ export function createTournamentStore({
     const cleanAccountNum = String(accountNumber || '').replace(/[^0-9]/g, '');
     const cleanAccountName = stripControlChars(String(accountName || '')).slice(0, 60);
 
-    if (!cleanProvider) {
-      return makeError(400, 'INVALID_PROVIDER', 'Pilih nama e-wallet atau bank tujuan.');
-    }
+    if (!cleanProvider) return makeError(400, 'INVALID_PROVIDER', 'Pilih nama e-wallet atau bank tujuan.');
     if (cleanMethod === 'ewallet') {
       if (!/^(08|628)[0-9]{7,13}$/.test(cleanAccountNum)) {
         return makeError(400, 'INVALID_EWALLET', 'Nomor e-wallet harus nomor ponsel valid (08... / 628...).');
@@ -1877,44 +2969,140 @@ export function createTournamentStore({
       return makeError(400, 'INVALID_ACCOUNT_NAME', 'Masukkan nama pemilik rekening/e-wallet.');
     }
 
-    const champ = t.participants.find((p) => p.id === t.championId);
+    let guardianFields = { isGuardianAccount: false, guardianName: null, guardianRelation: null, guardianConsent: false };
+    if (isGuardianAccount) {
+      const gName = sanitizeField(guardianName, '', 60);
+      const gRel = sanitizeField(guardianRelation, '', 32);
+      if (gName.length < 3 || !gRel || !guardianConsent) {
+        return makeError(400, 'GUARDIAN_INFO_REQUIRED', 'Data rekening wali (<18 tahun) memerlukan nama wali, hubungan, dan persetujuan wali.');
+      }
+      guardianFields = { isGuardianAccount: true, guardianName: gName, guardianRelation: gRel, guardianConsent: true };
+    }
+
+    const claimantId = t.payout.activeClaimantId || t.championId;
+    const champ = t.participants.find((p) => p.id === claimantId);
     const champFull = String(champ?.fullName || champ?.name || '').trim().toLowerCase();
     const nameMatches = Boolean(champFull && cleanAccountName.toLowerCase() === champFull);
+    const accHash = sha256Hex(cleanAccountNum);
+    if (!t.payoutAccountHashes.includes(accHash)) t.payoutAccountHashes.push(accHash);
 
     t.payout = {
       ...t.payout,
+      ...guardianFields,
       status: 'submitted',
       methodType: cleanMethod,
       providerName: cleanProvider,
       accountMasked: maskAccountNumber(cleanAccountNum),
       accountEncrypted: encryptSecret(cleanAccountNum),
+      accountHash: accHash,
       accountName: cleanAccountName,
       nameMatches,
+      correctionReason: '',
+      correctionDeadlineAt: null,
       submittedAt: now
     };
     appendAudit(t, 'WINNER_SUBMITTED_PAYOUT', `${cleanProvider} ${t.payout.accountMasked} (cocok nama: ${nameMatches ? 'YA' : 'TIDAK'})`);
-    t.updatedAt = now;
+    bumpVersion(t);
     persistToDisk();
 
     return {
       ok: true,
       status: 200,
-      tournament: serializeTournament(t, { isHost: false, viewerParticipantId: t.championId })
+      tournament: serializeTournament(t, { isHost: false, viewerParticipantId: claimantId })
     };
+  }
+
+  async function requestPayoutCorrection(rawCode, { reason = '', hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat meminta koreksi data pencairan.');
+    }
+    const cleanReason = sanitizeField(reason, '', 200);
+    if (cleanReason.length < 4) return makeError(400, 'INVALID_REASON', 'Tuliskan alasan permintaan koreksi data rekening.');
+    const now = Date.now();
+    t.payout.status = 'correction_requested';
+    t.payout.correctionReason = cleanReason;
+    t.payout.correctionDeadlineAt = now + CORRECTION_DEADLINE_MS;
+    appendAudit(t, 'PAYOUT_CORRECTION_REQUESTED', cleanReason);
+    bumpVersion(t);
+    persistToDisk();
+
+    const claimantId = t.payout.activeClaimantId || t.championId;
+    const champ = t.participants.find((p) => p.id === claimantId);
+    if (emailService?.sendGenericNoticeEmail && champ?.email) {
+      await emailService.sendGenericNoticeEmail({
+        to: champ.email,
+        displayName: participantDisplay(champ),
+        tournamentTitle: t.title,
+        tournamentCode: t.code,
+        heading: 'Perbaikan Data Pencairan Hadiah Diperlukan',
+        message: `Panitia meminta koreksi data rekening pencairan hadiah (${cleanReason}). Batas koreksi 3 hari.`,
+        tag: 'payout_correction'
+      });
+    }
+
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  function forfeitPayoutToRunnerUp(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat mengalihkan atau menghanguskan hak klaim.');
+    }
+
+    if (!t.payout.transferredToRunnerUp && t.runnerUpId) {
+      t.payout = {
+        ...t.payout,
+        transferredToRunnerUp: true,
+        activeClaimantId: t.runnerUpId,
+        status: 'unpaid',
+        claimTokenHash: null,
+        claimExpiresAt: null,
+        claimDeadlineAt: null,
+        correctionDeadlineAt: null,
+        correctionReason: '',
+        accountMasked: null,
+        accountEncrypted: null,
+        accountHash: null,
+        accountName: null,
+        nameMatches: null
+      };
+      appendAudit(t, 'PAYOUT_TRANSFERRED_RUNNER_UP', 'Hak klaim hadiah dialihkan 1 kali ke runner-up.');
+      bumpVersion(t);
+      persistToDisk();
+      return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+    }
+
+    t.payout.status = 'forfeited';
+    t.status = 'finished';
+    t.finishedAt = Date.now();
+    appendAudit(t, 'PAYOUT_FORFEITED', 'Hak klaim hadiah hangus');
+    bumpVersion(t);
+    persistToDisk();
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
   }
 
   function getAdminPayout(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (!timingSafeMatch(t.hostToken, hostToken) && !isAdminMatch(providedAdmin)) {
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
       return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat membuka data pencairan hadiah.');
     }
-    const champ = t.participants.find((p) => p.id === t.championId);
+    const claimantId = t.payout?.activeClaimantId || t.championId;
+    const champ = t.participants.find((p) => p.id === claimantId);
     const decrypted = t.payout?.accountEncrypted ? decryptSecret(t.payout.accountEncrypted) : '';
-    appendAudit(t, 'VIEW_PAYOUT_DATA', `Admin membuka data pencairan ${champ?.displayName || '-'}`);
+    const dupFlag = Boolean(
+      t.payout?.accountHash &&
+        Array.from(tournaments.values()).some(
+          (other) => other.code !== t.code && Array.isArray(other.payoutAccountHashes) && other.payoutAccountHashes.includes(t.payout.accountHash)
+        )
+    );
+    appendAudit(t, 'VIEW_PAYOUT_DATA', `Admin membuka data pencairan ${champ ? participantDisplay(champ) : '-'}`);
     t.updatedAt = Date.now();
     persistToDisk();
 
@@ -1930,6 +3118,11 @@ export function createTournamentStore({
         accountName: t.payout?.accountName || null,
         registeredFullName: champ?.fullName || champ?.name || null,
         nameMatches: t.payout?.nameMatches ?? null,
+        duplicateAccountFlag: dupFlag,
+        isGuardianAccount: Boolean(t.payout?.isGuardianAccount),
+        guardianName: t.payout?.guardianName || null,
+        guardianRelation: t.payout?.guardianRelation || null,
+        guardianConsent: Boolean(t.payout?.guardianConsent),
         proofNote: t.payout?.proofNote || '',
         submittedAt: t.payout?.submittedAt || null,
         paidAt: t.payout?.paidAt || null
@@ -1940,15 +3133,12 @@ export function createTournamentStore({
   async function markPayoutPaid(rawCode, { proofNote = '', hostToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (!timingSafeMatch(t.hostToken, hostToken) && !isAdminMatch(providedAdmin)) {
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
       return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat menandai hadiah sudah dibayar.');
     }
-    if (!t.championId) {
-      return makeError(409, 'NO_CHAMPION', 'Belum ada juara yang ditetapkan.');
-    }
+    const claimantId = t.payout?.activeClaimantId || t.championId;
+    if (!claimantId) return makeError(409, 'NO_CHAMPION', 'Belum ada juara yang ditetapkan.');
     if (typeof proofNote === 'string' && containsDangerousCodePattern(proofNote)) {
       return makeError(400, 'INVALID_INPUT', 'Catatan bukti mengandung pola yang tidak diizinkan.');
     }
@@ -1964,14 +3154,14 @@ export function createTournamentStore({
     t.status = 'finished';
     t.finishedAt = now;
     appendAudit(t, 'MARK_PAYOUT_PAID', cleanProof);
-    t.updatedAt = now;
+    bumpVersion(t);
     persistToDisk();
 
-    const champ = t.participants.find((p) => p.id === t.championId);
+    const champ = t.participants.find((p) => p.id === claimantId);
     if (emailService && champ?.email) {
       await emailService.sendPayoutPaidEmail({
         to: champ.email,
-        fullName: champ.fullName || champ.displayName || champ.name,
+        fullName: champ.fullName || participantDisplay(champ),
         tournamentTitle: t.title,
         tournamentCode: t.code,
         prize: t.prize,
@@ -1980,25 +3170,90 @@ export function createTournamentStore({
       });
     }
 
-    return {
-      ok: true,
-      status: 200,
-      tournament: serializeTournament(t, { isHost: true })
-    };
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
   }
 
   function deleteTournament(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
-    if (!t) {
-      return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
-    }
-    if (!timingSafeMatch(t.hostToken, hostToken) && !isAdminMatch(providedAdmin)) {
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
       return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia (Host) yang dapat menghapus turnamen.');
     }
     tournaments.delete(code);
     persistToDisk();
     return { ok: true, status: 200, deleted: true };
+  }
+
+  function tickTimers(nowOverride = null) {
+    const now = typeof nowOverride === 'number' ? nowOverride : Date.now();
+    let changed = false;
+
+    for (const t of tournaments.values()) {
+      if (['paused', 'finished', 'cancelled'].includes(t.status)) continue;
+      const beforePending = (t.pendingRegistrations || []).length;
+      t.pendingRegistrations = (t.pendingRegistrations || []).filter((i) => i.holdExpiresAt > now);
+      if (t.pendingRegistrations.length !== beforePending) changed = true;
+
+      if (t.status === 'dispute_window' && t.disputeWindowEndsAt && now >= t.disputeWindowEndsAt && !t.matches.some((m) => m.status === 'disputed')) {
+        t.status = 'payout_pending';
+        appendAudit(t, 'DISPUTE_WINDOW_CLOSED', 'Masa sanggahan selesai tanpa sengketa terbuka');
+        bumpVersion(t);
+        changed = true;
+      }
+
+      if (t.status !== 'active') continue;
+
+      for (const m of t.matches) {
+        if (m.heldByDisputeMatchId) continue;
+        if (m.status === 'ready' && m.checkinOpensAt && now >= m.checkinOpensAt) {
+          m.status = 'checkin';
+          bumpVersion(t);
+          changed = true;
+        } else if (m.status === 'checkin') {
+          const req = m.playerIds.filter(Boolean);
+          const allChecked = req.length > 0 && req.every((pid) => (m.checkedInPlayerIds || []).includes(pid));
+          if (allChecked && (!m.scheduledStartAt || now >= m.scheduledStartAt)) {
+            m.status = 'playing';
+            if (!m.roomCode) m.roomCode = `T${randomCodeFromAlphabet(5)}`;
+            req.forEach((pid) => {
+              const sp = t.participants.find((item) => item.id === pid);
+              if (sp) sp.status = 'playing';
+            });
+            bumpVersion(t);
+            changed = true;
+          } else if (m.checkinDeadlineAt && now >= m.checkinDeadlineAt) {
+            const checked = m.checkedInPlayerIds || [];
+            if (checked.length === 1) {
+              finalizeMatchLocked(t, m.id, checked[0], [], 'LAWAN_TIDAK_HADIR', '', { kind: 'timer' });
+              bumpVersion(t);
+              changed = true;
+            } else if (checked.length === 0) {
+              finalizeMatchLocked(t, m.id, null, [], 'TANPA_PEMENANG', '', { kind: 'timer' });
+              bumpVersion(t);
+              changed = true;
+            }
+          }
+        } else if (
+          m.status === 'disputed' &&
+          !m.nextMatchId &&
+          m.reasonType === 'TANPA_PEMENANG' &&
+          m.disputeOpenedAt &&
+          now - m.disputeOpenedAt >= FINAL_NOSHOW_AUTO_CLOSE_MS
+        ) {
+          finalizeMatchLocked(t, m.id, null, [], 'TANPA_PEMENANG', '', {
+            kind: 'admin',
+            confirmCascade: true,
+            note: 'Ditutup otomatis 24 jam tanpa juara'
+          });
+          bumpVersion(t);
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) persistToDisk();
+    return changed;
   }
 
   return {
@@ -2010,18 +3265,35 @@ export function createTournamentStore({
     resendRegistrationOtp,
     verifyRegistrationOtp,
     authByCode,
+    resendParticipantAccess,
     joinTournament,
     leaveTournament,
+    closeRegistration,
+    drawBracket,
+    publishBracket,
     startTournament,
+    pauseTournament,
+    resumeTournament,
+    cancelTournament,
     checkInMatch,
+    issueMatchTicket,
     attachMatchRoom,
-    reportMatchResult,
-    disputeMatch,
+    reportMatchIssue,
+    reportMatchResult: reportMatchIssue,
+    disputeMatch: reportMatchIssue,
+    adminDisputeMatch,
+    adminResolveDispute,
     setMatchResult,
+    disqualifyParticipant,
+    finalizeMatchFromRoom,
     sendWinnerClaim,
+    resendWinnerClaim,
     submitWinnerPayout,
+    requestPayoutCorrection,
+    forfeitPayoutToRunnerUp,
     getAdminPayout,
     markPayoutPaid,
-    deleteTournament
+    deleteTournament,
+    tickTimers
   };
 }

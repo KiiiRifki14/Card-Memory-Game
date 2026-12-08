@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 use crate::config::AppConfig;
 use crate::email::EmailService;
 use crate::feedback::FeedbackStore;
-use crate::protocol::{GameId, RoomSummary};
+use crate::protocol::{GameId, RoomSummary, Visibility};
 use crate::room::actor::RoomCommand;
 use crate::tournament::TournamentStore;
 
@@ -228,7 +228,10 @@ impl RoomRegistry {
             .iter()
             .filter(|entry| {
                 let s = entry.value();
-                s.player_count > 0 && game_filter.is_none_or(|g| s.game_id == g)
+                s.visibility == Visibility::Public
+                    && !s.extra.get("isTournament").and_then(|v| v.as_bool()).unwrap_or(false)
+                    && s.player_count > 0
+                    && game_filter.is_none_or(|g| s.game_id == g)
             })
             .map(|entry| entry.value().clone())
             .collect();

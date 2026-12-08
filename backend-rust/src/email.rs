@@ -390,4 +390,86 @@ impl EmailService {
         self.send_email(to, &subject, &text, &html, "payout_paid")
             .await
     }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn send_resend_access_email(
+        &self,
+        to: &str,
+        display_name: &str,
+        tournament_title: &str,
+        tournament_code: &str,
+        participant_code: &str,
+        magic_token: &str,
+    ) -> Result<(), String> {
+        let magic_url = self.build_link(&format!(
+            "tournament={}&magic={}",
+            url_encode_component(tournament_code),
+            url_encode_component(magic_token)
+        ));
+        let subject = format!("[Meja Main] Akses Masuk Turnamen: {tournament_title} ({tournament_code})");
+        let text = format!(
+            "Halo {display_name},\n\nBerikut akses masuk terbaru untuk turnamen \"{tournament_title}\" ({tournament_code}):\nKode Peserta (PRIBADI): {participant_code}\nMagic Link (berlaku 7 hari, sekali pakai): {magic_url}\n\nTautan masuk sebelumnya otomatis tidak berlaku."
+        );
+        let body = format!(
+            "<p>Halo <strong>{}</strong>,</p><p>Berikut akses masuk terbaru untuk turnamen <strong>{}</strong> ({}):</p><p><strong>Kode Peserta:</strong> <span style=\"letter-spacing:2px;font-weight:800;\">{}</span></p><p style=\"margin:14px 0;\"><a href=\"{}\" style=\"display:inline-block;background:#F5B83D;color:#2B1A0F;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:8px;\">Masuk ke Turnamen</a></p><p style=\"font-size:12px;color:#6E492B;\">Tautan berlaku 7 hari (sekali pakai) dan membatalkan tautan sebelumnya.</p>",
+            escape_html(display_name),
+            escape_html(tournament_title),
+            escape_html(tournament_code),
+            escape_html(participant_code),
+            escape_html(&magic_url)
+        );
+        let html = Self::wrap_html("Akses Masuk Turnamen", &body);
+        self.send_email(to, &subject, &text, &html, "resend_access")
+            .await
+    }
+
+    pub async fn send_waitlist_confirmed_email(
+        &self,
+        to: &str,
+        display_name: &str,
+        tournament_title: &str,
+        tournament_code: &str,
+        position: usize,
+    ) -> Result<(), String> {
+        let url = self.build_link(&format!("tournament={}", url_encode_component(tournament_code)));
+        let subject = format!("[Meja Main] Masuk Daftar Tunggu (#{position}): {tournament_title}");
+        let text = format!(
+            "Halo {display_name},\n\nKamu berada di urutan #{position} daftar tunggu untuk turnamen \"{tournament_title}\" ({tournament_code}). Jika ada slot kosong sebelum pendaftaran ditutup, kamu otomatis naik menjadi peserta dan menerima Kode Peserta.\nLihat turnamen: {url}"
+        );
+        let body = format!(
+            "<p>Halo <strong>{}</strong>,</p><p>Email kamu terverifikasi di <strong>urutan #{}</strong> daftar tunggu turnamen <strong>{}</strong> ({}).</p><p>Jika ada slot kosong sebelum pendaftaran ditutup, kamu otomatis menjadi peserta.</p>",
+            escape_html(display_name),
+            position,
+            escape_html(tournament_title),
+            escape_html(tournament_code)
+        );
+        let html = Self::wrap_html("Terdaftar di Daftar Tunggu", &body);
+        self.send_email(to, &subject, &text, &html, "waitlist_confirmed")
+            .await
+    }
+
+    pub async fn send_generic_notice_email(
+        &self,
+        to: &str,
+        display_name: &str,
+        tournament_title: &str,
+        tournament_code: &str,
+        heading: &str,
+        message: &str,
+        tag: &str,
+    ) -> Result<(), String> {
+        let url = self.build_link(&format!("tournament={}", url_encode_component(tournament_code)));
+        let subject = format!("[Meja Main] {heading}: {tournament_title}");
+        let text = format!(
+            "Halo {display_name},\n\n{message}\n\nTurnamen: {tournament_title} ({tournament_code})\nBuka halaman turnamen: {url}"
+        );
+        let body = format!(
+            "<p>Halo <strong>{}</strong>,</p><p>{}</p><p style=\"margin:14px 0;\"><a href=\"{}\" style=\"display:inline-block;background:#F5B83D;color:#2B1A0F;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:8px;\">Buka Halaman Turnamen</a></p>",
+            escape_html(display_name),
+            escape_html(message),
+            escape_html(&url)
+        );
+        let html = Self::wrap_html(heading, &body);
+        self.send_email(to, &subject, &text, &html, tag).await
+    }
 }

@@ -970,9 +970,16 @@ export function initUlarTanggaModule(ctx) {
         return `<div class="result-rank-row"><strong>${rankText} · ${p.name}</strong><span>Petak ${p.position}/${g.boardSize} · Lempar ${p.stats.rolls}x</span></div>`;
       })
       .join('');
+    const isTrn = Boolean(localState.room?.isTournamentRoom);
+    if (els.resultRematchBtn) {
+      els.resultRematchBtn.hidden = isTrn;
+    }
     if (els.resultMenuBtn) {
-      els.resultMenuBtn.textContent =
-        localState.activeMode === 'online' && localState.room?.isHost ? 'Kembali ke Lobi' : 'Menu Utama';
+      els.resultMenuBtn.textContent = isTrn
+        ? 'Kembali ke Bagan'
+        : localState.activeMode === 'online' && localState.room?.isHost
+          ? 'Kembali ke Lobi'
+          : 'Menu Utama';
     }
     els.resultModal.hidden = false;
   }
@@ -1163,6 +1170,10 @@ export function initUlarTanggaModule(ctx) {
 
   els.resultMenuBtn?.addEventListener('click', async () => {
     els.resultModal.hidden = true;
+    if (localState.room?.isTournamentRoom) {
+      document.getElementById('trn-return-btn')?.click();
+      return;
+    }
     if (localState.activeMode === 'online' && localState.room?.isHost) {
       try {
         await onlineClient.returnToLobby();

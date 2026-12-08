@@ -42,6 +42,14 @@ pub struct EngineStepResult {
     pub state_changed: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct GameOutcome {
+    pub winner_id: Option<String>,
+    pub placements: Vec<String>,
+    pub is_draw: bool,
+    pub reason: String,
+}
+
 impl EngineStepResult {
     pub fn changed() -> Self {
         Self {
@@ -93,4 +101,17 @@ pub trait GameEngine: Send {
 
     /// Serializes room state specifically for `viewer_id` with all secret fields redacted.
     fn serialize_for_viewer(&self, viewer_id: Option<&str>, players: &[RoomPlayerMeta]) -> Value;
+
+    fn set_tournament_mode(&mut self, _enabled: bool) {}
+    fn set_clocks_paused(&mut self, _paused: bool) {}
+    fn start_tournament_game(
+        &mut self,
+        players: &mut Vec<RoomPlayerMeta>,
+        config: &Value,
+    ) -> Result<EngineStepResult, GameError> {
+        self.start_game(players, config)
+    }
+    fn game_outcome(&self, _players: &[RoomPlayerMeta]) -> Option<GameOutcome> {
+        None
+    }
 }

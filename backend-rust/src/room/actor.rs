@@ -19,6 +19,7 @@ use crate::protocol::{
     ServerMessage, Visibility, VoiceSignalPayload,
 };
 use crate::room::registry::{sanitize_name, timing_safe_eq, RoomRegistry};
+use crate::tournament::TournamentRoomSpec;
 
 const ALLOWED_EMOTES: &[&str] = &[
     "mock", "laugh", "smug", "sweat", "angry", "clap", "cry", "gloom", "star",
@@ -45,6 +46,25 @@ struct JoinRequestEntry {
     updated_at_ms: u64,
 }
 
+struct TournamentRoomContext {
+    tournament_code: String,
+    match_id: String,
+    match_format: String,
+    locked_rules: Value,
+    prep_deadline: Option<Instant>,
+    inter_game_deadline: Option<Instant>,
+    tiebreak_stage: u8,
+    game_number: u32,
+    series_wins: HashMap<String, u32>,
+    reconnect_budgets_ms: HashMap<String, u64>,
+    disconnected_since: HashMap<String, Instant>,
+    is_paused: bool,
+    pause_started_at: Option<Instant>,
+    is_sealed: bool,
+    finalized: bool,
+    spectators: HashMap<u64, mpsc::Sender<ServerMessage>>,
+}
+
 struct SeatConnection {
     token: String,
     active_conn_id: Option<u64>,
@@ -67,6 +87,30 @@ pub enum RoomCommand {
         via_directory: bool,
         reply: oneshot::Sender<Result<(String, String, usize, Value), (&'static str, String, u16)>>,
     },
+    JoinTournament {
+        conn_id: u64,
+        outbound: mpsc::Sender<ServerMessage>,
+        participant_id: String,
+        display_name: String,
+        take_over: bool,
+        reply: oneshot::Sender<Result<(String, String, usize, Value), (&'static str, String, u16)>>,
+    },
+    Spectate {
+        conn_id: u64,
+        outbound: mpsc::Sender<ServerMessage>,
+        reply: oneshot::Sender<Result<(GameId, Value), (&'static str, String, u16)>>,
+    },
+    SpectatorDisconnect {
+        conn_id: u64,
+    },
+    SetPaused {
+        paused: bool,
+    },
+    ForceForfeit {
+        participant_id: String,
+        reason: String,
+    },
+    SealRoom,
     RequestJoin {
         guest_name: Option<String>,
         expected_game_id: Option<GameId>,
@@ -191,6 +235,7 @@ pub fn spawn_room_actor(
         chat: RoomChatState::new(),
         engine,
         emote_seq: 0,
+        tournament_ctx: None,
         created_at_ms: now_epoch,
         updated_at_ms: now_epoch,
         last_activity: now_instant,
@@ -225,6 +270,121 @@ pub fn spawn_room_actor(
     })
 }
 
+pub fn parse_game_id_str(raw: &str) -> Option<GameId> {
+    match raw {
+        "meja-memori" => Some(GameId::MejaMemori),
+        "uno-klasik" => Some(GameId::UnoKlasik),
+        "urut-kilat" => Some(GameId::UrutKilat),
+        "catur" => Some(GameId::Catur),
+        "ludo-kayu" => Some(GameId::LudoKayu),
+        "ular-tangga" => Some(GameId::UlarTangga),
+        _ => None,
+    }
+}
+
+pub fn spawn_tournament_room_actor(
+    registry: Arc<RoomRegistry>,
+    spec: TournamentRoomSpec,
+) -> Result<String, (&'static str, String, u16)> {
+    let game_id = parse_game_id_str(&spec.game_id).ok_or((
+        "INVALID_GAME",
+        "Game turnamen tidak didukung untuk room online.".to_string(),
+        400,
+    ))?;
+    let max_players = clamp_max_players(game_id, spec.seats.len().max(2));
+    let code = registry.generate_code().ok_or((
+        "CODE_GEN_FAILED",
+        "Gagal membuat kode room turnamen.".to_string(),
+        500,
+    ))?;
+
+    let mut engine =
+        create_engine(game_id, max_players, &spec.locked_rules).map_err(|e| (e.code, e.message, e.status))?;
+    engine.set_tournament_mode(true);
+    engine.set_clocks_paused(true);
+
+    let mut players = Vec::with_capacity(spec.seats.len());
+    let mut seats = HashMap::new();
+    let mut chat = RoomChatState::new();
+    let mut series_wins = HashMap::new();
+    let mut reconnect_budgets_ms = HashMap::new();
+
+    for (pid, dname) in &spec.seats {
+        let meta = RoomPlayerMeta {
+            id: pid.clone(),
+            name: dname.clone(),
+            is_bot: false,
+            connected: false,
+            ready: true,
+            surrendered: false,
+        };
+        engine.on_player_joined(&meta);
+        chat.mark_player_joined(pid);
+        players.push(meta);
+        seats.insert(
+            pid.clone(),
+            SeatConnection {
+                token: Uuid::new_v4().simple().to_string(),
+                active_conn_id: None,
+                outbound: None,
+                grace_deadline: None,
+                last_emote_ms: 0,
+            },
+        );
+        series_wins.insert(pid.clone(), 0);
+        reconnect_budgets_ms.insert(pid.clone(), 180_000);
+    }
+
+    engine
+        .start_tournament_game(&mut players, &spec.locked_rules)
+        .map_err(|e| (e.code, e.message, e.status))?;
+
+    let now_instant = Instant::now();
+    let now_epoch = now_ms();
+    let actor = RoomActor {
+        code: code.clone(),
+        registry: registry.clone(),
+        visibility: Visibility::Private,
+        max_players,
+        host_player_id: String::new(),
+        players,
+        seats,
+        join_requests: HashMap::new(),
+        chat,
+        engine,
+        emote_seq: 0,
+        tournament_ctx: Some(TournamentRoomContext {
+            tournament_code: spec.tournament_code,
+            match_id: spec.match_id,
+            match_format: spec.match_format,
+            locked_rules: spec.locked_rules,
+            prep_deadline: Some(now_instant + Duration::from_secs(60)),
+            inter_game_deadline: None,
+            tiebreak_stage: 0,
+            game_number: 1,
+            series_wins,
+            reconnect_budgets_ms,
+            disconnected_since: HashMap::new(),
+            is_paused: false,
+            pause_started_at: None,
+            is_sealed: false,
+            finalized: false,
+            spectators: HashMap::new(),
+        }),
+        created_at_ms: now_epoch,
+        updated_at_ms: now_epoch,
+        last_activity: now_instant,
+    };
+
+    let summary = actor.build_summary();
+    let (tx, rx) = mpsc::channel(128);
+    registry.insert_room(code.clone(), tx, summary, "system_tournament");
+    tokio::spawn(async move {
+        actor.run(rx).await;
+    });
+    Ok(code)
+}
+
 struct RoomActor {
     code: String,
     registry: Arc<RoomRegistry>,
@@ -237,6 +397,7 @@ struct RoomActor {
     chat: RoomChatState,
     engine: Box<dyn GameEngine>,
     emote_seq: u64,
+    tournament_ctx: Option<TournamentRoomContext>,
     created_at_ms: u64,
     updated_at_ms: u64,
     last_activity: Instant,
@@ -273,6 +434,30 @@ impl RoomActor {
         let mut wake = self.last_activity
             + Duration::from_secs(self.registry.config.room_idle_ttl_secs);
 
+        if let Some(ctx) = &self.tournament_ctx {
+            if !ctx.is_paused && !ctx.is_sealed {
+                if let Some(dl) = ctx.prep_deadline {
+                    if dl < wake {
+                        wake = dl;
+                    }
+                }
+                if let Some(dl) = ctx.inter_game_deadline {
+                    if dl < wake {
+                        wake = dl;
+                    }
+                }
+                if ctx.prep_deadline.is_none() {
+                    for (pid, since) in &ctx.disconnected_since {
+                        let budget_ms = ctx.reconnect_budgets_ms.get(pid).copied().unwrap_or(0);
+                        let dl = *since + Duration::from_millis(budget_ms);
+                        if dl < wake {
+                            wake = dl;
+                        }
+                    }
+                }
+            }
+        }
+
         for seat in self.seats.values() {
             if let Some(dl) = seat.grace_deadline {
                 if dl < wake {
@@ -289,6 +474,110 @@ impl RoomActor {
     }
 
     fn handle_tick(&mut self, now: Instant) -> bool {
+        if self.tournament_ctx.is_some() {
+            let mut changed = false;
+            let mut spawn_next_game = false;
+            let mut unpause_prep = false;
+            let mut exhausted: Vec<(String, Instant)> = Vec::new();
+
+            if let Some(ctx) = self.tournament_ctx.as_mut() {
+                if ctx.is_paused || ctx.is_sealed {
+                    let active_conns = self.players.iter().filter(|p| p.connected).count()
+                        + ctx.spectators.len();
+                    let idle_limit =
+                        Duration::from_secs(self.registry.config.room_idle_ttl_secs);
+                    return !(ctx.is_sealed && active_conns == 0 && now.duration_since(self.last_activity) >= idle_limit);
+                }
+
+                if let Some(prep_dl) = ctx.prep_deadline {
+                    if now >= prep_dl {
+                        ctx.prep_deadline = None;
+                        unpause_prep = true;
+                        for p in &self.players {
+                            if !p.connected {
+                                ctx.disconnected_since.entry(p.id.clone()).or_insert(now);
+                            }
+                        }
+                        changed = true;
+                    }
+                }
+
+                if ctx.prep_deadline.is_none() {
+                    for (pid, since) in &ctx.disconnected_since {
+                        let budget_ms = ctx.reconnect_budgets_ms.get(pid).copied().unwrap_or(0);
+                        let dl = *since + Duration::from_millis(budget_ms);
+                        if now >= dl {
+                            exhausted.push((pid.clone(), dl));
+                        }
+                    }
+                }
+
+                if let Some(ig_dl) = ctx.inter_game_deadline {
+                    if now >= ig_dl {
+                        ctx.inter_game_deadline = None;
+                        spawn_next_game = true;
+                        changed = true;
+                    }
+                }
+            }
+
+            if unpause_prep {
+                self.engine.set_clocks_paused(false);
+            }
+
+            if !exhausted.is_empty() {
+                exhausted.sort_by_key(|(_, dl)| *dl);
+                if exhausted.len() >= 2
+                    && exhausted[1].1.saturating_duration_since(exhausted[0].1)
+                        <= Duration::from_millis(1000)
+                {
+                    self.finalize_tournament_match(None, Vec::new(), "TANPA_PEMENANG");
+                } else {
+                    let loser_id = &exhausted[0].0;
+                    let winner = self
+                        .players
+                        .iter()
+                        .find(|p| &p.id != loser_id)
+                        .map(|p| p.id.clone());
+                    self.finalize_tournament_match(winner, Vec::new(), "LAWAN_TERPUTUS");
+                }
+                return true;
+            }
+
+            if spawn_next_game {
+                self.start_next_tournament_game();
+                self.touch();
+                self.broadcast_state();
+                return true;
+            }
+
+            let step = self.engine.on_timer(&mut self.players);
+            if step.state_changed {
+                changed = true;
+                self.evaluate_tournament_outcome();
+            }
+            if changed {
+                self.touch();
+                self.broadcast_state();
+                self.registry.update_summary(self.build_summary());
+            }
+
+            let spec_count = self
+                .tournament_ctx
+                .as_ref()
+                .map(|c| c.spectators.len())
+                .unwrap_or(0);
+            let active_conns = self.players.iter().filter(|p| p.connected).count() + spec_count;
+            let idle_limit = Duration::from_secs(self.registry.config.room_idle_ttl_secs);
+            if self.tournament_ctx.as_ref().is_some_and(|c| c.is_sealed)
+                && active_conns == 0
+                && now.duration_since(self.last_activity) >= idle_limit
+            {
+                return false;
+            }
+            return true;
+        }
+
         // 1. Check expired grace periods for disconnected players
         let expired_ids: Vec<String> = self
             .seats
@@ -354,6 +643,13 @@ impl RoomActor {
             .map(|p| p.name.clone())
             .unwrap_or_else(|| "Host".to_string());
 
+        let mut extra = self.engine.summary_extra();
+        if self.tournament_ctx.is_some() {
+            if let Some(obj) = extra.as_object_mut() {
+                obj.insert("isTournament".into(), json!(true));
+            }
+        }
+
         RoomSummary {
             code: self.code.clone(),
             game_id: self.engine.game_id(),
@@ -365,7 +661,7 @@ impl RoomActor {
             max_players: self.max_players,
             created_at: self.created_at_ms,
             updated_at: self.updated_at_ms,
-            extra: self.engine.summary_extra(),
+            extra,
         }
     }
 
@@ -396,7 +692,11 @@ impl RoomActor {
                 .unwrap_or_default();
             map.insert("yourChatTag".into(), json!(chat_tag));
 
-            let is_host = viewer_id == Some(self.host_player_id.as_str());
+            let is_host = if self.tournament_ctx.is_some() {
+                false
+            } else {
+                viewer_id == Some(self.host_player_id.as_str())
+            };
             map.insert("isHost".into(), json!(is_host));
             let join_requests: Vec<JoinRequestDto> = if is_host {
                 self.pending_requests_for_host()
@@ -416,6 +716,42 @@ impl RoomActor {
                 })
                 .collect();
             map.insert("graceRemainingSecs".into(), json!(disconnected));
+
+            if let Some(ctx) = &self.tournament_ctx {
+                map.insert("isTournamentRoom".into(), json!(true));
+                map.insert("tournamentCode".into(), json!(ctx.tournament_code));
+                map.insert("matchId".into(), json!(ctx.match_id));
+                map.insert("matchFormat".into(), json!(ctx.match_format));
+                map.insert("isSealed".into(), json!(ctx.is_sealed));
+                map.insert("isPaused".into(), json!(ctx.is_paused));
+                map.insert("isSpectator".into(), json!(viewer_id.is_none()));
+                map.insert("tiebreakStage".into(), json!(ctx.tiebreak_stage));
+                map.insert("gameNumber".into(), json!(ctx.game_number));
+                map.insert("seriesWins".into(), json!(ctx.series_wins));
+                let prep_secs = ctx
+                    .prep_deadline
+                    .map(|dl| dl.saturating_duration_since(now).as_secs())
+                    .unwrap_or(0);
+                let ig_secs = ctx
+                    .inter_game_deadline
+                    .map(|dl| dl.saturating_duration_since(now).as_secs())
+                    .unwrap_or(0);
+                map.insert("prepRemainingSecs".into(), json!(prep_secs));
+                map.insert("interGameRemainingSecs".into(), json!(ig_secs));
+                let recon_secs: HashMap<&str, u64> = ctx
+                    .reconnect_budgets_ms
+                    .iter()
+                    .map(|(pid, &budget)| {
+                        let used = ctx
+                            .disconnected_since
+                            .get(pid)
+                            .map(|s| now.saturating_duration_since(*s).as_millis() as u64)
+                            .unwrap_or(0);
+                        (pid.as_str(), budget.saturating_sub(used).div_ceil(1000))
+                    })
+                    .collect();
+                map.insert("reconnectRemainingSecs".into(), json!(recon_secs));
+            }
         }
         obj
     }
@@ -431,11 +767,30 @@ impl RoomActor {
             let snapshot = self.serialize_for_viewer(Some(&pid));
             let _ = tx.try_send(ServerMessage::RoomState(snapshot));
         }
+
+        if let Some(specs) = self.tournament_ctx.as_ref().map(|c| {
+            c.spectators
+                .values()
+                .cloned()
+                .collect::<Vec<mpsc::Sender<ServerMessage>>>()
+        }) {
+            if !specs.is_empty() {
+                let spec_snap = self.serialize_for_viewer(None);
+                for tx in specs {
+                    let _ = tx.try_send(ServerMessage::RoomState(spec_snap.clone()));
+                }
+            }
+        }
     }
 
     fn broadcast_msg(&self, msg: &ServerMessage) {
         for seat in self.seats.values() {
             if let Some(tx) = &seat.outbound {
+                let _ = tx.try_send(msg.clone());
+            }
+        }
+        if let Some(ctx) = &self.tournament_ctx {
+            for tx in ctx.spectators.values() {
                 let _ = tx.try_send(msg.clone());
             }
         }
@@ -596,6 +951,46 @@ impl RoomActor {
             RoomCommand::Disconnect { player_id, conn_id } => {
                 self.handle_disconnect(&player_id, conn_id);
             }
+            RoomCommand::JoinTournament {
+                conn_id,
+                outbound,
+                participant_id,
+                display_name,
+                take_over,
+                reply,
+            } => {
+                let res = self.handle_join_tournament(
+                    conn_id,
+                    outbound,
+                    participant_id,
+                    display_name,
+                    take_over,
+                );
+                let _ = reply.send(res);
+            }
+            RoomCommand::Spectate {
+                conn_id,
+                outbound,
+                reply,
+            } => {
+                let res = self.handle_spectate(conn_id, outbound);
+                let _ = reply.send(res);
+            }
+            RoomCommand::SpectatorDisconnect { conn_id } => {
+                self.handle_spectator_disconnect(conn_id);
+            }
+            RoomCommand::SetPaused { paused } => {
+                self.handle_set_paused(paused);
+            }
+            RoomCommand::ForceForfeit {
+                participant_id,
+                reason,
+            } => {
+                self.handle_force_forfeit(&participant_id, &reason);
+            }
+            RoomCommand::SealRoom => {
+                self.handle_seal_room();
+            }
             RoomCommand::Shutdown => {
                 return false;
             }
@@ -614,6 +1009,13 @@ impl RoomActor {
         expected_game_id: Option<GameId>,
         _via_directory: bool,
     ) -> Result<(String, String, usize, Value), (&'static str, String, u16)> {
+        if self.tournament_ctx.is_some() {
+            return Err((
+                "FORBIDDEN",
+                "Room turnamen hanya dapat dimasuki melalui bagan turnamen.".to_string(),
+                403,
+            ));
+        }
         if let Some(exp) = expected_game_id {
             if exp != self.engine.game_id() {
                 return Err((
@@ -748,6 +1150,26 @@ impl RoomActor {
 
         seat.active_conn_id = None;
         seat.outbound = None;
+
+        if let Some(ctx) = self.tournament_ctx.as_mut() {
+            seat.grace_deadline = None;
+            if let Some(p) = self.players.iter_mut().find(|p| p.id == player_id) {
+                p.connected = false;
+            }
+            if !ctx.is_paused
+                && !ctx.is_sealed
+                && !ctx.finalized
+                && ctx.prep_deadline.is_none()
+            {
+                ctx.disconnected_since
+                    .entry(player_id.to_string())
+                    .or_insert_with(Instant::now);
+            }
+            self.touch();
+            self.broadcast_state();
+            return;
+        }
+
         seat.grace_deadline =
             Some(Instant::now() + Duration::from_secs(self.registry.config.grace_period_secs));
 
@@ -764,6 +1186,13 @@ impl RoomActor {
         guest_name: Option<String>,
         expected_game_id: Option<GameId>,
     ) -> Result<ServerMessage, (&'static str, String, u16)> {
+        if self.tournament_ctx.is_some() {
+            return Err((
+                "FORBIDDEN",
+                "Room turnamen tidak menerima permintaan masuk manual.".to_string(),
+                403,
+            ));
+        }
         if let Some(exp) = expected_game_id {
             if exp != self.engine.game_id() {
                 return Err((
@@ -953,6 +1382,32 @@ impl RoomActor {
         player_id: &str,
         msg: ClientMessage,
     ) -> (Result<(), (&'static str, String, u16)>, bool) {
+        if self.tournament_ctx.is_some() {
+            let blocked_in_tournament = matches!(
+                msg,
+                ClientMessage::RespondJoinRequest { .. }
+                    | ClientMessage::UpdateConfig { .. }
+                    | ClientMessage::SetReady { .. }
+                    | ClientMessage::KickPlayer { .. }
+                    | ClientMessage::StartGame { .. }
+                    | ClientMessage::ReturnToLobby
+                    | ClientMessage::UnoNextRound { .. }
+                    | ClientMessage::UnoRematch { .. }
+                    | ClientMessage::ChessRematch
+                    | ClientMessage::LudoRematch
+                    | ClientMessage::SnakesRematch
+            );
+            if blocked_in_tournament {
+                return (
+                    Err((
+                        "FORBIDDEN",
+                        "Aksi lobi/rematch tidak tersedia di meja turnamen.".to_string(),
+                        403,
+                    )),
+                    true,
+                );
+            }
+        }
         match msg {
             ClientMessage::RespondJoinRequest { request_id, accept } => {
                 if let Err(e) = self.require_host(player_id) {
@@ -1283,10 +1738,50 @@ impl RoomActor {
                 };
                 self.players[idx].surrendered = true;
                 let _ = self.engine.on_player_surrender(player_id, &mut self.players);
-                self.reassign_host_if_needed();
+                if self.tournament_ctx.is_some() {
+                    self.evaluate_tournament_outcome();
+                } else {
+                    self.reassign_host_if_needed();
+                }
                 self.touch();
                 self.broadcast_state();
                 self.registry.update_summary(self.build_summary());
+                (Ok(()), true)
+            }
+            ClientMessage::TournamentForfeitMatch => {
+                if self.require_player(player_id).is_err() {
+                    return (
+                        Err(("FORBIDDEN", "Pemain tidak terdaftar di room ini.".to_string(), 403)),
+                        true,
+                    );
+                }
+                if self.tournament_ctx.is_none() {
+                    return (
+                        Err((
+                            "INVALID_ACTION",
+                            "Mundur dari match hanya tersedia pada room turnamen.".to_string(),
+                            400,
+                        )),
+                        true,
+                    );
+                }
+                if self.players.len() <= 2 {
+                    let opp = self
+                        .players
+                        .iter()
+                        .find(|p| p.id != player_id)
+                        .map(|p| p.id.clone());
+                    if let Some(p) = self.players.iter_mut().find(|p| p.id == player_id) {
+                        p.surrendered = true;
+                    }
+                    self.finalize_tournament_match(opp, Vec::new(), "MUNDUR");
+                } else {
+                    if let Some(p) = self.players.iter_mut().find(|p| p.id == player_id) {
+                        p.surrendered = true;
+                    }
+                    let _ = self.engine.on_player_surrender(player_id, &mut self.players);
+                    self.evaluate_tournament_outcome();
+                }
                 (Ok(()), true)
             }
             ClientMessage::ReturnToLobby => {
@@ -1311,6 +1806,29 @@ impl RoomActor {
                 if self.require_player(player_id).is_err() {
                     return (Ok(()), true);
                 }
+                if let Some(ctx) = self.tournament_ctx.as_mut() {
+                    if let Some(seat) = self.seats.get_mut(player_id) {
+                        seat.active_conn_id = None;
+                        seat.outbound = None;
+                        seat.grace_deadline = None;
+                    }
+                    if let Some(p) = self.players.iter_mut().find(|p| p.id == player_id) {
+                        p.connected = false;
+                    }
+                    if !ctx.is_paused
+                        && !ctx.is_sealed
+                        && !ctx.finalized
+                        && ctx.prep_deadline.is_none()
+                    {
+                        ctx.disconnected_since
+                            .entry(player_id.to_string())
+                            .or_insert_with(Instant::now);
+                    }
+                    self.touch();
+                    self.broadcast_state();
+                    return (Ok(()), true);
+                }
+
                 let was_host = self.host_player_id == player_id;
                 let was_active = !self.engine.is_lobby();
                 self.remove_player_seat(player_id);
@@ -1345,9 +1863,56 @@ impl RoomActor {
                         true,
                     );
                 }
+                if let Some(ctx) = &self.tournament_ctx {
+                    if ctx.is_paused {
+                        return (
+                            Err((
+                                "TOURNAMENT_PAUSED",
+                                "Turnamen sedang dijeda sementara oleh admin.".to_string(),
+                                409,
+                            )),
+                            true,
+                        );
+                    }
+                    if ctx.prep_deadline.is_some() {
+                        return (
+                            Err((
+                                "PREP_WAIT",
+                                "Menunggu jeda persiapan selesai sebelum langkah pertama dimulai."
+                                    .to_string(),
+                                409,
+                            )),
+                            true,
+                        );
+                    }
+                    if ctx.inter_game_deadline.is_some() {
+                        return (
+                            Err((
+                                "INTER_GAME_WAIT",
+                                "Game berikutnya akan dimulai otomatis setelah hitungan mundur."
+                                    .to_string(),
+                                409,
+                            )),
+                            true,
+                        );
+                    }
+                    if ctx.is_sealed || ctx.finalized {
+                        return (
+                            Err((
+                                "MATCH_FINISHED",
+                                "Pertandingan di meja ini sudah selesai.".to_string(),
+                                409,
+                            )),
+                            true,
+                        );
+                    }
+                }
                 match self.engine.handle_action(player_id, &other, &mut self.players) {
                     Ok(step) => {
                         if step.state_changed {
+                            if self.tournament_ctx.is_some() {
+                                self.evaluate_tournament_outcome();
+                            }
                             self.touch();
                             self.broadcast_state();
                             self.registry.update_summary(self.build_summary());
@@ -1358,6 +1923,373 @@ impl RoomActor {
                 }
             }
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn handle_join_tournament(
+        &mut self,
+        conn_id: u64,
+        outbound: mpsc::Sender<ServerMessage>,
+        participant_id: String,
+        display_name: String,
+        take_over: bool,
+    ) -> Result<(String, String, usize, Value), (&'static str, String, u16)> {
+        let Some(ctx) = self.tournament_ctx.as_mut() else {
+            return Err((
+                "NOT_TOURNAMENT_ROOM",
+                "Room ini bukan meja pertandingan turnamen.".to_string(),
+                400,
+            ));
+        };
+        if ctx.is_sealed || ctx.finalized {
+            return Err((
+                "MATCH_FINISHED",
+                "Pertandingan di meja ini sudah selesai.".to_string(),
+                409,
+            ));
+        }
+
+        let idx = self
+            .players
+            .iter()
+            .position(|p| p.id == participant_id)
+            .ok_or((
+                "FORBIDDEN",
+                "Anda bukan pemilik kursi di meja pertandingan ini.".to_string(),
+                403,
+            ))?;
+
+        let seat = self
+            .seats
+            .get_mut(&participant_id)
+            .ok_or(("FORBIDDEN", "Kursi pemain tidak ditemukan.".to_string(), 403))?;
+
+        if seat.active_conn_id.is_some() && !take_over {
+            return Err((
+                "SESSION_ACTIVE_ELSEWHERE",
+                "Sesi pertandingan Anda sedang aktif di perangkat atau tab lain. Ambil alih sesi di sini?"
+                    .to_string(),
+                409,
+            ));
+        }
+        if seat.active_conn_id.is_some() {
+            if let Some(old_tx) = &seat.outbound {
+                let _ = old_tx.try_send(ServerMessage::SessionTakenOver {
+                    code: self.code.clone(),
+                    message: "Sesi pertandingan diambil alih dari tab/perangkat lain.".to_string(),
+                });
+            }
+        }
+
+        seat.active_conn_id = Some(conn_id);
+        seat.outbound = Some(outbound);
+        seat.grace_deadline = None;
+        let token_copy = seat.token.clone();
+
+        self.players[idx].connected = true;
+        if !display_name.trim().is_empty() {
+            let clean = sanitize_name(Some(&display_name), &self.players[idx].name);
+            self.players[idx].name = clean.clone();
+            self.engine.on_player_renamed(&participant_id, &clean);
+        }
+
+        let now = Instant::now();
+        if let Some(since) = ctx.disconnected_since.remove(&participant_id) {
+            if !ctx.is_paused && ctx.prep_deadline.is_none() {
+                let elapsed = now.saturating_duration_since(since).as_millis() as u64;
+                if let Some(budget) = ctx.reconnect_budgets_ms.get_mut(&participant_id) {
+                    *budget = budget.saturating_sub(elapsed);
+                }
+            }
+        }
+
+        let mut should_unpause_prep = false;
+        if ctx.prep_deadline.is_some() && self.players.iter().all(|p| p.connected) {
+            ctx.prep_deadline = None;
+            if !ctx.is_paused {
+                should_unpause_prep = true;
+            }
+        }
+        if should_unpause_prep {
+            self.engine.set_clocks_paused(false);
+        }
+
+        self.touch();
+        self.broadcast_state();
+        self.registry.update_summary(self.build_summary());
+
+        let snapshot = self.serialize_for_viewer(Some(&participant_id));
+        Ok((participant_id, token_copy, idx, snapshot))
+    }
+
+    fn handle_spectate(
+        &mut self,
+        conn_id: u64,
+        outbound: mpsc::Sender<ServerMessage>,
+    ) -> Result<(GameId, Value), (&'static str, String, u16)> {
+        let Some(ctx) = self.tournament_ctx.as_mut() else {
+            return Err((
+                "FORBIDDEN",
+                "Mode tonton hanya tersedia untuk meja turnamen.".to_string(),
+                403,
+            ));
+        };
+        let connected_total =
+            self.seats.values().filter(|s| s.outbound.is_some()).count() + ctx.spectators.len();
+        if connected_total >= self.registry.config.max_listeners_per_room {
+            return Err((
+                "LISTENER_LIMIT",
+                "Batas penonton live untuk meja ini sudah penuh.".to_string(),
+                429,
+            ));
+        }
+        ctx.spectators.insert(conn_id, outbound);
+        self.touch();
+        let snapshot = self.serialize_for_viewer(None);
+        Ok((self.engine.game_id(), snapshot))
+    }
+
+    fn handle_spectator_disconnect(&mut self, conn_id: u64) {
+        if let Some(ctx) = self.tournament_ctx.as_mut() {
+            ctx.spectators.remove(&conn_id);
+        }
+    }
+
+    fn handle_set_paused(&mut self, paused: bool) {
+        let Some(ctx) = self.tournament_ctx.as_mut() else {
+            return;
+        };
+        if ctx.is_paused == paused || ctx.is_sealed || ctx.finalized {
+            return;
+        }
+        let now = Instant::now();
+        if paused {
+            ctx.is_paused = true;
+            ctx.pause_started_at = Some(now);
+            self.engine.set_clocks_paused(true);
+        } else {
+            let pause_dur = ctx
+                .pause_started_at
+                .take()
+                .map(|s| now.saturating_duration_since(s))
+                .unwrap_or_default();
+            ctx.is_paused = false;
+            if let Some(dl) = &mut ctx.prep_deadline {
+                *dl += pause_dur;
+            }
+            if let Some(dl) = &mut ctx.inter_game_deadline {
+                *dl += pause_dur;
+            }
+            for since in ctx.disconnected_since.values_mut() {
+                *since += pause_dur;
+            }
+            if ctx.prep_deadline.is_none() && ctx.inter_game_deadline.is_none() {
+                self.engine.set_clocks_paused(false);
+            }
+        }
+        self.touch();
+        self.broadcast_state();
+        self.registry.update_summary(self.build_summary());
+    }
+
+    fn handle_force_forfeit(&mut self, participant_id: &str, reason: &str) {
+        if self.tournament_ctx.is_none() {
+            return;
+        }
+        let opp = self
+            .players
+            .iter()
+            .find(|p| p.id != participant_id)
+            .map(|p| p.id.clone());
+        if let Some(p) = self.players.iter_mut().find(|p| p.id == participant_id) {
+            p.surrendered = true;
+        }
+        self.finalize_tournament_match(opp, Vec::new(), reason);
+    }
+
+    fn handle_seal_room(&mut self) {
+        if let Some(ctx) = self.tournament_ctx.as_mut() {
+            ctx.is_sealed = true;
+            ctx.finalized = true;
+            ctx.prep_deadline = None;
+            ctx.inter_game_deadline = None;
+            self.engine.set_clocks_paused(true);
+            self.touch();
+            self.broadcast_state();
+            self.registry.update_summary(self.build_summary());
+        }
+    }
+
+    fn evaluate_tournament_outcome(&mut self) {
+        let Some(outcome) = self.engine.game_outcome(&self.players) else {
+            return;
+        };
+        let is_catur = self.engine.game_id() == GameId::Catur;
+
+        enum NextStep {
+            None,
+            Finalize(Option<String>, String),
+        }
+
+        let next_step = {
+            let Some(ctx) = self.tournament_ctx.as_mut() else {
+                return;
+            };
+            if ctx.finalized || ctx.is_sealed {
+                return;
+            }
+
+            if ctx.match_format == "bo3" {
+                if let Some(wid) = &outcome.winner_id {
+                    let entry = ctx.series_wins.entry(wid.clone()).or_insert(0);
+                    *entry += 1;
+                    let wins = *entry;
+                    ctx.tiebreak_stage = 0;
+                    if wins >= 2 {
+                        NextStep::Finalize(Some(wid.clone()), outcome.reason.clone())
+                    } else {
+                        ctx.game_number += 1;
+                        ctx.inter_game_deadline = Some(Instant::now() + Duration::from_secs(20));
+                        NextStep::None
+                    }
+                } else if outcome.is_draw && is_catur {
+                    ctx.tiebreak_stage = if ctx.tiebreak_stage == 0 { 1 } else { 2 };
+                    ctx.inter_game_deadline = Some(Instant::now() + Duration::from_secs(20));
+                    NextStep::None
+                } else if outcome.is_draw {
+                    ctx.game_number += 1;
+                    ctx.inter_game_deadline = Some(Instant::now() + Duration::from_secs(10));
+                    NextStep::None
+                } else {
+                    NextStep::Finalize(outcome.winner_id.clone(), outcome.reason.clone())
+                }
+            } else if outcome.is_draw && is_catur && outcome.winner_id.is_none() {
+                ctx.tiebreak_stage = if ctx.tiebreak_stage == 0 { 1 } else { 2 };
+                ctx.inter_game_deadline = Some(Instant::now() + Duration::from_secs(20));
+                NextStep::None
+            } else {
+                NextStep::Finalize(outcome.winner_id.clone(), outcome.reason.clone())
+            }
+        };
+
+        match next_step {
+            NextStep::None => {
+                self.engine.set_clocks_paused(true);
+            }
+            NextStep::Finalize(winner_id, reason) => {
+                let score = if self
+                    .tournament_ctx
+                    .as_ref()
+                    .is_some_and(|c| c.match_format == "bo3")
+                {
+                    self.format_series_score()
+                } else {
+                    String::new()
+                };
+                self.finalize_tournament_match_with_score(
+                    winner_id,
+                    outcome.placements,
+                    &reason,
+                    &score,
+                );
+            }
+        }
+    }
+
+    fn format_series_score(&self) -> String {
+        let Some(ctx) = &self.tournament_ctx else {
+            return String::new();
+        };
+        if self.players.len() == 2 {
+            let s0 = ctx.series_wins.get(&self.players[0].id).copied().unwrap_or(0);
+            let s1 = ctx.series_wins.get(&self.players[1].id).copied().unwrap_or(0);
+            format!("{s0}-{s1}")
+        } else {
+            String::new()
+        }
+    }
+
+    fn start_next_tournament_game(&mut self) {
+        let Some(ctx) = self.tournament_ctx.as_ref() else {
+            return;
+        };
+        let mut cfg = ctx.locked_rules.clone();
+        if let Some(obj) = cfg.as_object_mut() {
+            let swap = if ctx.tiebreak_stage == 1 {
+                (ctx.game_number % 2) == 1
+            } else {
+                (ctx.game_number % 2) == 0
+            };
+            if self.engine.game_id() == GameId::Catur {
+                if ctx.tiebreak_stage == 1 {
+                    obj.insert("preset".into(), json!("5+3"));
+                    obj.insert("timeControl".into(), json!("5+3"));
+                } else if ctx.tiebreak_stage >= 2 {
+                    obj.insert("preset".into(), json!("armageddon"));
+                    obj.insert("timeControl".into(), json!("armageddon"));
+                }
+            }
+            obj.insert("swapColors".into(), json!(swap));
+        }
+        for p in &mut self.players {
+            p.surrendered = false;
+            p.ready = true;
+        }
+        let _ = self.engine.start_tournament_game(&mut self.players, &cfg);
+        self.engine.set_clocks_paused(ctx.is_paused);
+    }
+
+    fn finalize_tournament_match(
+        &mut self,
+        winner_id: Option<String>,
+        placements: Vec<String>,
+        reason: &str,
+    ) {
+        let score = self.format_series_score();
+        self.finalize_tournament_match_with_score(winner_id, placements, reason, &score);
+    }
+
+    fn finalize_tournament_match_with_score(
+        &mut self,
+        winner_id: Option<String>,
+        placements: Vec<String>,
+        reason: &str,
+        score: &str,
+    ) {
+        let Some(ctx) = self.tournament_ctx.as_mut() else {
+            return;
+        };
+        if ctx.finalized {
+            return;
+        }
+        ctx.finalized = true;
+        ctx.is_sealed = true;
+        ctx.prep_deadline = None;
+        ctx.inter_game_deadline = None;
+        self.engine.set_clocks_paused(true);
+
+        let tournament_code = ctx.tournament_code.clone();
+        let match_id = ctx.match_id.clone();
+
+        let _ = self.registry.tournaments.finalize_match_from_room(
+            &tournament_code,
+            &match_id,
+            winner_id.clone(),
+            placements,
+            reason,
+            score,
+        );
+
+        self.touch();
+        self.broadcast_state();
+        self.broadcast_msg(&ServerMessage::TournamentMatchFinalized {
+            tournament_code,
+            match_id,
+            winner_id,
+            reason: reason.to_string(),
+            score: score.to_string(),
+        });
+        self.registry.update_summary(self.build_summary());
     }
 }
 

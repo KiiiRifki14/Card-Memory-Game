@@ -151,6 +151,22 @@ pub enum ClientMessage {
     ReturnToLobby,
     LeaveRoom,
 
+    // --- Tournament Room ---
+    #[serde(rename_all = "camelCase")]
+    JoinTournamentRoom {
+        #[serde(alias = "roomCode")]
+        code: String,
+        ticket: String,
+        #[serde(default)]
+        take_over: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    SpectateTournamentRoom {
+        #[serde(alias = "roomCode")]
+        code: String,
+    },
+    TournamentForfeitMatch,
+
     // --- Meja Memori ---
     #[serde(rename_all = "camelCase")]
     FlipCard {
@@ -293,6 +309,19 @@ pub enum ServerMessage {
         code: String,
         player_id: String,
         message: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    SessionTakenOver {
+        code: String,
+        message: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    TournamentMatchFinalized {
+        tournament_code: String,
+        match_id: String,
+        winner_id: Option<String>,
+        reason: String,
+        score: String,
     },
     #[serde(rename_all = "camelCase")]
     Error {

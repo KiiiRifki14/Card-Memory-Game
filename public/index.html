@@ -31,7 +31,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=72" />
+  <link rel="preload" as="style" href="/styles.min.css?v=73" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -114,7 +114,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=72" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=73" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -122,7 +122,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=72" />
+    <link rel="stylesheet" href="/styles.min.css?v=73" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -1277,6 +1277,44 @@
                   <input type="text" id="trn-create-schedule" maxlength="80" placeholder="Contoh: Minggu, 20:00 WIB" />
                 </div>
                 <div class="field">
+                  <label for="trn-create-schedule-mode">Mode Jadwal Babak</label>
+                  <select id="trn-create-schedule-mode" class="feedback-select">
+                    <option value="auto_advance" selected>Otomatis Saat Kedua Pemain Siap</option>
+                    <option value="synchronized">Serentak Sesuai Jam Ronde</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="trn-create-checkin-delay">Jeda Sebelum Check-in</label>
+                  <select id="trn-create-checkin-delay" class="feedback-select">
+                    <option value="0" selected>Langsung Dibuka</option>
+                    <option value="60">1 Menit</option>
+                    <option value="300">5 Menit</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="trn-create-checkin-tol">Batas Check-in (WO)</label>
+                  <select id="trn-create-checkin-tol" class="feedback-select">
+                    <option value="300">5 Menit</option>
+                    <option value="600" selected>10 Menit</option>
+                    <option value="900">15 Menit</option>
+                  </select>
+                </div>
+                <div class="field" id="trn-create-chess-format-wrap">
+                  <label for="trn-create-chess-format">Format Catur</label>
+                  <select id="trn-create-chess-format" class="feedback-select">
+                    <option value="bo3_semi_final" selected>Bo1 Awal, Bo3 Semifinal &amp; Final</option>
+                    <option value="bo3">Bo3 Semua Babak</option>
+                    <option value="bo1">Bo1 Semua Babak</option>
+                  </select>
+                </div>
+                <div class="field" id="trn-create-chess-time-wrap">
+                  <label for="trn-create-chess-time">Waktu Catur</label>
+                  <select id="trn-create-chess-time" class="feedback-select">
+                    <option value="10+5" selected>Rapid 10m + 5d</option>
+                    <option value="5+3">Cepat 5m + 3d</option>
+                  </select>
+                </div>
+                <div class="field">
                   <label for="trn-create-dispute-hours">Masa Sanggah Juara</label>
                   <select id="trn-create-dispute-hours" class="feedback-select">
                     <option value="0">Tanpa Masa Sanggah (0 Jam)</option>
@@ -1413,6 +1451,10 @@
 
           <!-- TAB 1: RINGKASAN -->
           <div id="trn-panel-ringkasan" class="trn-subpanel">
+            <div id="trn-pause-banner" class="pane pane-linen trn-pause-banner" hidden></div>
+
+            <div id="trn-admin-stepper-card" class="pane pane-linen trn-admin-stepper-card" hidden></div>
+
             <div id="trn-dispute-banner" class="pane pane-linen trn-dispute-banner" hidden></div>
 
             <div id="trn-next-match-card" class="pane pane-linen trn-next-match-card" hidden>
@@ -1507,33 +1549,40 @@
               <div class="pane pane-linen" id="trn-auth-code-pane">
                 <h3>Sudah Terdaftar?</h3>
                 <p class="modal-subtitle">
-                  Buka tautan Magic Link dari email konfirmasi, atau masukkan <strong>Kode Peserta (8 karakter)</strong> untuk masuk kembali dari perangkat ini.
+                  Buka Magic Link dari email konfirmasi, atau masukkan <strong>Kode Peserta (8 karakter)</strong> dan email terdaftar untuk masuk kembali.
                 </p>
                 <form id="trn-auth-code-form" class="trn-join-form">
                   <div class="field">
                     <label for="trn-auth-participant-code">Kode Peserta Pribadi</label>
                     <input type="text" id="trn-auth-participant-code" maxlength="12" placeholder="Contoh: A7K9M2P4" autocomplete="off" required />
                   </div>
+                  <div class="field">
+                    <label for="trn-auth-email">Email Terdaftar (Opsional)</label>
+                    <input type="email" id="trn-auth-email" maxlength="100" placeholder="nama@email.com" autocomplete="email" />
+                  </div>
                   <button type="submit" id="trn-auth-code-btn" class="btn btn-brass btn-compact">
-                    Masuk dengan Kode Peserta
+                    Masuk sebagai Peserta
+                  </button>
+                </form>
+
+                <button type="button" id="trn-toggle-resend-access-btn" class="trn-text-link">
+                  Lupa kode atau Magic Link kedaluwarsa? Kirim Ulang Akses Masuk
+                </button>
+                <form id="trn-resend-access-form" class="trn-join-form" hidden>
+                  <div class="field">
+                    <label for="trn-resend-access-email">Email Pendaftaran</label>
+                    <input type="email" id="trn-resend-access-email" maxlength="100" placeholder="nama@email.com" required />
+                  </div>
+                  <button type="submit" id="trn-resend-access-btn" class="btn btn-linen-outline btn-compact">
+                    Kirim Ulang Akses Masuk
                   </button>
                 </form>
 
                 <div id="trn-host-reg-controls" class="trn-host-reg-controls" hidden>
                   <hr class="trn-divider" />
-                  <h4>Kontrol Panitia</h4>
-                  <p class="modal-subtitle">Undang minimal peserta sesuai aturan, lalu undi bagan saat siap bertanding.</p>
-                  <div class="trn-host-btn-row">
-                    <button type="button" id="trn-start-btn" class="btn btn-brass">
-                      Mulai Turnamen &amp; Undi Bagan
-                    </button>
-                    <button type="button" id="trn-delete-btn" class="btn btn-linen-outline">
-                      Hapus Turnamen
-                    </button>
-                  </div>
-
+                  <h4>Tambah Peserta Manual (Panitia)</h4>
                   <form id="trn-host-add-form" class="trn-host-add-form">
-                    <label for="trn-host-add-name">Tambah Peserta Manual (Mode Panitia)</label>
+                    <label for="trn-host-add-name">Tambah Peserta ke Daftar</label>
                     <div class="trn-host-token-row">
                       <input type="text" id="trn-host-add-name" maxlength="24" placeholder="Nama tampilan peserta..." />
                       <input type="text" id="trn-host-add-contact" maxlength="60" placeholder="Email/Kontak (opsional)" />
@@ -1611,12 +1660,17 @@
               </div>
               <div id="trn-podium-grid" class="trn-podium-grid"></div>
               <div id="trn-payout-box" class="trn-payout-box" hidden></div>
+              <div id="trn-winner-payout-actions" class="trn-host-btn-row" hidden>
+                <button type="button" id="trn-resend-claim-btn" class="btn btn-linen-outline btn-compact">
+                  Kirim Ulang Link Klaim Hadiah (72 Jam)
+                </button>
+              </div>
             </div>
 
             <div id="trn-claim-card" class="pane pane-linen trn-claim-card" hidden>
               <h3>Klaim Hadiah Juara</h3>
               <p class="modal-subtitle">
-                Data e-wallet atau rekening hanya diminta khusus untuk pemenang resmi dan dienkripsi sebelum disimpan.
+                Data e-wallet atau rekening hanya diminta khusus untuk pemenang resmi (batas total 7 hari) dan dienkripsi sebelum disimpan.
               </p>
               <form id="trn-claim-form" class="trn-join-form">
                 <div class="trn-form-grid">
@@ -1636,9 +1690,27 @@
                     <input type="tel" id="trn-claim-account" inputmode="numeric" pattern="[0-9]*" maxlength="24" placeholder="Contoh: 081234567890" required />
                   </div>
                   <div class="field">
-                    <label for="trn-claim-holder">Nama Pemilik Akun (Harus Sesuai Pendaftaran)</label>
+                    <label for="trn-claim-holder">Nama Pemilik Akun (Sesuai Pendaftaran / Wali)</label>
                     <input type="text" id="trn-claim-holder" maxlength="60" placeholder="Nama lengkap penerima..." required />
                   </div>
+                </div>
+                <label class="trn-checkbox-row" for="trn-claim-guardian-check">
+                  <input type="checkbox" id="trn-claim-guardian-check" />
+                  <span>Usia di bawah 18 tahun (gunakan rekening Orang Tua / Wali)</span>
+                </label>
+                <div id="trn-claim-guardian-wrap" class="trn-form-grid" hidden>
+                  <div class="field">
+                    <label for="trn-claim-guardian-name">Nama Lengkap Orang Tua / Wali</label>
+                    <input type="text" id="trn-claim-guardian-name" maxlength="60" placeholder="Nama lengkap wali..." />
+                  </div>
+                  <div class="field">
+                    <label for="trn-claim-guardian-rel">Hubungan dengan Peserta</label>
+                    <input type="text" id="trn-claim-guardian-rel" maxlength="32" placeholder="Contoh: Ayah / Ibu / Kakak" />
+                  </div>
+                  <label class="trn-checkbox-row" for="trn-claim-guardian-consent">
+                    <input type="checkbox" id="trn-claim-guardian-consent" />
+                    <span>Orang tua/wali menyetujui penerimaan hadiah ini.</span>
+                  </label>
                 </div>
                 <button type="submit" id="trn-claim-submit-btn" class="btn btn-forest">
                   Kirim Data Pencairan Terenkripsi
@@ -1653,13 +1725,23 @@
               </p>
               <div class="trn-host-btn-row">
                 <button type="button" id="trn-send-claim-btn" class="btn btn-brass btn-compact">
-                  Kirim Link Klaim ke Juara 1
+                  Kirim Link Klaim ke Juara
                 </button>
                 <button type="button" id="trn-view-payout-btn" class="btn btn-linen-outline btn-compact">
                   Lihat Data Rekening Juara
                 </button>
+                <button type="button" id="trn-forfeit-runnerup-btn" class="btn btn-linen-outline btn-compact">
+                  Alihkan ke Juara 2 / Hanguskan
+                </button>
               </div>
               <div id="trn-admin-payout-detail" class="trn-admin-payout-detail" hidden></div>
+              <form id="trn-request-correction-form" class="trn-host-add-form" hidden>
+                <label for="trn-correction-reason-input">Minta Koreksi Data Rekening (Batas 3 Hari)</label>
+                <div class="trn-host-token-row">
+                  <input type="text" id="trn-correction-reason-input" maxlength="160" placeholder="Alasan koreksi, mis. nomor e-wallet tidak aktif..." />
+                  <button type="submit" id="trn-request-correction-btn" class="btn btn-linen-outline btn-compact">Minta Koreksi</button>
+                </div>
+              </form>
               <form id="trn-mark-paid-form" class="trn-host-add-form" hidden>
                 <label for="trn-paid-proof-note">Catatan Bukti Transfer (Opsional)</label>
                 <div class="trn-host-token-row">
@@ -5546,11 +5628,18 @@
     </div>
   </div>
 
-    <!-- Floating Return-to-Tournament Pill while inside a launched match -->
+    <!-- Compact Floating Tournament HUD & Return Chip while inside a launched match -->
+    <div id="trn-room-hud" class="trn-room-hud" hidden>
+      <span id="trn-room-hud-text" class="trn-room-hud-text"></span>
+      <button type="button" id="trn-room-forfeit-btn" class="btn btn-linen-outline btn-compact" hidden>
+        Mundur dari Match
+      </button>
+    </div>
+
     <div id="trn-return-banner" class="trn-return-banner" hidden>
-      <span id="trn-return-label">Match Turnamen</span>
+      <span id="trn-return-label" class="trn-return-code"></span>
       <button type="button" id="trn-return-btn" class="btn btn-brass btn-compact">
-        Kembali ke Bagan Turnamen
+        &lsaquo; Bagan
       </button>
     </div>
 
@@ -5674,6 +5763,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=66"></script>
+    <script type="module" src="/js/core/app.js?v=67"></script>
 </body>
 </html>

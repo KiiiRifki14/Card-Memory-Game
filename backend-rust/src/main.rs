@@ -28,11 +28,13 @@ use tracing_subscriber::EnvFilter;
 
 use crate::config::AppConfig;
 use crate::protocol::GameId;
-use crate::room::RoomRegistry;
+use crate::room::{spawn_tournament_room_actor, RoomCommand, RoomRegistry};
 use crate::tournament::{
-    AttachRoomInput, AuthByCodeInput, CreateTournamentInput, DisputeMatchInput,
-    JoinTournamentInput, LeaveTournamentInput, MarkPaidInput, MatchResultInput, RequestOtpInput,
-    ResendOtpInput, SubmitPayoutInput, TournamentError, VerifyOtpInput,
+    AdminResolveDisputeInput, AttachRoomInput, AuthByCodeInput, CancelTournamentInput,
+    CreateTournamentInput, DisputeMatchInput, DisqualifyParticipantInput, DrawBracketInput,
+    JoinTournamentInput, LeaveTournamentInput, MarkPaidInput, MatchResultInput,
+    PauseTournamentInput, RequestCorrectionInput, RequestOtpInput, ResendAccessInput,
+    ResendOtpInput, StartTournamentInput, SubmitPayoutInput, TournamentError, VerifyOtpInput,
 };
 
 const CSP_POLICY: &str = concat!(
@@ -64,6 +66,34 @@ async fn main() {
     let allowed_origin = config.allowed_origin.clone();
 
     let registry = Arc::new(RoomRegistry::new(config));
+
+    let tick_registry = registry.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));
+        loop {
+            interval.tick().await;
+            let actions = tick_registry.tournaments.tick_timers();
+            for spec in actions.rooms_to_spawn {
+                let t_code = spec.tournament_code.clone();
+                let m_id = spec.match_id.clone();
+                match spawn_tournament_room_actor(tick_registry.clone(), spec) {
+                    Ok(room_code) => {
+                        tick_registry
+                            .tournaments
+                            .bind_spawned_room(&t_code, &m_id, &room_code);
+                    }
+                    Err((code, msg, _)) => {
+                        tracing::warn!(
+                            tournament = %t_code,
+                            match_id = %m_id,
+                            err_code = %code,
+                            "Gagal membuat room turnamen otomatis: {msg}"
+                        );
+                    }
+                }
+            }
+        }
+    });
 
     let app = build_router(registry, public_dir, allowed_origin.as_deref());
 
@@ -126,6 +156,10 @@ pub fn build_router(
             post(tournament_auth_code_handler).layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
+            "/api/tournaments/{code}/auth/resend-access",
+            post(tournament_resend_access_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
             "/api/tournaments/{code}/join",
             post(tournament_join_handler).layer(DefaultBodyLimit::max(8 * 1024)),
         )
@@ -134,8 +168,32 @@ pub fn build_router(
             post(tournament_leave_handler).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route(
+            "/api/tournaments/{code}/close-registration",
+            post(tournament_close_registration_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/draw-bracket",
+            post(tournament_draw_bracket_handler).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/publish-bracket",
+            post(tournament_publish_bracket_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
             "/api/tournaments/{code}/start",
             post(tournament_start_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/pause",
+            post(tournament_pause_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/resume",
+            post(tournament_resume_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/cancel",
+            post(tournament_cancel_handler).layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
             "/api/tournaments/{code}/delete",
@@ -146,24 +204,48 @@ pub fn build_router(
             post(tournament_checkin_handler).layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
+            "/api/tournaments/{code}/matches/{match_id}/ticket",
+            post(tournament_match_ticket_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
             "/api/tournaments/{code}/matches/{match_id}/room",
             post(tournament_attach_room_handler).layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
             "/api/tournaments/{code}/matches/{match_id}/report",
-            post(tournament_report_result_handler).layer(DefaultBodyLimit::max(8 * 1024)),
+            post(tournament_dispute_match_handler).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/matches/{match_id}/ticket-report",
+            post(tournament_dispute_match_handler).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route(
             "/api/tournaments/{code}/matches/{match_id}/dispute",
             post(tournament_dispute_match_handler).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route(
+            "/api/tournaments/{code}/matches/{match_id}/admin-dispute",
+            post(tournament_admin_dispute_handler).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/matches/{match_id}/admin-resolve",
+            post(tournament_admin_resolve_handler).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
             "/api/tournaments/{code}/matches/{match_id}/result",
             post(tournament_set_result_handler).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route(
+            "/api/tournaments/{code}/participants/{participant_id}/disqualify",
+            post(tournament_disqualify_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
             "/api/tournaments/{code}/payout/send-claim",
             post(tournament_payout_send_claim_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/payout/resend-claim",
+            post(tournament_payout_resend_claim_handler).layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
             "/api/tournaments/{code}/payout/submit",
@@ -174,8 +256,18 @@ pub fn build_router(
             get(tournament_payout_admin_handler),
         )
         .route(
+            "/api/tournaments/{code}/payout/request-correction",
+            post(tournament_payout_request_correction_handler)
+                .layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
             "/api/tournaments/{code}/payout/mark-paid",
             post(tournament_payout_mark_paid_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/payout/forfeit-to-runnerup",
+            post(tournament_payout_forfeit_runner_up_handler)
+                .layer(DefaultBodyLimit::max(4 * 1024)),
         )
         .route(
             "/ws",
@@ -698,8 +790,24 @@ async fn tournament_verify_otp_handler(
     let magic = out.magic_token.clone();
     let sched = out.schedule_text.clone();
     let prize = out.prize.clone();
+    let waitlisted = out.waitlisted;
+    let waitlist_pos = out.waitlist_position;
     tokio::spawn(async move {
-        if let Err(err_msg) = reg
+        if waitlisted {
+            if let Err(err_msg) = reg
+                .email
+                .send_waitlist_confirmed_email(
+                    &email_to,
+                    &display_name,
+                    &title,
+                    &t_code,
+                    waitlist_pos.unwrap_or(1),
+                )
+                .await
+            {
+                tracing::warn!("Gagal kirim email daftar tunggu: {err_msg}");
+            }
+        } else if let Err(err_msg) = reg
             .email
             .send_registration_confirmed_email(
                 &email_to,
@@ -722,6 +830,8 @@ async fn tournament_verify_otp_handler(
         [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
         Json(json!({
             "ok": true,
+            "waitlisted": out.waitlisted,
+            "waitlistPosition": out.waitlist_position,
             "participantId": out.participant_id,
             "participantCode": out.participant_code,
             "playerToken": out.player_token,
@@ -729,6 +839,66 @@ async fn tournament_verify_otp_handler(
         })),
     )
         .into_response()
+}
+
+async fn tournament_resend_access_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Json(payload): Json<ResendAccessInput>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_otp",
+        10,
+        300,
+        "Terlalu banyak permintaan kirim ulang akses. Coba lagi nanti.",
+    ) {
+        return resp;
+    }
+    match registry.tournaments.resend_participant_access(&code, payload) {
+        Ok(Some(target)) => {
+            let reg = registry.clone();
+            tokio::spawn(async move {
+                if let Err(err_msg) = reg
+                    .email
+                    .send_resend_access_email(
+                        &target.email_to,
+                        &target.display_name,
+                        &target.tournament_title,
+                        &target.tournament_code,
+                        &target.participant_code,
+                        &target.magic_token,
+                    )
+                    .await
+                {
+                    tracing::warn!("Gagal kirim ulang akses peserta: {err_msg}");
+                }
+            });
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({
+                    "ok": true,
+                    "message": "Jika email terdaftar pada turnamen ini, akses masuk baru telah dikirim."
+                })),
+            )
+                .into_response()
+        }
+        Ok(None) => (
+            StatusCode::OK,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({
+                "ok": true,
+                "message": "Jika email terdaftar pada turnamen ini, akses masuk baru telah dikirim."
+            })),
+        )
+            .into_response(),
+        Err(err) => tournament_err_response(err),
+    }
 }
 
 async fn tournament_auth_code_handler(
@@ -835,17 +1005,65 @@ async fn tournament_leave_handler(
         player_token,
         admin_key,
     ) {
-        Ok(tournament) => (
-            StatusCode::OK,
-            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-            Json(json!({ "ok": true, "tournament": tournament })),
-        )
-            .into_response(),
+        Ok(out) => {
+            if let Some((room_code, pid)) = out.forfeit_room {
+                if let Some(sender) = registry.get_sender(&room_code) {
+                    let _ = sender
+                        .send(RoomCommand::ForceForfeit {
+                            participant_id: pid,
+                            reason: "MUNDUR".to_string(),
+                        })
+                        .await;
+                }
+            }
+            if let Some((email_to, dname, title, tcode)) = out.withdraw_email {
+                let reg = registry.clone();
+                tokio::spawn(async move {
+                    let _ = reg
+                        .email
+                        .send_generic_notice_email(
+                            &email_to,
+                            &dname,
+                            &title,
+                            &tcode,
+                            "Pengunduran Diri Tercatat",
+                            "Kamu telah mengundurkan diri dari turnamen ini.",
+                            "withdraw",
+                        )
+                        .await;
+                });
+            }
+            if let Some(promo) = out.promoted_email {
+                let reg = registry.clone();
+                tokio::spawn(async move {
+                    let _ = reg
+                        .email
+                        .send_registration_confirmed_email(
+                            &promo.email_to,
+                            &promo.full_name,
+                            &promo.display_name,
+                            &promo.tournament_title,
+                            &promo.tournament_code,
+                            &promo.participant_code,
+                            &promo.magic_token,
+                            &promo.schedule_text,
+                            &promo.prize,
+                        )
+                        .await;
+                });
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": out.tournament })),
+            )
+                .into_response()
+        }
         Err(err) => tournament_err_response(err),
     }
 }
 
-async fn tournament_start_handler(
+async fn tournament_close_registration_handler(
     State(registry): State<Arc<RoomRegistry>>,
     headers: HeaderMap,
     ws::ClientIp(client_ip): ws::ClientIp,
@@ -866,7 +1084,96 @@ async fn tournament_start_handler(
     let admin_key = header_str(&headers, "x-admin-key");
     match registry
         .tournaments
-        .start_tournament(&code, host_token, admin_key)
+        .close_registration(&code, host_token, admin_key)
+    {
+        Ok(out) => {
+            if !out.closed_waitlist_emails.is_empty() {
+                let reg = registry.clone();
+                let targets = out.closed_waitlist_emails;
+                tokio::spawn(async move {
+                    for (email_to, dname, title, tcode) in targets {
+                        let _ = reg
+                            .email
+                            .send_generic_notice_email(
+                                &email_to,
+                                &dname,
+                                &title,
+                                &tcode,
+                                "Pendaftaran Ditutup",
+                                "Maaf, pendaftaran turnamen telah ditutup dan semua slot terisi penuh.",
+                                "waitlist_closed",
+                            )
+                            .await;
+                    }
+                });
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": out.tournament })),
+            )
+                .into_response()
+        }
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_draw_bracket_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    payload: Option<Json<DrawBracketInput>>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .draw_bracket(&code, payload.map(|p| p.0), host_token, admin_key)
+    {
+        Ok(tournament) => (
+            StatusCode::OK,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "ok": true, "tournament": tournament })),
+        )
+            .into_response(),
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_publish_bracket_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .publish_bracket(&code, host_token, admin_key)
     {
         Ok(out) => {
             if !out.email_targets.is_empty() {
@@ -889,7 +1196,7 @@ async fn tournament_start_handler(
                             )
                             .await
                         {
-                            tracing::warn!("Gagal kirim email undian bagan: {err_msg}");
+                            tracing::warn!("Gagal kirim email pengumuman bagan: {err_msg}");
                         }
                     }
                 });
@@ -898,6 +1205,183 @@ async fn tournament_start_handler(
                 StatusCode::OK,
                 [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
                 Json(json!({ "ok": true, "tournament": out.tournament })),
+            )
+                .into_response()
+        }
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_start_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    payload: Option<Json<StartTournamentInput>>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .start_tournament(&code, payload.map(|p| p.0), host_token, admin_key)
+    {
+        Ok(out) => (
+            StatusCode::OK,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "ok": true, "tournament": out.tournament })),
+        )
+            .into_response(),
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_pause_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Json(payload): Json<PauseTournamentInput>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .pause_tournament(&code, payload, host_token, admin_key)
+    {
+        Ok(out) => {
+            for rc in out.room_codes {
+                if let Some(sender) = registry.get_sender(&rc) {
+                    let _ = sender.send(RoomCommand::SetPaused { paused: true }).await;
+                }
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": out.tournament })),
+            )
+                .into_response()
+        }
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_resume_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .resume_tournament(&code, host_token, admin_key)
+    {
+        Ok(out) => {
+            for rc in out.room_codes {
+                if let Some(sender) = registry.get_sender(&rc) {
+                    let _ = sender.send(RoomCommand::SetPaused { paused: false }).await;
+                }
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": out.tournament })),
+            )
+                .into_response()
+        }
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_cancel_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    payload: Option<Json<CancelTournamentInput>>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .cancel_tournament(&code, payload.map(|p| p.0), host_token, admin_key)
+    {
+        Ok((tournament, email_targets)) => {
+            for m in &tournament.matches {
+                if let Some(rc) = &m.room_code {
+                    if let Some(sender) = registry.get_sender(rc) {
+                        let _ = sender.send(RoomCommand::SealRoom).await;
+                    }
+                }
+            }
+            if !email_targets.is_empty() {
+                let reg = registry.clone();
+                tokio::spawn(async move {
+                    for (email_to, dname, title, tcode) in email_targets {
+                        let _ = reg
+                            .email
+                            .send_generic_notice_email(
+                                &email_to,
+                                &dname,
+                                &title,
+                                &tcode,
+                                "Turnamen Dibatalkan",
+                                "Turnamen ini dibatalkan oleh panitia sebelum babak selesai.",
+                                "cancelled",
+                            )
+                            .await;
+                    }
+                });
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": tournament })),
             )
                 .into_response()
         }
@@ -977,39 +1461,6 @@ async fn tournament_attach_room_handler(
     }
 }
 
-async fn tournament_report_result_handler(
-    State(registry): State<Arc<RoomRegistry>>,
-    headers: HeaderMap,
-    ws::ClientIp(client_ip): ws::ClientIp,
-    Path((code, match_id)): Path<(String, String)>,
-    Json(payload): Json<MatchResultInput>,
-) -> impl IntoResponse {
-    if let Some(resp) = check_tournament_post_guard(
-        &registry,
-        &headers,
-        &client_ip,
-        "tournament_write",
-        40,
-        60,
-        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
-    ) {
-        return resp;
-    }
-    let player_token = header_str(&headers, "x-player-token");
-    match registry
-        .tournaments
-        .report_match_result(&code, &match_id, payload, player_token)
-    {
-        Ok(tournament) => (
-            StatusCode::OK,
-            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-            Json(json!({ "ok": true, "tournament": tournament })),
-        )
-            .into_response(),
-        Err(err) => tournament_err_response(err),
-    }
-}
-
 async fn tournament_set_result_handler(
     State(registry): State<Arc<RoomRegistry>>,
     headers: HeaderMap,
@@ -1034,12 +1485,19 @@ async fn tournament_set_result_handler(
         .tournaments
         .set_match_result(&code, &match_id, payload, host_token, admin_key)
     {
-        Ok(tournament) => (
-            StatusCode::OK,
-            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-            Json(json!({ "ok": true, "tournament": tournament })),
-        )
-            .into_response(),
+        Ok((tournament, seal_room)) => {
+            if let Some(rc) = seal_room {
+                if let Some(sender) = registry.get_sender(&rc) {
+                    let _ = sender.send(RoomCommand::SealRoom).await;
+                }
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": tournament })),
+            )
+                .into_response()
+        }
         Err(err) => tournament_err_response(err),
     }
 }
@@ -1066,10 +1524,73 @@ async fn tournament_checkin_handler(
         .tournaments
         .checkin_match(&code, &match_id, player_token)
     {
-        Ok(tournament) => (
+        Ok(mut out) => {
+            if let Some(spec) = out.spawn_room {
+                match spawn_tournament_room_actor(registry.clone(), spec) {
+                    Ok(room_code) => {
+                        registry
+                            .tournaments
+                            .bind_spawned_room(&code, &match_id, &room_code);
+                        if let Ok(fresh) =
+                            registry
+                                .tournaments
+                                .get_tournament(&code, "", player_token, "")
+                        {
+                            out.tournament = fresh.tournament;
+                        }
+                    }
+                    Err((err_code, err_msg, _)) => {
+                        tracing::warn!(
+                            code = %code,
+                            match_id = %match_id,
+                            err_code = %err_code,
+                            "Gagal spawn room setelah check-in: {err_msg}"
+                        );
+                    }
+                }
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": out.tournament })),
+            )
+                .into_response()
+        }
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_match_ticket_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path((code, match_id)): Path<(String, String)>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let player_token = header_str(&headers, "x-player-token");
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry.tournaments.issue_match_ticket(
+        &code,
+        &match_id,
+        player_token,
+        host_token,
+        admin_key,
+    ) {
+        Ok((ticket, room_code)) => (
             StatusCode::OK,
             [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-            Json(json!({ "ok": true, "tournament": tournament })),
+            Json(json!({ "ok": true, "ticket": ticket, "roomCode": room_code })),
         )
             .into_response(),
         Err(err) => tournament_err_response(err),
@@ -1097,7 +1618,7 @@ async fn tournament_dispute_match_handler(
     let player_token = header_str(&headers, "x-player-token");
     match registry
         .tournaments
-        .dispute_match(&code, &match_id, payload, player_token)
+        .report_match_issue(&code, &match_id, payload, player_token)
     {
         Ok(tournament) => (
             StatusCode::OK,
@@ -1105,6 +1626,142 @@ async fn tournament_dispute_match_handler(
             Json(json!({ "ok": true, "tournament": tournament })),
         )
             .into_response(),
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_admin_dispute_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path((code, match_id)): Path<(String, String)>,
+    Json(payload): Json<DisputeMatchInput>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .admin_dispute_match(&code, &match_id, payload, host_token, admin_key)
+    {
+        Ok((tournament, pause_room)) => {
+            if let Some(rc) = pause_room {
+                if let Some(sender) = registry.get_sender(&rc) {
+                    let _ = sender.send(RoomCommand::SetPaused { paused: true }).await;
+                }
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": tournament })),
+            )
+                .into_response()
+        }
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_admin_resolve_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path((code, match_id)): Path<(String, String)>,
+    Json(payload): Json<AdminResolveDisputeInput>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .admin_resolve_dispute(&code, &match_id, payload, host_token, admin_key)
+    {
+        Ok(out) => {
+            if let Some((rc, paused)) = out.pause_room {
+                if let Some(sender) = registry.get_sender(&rc) {
+                    let _ = sender.send(RoomCommand::SetPaused { paused }).await;
+                }
+            }
+            if let Some(rc) = out.seal_room {
+                if let Some(sender) = registry.get_sender(&rc) {
+                    let _ = sender.send(RoomCommand::SealRoom).await;
+                }
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": out.tournament })),
+            )
+                .into_response()
+        }
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_disqualify_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path((code, participant_id)): Path<(String, String)>,
+    payload: Option<Json<DisqualifyParticipantInput>>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry.tournaments.disqualify_participant(
+        &code,
+        &participant_id,
+        payload.map(|p| p.0),
+        host_token,
+        admin_key,
+    ) {
+        Ok(out) => {
+            if let Some((rc, pid)) = out.forfeit_room {
+                if let Some(sender) = registry.get_sender(&rc) {
+                    let _ = sender
+                        .send(RoomCommand::ForceForfeit {
+                            participant_id: pid,
+                            reason: "LAWAN_DISKUALIFIKASI".to_string(),
+                        })
+                        .await;
+                }
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": out.tournament })),
+            )
+                .into_response()
+        }
         Err(err) => tournament_err_response(err),
     }
 }
@@ -1285,6 +1942,156 @@ async fn tournament_payout_mark_paid_handler(
         Json(json!({ "ok": true, "tournament": out.tournament })),
     )
         .into_response()
+}
+
+async fn tournament_payout_resend_claim_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_otp",
+        10,
+        300,
+        "Terlalu banyak permintaan kirim ulang tautan klaim.",
+    ) {
+        return resp;
+    }
+    let player_token = header_str(&headers, "x-player-token");
+    let out = match registry
+        .tournaments
+        .resend_winner_claim(&code, player_token)
+    {
+        Ok(out) => out,
+        Err(err) => return tournament_err_response(err),
+    };
+    let mut manual_claim_token: Option<String> = None;
+    if let Some(email) = out.email_to {
+        if let Err(err_msg) = registry
+            .email
+            .send_winner_claim_email(
+                &email,
+                &out.full_name,
+                &out.tournament_title,
+                &out.tournament_code,
+                &out.prize,
+                &out.claim_token,
+            )
+            .await
+        {
+            tracing::error!("Gagal kirim ulang email klaim juara: {err_msg}");
+            return (
+                StatusCode::BAD_GATEWAY,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": "Gagal mengirim ulang email klaim hadiah." })),
+            )
+                .into_response();
+        }
+    } else {
+        manual_claim_token = Some(out.claim_token);
+    }
+    (
+        StatusCode::OK,
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(json!({
+            "ok": true,
+            "claimToken": manual_claim_token,
+            "tournament": out.tournament
+        })),
+    )
+        .into_response()
+}
+
+async fn tournament_payout_request_correction_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Json(payload): Json<RequestCorrectionInput>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry.tournaments.request_payout_correction(
+        &code,
+        payload,
+        host_token,
+        admin_key,
+    ) {
+        Ok((tournament, notice)) => {
+            if let Some((email_to, dname, title, tcode)) = notice {
+                let reg = registry.clone();
+                tokio::spawn(async move {
+                    let _ = reg
+                        .email
+                        .send_generic_notice_email(
+                            &email_to,
+                            &dname,
+                            &title,
+                            &tcode,
+                            "Perbaikan Data Pencairan Hadiah Diperlukan",
+                            "Panitia meminta kamu memperbaiki/mengisi ulang data e-wallet atau rekening tujuan klaim hadiah di halaman turnamen.",
+                            "payout_correction",
+                        )
+                        .await;
+                });
+            }
+            (
+                StatusCode::OK,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "ok": true, "tournament": tournament })),
+            )
+                .into_response()
+        }
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_payout_forfeit_runner_up_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_write",
+        40,
+        60,
+        "Terlalu banyak aksi turnamen. Tunggu sebentar ya.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry
+        .tournaments
+        .forfeit_payout_to_runner_up(&code, host_token, admin_key)
+    {
+        Ok(tournament) => (
+            StatusCode::OK,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "ok": true, "tournament": tournament })),
+        )
+            .into_response(),
+        Err(err) => tournament_err_response(err),
+    }
 }
 
 fn is_unsafe_request_path(raw_uri: &str, decoded_path: &str) -> bool {

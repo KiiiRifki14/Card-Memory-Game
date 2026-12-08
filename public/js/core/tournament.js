@@ -21,26 +21,45 @@ function setAdminKey(val) {
 }
 
 const STATUS_LABELS = {
-  registration: 'Pendaftaran',
+  registration: 'Pendaftaran Dibuka',
+  registration_closed: 'Pendaftaran Ditutup',
+  bracket_draft: 'Draf Bagan (Privat)',
+  bracket_published: 'Bagan Diumumkan',
   active: 'Berlangsung',
-  dispute_window: 'Masa Sanggah',
-  payout_pending: 'Proses Hadiah',
-  finished: 'Selesai'
+  paused: 'Dijeda',
+  dispute_window: 'Selesai',
+  payout_pending: 'Selesai',
+  finished: 'Selesai',
+  cancelled: 'Dibatalkan'
 };
 
+function isFinishedLikeStatus(status) {
+  return status === 'dispute_window' || status === 'payout_pending' || status === 'finished';
+}
+
 const REASON_LABELS = {
+  SELESAI_NORMAL: 'Normal',
+  LAWAN_MENYERAH: 'Lawan Menyerah',
+  MUNDUR: 'Mundur',
+  LAWAN_TIDAK_HADIR: 'Tidak Hadir (WO)',
+  LAWAN_DISKUALIFIKASI: 'Diskualifikasi',
+  LAWAN_TERPUTUS: 'Terputus',
+  KEPUTUSAN_ADMIN: 'Keputusan Admin',
+  TANPA_PEMENANG: 'Tanpa Pemenang',
   normal: 'Normal',
   wo: 'WO',
   timeout: 'Timeout',
-  dispute_decision: 'Keputusan Panitia',
+  dispute_decision: 'Keputusan Admin',
   dq: 'Diskualifikasi',
-  bye: 'BYE'
+  bye: 'Lolos Otomatis'
 };
 
 const PAYOUT_STATUS_LABELS = {
   unpaid: 'Belum Diklaim',
   claim_sent: 'Tautan Klaim Terkirim',
   submitted: 'Data Rekening Diterima',
+  correction_requested: 'Perlu Koreksi Data (3 Hari)',
+  forfeited: 'Hak Klaim Hangus',
   paid: 'Hadiah Sudah Dibayar'
 };
 
@@ -230,6 +249,13 @@ export function initTournamentModule(bridge) {
     createPrize: document.getElementById('trn-create-prize'),
     createPrizeSource: document.getElementById('trn-create-prize-source'),
     createSchedule: document.getElementById('trn-create-schedule'),
+    createScheduleMode: document.getElementById('trn-create-schedule-mode'),
+    createCheckinDelay: document.getElementById('trn-create-checkin-delay'),
+    createCheckinTol: document.getElementById('trn-create-checkin-tol'),
+    createChessFormatWrap: document.getElementById('trn-create-chess-format-wrap'),
+    createChessFormat: document.getElementById('trn-create-chess-format'),
+    createChessTimeWrap: document.getElementById('trn-create-chess-time-wrap'),
+    createChessTime: document.getElementById('trn-create-chess-time'),
     createDisputeHours: document.getElementById('trn-create-dispute-hours'),
     createVisibility: document.getElementById('trn-create-visibility'),
     createPrizeReady: document.getElementById('trn-create-prize-ready'),
@@ -265,6 +291,8 @@ export function initTournamentModule(bridge) {
       hadiah: document.getElementById('trn-panel-hadiah')
     },
 
+    pauseBanner: document.getElementById('trn-pause-banner'),
+    adminStepperCard: document.getElementById('trn-admin-stepper-card'),
     disputeBanner: document.getElementById('trn-dispute-banner'),
     nextMatchCard: document.getElementById('trn-next-match-card'),
     nextMatchTitle: document.getElementById('trn-next-match-title'),
@@ -299,11 +327,14 @@ export function initTournamentModule(bridge) {
     authCodePane: document.getElementById('trn-auth-code-pane'),
     authCodeForm: document.getElementById('trn-auth-code-form'),
     authParticipantCode: document.getElementById('trn-auth-participant-code'),
+    authEmail: document.getElementById('trn-auth-email'),
     authCodeBtn: document.getElementById('trn-auth-code-btn'),
+    toggleResendAccessBtn: document.getElementById('trn-toggle-resend-access-btn'),
+    resendAccessForm: document.getElementById('trn-resend-access-form'),
+    resendAccessEmail: document.getElementById('trn-resend-access-email'),
+    resendAccessBtn: document.getElementById('trn-resend-access-btn'),
 
     hostRegControls: document.getElementById('trn-host-reg-controls'),
-    startBtn: document.getElementById('trn-start-btn'),
-    deleteBtn: document.getElementById('trn-delete-btn'),
     hostAddForm: document.getElementById('trn-host-add-form'),
     hostAddName: document.getElementById('trn-host-add-name'),
     hostAddContact: document.getElementById('trn-host-add-contact'),
@@ -326,6 +357,8 @@ export function initTournamentModule(bridge) {
     podiumCard: document.getElementById('trn-podium-card'),
     podiumGrid: document.getElementById('trn-podium-grid'),
     payoutBox: document.getElementById('trn-payout-box'),
+    winnerPayoutActions: document.getElementById('trn-winner-payout-actions'),
+    resendClaimBtn: document.getElementById('trn-resend-claim-btn'),
     copyWinnerBtn: document.getElementById('trn-copy-winner-btn'),
 
     claimCard: document.getElementById('trn-claim-card'),
@@ -334,12 +367,21 @@ export function initTournamentModule(bridge) {
     claimProvider: document.getElementById('trn-claim-provider'),
     claimAccount: document.getElementById('trn-claim-account'),
     claimHolder: document.getElementById('trn-claim-holder'),
+    claimGuardianCheck: document.getElementById('trn-claim-guardian-check'),
+    claimGuardianWrap: document.getElementById('trn-claim-guardian-wrap'),
+    claimGuardianName: document.getElementById('trn-claim-guardian-name'),
+    claimGuardianRel: document.getElementById('trn-claim-guardian-rel'),
+    claimGuardianConsent: document.getElementById('trn-claim-guardian-consent'),
     claimSubmitBtn: document.getElementById('trn-claim-submit-btn'),
 
     adminPayoutBox: document.getElementById('trn-admin-payout-box'),
     sendClaimBtn: document.getElementById('trn-send-claim-btn'),
     viewPayoutBtn: document.getElementById('trn-view-payout-btn'),
+    forfeitRunnerupBtn: document.getElementById('trn-forfeit-runnerup-btn'),
     adminPayoutDetail: document.getElementById('trn-admin-payout-detail'),
+    requestCorrectionForm: document.getElementById('trn-request-correction-form'),
+    correctionReasonInput: document.getElementById('trn-correction-reason-input'),
+    requestCorrectionBtn: document.getElementById('trn-request-correction-btn'),
     markPaidForm: document.getElementById('trn-mark-paid-form'),
     paidProofNote: document.getElementById('trn-paid-proof-note'),
     markPaidBtn: document.getElementById('trn-mark-paid-btn'),
@@ -636,6 +678,8 @@ export function initTournamentModule(bridge) {
     const isPoints = els.createFormat.value === 'points';
     if (els.createTableSizeWrap) els.createTableSizeWrap.hidden = !isPoints;
     if (els.createRoundsWrap) els.createRoundsWrap.hidden = !isPoints;
+    if (els.createChessFormatWrap) els.createChessFormatWrap.hidden = !isCatur;
+    if (els.createChessTimeWrap) els.createChessTimeWrap.hidden = !isCatur;
 
     const prevMax = els.createMax.value;
     const allowed = isPoints ? [4, 6, 8, 12, 16] : [4, 8, 16, 32];
@@ -781,10 +825,12 @@ export function initTournamentModule(bridge) {
       }
       const top = makeEl('div', 'trn-card-top');
       const statusClass =
-        item.status === 'active' || item.status === 'dispute_window' || item.status === 'payout_pending'
+        item.status === 'active' || item.status === 'paused' || item.status === 'bracket_published'
           ? 'is-active'
-          : item.status === 'finished'
+          : isFinishedLikeStatus(item.status)
           ? 'is-finished'
+          : item.status === 'cancelled'
+          ? 'is-cancelled'
           : '';
       top.append(
         makeEl('span', `trn-status-pill ${statusClass}`, STATUS_LABELS[item.status] || item.status),
@@ -941,60 +987,432 @@ export function initTournamentModule(bridge) {
     return 'Pemain';
   }
 
+  function formatMatchTime(ts) {
+    if (!ts) return '-';
+    try {
+      return new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '-';
+    }
+  }
+
+  function renderAdminStepper(t, byId) {
+    if (!els.adminStepperCard) return;
+    if (!state.isHost) {
+      els.adminStepperCard.hidden = true;
+      return;
+    }
+    els.adminStepperCard.hidden = false;
+    els.adminStepperCard.replaceChildren();
+
+    const saved = getSavedEntry(t.code);
+    const hostToken = saved?.hostToken || '';
+
+    const head = makeEl('div', 'trn-roster-head');
+    head.appendChild(makeEl('h3', '', 'Kontrol Panitia (5 Tahap Resmi)'));
+    const badges = makeEl('div', 'trn-host-btn-row');
+    badges.appendChild(makeEl('span', 'trn-meta-pill', `Versi ${t.version || 1}`));
+    head.appendChild(badges);
+    els.adminStepperCard.appendChild(head);
+
+    const stepsRow = makeEl('div', 'trn-admin-stepper');
+    const stepDefs = [
+      { id: 'registration', label: '1. Tutup Daftar' },
+      { id: 'registration_closed', label: '2. Undi Bagan' },
+      { id: 'bracket_draft', label: '3. Umumkan Bagan' },
+      { id: 'bracket_published', label: '4. Mulai Turnamen' }
+    ];
+    const order = ['registration', 'registration_closed', 'bracket_draft', 'bracket_published', 'active', 'paused', 'dispute_window', 'payout_pending', 'finished'];
+    const curRank = order.indexOf(t.status);
+    for (const [idx, s] of stepDefs.entries()) {
+      const done = curRank > idx;
+      const current = curRank === idx;
+      const chip = makeEl('span', `trn-step-chip${done ? ' is-done' : current ? ' is-current' : ''}`, s.label);
+      stepsRow.appendChild(chip);
+    }
+    els.adminStepperCard.appendChild(stepsRow);
+
+    if (t.bracketSummary?.summaryText) {
+      els.adminStepperCard.appendChild(makeEl('p', 'modal-subtitle', `Ringkasan Bagan: ${t.bracketSummary.summaryText}`));
+    }
+
+    const btnRow = makeEl('div', 'trn-host-btn-row');
+    if (t.status === 'registration') {
+      const minNeed = Number(t.minPlayers || 2);
+      const closeBtn = makeEl(
+        'button',
+        'btn btn-brass btn-compact',
+        t.participantCount < minNeed
+          ? `1. Tutup Pendaftaran (${t.participantCount}/${minNeed} min)`
+          : `1. Tutup Pendaftaran (${t.participantCount} Peserta)`
+      );
+      closeBtn.type = 'button';
+      closeBtn.disabled = t.participantCount < minNeed;
+      closeBtn.addEventListener('click', async () => {
+        closeBtn.disabled = true;
+        try {
+          await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/close-registration`, {
+            method: 'POST',
+            hostToken,
+            body: {}
+          });
+          bridge.showAlert?.('Pendaftaran ditutup! Lanjut ke Langkah 2: Undi Bagan.', 'info', 3500);
+          await loadDetail(t.code, { silent: true });
+        } catch (err) {
+          bridge.showAlert?.(err.message);
+        } finally {
+          closeBtn.disabled = false;
+        }
+      });
+      btnRow.appendChild(closeBtn);
+    }
+
+    if (t.status === 'registration_closed' || t.status === 'bracket_draft') {
+      const drawLabel = t.status === 'bracket_draft' ? 'Undi Ulang Bagan (Draf)' : '2. Undi Bagan (Draf Privat)';
+      const drawBtn = makeEl('button', 'btn btn-brass btn-compact', drawLabel);
+      drawBtn.type = 'button';
+      drawBtn.addEventListener('click', async () => {
+        drawBtn.disabled = true;
+        try {
+          await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/draw-bracket`, {
+            method: 'POST',
+            hostToken,
+            body: {}
+          });
+          bridge.showAlert?.('Draf bagan dibuat (hanya terlihat Panitia). Periksa lalu Umumkan!', 'info', 4000);
+          setDetailTab('bagan');
+          await loadDetail(t.code, { silent: true });
+        } catch (err) {
+          bridge.showAlert?.(err.message);
+        } finally {
+          drawBtn.disabled = false;
+        }
+      });
+      btnRow.appendChild(drawBtn);
+    }
+
+    if (t.status === 'bracket_draft') {
+      const pubBtn = makeEl('button', 'btn btn-forest btn-compact', '3. Umumkan & Kunci Bagan');
+      pubBtn.type = 'button';
+      pubBtn.addEventListener('click', async () => {
+        pubBtn.disabled = true;
+        try {
+          await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/publish-bracket`, {
+            method: 'POST',
+            hostToken,
+            body: {}
+          });
+          bridge.showAlert?.('Bagan diumumkan ke publik & email dikirim ke peserta!', 'info', 4000);
+          await loadDetail(t.code, { silent: true });
+        } catch (err) {
+          bridge.showAlert?.(err.message);
+        } finally {
+          pubBtn.disabled = false;
+        }
+      });
+      btnRow.appendChild(pubBtn);
+    }
+
+    if (t.status === 'bracket_published') {
+      const startBtn = makeEl('button', 'btn btn-forest btn-compact', '4. Mulai Turnamen Sekarang');
+      startBtn.type = 'button';
+      startBtn.addEventListener('click', async () => {
+        startBtn.disabled = true;
+        try {
+          await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/start`, {
+            method: 'POST',
+            hostToken,
+            body: {}
+          });
+          bridge.showAlert?.('Turnamen resmi dimulai! Check-in dibuka.', 'info', 4000);
+          setDetailTab('bagan');
+          await loadDetail(t.code, { silent: true });
+        } catch (err) {
+          bridge.showAlert?.(err.message);
+        } finally {
+          startBtn.disabled = false;
+        }
+      });
+      btnRow.appendChild(startBtn);
+    }
+
+    if (t.status === 'active' || t.status === 'dispute_window') {
+      const pauseBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Jeda Turnamen');
+      pauseBtn.type = 'button';
+      pauseBtn.addEventListener('click', async () => {
+        const reason = window.prompt('Tuliskan alasan jeda sementara:', 'Kendala teknis sementara');
+        if (!reason || reason.trim().length < 3) return;
+        try {
+          await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/pause`, {
+            method: 'POST',
+            hostToken,
+            body: { reason: reason.trim() }
+          });
+          await loadDetail(t.code, { silent: true });
+        } catch (err) {
+          bridge.showAlert?.(err.message);
+        }
+      });
+      btnRow.appendChild(pauseBtn);
+    }
+
+    if (t.status === 'paused') {
+      const resumeBtn = makeEl('button', 'btn btn-forest btn-compact', 'Lanjutkan Turnamen');
+      resumeBtn.type = 'button';
+      resumeBtn.addEventListener('click', async () => {
+        try {
+          await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/resume`, {
+            method: 'POST',
+            hostToken,
+            body: {}
+          });
+          bridge.showAlert?.('Turnamen dilanjutkan! Semua tenggat check-in disesuaikan.', 'info', 3500);
+          await loadDetail(t.code, { silent: true });
+        } catch (err) {
+          bridge.showAlert?.(err.message);
+        }
+      });
+      btnRow.appendChild(resumeBtn);
+    }
+
+    if (t.status !== 'finished' && t.status !== 'cancelled') {
+      const cancelBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Batalkan Turnamen');
+      cancelBtn.type = 'button';
+      cancelBtn.addEventListener('click', async () => {
+        const reason = window.prompt('Alasan pembatalan turnamen:', 'Dibatalkan oleh panitia');
+        if (reason === null) return;
+        try {
+          await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/cancel`, {
+            method: 'POST',
+            hostToken,
+            body: { reason: reason.trim() || 'Dibatalkan oleh panitia' }
+          });
+          await loadDetail(t.code, { silent: true });
+        } catch (err) {
+          bridge.showAlert?.(err.message);
+        }
+      });
+      btnRow.appendChild(cancelBtn);
+    }
+
+    const delBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Hapus');
+    delBtn.type = 'button';
+    delBtn.addEventListener('click', async () => {
+      if (!window.confirm('Hapus turnamen ini secara permanen?')) return;
+      try {
+        await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/delete`, {
+          method: 'POST',
+          hostToken,
+          body: {}
+        });
+        removeSavedEntry(t.code);
+        showHomeMode();
+      } catch (err) {
+        bridge.showAlert?.(err.message);
+      }
+    });
+    btnRow.appendChild(delBtn);
+    els.adminStepperCard.appendChild(btnRow);
+
+    if (t.status === 'bracket_draft' && t.format === 'bracket' && (t.participants || []).length >= 2) {
+      const swapWrap = makeEl('div', 'trn-host-token-row');
+      swapWrap.style.marginTop = '8px';
+      const activeP = (t.participants || []).filter((p) => p.status !== 'withdrawn');
+      const selA = document.createElement('select');
+      const selB = document.createElement('select');
+      activeP.forEach((p, i) => {
+        const oA = document.createElement('option');
+        oA.value = p.id;
+        oA.textContent = `#${p.seed || i + 1} ${p.displayName || p.name}`;
+        selA.appendChild(oA);
+        const oB = document.createElement('option');
+        oB.value = p.id;
+        oB.textContent = `#${p.seed || i + 1} ${p.displayName || p.name}`;
+        if (i === 1) oB.selected = true;
+        selB.appendChild(oB);
+      });
+      const swapBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Tukar Posisi Seed');
+      swapBtn.type = 'button';
+      swapBtn.addEventListener('click', async () => {
+        if (selA.value === selB.value) {
+          bridge.showAlert?.('Pilih dua peserta yang berbeda untuk ditukar.');
+          return;
+        }
+        try {
+          await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/draw-bracket`, {
+            method: 'POST',
+            hostToken,
+            body: { swapA: selA.value, swapB: selB.value }
+          });
+          await loadDetail(t.code, { silent: true });
+        } catch (err) {
+          bridge.showAlert?.(err.message);
+        }
+      });
+      swapWrap.append(selA, selB, swapBtn);
+      els.adminStepperCard.appendChild(swapWrap);
+    }
+
+    const openReports = (t.reports || []).filter((r) => r.status === 'open');
+    if (openReports.length > 0) {
+      const repHead = makeEl('p', 'modal-subtitle', `Kotak Laporan Masuk (${openReports.length}):`);
+      repHead.style.marginTop = '10px';
+      els.adminStepperCard.appendChild(repHead);
+      const list = makeEl('ul', 'trn-audit-list');
+      for (const rep of openReports) {
+        const li = makeEl('li', 'trn-audit-item');
+        li.append(
+          makeEl('strong', '', `${rep.matchId} • ${rep.reporterName}`),
+          makeEl('span', '', `${rep.reason} (${rep.kind === 'live_ticket' ? 'Tiket Live' : 'Sengketa'})`)
+        );
+        list.appendChild(li);
+      }
+      els.adminStepperCard.appendChild(list);
+    }
+  }
+
+  function buildMatchStatusSentence(t, m, byId) {
+    const validIds = (m.playerIds || []).filter(Boolean);
+    const viewerId = state.viewerParticipantId;
+    const isOwner = Boolean(viewerId && validIds.includes(viewerId));
+    const oppNames = validIds
+      .filter((pid) => pid !== viewerId)
+      .map((pid) => byId.get(pid)?.displayName || byId.get(pid)?.name || 'Lawan');
+    const oppText = oppNames.join(', ') || 'Lawan';
+
+    if (m.heldByDisputeMatchId) {
+      return 'Menunggu penyelesaian sengketa pada match sebelumnya.';
+    }
+    if (m.status === 'waiting') {
+      const srcs = (m.sourceMatchIds || [])
+        .filter(Boolean)
+        .map((sid) => (t.matches || []).find((x) => x.id === sid))
+        .filter(Boolean);
+      if (srcs.length) {
+        const first = srcs[0];
+        const names = (first.playerIds || [])
+          .filter(Boolean)
+          .map((pid) => byId.get(pid)?.displayName || byId.get(pid)?.name || 'Peserta');
+        return `Menunggu pemenang Match #${first.matchNumber}${names.length ? ` (${names.join(' vs ')})` : ''}.`;
+      }
+      return 'Menunggu pemenang babak sebelumnya.';
+    }
+    if (m.status === 'ready') {
+      const openTxt = m.checkinOpensAt ? `Check-in dibuka ${formatMatchTime(m.checkinOpensAt)}.` : 'Menunggu jadwal check-in dibuka.';
+      return isOwner ? `Lawanmu: ${oppText}. ${openTxt}` : openTxt;
+    }
+    if (m.status === 'checkin') {
+      const checkedIds = m.checkedInPlayerIds || [];
+      const meChecked = viewerId && checkedIds.includes(viewerId);
+      const deadlineTxt = m.checkinDeadlineAt ? formatMatchTime(m.checkinDeadlineAt) : '-';
+      if (isOwner && !meChecked) {
+        const oppCheckedCount = checkedIds.filter((pid) => pid !== viewerId).length;
+        const oppState = oppCheckedCount > 0 ? `${oppText} sudah check-in` : `${oppText} belum check-in`;
+        return `Check-in dibuka sampai ${deadlineTxt}. ${oppState}.`;
+      }
+      if (isOwner && meChecked) {
+        const allReady = validIds.every((pid) => checkedIds.includes(pid));
+        if (allReady && m.scheduledStartAt && Date.now() < m.scheduledStartAt) {
+          return `Menunggu jam mulai ${formatMatchTime(m.scheduledStartAt)}.`;
+        }
+        return 'Kamu sudah check-in. Menunggu lawan...';
+      }
+      return `Check-in terbuka (${checkedIds.length}/${validIds.length} siap).`;
+    }
+    if (m.status === 'playing') {
+      return isOwner ? `Pertandingan berlangsung vs ${oppText}.` : 'Pertandingan sedang berlangsung.';
+    }
+    if (m.status === 'disputed') {
+      return 'Match sedang ditinjau admin.';
+    }
+    if (m.status === 'completed') {
+      if (!m.winnerId || m.reasonType === 'TANPA_PEMENANG') {
+        return 'Match selesai tanpa pemenang.';
+      }
+      const rLabel = REASON_LABELS[m.reasonType] || m.reasonType || 'Normal';
+      if (isOwner) {
+        if (m.winnerId === viewerId) {
+          const nextM = m.nextMatchId ? (t.matches || []).find((x) => x.id === m.nextMatchId) : null;
+          let nextInfo = m.nextMatchId ? 'menunggu lawan' : 'Juara!';
+          if (nextM) {
+            const nextOpp = (nextM.playerIds || []).find((pid) => pid && pid !== viewerId);
+            if (nextOpp) nextInfo = byId.get(nextOpp)?.displayName || byId.get(nextOpp)?.name || 'menunggu lawan';
+          }
+          return `Kamu menang vs ${oppText} (${rLabel}). Berikutnya: ${nextInfo}.`;
+        }
+        const winnerName = byId.get(m.winnerId)?.displayName || byId.get(m.winnerId)?.name || 'Lawan';
+        return `Kamu kalah vs ${winnerName} (${rLabel}). Kamu gugur di ${m.roundName || getRoundTitle(t, m.round)}.`;
+      }
+      const wName = byId.get(m.winnerId)?.displayName || byId.get(m.winnerId)?.name || 'Pemenang';
+      return `Dimenangkan ${wName} (${rLabel})${m.score ? ` • Skor ${m.score}` : ''}`;
+    }
+    return '';
+  }
+
   function renderNextMatch(t, byId) {
     if (!els.nextMatchCard || !els.nextMatchActions) return;
-    if (!state.viewerParticipantId || (t.status !== 'active' && t.status !== 'dispute_window')) {
+    if (!state.viewerParticipantId || (t.status !== 'active' && t.status !== 'paused')) {
       els.nextMatchCard.hidden = true;
       return;
     }
-    const nextMatch = (t.matches || []).find(
+    const viewerP = byId.get(state.viewerParticipantId);
+    const activeMatch = (t.matches || []).find(
       (m) =>
-        (m.status === 'ready' || m.status === 'disputed') &&
+        ['checkin', 'playing', 'ready', 'disputed'].includes(m.status) &&
         Array.isArray(m.playerIds) &&
         m.playerIds.includes(state.viewerParticipantId)
     );
-    if (!nextMatch) {
+    if (!activeMatch) {
+      if (viewerP?.autoAdvanceRound) {
+        els.nextMatchCard.hidden = false;
+        const targetTitle = getRoundTitle(t, viewerP.autoAdvanceRound);
+        if (els.nextMatchTitle) els.nextMatchTitle.textContent = `Lolos Otomatis ke ${targetTitle}`;
+        if (els.nextMatchSub) {
+          els.nextMatchSub.textContent = `Kamu lolos otomatis ke ${targetTitle} (Unggulan #${viewerP.seed || 1}).`;
+        }
+        els.nextMatchActions.replaceChildren();
+        return;
+      }
       els.nextMatchCard.hidden = true;
       return;
     }
-    els.nextMatchCard.hidden = false;
-    const roundTitle = getRoundTitle(t, nextMatch.round);
-    const label = t.format === 'bracket' ? `Match #${nextMatch.matchNumber}` : `Meja #${nextMatch.matchNumber}`;
-    const opponents = nextMatch.playerIds
-      .filter((pid) => pid && pid !== state.viewerParticipantId)
-      .map((pid) => byId.get(pid)?.name || 'Peserta');
 
+    els.nextMatchCard.hidden = false;
+    const roundTitle = activeMatch.roundName || getRoundTitle(t, activeMatch.round);
+    const label = t.format === 'bracket' ? `Match #${activeMatch.matchNumber}` : `Meja #${activeMatch.matchNumber}`;
     if (els.nextMatchTitle) {
       els.nextMatchTitle.textContent = `${roundTitle} - ${label}`;
     }
-    const checkedIn = Array.isArray(nextMatch.checkedInPlayerIds) && nextMatch.checkedInPlayerIds.includes(state.viewerParticipantId);
     if (els.nextMatchSub) {
-      const oppText = opponents.length ? `Lawan: ${opponents.join(', ')}` : 'Menunggu lawan';
-      const ciText = nextMatch.status === 'disputed' ? 'Sedang disengketakan' : checkedIn ? 'Check-in selesai' : 'Belum check-in';
-      els.nextMatchSub.textContent = `${oppText} | ${ciText}`;
+      els.nextMatchSub.textContent = buildMatchStatusSentence(t, activeMatch, byId);
     }
 
+    const checkedIds = Array.isArray(activeMatch.checkedInPlayerIds) ? activeMatch.checkedInPlayerIds : [];
+    const meChecked = checkedIds.includes(state.viewerParticipantId);
     els.nextMatchActions.replaceChildren();
-    if (nextMatch.status === 'ready' && !checkedIn) {
-      const ciBtn = makeEl('button', 'btn btn-brass btn-compact', 'Check-in Siap');
+
+    if (activeMatch.status === 'checkin' && !meChecked && !activeMatch.heldByDisputeMatchId && t.status === 'active') {
+      const ciBtn = makeEl('button', 'btn btn-brass btn-compact', 'Check-in');
       ciBtn.type = 'button';
       ciBtn.addEventListener('click', async () => {
         ciBtn.disabled = true;
-        await handleCheckInMatch(t, nextMatch);
+        await handleCheckInMatch(t, activeMatch);
         ciBtn.disabled = false;
       });
       els.nextMatchActions.appendChild(ciBtn);
     }
-    if (nextMatch.status === 'ready') {
-      const roomBtn = makeEl('button', 'btn btn-forest btn-compact', nextMatch.roomCode ? `Masuk Meja (${nextMatch.roomCode})` : 'Buka Meja');
+
+    if (activeMatch.status === 'playing' && t.status === 'active') {
+      const roomBtn = makeEl('button', 'btn btn-forest btn-compact', 'Masuk Meja');
       roomBtn.type = 'button';
       roomBtn.addEventListener('click', async () => {
         roomBtn.disabled = true;
-        await handleLaunchMatch(t, nextMatch);
+        await handleLaunchMatch(t, activeMatch, false);
         roomBtn.disabled = false;
       });
       els.nextMatchActions.appendChild(roomBtn);
     }
+
     const toBaganBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Buka Bagan');
     toBaganBtn.type = 'button';
     toBaganBtn.addEventListener('click', () => {
@@ -1009,6 +1427,17 @@ export function initTournamentModule(bridge) {
     const viewer = state.viewerParticipantId ? byId.get(state.viewerParticipantId) : null;
     const saved = getSavedEntry(t.code);
 
+    if (els.pauseBanner) {
+      if (t.status === 'paused') {
+        els.pauseBanner.hidden = false;
+        els.pauseBanner.textContent = `Turnamen Dijeda Sementara: ${t.pauseReason || 'Pemeliharaan panitia'} — Seluruh jam & tenggat check-in dibekukan sementara.`;
+      } else {
+        els.pauseBanner.hidden = true;
+      }
+    }
+
+    renderAdminStepper(t, byId);
+
     if (els.myTicketCard) {
       els.myTicketCard.hidden = !viewer;
       if (viewer) {
@@ -1016,25 +1445,36 @@ export function initTournamentModule(bridge) {
         if (els.myParticipantCode) {
           els.myParticipantCode.textContent = saved?.participantCode || 'Tersimpan di Email Konfirmasi';
         }
-        if (els.leaveBtn) els.leaveBtn.hidden = !isReg;
+        const canWithdraw =
+          viewer.status !== 'withdrawn' &&
+          viewer.status !== 'dq' &&
+          !isFinishedLikeStatus(t.status) &&
+          t.status !== 'cancelled';
+        if (els.leaveBtn) {
+          els.leaveBtn.hidden = !canWithdraw;
+          els.leaveBtn.textContent = isReg ? 'Batalkan Pendaftaran' : 'Mundur dari Turnamen';
+        }
       }
     }
 
     if (els.disputeBanner) {
       if (t.status === 'dispute_window') {
         els.disputeBanner.hidden = false;
-        els.disputeBanner.textContent = `Turnamen memasuki Masa Sanggah sebelum pengesahan juara final (${formatDateTime(t.disputeWindowEndsAt)}). Peserta masih bisa melaporkan keberatan pada tab Bagan.`;
+        els.disputeBanner.textContent = `Turnamen memasuki Masa Sanggah sebelum pencairan hadiah (${formatDateTime(t.disputeWindowEndsAt)}). Peserta masih bisa melaporkan keberatan pada tab Bagan.`;
+      } else if (t.status === 'cancelled') {
+        els.disputeBanner.hidden = false;
+        els.disputeBanner.textContent = `Turnamen Dibatalkan: ${t.cancelReason || 'Dibatalkan oleh panitia.'}`;
       } else {
         els.disputeBanner.hidden = true;
       }
     }
 
-    const showRegCard = isReg || state.isHost;
+    const showRegCard = isReg || (!viewer && !state.isHost) || state.isHost;
     if (els.regCard) els.regCard.hidden = !showRegCard;
     if (!showRegCard) return;
 
     const alreadyJoined = Boolean(viewer);
-    const isFull = t.participantCount >= t.maxPlayers;
+    const isFull = Boolean(t.isFull || t.participantCount >= t.maxPlayers);
 
     if (els.regPane) {
       els.regPane.hidden = !isReg || alreadyJoined;
@@ -1046,21 +1486,14 @@ export function initTournamentModule(bridge) {
       els.authCodeForm.hidden = alreadyJoined;
     }
     if (els.otpRequestBtn) {
-      els.otpRequestBtn.disabled = isFull;
-      els.otpRequestBtn.textContent = isFull ? 'Kuota Turnamen Penuh' : 'Kirim Kode OTP ke Email';
+      els.otpRequestBtn.disabled = false;
+      els.otpRequestBtn.textContent = isFull
+        ? `Daftar ke Daftar Tunggu (${t.waitlistCount || 0} antre)`
+        : 'Kirim Kode OTP ke Email';
     }
 
     if (els.hostRegControls) {
-      els.hostRegControls.hidden = !state.isHost;
-    }
-    if (els.startBtn) {
-      const minNeed = Number(t.minPlayers || 2);
-      els.startBtn.hidden = !isReg;
-      els.startBtn.disabled = t.participantCount < minNeed;
-      els.startBtn.textContent =
-        t.participantCount < minNeed
-          ? `Tunggu Peserta (${t.participantCount}/${minNeed} min)`
-          : `Mulai Turnamen (${t.participantCount} Peserta)`;
+      els.hostRegControls.hidden = !(state.isHost && isReg);
     }
     if (els.hostAddForm) {
       els.hostAddForm.hidden = !isReg || !state.isHost;
@@ -1072,7 +1505,8 @@ export function initTournamentModule(bridge) {
       els.tabCountPeserta.textContent = String(t.participantCount || 0);
     }
     if (els.rosterCount) {
-      els.rosterCount.textContent = `${t.participantCount} / ${t.maxPlayers}`;
+      const wlNote = t.waitlistCount ? ` | +${t.waitlistCount} Tunggu` : '';
+      els.rosterCount.textContent = `${t.participantCount} / ${t.maxPlayers}${wlNote}`;
     }
     if (!els.rosterList) return;
     els.rosterList.replaceChildren();
@@ -1088,16 +1522,33 @@ export function initTournamentModule(bridge) {
       if (animate) li.style.setProperty('--stagger-i', String(idx));
       const meta = makeEl('div', 'trn-roster-meta');
       const baseName = p.displayName || p.name;
-      const titleText = p.id === state.viewerParticipantId ? `${idx + 1}. ${baseName} (Kamu)` : `${idx + 1}. ${baseName}`;
+      const seedTxt = p.seed ? `[#${p.seed}] ` : '';
+      const titleText =
+        p.id === state.viewerParticipantId
+          ? `${idx + 1}. ${seedTxt}${baseName} (Kamu)`
+          : `${idx + 1}. ${seedTxt}${baseName}`;
       const headRow = makeEl('div', 'trn-roster-title-row');
       headRow.appendChild(makeEl('strong', '', titleText));
       if (p.wins > 0 || p.losses > 0) {
         headRow.appendChild(makeEl('span', 'trn-meta-pill', `${p.wins}M - ${p.losses}K`));
       }
-      if (p.status === 'eliminated' || p.status === 'wo' || p.status === 'dq') {
-        headRow.appendChild(makeEl('span', 'trn-meta-pill', p.status.toUpperCase()));
+      if (p.autoAdvanceRound && p.status === 'auto_advance') {
+        headRow.appendChild(
+          makeEl('span', 'trn-checkin-badge', `Lolos Otomatis -> ${getRoundTitle(t, p.autoAdvanceRound)}`)
+        );
+      } else if (p.status === 'champion') {
+        headRow.appendChild(makeEl('span', 'trn-escrow-pill', 'Juara 1'));
+      } else if (p.status === 'withdrawn') {
+        headRow.appendChild(makeEl('span', 'trn-meta-pill', 'Mundur'));
+      } else if (p.status === 'dq') {
+        headRow.appendChild(makeEl('span', 'trn-ip-flag', 'Diskualifikasi'));
+      } else if (p.status === 'eliminated' || p.status === 'wo') {
+        const gLabel = p.eliminatedRoundName ? `Gugur di ${p.eliminatedRoundName}` : p.status.toUpperCase();
+        headRow.appendChild(makeEl('span', 'trn-meta-pill', gLabel));
       } else if (p.status === 'checked_in') {
         headRow.appendChild(makeEl('span', 'trn-checkin-badge', 'Checked-in'));
+      } else if (p.status === 'playing') {
+        headRow.appendChild(makeEl('span', 'trn-checkin-badge', 'Bertanding'));
       }
       if (state.isHost && p.ipFlag) {
         headRow.appendChild(makeEl('span', 'trn-ip-flag', 'IP Sama'));
@@ -1116,23 +1567,47 @@ export function initTournamentModule(bridge) {
       }
       li.appendChild(meta);
 
-      if (state.isHost && t.status === 'registration') {
-        const kickBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Keluarkan');
-        kickBtn.type = 'button';
-        kickBtn.addEventListener('click', async () => {
-          const saved = getSavedEntry(t.code);
-          try {
-            await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/leave`, {
-              method: 'POST',
-              hostToken: saved?.hostToken || '',
-              body: { participantId: p.id }
-            });
-            await loadDetail(t.code, { silent: true });
-          } catch (err) {
-            bridge.showAlert?.(err.message);
-          }
-        });
-        li.appendChild(kickBtn);
+      if (state.isHost && p.status !== 'withdrawn' && p.status !== 'dq') {
+        const saved = getSavedEntry(t.code);
+        if (['registration', 'registration_closed', 'bracket_draft'].includes(t.status)) {
+          const kickBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Keluarkan');
+          kickBtn.type = 'button';
+          kickBtn.addEventListener('click', async () => {
+            try {
+              await apiRequest(`/api/tournaments/${encodeURIComponent(t.code)}/leave`, {
+                method: 'POST',
+                hostToken: saved?.hostToken || '',
+                body: { participantId: p.id }
+              });
+              await loadDetail(t.code, { silent: true });
+            } catch (err) {
+              bridge.showAlert?.(err.message);
+            }
+          });
+          li.appendChild(kickBtn);
+        } else if (['active', 'paused', 'dispute_window'].includes(t.status)) {
+          const dqBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Diskualifikasi');
+          dqBtn.type = 'button';
+          dqBtn.addEventListener('click', async () => {
+            const reason = window.prompt(`Alasan diskualifikasi ${baseName}:`, 'Pelanggaran aturan turnamen');
+            if (!reason) return;
+            try {
+              await apiRequest(
+                `/api/tournaments/${encodeURIComponent(t.code)}/participants/${encodeURIComponent(p.id)}/disqualify`,
+                {
+                  method: 'POST',
+                  hostToken: saved?.hostToken || '',
+                  body: { reason: reason.trim() }
+                }
+              );
+              bridge.showAlert?.(`${baseName} didiskualifikasi.`, 'info', 3500);
+              await loadDetail(t.code, { silent: true });
+            } catch (err) {
+              bridge.showAlert?.(err.message);
+            }
+          });
+          li.appendChild(dqBtn);
+        }
       }
       els.rosterList.appendChild(li);
     }
@@ -1149,69 +1624,72 @@ export function initTournamentModule(bridge) {
           body: {}
         }
       );
-      bridge.showAlert?.('Check-in berhasil! Kamu siap bertanding.', 'info', 2500);
+      bridge.showAlert?.('Check-in berhasil!', 'info', 2500);
       await loadDetail(t.code, { silent: true });
     } catch (err) {
       bridge.showAlert?.(err.message);
     }
   }
 
-  async function handleDisputeMatch(t, match) {
-    const reason = window.prompt('Jelaskan alasan sengketa/keberatan secara singkat (min. 5 karakter):', '');
+  async function handleDisputeMatch(t, match, isLive = false) {
+    const promptTitle = isLive
+      ? 'Laporkan kendala/pelanggaran ke Panitia (laga tetap berjalan):'
+      : 'Ajukan sengketa hasil laga (min. 5 karakter):';
+    const reason = window.prompt(promptTitle, '');
     if (reason === null) return;
     const clean = reason.trim();
     if (clean.length < 5) {
-      bridge.showAlert?.('Alasan sengketa minimal 5 karakter.');
+      bridge.showAlert?.('Tuliskan alasan laporan minimal 5 karakter.');
       return;
     }
     const saved = getSavedEntry(t.code);
     try {
       await apiRequest(
-        `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/dispute`,
+        `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/ticket-report`,
         {
           method: 'POST',
           playerToken: saved?.playerToken || '',
           body: { reason: clean }
         }
       );
-      bridge.showAlert?.('Laporan sengketa dikirim ke Panitia untuk ditinjau.', 'info', 3500);
+      bridge.showAlert?.(
+        isLive ? 'Laporan terkirim ke kotak masuk Panitia.' : 'Sengketa diajukan untuk ditinjau Panitia.',
+        'info',
+        3500
+      );
       await loadDetail(t.code, { silent: true });
     } catch (err) {
       bridge.showAlert?.(err.message);
     }
   }
 
-  async function handleLaunchMatch(t, match) {
+  async function handleLaunchMatch(t, match, isSpectator = false) {
     const saved = getSavedEntry(t.code);
     const playerName = getViewerName(t);
-    const isCreate = !match.roomCode;
-    const maxPlayers =
-      t.format === 'bracket' ? 2 : Math.max(2, match.playerIds.filter(Boolean).length);
-
     try {
-      const room = await bridge.launchMatchRoom({
-        gameId: t.gameId,
-        roomCode: match.roomCode || null,
-        playerName,
-        maxPlayers,
-        isCreate
-      });
-
-      if (isCreate && room?.code) {
-        await apiRequest(
-          `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/room`,
-          {
-            method: 'POST',
-            hostToken: saved?.hostToken || '',
-            playerToken: saved?.playerToken || '',
-            body: { roomCode: room.code }
-          }
-        );
+      if (typeof bridge.launchTournamentMatchRoom === 'function') {
+        await bridge.launchTournamentMatchRoom({
+          gameId: t.gameId,
+          tournamentCode: t.code,
+          matchId: match.id,
+          roomCode: match.roomCode,
+          playerToken: saved?.playerToken || '',
+          isSpectator,
+          playerName
+        });
+      } else {
+        await bridge.launchMatchRoom({
+          gameId: t.gameId,
+          roomCode: match.roomCode || null,
+          playerName,
+          maxPlayers: t.format === 'bracket' ? 2 : Math.max(2, match.playerIds.filter(Boolean).length),
+          isCreate: false
+        });
       }
 
       state.activeMatchTournamentCode = t.code;
       if (els.returnBanner && els.returnLabel) {
-        els.returnLabel.textContent = `${t.title} (${t.code})`;
+        els.returnLabel.textContent = t.code;
         els.returnBanner.hidden = false;
       }
     } catch (err) {
@@ -1221,33 +1699,45 @@ export function initTournamentModule(bridge) {
 
   function renderMatchCard(t, match, byId, { animate = false, staggerIndex = 0 } = {}) {
     const statusCls =
-      match.status === 'completed' ? 'is-completed' : match.status === 'pending' ? 'is-pending' : '';
-    const card = makeEl(
-      'div',
-      `trn-match-card ${statusCls}${animate ? ' is-animated' : ''}`
-    );
+      match.status === 'completed'
+        ? 'is-completed'
+        : match.status === 'waiting' || match.status === 'pending'
+          ? 'is-pending'
+          : '';
+    const card = makeEl('div', `trn-match-card ${statusCls}${animate ? ' is-animated' : ''}`);
     if (animate) card.style.setProperty('--stagger-i', String(staggerIndex));
 
     const top = makeEl('div', 'trn-match-top');
-    const labelText =
-      t.format === 'bracket' ? `Match #${match.matchNumber}` : `Meja #${match.matchNumber}`;
+    const labelText = t.format === 'bracket' ? `Match #${match.matchNumber}` : `Meja #${match.matchNumber}`;
     top.appendChild(makeEl('span', '', labelText));
-    if (match.roomCode) {
-      top.appendChild(makeEl('span', 'trn-room-pill', `ROOM ${match.roomCode}`));
-    } else if (match.status === 'completed' && t.format === 'bracket' && match.playerIds.includes(null)) {
-      top.appendChild(makeEl('span', 'trn-meta-pill', 'BYE'));
+    if (match.matchFormat === 'bo3') {
+      top.appendChild(makeEl('span', 'trn-meta-pill', match.score ? `Bo3 (${match.score})` : 'Bo3'));
+    }
+    if (match.status === 'playing' && match.roomCode) {
+      top.appendChild(makeEl('span', 'trn-room-pill', `LIVE • ${match.roomCode}`));
+    } else if (match.status === 'checkin') {
+      top.appendChild(makeEl('span', 'trn-checkin-badge', 'Check-in'));
     } else if (match.status === 'disputed') {
-      top.appendChild(makeEl('span', 'trn-ip-flag', 'SENGKETA'));
+      top.appendChild(makeEl('span', 'trn-ip-flag', 'DISENGKETAKAN'));
     }
     card.appendChild(top);
 
     const checkedIds = Array.isArray(match.checkedInPlayerIds) ? match.checkedInPlayerIds : [];
     const playersBox = makeEl('div', 'trn-match-players');
-    const validIds = match.playerIds.filter(Boolean);
+    const validIds = (match.playerIds || []).filter(Boolean);
+
     if (t.format === 'bracket') {
-      for (const pid of match.playerIds) {
+      (match.playerIds || []).forEach((pid, sIdx) => {
         if (!pid) {
-          playersBox.appendChild(makeEl('div', 'trn-slot is-bye', 'BYE (Lolos Otomatis)'));
+          const isEmpty = Boolean(match.slotEmpty?.[sIdx]);
+          const srcId = match.sourceMatchIds?.[sIdx];
+          const srcM = srcId ? (t.matches || []).find((x) => x.id === srcId) : null;
+          const ph = isEmpty
+            ? 'Slot Kosong (Tanpa Lawan)'
+            : srcM
+              ? `Pemenang Match #${srcM.matchNumber}`
+              : 'Menunggu Peserta';
+          playersBox.appendChild(makeEl('div', 'trn-slot is-waiting', ph));
         } else {
           const p = byId.get(pid);
           const isWinner = match.winnerId === pid;
@@ -1255,14 +1745,17 @@ export function initTournamentModule(bridge) {
           const slot = makeEl('div', `trn-slot ${isWinner ? 'is-winner' : ''}`);
           slot.appendChild(makeEl('span', '', p ? (p.displayName || p.name) : 'Peserta'));
           if (isWinner) {
-            const rLabel = match.reasonType && match.reasonType !== 'normal' ? ` (${REASON_LABELS[match.reasonType] || match.reasonType})` : '';
+            const rLabel =
+              match.reasonType && match.reasonType !== 'SELESAI_NORMAL'
+                ? ` (${REASON_LABELS[match.reasonType] || match.reasonType})`
+                : '';
             slot.appendChild(makeEl('span', '', `Menang${rLabel}`));
-          } else if (match.status === 'ready' && isChecked) {
+          } else if (match.status === 'checkin' && isChecked) {
             slot.appendChild(makeEl('span', 'trn-checkin-badge', 'Siap'));
           }
           playersBox.appendChild(slot);
         }
-      }
+      });
     } else {
       for (const pid of validIds) {
         const p = byId.get(pid);
@@ -1272,7 +1765,7 @@ export function initTournamentModule(bridge) {
         slot.appendChild(makeEl('span', '', p ? (p.displayName || p.name) : 'Peserta'));
         if (rankIdx >= 0) {
           slot.appendChild(makeEl('span', '', `Juara ${rankIdx + 1}`));
-        } else if (match.status === 'ready' && isChecked) {
+        } else if (match.status === 'checkin' && isChecked) {
           slot.appendChild(makeEl('span', 'trn-checkin-badge', 'Siap'));
         }
         playersBox.appendChild(slot);
@@ -1280,60 +1773,32 @@ export function initTournamentModule(bridge) {
     }
     card.appendChild(playersBox);
 
+    const statusLine = makeEl('p', 'trn-match-status-text', buildMatchStatusSentence(t, match, byId));
+    card.appendChild(statusLine);
+
     const isInMatch = Boolean(state.viewerParticipantId && validIds.includes(state.viewerParticipantId));
-    const isRunningStage = t.status === 'active' || t.status === 'dispute_window';
+    const isRunningStage = t.status === 'active' || t.status === 'dispute_window' || t.status === 'paused';
 
     if (match.status === 'disputed' && match.dispute) {
       const dispBox = makeEl('div', 'trn-dispute-note');
       dispBox.appendChild(
-        makeEl('span', '', `Sengketa dari ${match.dispute.byName}: ${match.dispute.reason}`)
+        makeEl('span', '', `Sengketa (${match.dispute.reportedByName || 'Panitia'}): ${match.dispute.reason}`)
       );
       card.appendChild(dispBox);
     }
 
-    if (match.pendingReport) {
-      const rep = match.pendingReport;
-      const repBox = makeEl('div', 'trn-report-banner');
-      if (t.format === 'bracket') {
-        const wName = byId.get(rep.winnerId)?.name || 'Peserta';
-        repBox.appendChild(
-          makeEl('span', '', `Laporan dari ${rep.reportedByName}: Pemenang = ${wName}`)
-        );
-      } else {
-        const orderText = (rep.placements || [])
-          .map((pid, idx) => `${idx + 1}. ${byId.get(pid)?.name || 'Peserta'}`)
-          .join(', ');
-        repBox.appendChild(makeEl('span', '', `Laporan dari ${rep.reportedByName}: ${orderText}`));
-      }
-      if (state.isHost && isRunningStage) {
-        const confirmBtn = makeEl('button', 'btn btn-forest btn-compact', 'Konfirmasi Sah');
-        confirmBtn.type = 'button';
-        confirmBtn.addEventListener('click', async () => {
-          const saved = getSavedEntry(t.code);
-          try {
-            await apiRequest(
-              `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/result`,
-              {
-                method: 'POST',
-                hostToken: saved?.hostToken || '',
-                body: { winnerId: rep.winnerId, placements: rep.placements, reasonType: 'normal' }
-              }
-            );
-            await loadDetail(t.code, { silent: true });
-          } catch (err) {
-            bridge.showAlert?.(err.message);
-          }
-        });
-        repBox.appendChild(confirmBtn);
-      }
-      card.appendChild(repBox);
-    }
-
-    if (isRunningStage && (match.status === 'ready' || match.status === 'disputed')) {
+    if (isRunningStage) {
       const actions = makeEl('div', 'trn-match-actions');
 
-      if (match.status === 'ready' && isInMatch && !checkedIds.includes(state.viewerParticipantId)) {
-        const ciBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Check-in Siap');
+      // Participant Check-in (ONLY when status === checkin and both slots filled)
+      if (
+        t.status === 'active' &&
+        match.status === 'checkin' &&
+        isInMatch &&
+        !checkedIds.includes(state.viewerParticipantId) &&
+        !match.heldByDisputeMatchId
+      ) {
+        const ciBtn = makeEl('button', 'btn btn-brass btn-compact', 'Check-in');
         ciBtn.type = 'button';
         ciBtn.addEventListener('click', async () => {
           ciBtn.disabled = true;
@@ -1343,99 +1808,180 @@ export function initTournamentModule(bridge) {
         actions.appendChild(ciBtn);
       }
 
-      if (match.status === 'ready' && (isInMatch || state.isHost)) {
-        const launchLabel = match.roomCode ? `Masuk Meja (${match.roomCode})` : 'Buka Meja Tanding';
-        const launchBtn = makeEl('button', 'btn btn-brass btn-compact', launchLabel);
-        launchBtn.type = 'button';
-        launchBtn.addEventListener('click', async () => {
-          launchBtn.disabled = true;
-          await handleLaunchMatch(t, match);
-          launchBtn.disabled = false;
-        });
-        actions.appendChild(launchBtn);
-      }
-
-      if (t.format === 'bracket' && match.status === 'ready' && isInMatch) {
-        for (const pid of validIds) {
-          const pName = byId.get(pid)?.name || 'Pemain';
-          const repBtn = makeEl('button', 'btn btn-linen-outline btn-compact', `Lapor: ${pName} Menang`);
-          repBtn.type = 'button';
-          repBtn.addEventListener('click', async () => {
-            const saved = getSavedEntry(t.code);
-            try {
-              await apiRequest(
-                `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/report`,
-                {
-                  method: 'POST',
-                  playerToken: saved?.playerToken || '',
-                  body: { winnerId: pid }
-                }
-              );
-              await loadDetail(t.code, { silent: true });
-            } catch (err) {
-              bridge.showAlert?.(err.message);
-            }
+      // Masuk Meja ONLY during `playing` for seat owners; Visitors/Admin get read-only `Tonton`
+      if (match.status === 'playing' && match.roomCode) {
+        if (isInMatch && !state.isHost && t.status === 'active') {
+          const playBtn = makeEl('button', 'btn btn-forest btn-compact', 'Masuk Meja');
+          playBtn.type = 'button';
+          playBtn.addEventListener('click', async () => {
+            playBtn.disabled = true;
+            await handleLaunchMatch(t, match, false);
+            playBtn.disabled = false;
           });
-          actions.appendChild(repBtn);
+          actions.appendChild(playBtn);
+        } else {
+          const watchBtn = makeEl('button', 'btn btn-linen-outline btn-compact', state.isHost ? 'Pantau Meja' : 'Tonton');
+          watchBtn.type = 'button';
+          watchBtn.addEventListener('click', async () => {
+            watchBtn.disabled = true;
+            await handleLaunchMatch(t, match, true);
+            watchBtn.disabled = false;
+          });
+          actions.appendChild(watchBtn);
         }
       }
 
-      if (isInMatch && match.status !== 'disputed') {
-        const disputeBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Lapor Sengketa');
-        disputeBtn.type = 'button';
-        disputeBtn.addEventListener('click', () => handleDisputeMatch(t, match));
-        actions.appendChild(disputeBtn);
+      // Report (live ticket) vs Dispute (within 5m window after completed)
+      if (isInMatch && match.status === 'playing') {
+        const repBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Lapor');
+        repBtn.type = 'button';
+        repBtn.addEventListener('click', () => handleDisputeMatch(t, match, true));
+        actions.appendChild(repBtn);
+      } else if (
+        isInMatch &&
+        match.status === 'completed' &&
+        !(match.reportedByPlayerIds || []).includes(state.viewerParticipantId) &&
+        ((!match.nextMatchId && t.status === 'dispute_window') ||
+          (match.reportWindowEndsAt && Date.now() <= match.reportWindowEndsAt))
+      ) {
+        const dispBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Ajukan Sengketa');
+        dispBtn.type = 'button';
+        dispBtn.addEventListener('click', () => handleDisputeMatch(t, match, false));
+        actions.appendChild(dispBtn);
       }
 
-      if (state.isHost && t.format === 'bracket') {
-        const defaultReason = match.status === 'disputed' ? 'dispute_decision' : 'normal';
-        for (const pid of validIds) {
-          const pName = byId.get(pid)?.name || 'Pemain';
-          const setBtn = makeEl('button', 'btn btn-forest btn-compact', `Sahkan: ${pName}`);
-          setBtn.type = 'button';
-          setBtn.addEventListener('click', async () => {
-            const saved = getSavedEntry(t.code);
-            try {
-              await apiRequest(
-                `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/result`,
-                {
-                  method: 'POST',
-                  hostToken: saved?.hostToken || '',
-                  body: { winnerId: pid, reasonType: defaultReason }
-                }
-              );
-              await loadDetail(t.code, { silent: true });
-            } catch (err) {
-              bridge.showAlert?.(err.message);
-            }
-          });
-          actions.appendChild(setBtn);
+      // Admin controls
+      if (state.isHost) {
+        const saved = getSavedEntry(t.code);
+        const hostToken = saved?.hostToken || '';
 
-          const woBtn = makeEl('button', 'btn btn-linen-outline btn-compact', `WO: ${pName}`);
-          woBtn.type = 'button';
-          woBtn.addEventListener('click', async () => {
-            const saved = getSavedEntry(t.code);
+        if (match.status === 'playing' || match.status === 'checkin') {
+          const flagBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Tandai Sengketa');
+          flagBtn.type = 'button';
+          flagBtn.addEventListener('click', async () => {
+            const reason = window.prompt('Alasan peninjauan admin:', 'Pemeriksaan panitia');
+            if (!reason) return;
             try {
               await apiRequest(
-                `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/result`,
-                {
-                  method: 'POST',
-                  hostToken: saved?.hostToken || '',
-                  body: { winnerId: pid, reasonType: 'wo' }
-                }
+                `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/admin-dispute`,
+                { method: 'POST', hostToken, body: { reason: reason.trim() } }
               );
               await loadDetail(t.code, { silent: true });
             } catch (err) {
               bridge.showAlert?.(err.message);
             }
           });
-          actions.appendChild(woBtn);
+          actions.appendChild(flagBtn);
+        }
+
+        if (match.status === 'disputed') {
+          if (match.completedAt) {
+            const rejBtn = makeEl('button', 'btn btn-forest btn-compact', 'Tolak Laporan');
+            rejBtn.type = 'button';
+            rejBtn.addEventListener('click', async () => {
+              try {
+                await apiRequest(
+                  `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/admin-resolve`,
+                  { method: 'POST', hostToken, body: { action: 'reject_report', note: 'Hasil sah sesuai log' } }
+                );
+                await loadDetail(t.code, { silent: true });
+              } catch (err) {
+                bridge.showAlert?.(err.message);
+              }
+            });
+            actions.appendChild(rejBtn);
+          }
+          if (match.roomCode) {
+            const resBtn = makeEl('button', 'btn btn-forest btn-compact', 'Lanjutkan Laga');
+            resBtn.type = 'button';
+            resBtn.addEventListener('click', async () => {
+              try {
+                await apiRequest(
+                  `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/admin-resolve`,
+                  { method: 'POST', hostToken, body: { action: 'resume_match' } }
+                );
+                await loadDetail(t.code, { silent: true });
+              } catch (err) {
+                bridge.showAlert?.(err.message);
+              }
+            });
+            actions.appendChild(resBtn);
+          }
+          const isFinal = !match.nextMatchId;
+          const remBtn = makeEl(
+            'button',
+            'btn btn-brass btn-compact',
+            isFinal && match.reasonType === 'TANPA_PEMENANG' ? 'Jadwal Ulang Final (1x)' : 'Tanding Ulang'
+          );
+          remBtn.type = 'button';
+          remBtn.addEventListener('click', async () => {
+            const act = isFinal && match.reasonType === 'TANPA_PEMENANG' ? 'reschedule_final' : 'rematch';
+            try {
+              await apiRequest(
+                `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/admin-resolve`,
+                { method: 'POST', hostToken, body: { action: act } }
+              );
+              await loadDetail(t.code, { silent: true });
+            } catch (err) {
+              bridge.showAlert?.(err.message);
+            }
+          });
+          actions.appendChild(remBtn);
+
+          if (isFinal) {
+            const noChampBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Tutup Tanpa Juara');
+            noChampBtn.type = 'button';
+            noChampBtn.addEventListener('click', async () => {
+              if (!window.confirm('Tutup turnamen tanpa juara? Hadiah tidak akan dibayarkan.')) return;
+              try {
+                await apiRequest(
+                  `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/admin-resolve`,
+                  { method: 'POST', hostToken, body: { action: 'close_no_champion', note: 'Final tanpa juara' } }
+                );
+                await loadDetail(t.code, { silent: true });
+              } catch (err) {
+                bridge.showAlert?.(err.message);
+              }
+            });
+            actions.appendChild(noChampBtn);
+          }
+        }
+
+        if (t.format === 'bracket' && ['ready', 'checkin', 'playing', 'disputed'].includes(match.status)) {
+          for (const pid of validIds) {
+            const pName = byId.get(pid)?.displayName || byId.get(pid)?.name || 'Pemain';
+            const setBtn = makeEl('button', 'btn btn-linen-outline btn-compact', `Menangkan: ${pName}`);
+            setBtn.type = 'button';
+            setBtn.addEventListener('click', async () => {
+              const reasonType = match.status === 'disputed' ? 'KEPUTUSAN_ADMIN' : 'SELESAI_NORMAL';
+              try {
+                await apiRequest(
+                  `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/result`,
+                  { method: 'POST', hostToken, body: { winnerId: pid, reasonType } }
+                );
+                await loadDetail(t.code, { silent: true });
+              } catch (err) {
+                if (err.code === 'CASCADE_CONFIRMATION_REQUIRED' && window.confirm(err.message)) {
+                  await apiRequest(
+                    `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/result`,
+                    { method: 'POST', hostToken, body: { winnerId: pid, reasonType, confirmCascade: true } }
+                  );
+                  await loadDetail(t.code, { silent: true });
+                } else {
+                  bridge.showAlert?.(err.message);
+                }
+              }
+            });
+            actions.appendChild(setBtn);
+          }
         }
       }
 
-      card.appendChild(actions);
+      if (actions.children.length > 0) {
+        card.appendChild(actions);
+      }
 
-      if (t.format === 'points' && (isInMatch || state.isHost)) {
+      if (t.format === 'points' && state.isHost && ['ready', 'checkin', 'playing', 'disputed'].includes(match.status)) {
         const form = makeEl('form', 'trn-placements-form');
         const selects = [];
         for (let rank = 1; rank <= validIds.length; rank += 1) {
@@ -1445,7 +1991,7 @@ export function initTournamentModule(bridge) {
           validIds.forEach((pid, idx) => {
             const opt = document.createElement('option');
             opt.value = pid;
-            opt.textContent = byId.get(pid)?.name || 'Peserta';
+            opt.textContent = byId.get(pid)?.displayName || byId.get(pid)?.name || 'Peserta';
             if (idx === rank - 1) opt.selected = true;
             sel.appendChild(opt);
           });
@@ -1456,37 +2002,9 @@ export function initTournamentModule(bridge) {
         }
 
         const btnRow = makeEl('div', 'trn-match-actions');
-        if (isInMatch && match.status === 'ready') {
-          const repBtn = makeEl('button', 'btn btn-linen-outline btn-compact', 'Lapor Urutan');
-          repBtn.type = 'button';
-          repBtn.addEventListener('click', async () => {
-            const placements = selects.map((s) => s.value);
-            if (new Set(placements).size !== validIds.length) {
-              bridge.showAlert?.('Setiap posisi juara harus diisi pemain yang berbeda.');
-              return;
-            }
-            const saved = getSavedEntry(t.code);
-            try {
-              await apiRequest(
-                `/api/tournaments/${encodeURIComponent(t.code)}/matches/${encodeURIComponent(match.id)}/report`,
-                {
-                  method: 'POST',
-                  playerToken: saved?.playerToken || '',
-                  body: { placements }
-                }
-              );
-              await loadDetail(t.code, { silent: true });
-            } catch (err) {
-              bridge.showAlert?.(err.message);
-            }
-          });
-          btnRow.appendChild(repBtn);
-        }
-        if (state.isHost) {
-          const saveBtn = makeEl('button', 'btn btn-forest btn-compact', 'Sahkan Urutan');
-          saveBtn.type = 'submit';
-          btnRow.appendChild(saveBtn);
-        }
+        const saveBtn = makeEl('button', 'btn btn-forest btn-compact', 'Sahkan Urutan');
+        saveBtn.type = 'submit';
+        btnRow.appendChild(saveBtn);
         form.appendChild(btnRow);
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -1502,7 +2020,7 @@ export function initTournamentModule(bridge) {
               {
                 method: 'POST',
                 hostToken: saved?.hostToken || '',
-                body: { placements, reasonType: match.status === 'disputed' ? 'dispute_decision' : 'normal' }
+                body: { placements, reasonType: match.status === 'disputed' ? 'KEPUTUSAN_ADMIN' : 'SELESAI_NORMAL' }
               }
             );
             await loadDetail(t.code, { silent: true });
@@ -1518,6 +2036,8 @@ export function initTournamentModule(bridge) {
   }
 
   function getRoundTitle(t, round) {
+    const sample = (t.matches || []).find((m) => m.round === round);
+    if (sample?.roundName) return sample.roundName;
     if (t.format === 'points') return `Ronde ${round}`;
     const remaining = t.totalRounds - round;
     if (remaining === 0) return 'Final';
@@ -1527,17 +2047,20 @@ export function initTournamentModule(bridge) {
   }
 
   function renderStage(t, byId, { animate = false } = {}) {
-    const isReg = t.status === 'registration';
+    const hideStage =
+      t.status === 'registration' ||
+      t.status === 'registration_closed' ||
+      (!state.isHost && t.status === 'bracket_draft');
     const isPoints = t.format === 'points';
-    if (els.standingsWrap) els.standingsWrap.hidden = !isPoints || isReg;
-    if (els.bracketGrid) els.bracketGrid.hidden = isPoints || isReg;
-    if (els.pointsRounds) els.pointsRounds.hidden = !isPoints || isReg;
+    if (els.standingsWrap) els.standingsWrap.hidden = !isPoints || hideStage;
+    if (els.bracketGrid) els.bracketGrid.hidden = isPoints || hideStage;
+    if (els.pointsRounds) els.pointsRounds.hidden = !isPoints || hideStage;
 
     if (els.drawProofPill) {
-      if (t.drawSeedReveal && (t.status === 'finished' || t.status === 'payout_pending' || t.status === 'dispute_window')) {
+      if (t.drawSeedReveal && !hideStage) {
         els.drawProofPill.hidden = false;
         els.drawProofPill.textContent = `Seed Terbuka: ${t.drawSeedReveal.slice(0, 16)}...`;
-      } else if (t.drawCommitHash) {
+      } else if (t.drawCommitHash && !hideStage) {
         els.drawProofPill.hidden = false;
         els.drawProofPill.textContent = `Hash Komitmen Undian: ${t.drawCommitHash.slice(0, 16)}...`;
       } else {
@@ -1549,16 +2072,18 @@ export function initTournamentModule(bridge) {
       els.stageTitle.textContent = isPoints ? 'Jadwal Meja & Skor' : 'Bagan Pertandingan';
     }
     if (els.stageHint) {
-      els.stageHint.textContent = isReg
-        ? 'Bagan akan muncul otomatis setelah panitia mengundi peserta.'
-        : t.status === 'finished'
-        ? 'Turnamen selesai'
-        : isPoints
-        ? 'Juara 1 (+3), Juara 2 (+2), Juara 3 (+1)'
-        : 'Check-in, klik Buka Meja Tanding, lalu lapor/sahkan pemenang';
+      els.stageHint.textContent = hideStage
+        ? 'Bagan akan muncul otomatis setelah panitia mengundi & mengumumkan bagan.'
+        : t.status === 'bracket_draft'
+          ? 'Draf Privat Panitia — Periksa atau tukar seed sebelum diumumkan'
+          : isFinishedLikeStatus(t.status)
+            ? 'Turnamen selesai'
+            : isPoints
+              ? 'Juara 1 (+3), Juara 2 (+2), Juara 3 (+1)'
+              : t.bracketSummary?.summaryText || 'Check-in lalu klik Masuk Meja saat laga dimulai';
     }
 
-    if (isReg) return;
+    if (hideStage) return;
 
     if (isPoints && els.standingsBody) {
       els.standingsBody.replaceChildren();
@@ -1581,17 +2106,45 @@ export function initTournamentModule(bridge) {
       roundsMap.get(m.round).push(m);
     }
 
+    const isMobile = window.matchMedia?.('(max-width: 760px)').matches;
+
     if (!isPoints && els.bracketGrid) {
       els.bracketGrid.replaceChildren();
+
+      const autoList = t.bracketSummary?.autoAdvance || [];
+      if (autoList.length > 0) {
+        const autoBanner = makeEl('div', 'trn-auto-advance-banner');
+        const names = autoList.map((a) => `#${a.seed} ${a.displayName}`).join(', ');
+        autoBanner.textContent = `Lolos Otomatis ke ${autoList[0].targetRoundName}: ${names}`;
+        els.bracketGrid.appendChild(autoBanner);
+      }
+
       let matchIdx = 0;
-      for (const [round, matches] of Array.from(roundsMap.entries()).sort((a, b) => a[0] - b[0])) {
-        const col = makeEl('div', 'trn-round-col');
-        col.appendChild(makeEl('h4', 'trn-round-title', getRoundTitle(t, round)));
-        for (const m of matches) {
-          col.appendChild(renderMatchCard(t, m, byId, { animate, staggerIndex: matchIdx }));
-          matchIdx += 1;
+      const sortedRounds = Array.from(roundsMap.entries()).sort((a, b) => a[0] - b[0]);
+      for (const [round, matches] of sortedRounds) {
+        const hasActiveMatch = matches.some((m) => ['checkin', 'playing', 'disputed'].includes(m.status));
+        if (isMobile) {
+          const det = document.createElement('details');
+          det.className = 'trn-round-accordion';
+          det.open = hasActiveMatch || sortedRounds.length <= 2 || round === sortedRounds[0][0];
+          const sum = makeEl('summary', 'trn-round-title', `${getRoundTitle(t, round)} (${matches.length} Match)`);
+          det.appendChild(sum);
+          const col = makeEl('div', 'trn-round-col');
+          for (const m of matches) {
+            col.appendChild(renderMatchCard(t, m, byId, { animate, staggerIndex: matchIdx }));
+            matchIdx += 1;
+          }
+          det.appendChild(col);
+          els.bracketGrid.appendChild(det);
+        } else {
+          const col = makeEl('div', 'trn-round-col');
+          col.appendChild(makeEl('h4', 'trn-round-title', getRoundTitle(t, round)));
+          for (const m of matches) {
+            col.appendChild(renderMatchCard(t, m, byId, { animate, staggerIndex: matchIdx }));
+            matchIdx += 1;
+          }
+          els.bracketGrid.appendChild(col);
         }
-        els.bracketGrid.appendChild(col);
       }
     } else if (isPoints && els.pointsRounds) {
       els.pointsRounds.replaceChildren();
@@ -1661,67 +2214,97 @@ export function initTournamentModule(bridge) {
 
   function renderPodiumAndPayout(t, byId) {
     const hasChamp = Boolean(t.championId);
+    const finishedLike = isFinishedLikeStatus(t.status);
     if (els.podiumCard && els.podiumGrid) {
-      if (!hasChamp && t.status !== 'finished') {
+      if (!hasChamp && !t.noChampion && !finishedLike) {
         els.podiumCard.hidden = true;
       } else {
         els.podiumCard.hidden = false;
         els.podiumGrid.replaceChildren();
-        const slots = [
-          { rank: 'Juara 1', id: t.championId, first: true },
-          { rank: 'Juara 2', id: t.runnerUpId, first: false },
-          { rank: 'Juara 3', id: t.thirdPlaceId, first: false }
-        ].filter((s) => Boolean(s.id));
-
-        for (const slot of slots) {
-          const p = byId.get(slot.id);
-          if (!p) continue;
-          const box = makeEl('div', `trn-podium-slot ${slot.first ? 'is-first' : ''}`);
-          box.append(
-            makeEl('span', 'trn-podium-rank', slot.rank),
-            makeEl('strong', 'trn-podium-name', p.name)
+        if (t.noChampion) {
+          els.podiumGrid.appendChild(
+            makeEl('div', 'trn-empty', 'Turnamen selesai tanpa juara — tidak ada hadiah yang dicairkan.')
           );
-          if (t.format === 'points') {
-            box.append(makeEl('small', '', `${p.points} Poin (${p.wins} Menang)`));
+        } else {
+          const slots = [
+            { rank: 'Juara 1', id: t.championId, first: true },
+            { rank: 'Juara 2', id: t.runnerUpId, first: false },
+            { rank: 'Juara 3', id: t.thirdPlaceId, first: false }
+          ].filter((s) => Boolean(s.id));
+
+          for (const slot of slots) {
+            const p = byId.get(slot.id);
+            if (!p) continue;
+            const box = makeEl('div', `trn-podium-slot ${slot.first ? 'is-first' : ''}`);
+            box.append(
+              makeEl('span', 'trn-podium-rank', slot.rank),
+              makeEl('strong', 'trn-podium-name', p.displayName || p.name)
+            );
+            if (t.format === 'points') {
+              box.append(makeEl('small', '', `${p.points} Poin (${p.wins} Menang)`));
+            }
+            els.podiumGrid.appendChild(box);
           }
-          els.podiumGrid.appendChild(box);
         }
 
         if (els.payoutBox) {
           const payout = t.payout || { status: 'unpaid' };
           els.payoutBox.hidden = false;
-          const statusLabel = PAYOUT_STATUS_LABELS[payout.status] || payout.status;
-          const parts = [`Status Hadiah: ${statusLabel}`];
-          if (payout.providerName && payout.accountMasked) {
-            parts.push(`${payout.providerName} (${payout.accountMasked})`);
+          if (t.noChampion) {
+            els.payoutBox.textContent = 'Hadiah tidak dibayarkan karena turnamen berakhir tanpa juara.';
+          } else {
+            const statusLabel = PAYOUT_STATUS_LABELS[payout.status] || payout.status;
+            const parts = [`Status Hadiah: ${statusLabel}`];
+            if (t.status === 'dispute_window' && t.disputeWindowEndsAt) {
+              parts.push(`Masa sanggahan berakhir: ${formatDateTime(t.disputeWindowEndsAt)}`);
+            }
+            if (payout.transferredToRunnerUp) parts.push('Dialihkan ke Juara 2');
+            if (payout.isGuardianAccount) parts.push('Rekening Wali (<18)');
+            if (payout.providerName && payout.accountMasked) {
+              parts.push(`${payout.providerName} (${payout.accountMasked})`);
+            }
+            if (payout.correctionReason) {
+              parts.push(`Catatan Koreksi: ${payout.correctionReason}`);
+            }
+            if (payout.proofNote) {
+              parts.push(`Catatan: ${payout.proofNote}`);
+            }
+            els.payoutBox.textContent = parts.join(' | ');
           }
-          if (payout.proofNote) {
-            parts.push(`Catatan: ${payout.proofNote}`);
-          }
-          els.payoutBox.textContent = parts.join(' | ');
+        }
+
+        const claimantId = t.payout?.activeClaimantId || t.championId;
+        const isActiveClaimant = Boolean(state.viewerParticipantId && claimantId === state.viewerParticipantId);
+        if (els.winnerPayoutActions) {
+          const pStatus = t.payout?.status || 'unpaid';
+          els.winnerPayoutActions.hidden = !(
+            isActiveClaimant &&
+            !t.noChampion &&
+            (pStatus === 'claim_sent' || pStatus === 'correction_requested')
+          );
         }
       }
     }
 
     if (els.claimCard) {
       const pStatus = t.payout?.status || 'unpaid';
-      const canShowClaim = Boolean(state.activeClaimToken) && hasChamp && (pStatus === 'claim_sent' || pStatus === 'unpaid');
+      const canShowClaim =
+        Boolean(state.activeClaimToken) &&
+        hasChamp &&
+        !t.noChampion &&
+        (pStatus === 'claim_sent' || pStatus === 'unpaid' || pStatus === 'correction_requested');
       els.claimCard.hidden = !canShowClaim;
     }
 
     if (els.adminPayoutBox) {
-      els.adminPayoutBox.hidden = !(state.isHost && hasChamp);
-      if (state.isHost && hasChamp) {
+      els.adminPayoutBox.hidden = !(state.isHost && hasChamp && !t.noChampion);
+      if (state.isHost && hasChamp && !t.noChampion) {
         const pStatus = t.payout?.status || 'unpaid';
-        if (els.sendClaimBtn) {
-          els.sendClaimBtn.disabled = pStatus === 'paid';
-        }
-        if (els.viewPayoutBtn) {
-          els.viewPayoutBtn.disabled = pStatus === 'unpaid' || pStatus === 'claim_sent';
-        }
-        if (els.markPaidForm) {
-          els.markPaidForm.hidden = pStatus !== 'submitted';
-        }
+        if (els.sendClaimBtn) els.sendClaimBtn.disabled = pStatus === 'paid' || pStatus === 'forfeited';
+        if (els.viewPayoutBtn) els.viewPayoutBtn.disabled = pStatus === 'unpaid' || pStatus === 'claim_sent';
+        if (els.forfeitRunnerupBtn) els.forfeitRunnerupBtn.disabled = pStatus === 'paid' || pStatus === 'forfeited';
+        if (els.requestCorrectionForm) els.requestCorrectionForm.hidden = pStatus !== 'submitted';
+        if (els.markPaidForm) els.markPaidForm.hidden = pStatus !== 'submitted';
       }
     }
 
@@ -1756,9 +2339,9 @@ export function initTournamentModule(bridge) {
 
     if (els.detailStatus) {
       const statusClass =
-        t.status === 'active' || t.status === 'dispute_window' || t.status === 'payout_pending'
+        t.status === 'active' || t.status === 'paused' || t.status === 'bracket_published'
           ? 'is-active'
-          : t.status === 'finished'
+          : isFinishedLikeStatus(t.status)
           ? 'is-finished'
           : '';
       els.detailStatus.className = `trn-status-pill ${statusClass}`;
@@ -1857,6 +2440,11 @@ export function initTournamentModule(bridge) {
     enhanceCustomSelect(els.createTableSize);
     enhanceCustomSelect(els.createRounds);
     enhanceCustomSelect(els.createDisputeHours);
+    enhanceCustomSelect(els.createScheduleMode);
+    enhanceCustomSelect(els.createCheckinDelay);
+    enhanceCustomSelect(els.createCheckinTol);
+    enhanceCustomSelect(els.createChessFormat);
+    enhanceCustomSelect(els.createChessTime);
     enhanceCustomSelect(els.createVisibility);
     enhanceCustomSelect(els.claimMethod);
 
@@ -1923,6 +2511,11 @@ export function initTournamentModule(bridge) {
             prize: els.createPrize?.value || 'Rp 10.000',
             prizeSource: els.createPrizeSource?.value || 'Dana Komunitas Meja Main',
             scheduleText: els.createSchedule?.value || '',
+            scheduleMode: els.createScheduleMode?.value || 'auto_advance',
+            checkinDelaySecs: Number(els.createCheckinDelay?.value || 0),
+            checkinToleranceSecs: Number(els.createCheckinTol?.value || 600),
+            chessFormat: els.createChessFormat?.value || 'bo3_semi_final',
+            chessTimeControl: els.createChessTime?.value || '10+5',
             disputeWindowHours: Number(els.createDisputeHours?.value ?? 24),
             prizeReady: Boolean(els.createPrizeReady?.checked),
             visibility: els.createVisibility?.value || 'public',
@@ -2037,6 +2630,7 @@ export function initTournamentModule(bridge) {
               displayName: cleanDisplay,
               email: els.regEmail?.value?.trim() || '',
               whatsapp: cleanWa,
+              joinWaitlist: Boolean(state.tournament?.isFull),
               ageConfirmed: Boolean(els.regAge?.checked),
               rulesAccepted: Boolean(els.regRules?.checked)
             }
@@ -2093,7 +2687,9 @@ export function initTournamentModule(bridge) {
         });
         clearOtpState();
         bridge.showAlert?.(
-          `Pendaftaran berhasil! Kode Pesertamu: ${data.participantCode || '-'}. Cek email untuk Magic Link.`,
+          data.waitlisted
+            ? `Kamu masuk Daftar Tunggu urutan #${data.waitlistPosition || 1}. Cek email untuk konfirmasi.`
+            : `Pendaftaran berhasil! Kode Pesertamu: ${data.participantCode || '-'}. Cek email untuk Magic Link.`,
           'info',
           6000
         );
@@ -2142,11 +2738,12 @@ export function initTournamentModule(bridge) {
       setButtonLoading(els.authCodeBtn, true, 'Masuk...');
       try {
         const pCode = String(els.authParticipantCode?.value || '').trim().toUpperCase();
+        const email = String(els.authEmail?.value || '').trim();
         const data = await apiRequest(
           `/api/tournaments/${encodeURIComponent(state.currentCode)}/auth/code`,
           {
             method: 'POST',
-            body: { participantCode: pCode }
+            body: { participantCode: pCode, email }
           }
         );
         saveEntry(state.currentCode, {
@@ -2158,12 +2755,39 @@ export function initTournamentModule(bridge) {
           gameId: data.tournament?.gameId
         });
         if (els.authParticipantCode) els.authParticipantCode.value = '';
+        if (els.authEmail) els.authEmail.value = '';
         bridge.showAlert?.(`Selamat datang kembali, ${data.displayName || 'Peserta'}!`, 'info', 3500);
         await loadDetail(state.currentCode, { silent: true });
       } catch (err) {
         bridge.showAlert?.(err.message);
       } finally {
         setButtonLoading(els.authCodeBtn, false);
+      }
+    });
+
+    els.toggleResendAccessBtn?.addEventListener('click', () => {
+      if (!els.resendAccessForm) return;
+      els.resendAccessForm.hidden = !els.resendAccessForm.hidden;
+    });
+
+    els.resendAccessForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.currentCode || !els.resendAccessBtn) return;
+      setButtonLoading(els.resendAccessBtn, true, 'Mengirim...');
+      try {
+        const data = await apiRequest(
+          `/api/tournaments/${encodeURIComponent(state.currentCode)}/auth/resend-access`,
+          {
+            method: 'POST',
+            body: { email: els.resendAccessEmail?.value?.trim() || '' }
+          }
+        );
+        bridge.showAlert?.(data.message || 'Akses masuk baru telah dikirim ke email.', 'info', 5000);
+        if (els.resendAccessForm) els.resendAccessForm.hidden = true;
+      } catch (err) {
+        bridge.showAlert?.(err.message);
+      } finally {
+        setButtonLoading(els.resendAccessBtn, false);
       }
     });
 
@@ -2202,6 +2826,11 @@ export function initTournamentModule(bridge) {
 
     els.leaveBtn?.addEventListener('click', async () => {
       if (!state.currentCode) return;
+      const isReg = state.tournament?.status === 'registration';
+      const warnMsg = isReg
+        ? 'Batalkan pendaftaran? Slot Anda akan dilepas untuk peserta lain.'
+        : 'Mundur dari turnamen sekarang? Anda akan dianggap kalah WO pada pertandingan aktif/berikutnya.';
+      if (!window.confirm(warnMsg)) return;
       const saved = getSavedEntry(state.currentCode);
       try {
         await apiRequest(
@@ -2213,49 +2842,38 @@ export function initTournamentModule(bridge) {
           }
         );
         saveEntry(state.currentCode, { participantId: null, playerToken: null, participantCode: null });
+        bridge.showAlert?.('Pengunduran diri Anda telah dicatat.', 'info', 3500);
         await loadDetail(state.currentCode, { silent: true });
       } catch (err) {
         bridge.showAlert?.(err.message);
       }
     });
 
-    els.startBtn?.addEventListener('click', async () => {
-      if (!state.currentCode) return;
-      const saved = getSavedEntry(state.currentCode);
-      try {
-        await apiRequest(
-          `/api/tournaments/${encodeURIComponent(state.currentCode)}/start`,
-          {
-            method: 'POST',
-            hostToken: saved?.hostToken || '',
-            body: {}
-          }
-        );
-        bridge.showAlert?.('Turnamen dimulai! Bagan sudah diundi.', 'info', 4000);
-        setDetailTab('bagan');
-        await loadDetail(state.currentCode, { silent: true });
-      } catch (err) {
-        bridge.showAlert?.(err.message);
+    els.claimGuardianCheck?.addEventListener('change', () => {
+      if (els.claimGuardianWrap) {
+        els.claimGuardianWrap.hidden = !els.claimGuardianCheck.checked;
       }
     });
 
-    els.deleteBtn?.addEventListener('click', async () => {
-      if (!state.currentCode) return;
+    els.resendClaimBtn?.addEventListener('click', async () => {
+      if (!state.currentCode || !els.resendClaimBtn) return;
       const saved = getSavedEntry(state.currentCode);
+      els.resendClaimBtn.disabled = true;
       try {
-        await apiRequest(
-          `/api/tournaments/${encodeURIComponent(state.currentCode)}/delete`,
-          {
-            method: 'POST',
-            hostToken: saved?.hostToken || '',
-            body: {}
-          }
+        const data = await apiRequest(
+          `/api/tournaments/${encodeURIComponent(state.currentCode)}/payout/resend-claim`,
+          { method: 'POST', playerToken: saved?.playerToken || '', body: {} }
         );
-        removeSavedEntry(state.currentCode);
-        bridge.showAlert?.('Turnamen dihapus.', 'info', 3000);
-        showHomeMode();
+        if (data.claimToken) {
+          state.activeClaimToken = data.claimToken;
+          renderPodiumAndPayout(data.tournament, getParticipantMap(data.tournament));
+        } else {
+          bridge.showAlert?.('Link klaim baru (72 jam) telah dikirim ke email Anda.', 'info', 4500);
+        }
       } catch (err) {
         bridge.showAlert?.(err.message);
+      } finally {
+        els.resendClaimBtn.disabled = false;
       }
     });
 
@@ -2293,7 +2911,11 @@ export function initTournamentModule(bridge) {
               methodType: els.claimMethod?.value || 'ewallet',
               providerName: cleanProvider,
               accountNumber: cleanAccount,
-              accountName: cleanHolder
+              accountName: cleanHolder,
+              isGuardianAccount: Boolean(els.claimGuardianCheck?.checked),
+              guardianName: els.claimGuardianName?.value || '',
+              guardianRelation: els.claimGuardianRel?.value || '',
+              guardianConsent: Boolean(els.claimGuardianConsent?.checked)
             }
           }
         );
@@ -2346,8 +2968,51 @@ export function initTournamentModule(bridge) {
         if (d) {
           els.adminPayoutDetail.hidden = false;
           const matchBadge = d.nameMatches === true ? 'Cocok' : d.nameMatches === false ? 'Beda Nama' : '-';
-          els.adminPayoutDetail.textContent = `${d.methodType || '-'} | ${d.providerName || '-'} | ${d.accountNumber || '-'} | a.n. ${d.accountName || '-'} (Terdaftar: ${d.registeredFullName || '-'}, Cek Nama: ${matchBadge})`;
+          const guardianInfo = d.isGuardianAccount ? ` | Wali (<18): ${d.guardianName} (${d.guardianRelation})` : '';
+          const dupWarn = d.duplicateAccountFlag ? ' | PERINGATAN: Nomor dipakai turnamen lain!' : '';
+          els.adminPayoutDetail.textContent = `${d.methodType || '-'} | ${d.providerName || '-'} | ${d.accountNumber || '-'} | a.n. ${d.accountName || '-'} (Terdaftar: ${d.registeredFullName || '-'}, Cek Nama: ${matchBadge})${guardianInfo}${dupWarn}`;
         }
+      } catch (err) {
+        bridge.showAlert?.(err.message);
+      }
+    });
+
+    els.requestCorrectionForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.currentCode || !els.requestCorrectionBtn) return;
+      const reason = String(els.correctionReasonInput?.value || '').trim();
+      if (reason.length < 4) {
+        bridge.showAlert?.('Tuliskan alasan koreksi minimal 4 karakter.');
+        return;
+      }
+      const saved = getSavedEntry(state.currentCode);
+      els.requestCorrectionBtn.disabled = true;
+      try {
+        await apiRequest(
+          `/api/tournaments/${encodeURIComponent(state.currentCode)}/payout/request-correction`,
+          { method: 'POST', hostToken: saved?.hostToken || '', body: { reason } }
+        );
+        if (els.correctionReasonInput) els.correctionReasonInput.value = '';
+        bridge.showAlert?.('Permintaan koreksi data dikirim ke pemenang (batas 3 hari).', 'info', 4000);
+        await loadDetail(state.currentCode, { silent: true });
+      } catch (err) {
+        bridge.showAlert?.(err.message);
+      } finally {
+        els.requestCorrectionBtn.disabled = false;
+      }
+    });
+
+    els.forfeitRunnerupBtn?.addEventListener('click', async () => {
+      if (!state.currentCode) return;
+      if (!window.confirm('Alihkan hak klaim ke Juara 2 (atau hanguskan jika sudah pernah dialihkan)?')) return;
+      const saved = getSavedEntry(state.currentCode);
+      try {
+        await apiRequest(
+          `/api/tournaments/${encodeURIComponent(state.currentCode)}/payout/forfeit-to-runnerup`,
+          { method: 'POST', hostToken: saved?.hostToken || '', body: {} }
+        );
+        bridge.showAlert?.('Status hak klaim hadiah diperbarui.', 'info', 4000);
+        await loadDetail(state.currentCode, { silent: true });
       } catch (err) {
         bridge.showAlert?.(err.message);
       }

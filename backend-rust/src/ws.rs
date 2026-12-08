@@ -276,9 +276,12 @@ async fn handle_socket(
 
     if let Some((room_code, player_id)) = active_session.take() {
         if let Some(sender) = registry.get_sender(&room_code) {
-            let _ = sender
-                .send(RoomCommand::Disconnect { player_id, conn_id })
-                .await;
+            let cmd = if player_id == "__spectator__" {
+                RoomCommand::SpectatorDisconnect { conn_id }
+            } else {
+                RoomCommand::Disconnect { player_id, conn_id }
+            };
+            let _ = sender.send(cmd).await;
         }
     }
 
@@ -572,6 +575,123 @@ async fn process_client_message(
                 send_err(out_tx, err_code, &msg, status);
             }
         }
+        ClientMessage::JoinTournamentRoom {
+            code,
+            ticket,
+            take_over,
+        } => {
+            if !registry.allow_rate_limit(&format!("lookup:{client_ip}"), 40, 60) {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu banyak percobaan masuk room. Tunggu sebentar ya.",
+                    429,
+                );
+                return;
+            }
+            let normalized = RoomRegistry::normalize_code(&code);
+            let record = match registry
+                .tournaments
+                .consume_match_ticket(&ticket, &normalized)
+            {
+                Ok(rec) => rec,
+                Err((err_code, msg, status)) => {
+                    send_err(out_tx, err_code, &msg, status);
+                    return;
+                }
+            };
+            let Some(sender) = registry.get_sender(&normalized) else {
+                send_err(out_tx, "ROOM_NOT_FOUND", "Room meja pertandingan belum tersedia.", 404);
+                return;
+            };
+            let (tx, rx) = oneshot::channel();
+            if sender
+                .send(RoomCommand::JoinTournament {
+                    conn_id,
+                    outbound: out_tx.clone(),
+                    participant_id: record.participant_id,
+                    display_name: record.display_name,
+                    take_over,
+                    reply: tx,
+                })
+                .await
+                .is_err()
+            {
+                send_err(out_tx, "ROOM_NOT_FOUND", "Room meja pertandingan sudah ditutup.", 404);
+                return;
+            }
+            match rx.await {
+                Ok(Ok((pid, ptoken, pidx, snapshot))) => {
+                    if active_session
+                        .as_ref()
+                        .is_some_and(|(old_code, old_pid)| old_code != &normalized || old_pid != &pid)
+                    {
+                        detach_previous_session(registry, active_session, conn_id).await;
+                    }
+                    let resolved_game = snapshot
+                        .get("gameId")
+                        .and_then(|v| serde_json::from_value(v.clone()).ok())
+                        .unwrap_or(crate::protocol::GameId::Catur);
+
+                    *active_session = Some((normalized.clone(), pid.clone()));
+                    let _ = out_tx.try_send(ServerMessage::RoomJoined {
+                        code: normalized,
+                        game_id: resolved_game,
+                        player_id: pid,
+                        player_token: ptoken,
+                        player_index: pidx,
+                        room: snapshot,
+                    });
+                }
+                Ok(Err((err_code, message, status))) => send_err(out_tx, err_code, &message, status),
+                Err(_) => send_err(out_tx, "ROOM_UNAVAILABLE", "Room sedang tidak tersedia.", 503),
+            }
+        }
+        ClientMessage::SpectateTournamentRoom { code } => {
+            if !registry.allow_rate_limit(&format!("lookup:{client_ip}"), 40, 60) {
+                send_err(
+                    out_tx,
+                    "RATE_LIMITED",
+                    "Terlalu banyak percobaan menonton room. Tunggu sebentar ya.",
+                    429,
+                );
+                return;
+            }
+            let normalized = RoomRegistry::normalize_code(&code);
+            let Some(sender) = registry.get_sender(&normalized) else {
+                send_err(out_tx, "ROOM_NOT_FOUND", "Room meja pertandingan tidak ditemukan.", 404);
+                return;
+            };
+            let (tx, rx) = oneshot::channel();
+            if sender
+                .send(RoomCommand::Spectate {
+                    conn_id,
+                    outbound: out_tx.clone(),
+                    reply: tx,
+                })
+                .await
+                .is_err()
+            {
+                send_err(out_tx, "ROOM_NOT_FOUND", "Room meja pertandingan sudah ditutup.", 404);
+                return;
+            }
+            match rx.await {
+                Ok(Ok((resolved_game, snapshot))) => {
+                    detach_previous_session(registry, active_session, conn_id).await;
+                    *active_session = Some((normalized.clone(), "__spectator__".to_string()));
+                    let _ = out_tx.try_send(ServerMessage::RoomJoined {
+                        code: normalized,
+                        game_id: resolved_game,
+                        player_id: "__spectator__".to_string(),
+                        player_token: String::new(),
+                        player_index: 99,
+                        room: snapshot,
+                    });
+                }
+                Ok(Err((err_code, message, status))) => send_err(out_tx, err_code, &message, status),
+                Err(_) => send_err(out_tx, "ROOM_UNAVAILABLE", "Room sedang tidak tersedia.", 503),
+            }
+        }
         other => {
             let Some((room_code, player_id)) = active_session.clone() else {
                 send_err(
@@ -583,6 +703,19 @@ async fn process_client_message(
                 return;
             };
             let is_leave = matches!(other, ClientMessage::LeaveRoom);
+            if player_id == "__spectator__" {
+                if is_leave {
+                    detach_previous_session(registry, active_session, conn_id).await;
+                } else {
+                    send_err(
+                        out_tx,
+                        "SPECTATOR_READ_ONLY",
+                        "Mode penonton hanya dapat melihat pertandingan.",
+                        403,
+                    );
+                }
+                return;
+            }
             let Some(sender) = registry.get_sender(&room_code) else {
                 *active_session = None;
                 send_err(out_tx, "ROOM_NOT_FOUND", "Room sudah ditutup.", 404);
@@ -619,12 +752,15 @@ async fn detach_previous_session(
 ) {
     if let Some((old_code, old_pid)) = active_session.take() {
         if let Some(old_sender) = registry.get_sender(&old_code) {
-            let _ = old_sender
-                .send(RoomCommand::Disconnect {
+            let cmd = if old_pid == "__spectator__" {
+                RoomCommand::SpectatorDisconnect { conn_id }
+            } else {
+                RoomCommand::Disconnect {
                     player_id: old_pid,
                     conn_id,
-                })
-                .await;
+                }
+            };
+            let _ = old_sender.send(cmd).await;
         }
     }
 }

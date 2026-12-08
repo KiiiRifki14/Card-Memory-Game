@@ -1,4 +1,5 @@
 import { detectBackendTransport, getSharedSocket } from '../../js/core/wsClient.js';
+import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=52';
 
 const UNO_SESSION_STORAGE_KEY = 'uno-klasik-online-session';
 export const UNO_Klasik_GAME_ID = 'uno-klasik';
@@ -35,11 +36,24 @@ export class UnoOnlineClient {
       this.playerId = payload.playerId;
       this.playerToken = payload.playerToken || this.playerToken;
       this.playerIndex = payload.playerIndex;
-      this.saveSession();
-      this._syncReconnectSession();
+      this.isTournamentRoom = Boolean(payload.room?.isTournamentRoom);
+      this.isSpectator = Boolean(payload.room?.isSpectator || payload.playerId === '__spectator__');
+      if (!this.isSpectator) {
+        this.saveSession();
+        this._syncReconnectSession();
+      }
       if (payload.room) {
         this._applyRoom(payload.room);
       }
+    };
+    this._onWsTakenOver = (payload) => {
+      if (!this.code) return;
+      this.disconnect();
+      this.clearSession();
+      this.onKicked?.(payload || { message: 'Sesi pertandingan diambil alih dari tab/perangkat lain.' });
+    };
+    this._onWsTournamentFinalized = () => {
+      syncTournamentRoomHud({ isTournamentRoom: true, isSealed: true });
     };
     this._onWsEmote = (payload) => {
       if (this.code) this.onEmote?.(payload);
@@ -83,6 +97,8 @@ export class UnoOnlineClient {
     this.ws.on('ChatMessage', this._onWsChat);
     this.ws.on('VoiceSignal', this._onWsVoice);
     this.ws.on('Kicked', this._onWsKicked);
+    this.ws.on('SessionTakenOver', this._onWsTakenOver);
+    this.ws.on('TournamentMatchFinalized', this._onWsTournamentFinalized);
     this.ws.on('connection', this._onWsConn);
     this.ws.on('Error', this._onWsError);
   }
@@ -96,6 +112,8 @@ export class UnoOnlineClient {
     this.ws.off('ChatMessage', this._onWsChat);
     this.ws.off('VoiceSignal', this._onWsVoice);
     this.ws.off('Kicked', this._onWsKicked);
+    this.ws.off('SessionTakenOver', this._onWsTakenOver);
+    this.ws.off('TournamentMatchFinalized', this._onWsTournamentFinalized);
     this.ws.off('connection', this._onWsConn);
     this.ws.off('Error', this._onWsError);
   }
@@ -209,7 +227,39 @@ export class UnoOnlineClient {
     if (typeof room.viewerIndex === 'number' && room.viewerIndex >= 0) {
       this.playerIndex = room.viewerIndex;
     }
+    syncTournamentRoomHud(room, () => this.forfeitTournamentMatch());
     this.onRoomState?.(room, this.playerIndex);
+  }
+
+  async joinTournamentRoom({ code, ticket, takeOver = false }) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    this._bindWsListeners();
+    this.manualDisconnect = false;
+    const { payload } = await this.ws.request(
+      'JoinTournamentRoom',
+      { code: cleanCode, ticket, takeOver },
+      'RoomJoined'
+    );
+    this.onConnectionChange?.('connected');
+    return payload.room;
+  }
+
+  async spectateTournamentRoom({ code }) {
+    const cleanCode = String(code || '').trim().toUpperCase();
+    this._bindWsListeners();
+    this.manualDisconnect = false;
+    const { payload } = await this.ws.request(
+      'SpectateTournamentRoom',
+      { code: cleanCode },
+      'RoomJoined'
+    );
+    this.onConnectionChange?.('connected');
+    return payload.room;
+  }
+
+  forfeitTournamentMatch() {
+    if (!this.ws || !this.ws.isOpen() || !this.code) return;
+    this.ws.emit('TournamentForfeitMatch');
   }
 
   async createRoom({
@@ -1021,5 +1071,8 @@ export class UnoOnlineClient {
     this.playerToken = null;
     this.playerIndex = null;
     this.lastStateVersion = null;
+    this.isTournamentRoom = false;
+    this.isSpectator = false;
+    syncTournamentRoomHud(null);
   }
 }
