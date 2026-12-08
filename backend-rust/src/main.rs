@@ -121,6 +121,7 @@ pub fn build_router(
     let static_service = ServeDir::new(public_dir).append_index_html_on_directories(true);
 
     let base_router = Router::new()
+        .route("/", get(root_index_handler))
         .route("/api/health", get(health_handler))
         .route(
             "/api/feedback",
@@ -304,6 +305,102 @@ pub fn build_router(
     cors_router
         .layer(TraceLayer::new_for_http())
         .with_state(registry)
+}
+
+#[derive(Deserialize)]
+struct RootIndexQuery {
+    tournament: Option<String>,
+}
+
+fn escape_html_attr(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+async fn root_index_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    Query(query): Query<RootIndexQuery>,
+) -> Response {
+    let index_path = registry.config.public_dir.join("index.html");
+    let Ok(mut html) = tokio::fs::read_to_string(&index_path).await else {
+        return (StatusCode::NOT_FOUND, "index.html not found").into_response();
+    };
+
+    if let Some(raw_code) = query.tournament.as_deref() {
+        let trimmed = raw_code.trim();
+        if !trimmed.is_empty() {
+            if let Ok(out) = registry.tournaments.get_tournament(trimmed, "", "", "") {
+                let t = &out.tournament;
+                let title_esc = escape_html_attr(&t.title);
+                let game_esc = escape_html_attr(&t.game_name);
+                let format_label = if t.format == "points" {
+                    format!("Grup Poin ({} Ronde)", t.total_rounds)
+                } else {
+                    "Bracket 1v1".to_string()
+                };
+                let format_esc = escape_html_attr(&format_label);
+                let prize_esc = escape_html_attr(&t.prize);
+                let sched_esc = escape_html_attr(&t.schedule_text);
+                let code_esc = escape_html_attr(&t.code);
+                let participant_count = t.participants.len();
+
+                let og_title = format!("🏆 {title_esc} — Turnamen {game_esc}");
+                let og_desc = if sched_esc.is_empty() {
+                    format!(
+                        "{format_esc} • Hadiah: {prize_esc} • Peserta: {}/{}",
+                        participant_count, t.max_players
+                    )
+                } else {
+                    format!(
+                        "{format_esc} • Hadiah: {prize_esc} • Peserta: {}/{} • Jadwal: {sched_esc}",
+                        participant_count, t.max_players
+                    )
+                };
+                let og_url = format!("https://mejamain.web.id/?tournament={code_esc}");
+
+                html = html
+                    .replace(
+                        "<title>Meja Main | Koleksi Permainan Meja &amp; Adu Otak</title>",
+                        &format!("<title>{title_esc} | Mini Turnamen Meja Main</title>"),
+                    )
+                    .replace(
+                        "<meta property=\"og:title\" content=\"Meja Main | Koleksi Permainan Meja &amp; Adu Otak\" />",
+                        &format!("<meta property=\"og:title\" content=\"{og_title}\" />"),
+                    )
+                    .replace(
+                        "<meta property=\"og:description\" content=\"Main UNO Klasik, UNO No Mercy, Catur Kayu, Ludo Kayu, Ular Tangga, Meja Memori &amp; Turnamen langsung di browser tanpa instalasi.\" />",
+                        &format!("<meta property=\"og:description\" content=\"{og_desc}\" />"),
+                    )
+                    .replace(
+                        "<meta property=\"og:url\" content=\"https://mejamain.web.id/\" />",
+                        &format!("<meta property=\"og:url\" content=\"{og_url}\" />"),
+                    )
+                    .replace(
+                        "<meta name=\"twitter:title\" content=\"Meja Main | Koleksi Permainan Meja &amp; Adu Otak\" />",
+                        &format!("<meta name=\"twitter:title\" content=\"{og_title}\" />"),
+                    )
+                    .replace(
+                        "<meta name=\"twitter:description\" content=\"Main UNO Klasik, UNO No Mercy, Catur Kayu, Ludo Kayu, Ular Tangga, Meja Memori &amp; Turnamen langsung di browser tanpa instalasi.\" />",
+                        &format!("<meta name=\"twitter:description\" content=\"{og_desc}\" />"),
+                    );
+            }
+        }
+    }
+
+    (
+        StatusCode::OK,
+        [
+            (
+                CONTENT_TYPE,
+                HeaderValue::from_static("text/html; charset=utf-8"),
+            ),
+            (CACHE_CONTROL, HeaderValue::from_static("no-cache")),
+        ],
+        html,
+    )
+        .into_response()
 }
 
 async fn health_handler(State(registry): State<Arc<RoomRegistry>>) -> impl IntoResponse {

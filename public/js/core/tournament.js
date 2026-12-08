@@ -2546,10 +2546,25 @@ export function initTournamentModule(bridge) {
 
     els.copyLinkBtn?.addEventListener('click', async () => {
       if (!state.tournament) return;
-      const shareUrl = `${window.location.origin}/?tournament=${encodeURIComponent(state.tournament.code)}`;
+      const t = state.tournament;
+      const shareUrl = `${window.location.origin}/?tournament=${encodeURIComponent(t.code)}`;
+      const formatText = t.format === 'points' ? `Grup Poin (${t.totalRounds} Ronde)` : 'Bracket 1v1';
+      const participantCount = (t.participants || []).length;
+      const inviteText = [
+        `🏆 *${t.title}* — Mini Turnamen Meja Main`,
+        `🎮 Game: ${t.gameName || t.gameId} (${formatText})`,
+        `🎁 Hadiah: ${t.prize || '-'}`,
+        t.scheduleText ? `📅 Jadwal: ${t.scheduleText}` : null,
+        `👥 Peserta: ${participantCount}/${t.maxPlayers}`,
+        '',
+        'Daftar & pantau bagan di sini:',
+        shareUrl
+      ]
+        .filter((line) => line !== null)
+        .join('\n');
       try {
-        await navigator.clipboard.writeText(shareUrl);
-        bridge.showAlert?.('Link undangan turnamen disalin!', 'info', 3000);
+        await navigator.clipboard.writeText(inviteText);
+        bridge.showAlert?.('Undangan & link turnamen disalin!', 'info', 3000);
       } catch {
         bridge.showAlert?.(`Link undangan: ${shareUrl}`, 'info', 6000);
       }
