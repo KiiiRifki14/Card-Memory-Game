@@ -31,6 +31,7 @@ RUN apt-get update \
 
 COPY --from=builder /app/target/release/meja-main-server /usr/local/bin/meja-main-server
 COPY public ./public
+RUN mkdir -p /app/data && chown -R appuser:appuser /app
 
 USER appuser
 ENV PORT=10000
