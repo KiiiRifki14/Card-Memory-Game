@@ -122,6 +122,10 @@ pub struct UnoConfig {
     pub mercy_limit: usize,
     #[serde(rename = "enable07Rules")]
     pub enable_07_rules: bool,
+    #[serde(default)]
+    pub enable_jump_in: bool,
+    #[serde(default)]
+    pub manual_seven_swap: bool,
     pub plus_card_scale: u16,
     pub point_target: u32,
     pub draw_mode: String,
@@ -159,6 +163,8 @@ impl Default for UnoConfig {
             turn_seconds: 20,
             mercy_limit: 0,
             enable_07_rules: false,
+            enable_jump_in: false,
+            manual_seven_swap: false,
             plus_card_scale: 100,
             point_target: UNO_POINT_TARGET,
             draw_mode: "single".to_string(),
@@ -444,6 +450,9 @@ impl UnoConfig {
         self.turn_seconds = turn_seconds;
         self.mercy_limit = mercy_limit;
         self.enable_07_rules = enable_07_rules;
+        self.enable_jump_in = src.get("enableJumpIn").and_then(Value::as_bool).unwrap_or(self.enable_jump_in);
+        self.manual_seven_swap = enable_07_rules
+            && src.get("manualSevenSwap").and_then(Value::as_bool).unwrap_or(self.manual_seven_swap);
         self.plus_card_scale = plus_card_scale;
         self.point_target = point_target;
         self.draw_mode = draw_mode;
@@ -1522,11 +1531,31 @@ impl UnoEngine {
         Ok(())
     }
 
+    fn can_jump_in(&self, card: &UnoCard) -> bool {
+        self.config.enable_jump_in
+            && self.status == "PLAYING"
+            && !self.is_stacking_active
+            && self.pending_auto_penalty.is_none()
+            && self.pending_uno_hold.is_none()
+            && card.color != "wild"
+            && self.discard_pile.last().is_some_and(|top| top.color == card.color && top.value == card.value)
+    }
+
     pub fn play_card(
         &mut self,
         player_id: &str,
         card_id: &str,
         defer_auto_penalty: bool,
+    ) -> Result<(), GameError> {
+        self.play_card_with_target(player_id, card_id, defer_auto_penalty, None)
+    }
+
+    fn play_card_with_target(
+        &mut self,
+        player_id: &str,
+        card_id: &str,
+        defer_auto_penalty: bool,
+        swap_target_id: Option<&str>,
     ) -> Result<(), GameError> {
         if self.status != "PLAYING" {
             return Err(GameError::new(
@@ -1555,7 +1584,9 @@ impl UnoEngine {
             .iter()
             .position(|p| p.id == player_id)
             .ok_or_else(|| GameError::new("UNKNOWN_PLAYER", "Pemain tidak ditemukan di meja.", 403))?;
-        if p_idx != self.current_player_index {
+        let card_pos = self.players[p_idx].hand.iter().position(|c| c.id == card_id);
+        let is_jump_in = p_idx != self.current_player_index;
+        if is_jump_in && !card_pos.is_some_and(|pos| self.can_jump_in(&self.players[p_idx].hand[pos])) {
             return Err(GameError::new("NOT_YOUR_TURN", "Bukan giliran Anda.", 409));
         }
         if !self.players[p_idx].is_playing() {
@@ -1571,13 +1602,9 @@ impl UnoEngine {
             return Err(GameError::new("PLAYER_FINISHED", "Anda sudah selesai.", 403));
         }
 
-        let card_pos = self.players[p_idx]
-            .hand
-            .iter()
-            .position(|c| c.id == card_id)
-            .ok_or_else(|| {
-                GameError::new("CARD_NOT_IN_HAND", "Kartu tidak ditemukan di tangan Anda.", 400)
-            })?;
+        let card_pos = card_pos.ok_or_else(|| {
+            GameError::new("CARD_NOT_IN_HAND", "Kartu tidak ditemukan di tangan Anda.", 400)
+        })?;
         let card = self.players[p_idx].hand[card_pos].clone();
 
         if !self.is_card_playable(&card, &self.players[p_idx].hand) {
@@ -1588,6 +1615,24 @@ impl UnoEngine {
             ));
         }
 
+        let mut swap_target_index = None;
+        if self.config.enable_07_rules && self.config.manual_seven_swap && card.value == "7"
+            && self.players[p_idx].hand.len() > 1
+        {
+            if let Some(target_id) = swap_target_id {
+                swap_target_index = Some(self.players.iter().enumerate()
+                    .position(|(idx, p)| idx != p_idx && p.id == target_id && p.is_playing())
+                    .ok_or_else(|| GameError::new(
+                        "INVALID_SWAP_TARGET", "Pilih lawan yang masih bermain untuk bertukar kartu.", 400,
+                    ))?);
+            }
+        }
+
+        if is_jump_in {
+            self.bot_turn_deadline = None;
+            self.human_turn_deadline = None;
+        }
+        self.current_player_index = p_idx;
         self.players[p_idx].consecutive_timeouts = 0;
         self.has_drawn_this_turn = false;
         self.last_reveal_draw = Value::Null;
@@ -2075,7 +2120,7 @@ impl UnoEngine {
                 );
             }
             "7" if self.config.enable_07_rules => {
-                let target_idx = self.next_player_index(p_idx, self.direction, 1);
+                let target_idx = swap_target_index.unwrap_or_else(|| self.next_player_index(p_idx, self.direction, 1));
                 let target_id = self.players[target_idx].id.clone();
                 let target_name = self.players[target_idx].name.clone();
                 let actor_before = self.players[p_idx].hand.len();
@@ -2815,6 +2860,15 @@ impl UnoEngine {
     }
 
     pub fn play_drawn_card(&mut self, player_id: &str, defer_auto_penalty: bool) -> Result<(), GameError> {
+        self.play_drawn_card_with_target(player_id, defer_auto_penalty, None)
+    }
+
+    fn play_drawn_card_with_target(
+        &mut self,
+        player_id: &str,
+        defer_auto_penalty: bool,
+        swap_target_id: Option<&str>,
+    ) -> Result<(), GameError> {
         if self.status != "WAITING_DRAWN_ACTION" || self.drawn_card_id.is_none() {
             return Err(GameError::new(
                 "INVALID_STATE",
@@ -2837,9 +2891,16 @@ impl UnoEngine {
                 409,
             ));
         };
+        let had_drawn = self.has_drawn_this_turn;
         self.has_drawn_this_turn = false;
         self.status = "PLAYING".to_string();
-        self.play_card(player_id, &cid, defer_auto_penalty)
+        let result = self.play_card_with_target(player_id, &cid, defer_auto_penalty, swap_target_id);
+        if result.is_err() {
+            self.drawn_card_id = Some(cid);
+            self.has_drawn_this_turn = had_drawn;
+            self.status = "WAITING_DRAWN_ACTION".to_string();
+        }
+        result
     }
 
     pub fn keep_drawn_card(&mut self, player_id: &str) -> Result<(), GameError> {
@@ -4121,9 +4182,9 @@ impl GameEngine for UnoEngine {
     ) -> Result<EngineStepResult, GameError> {
         let mut changed = true;
         match msg {
-            ClientMessage::UnoPlayCard { card_id, expected_version } => {
+            ClientMessage::UnoPlayCard { card_id, swap_target_id, expected_version } => {
                 self.assert_version(*expected_version)?;
-                self.play_card(player_id, card_id, true)?;
+                self.play_card_with_target(player_id, card_id, true, swap_target_id.as_deref())?;
             }
             ClientMessage::UnoChooseColor { color, expected_version } => {
                 self.assert_version(*expected_version)?;
@@ -4133,10 +4194,10 @@ impl GameEngine for UnoEngine {
                 self.assert_version(*expected_version)?;
                 self.draw_one_card(player_id)?;
             }
-            ClientMessage::UnoResolveDrawn { decision, expected_version } => {
+            ClientMessage::UnoResolveDrawn { decision, swap_target_id, expected_version } => {
                 self.assert_version(*expected_version)?;
                 match decision.as_str() {
-                    "play" => self.play_drawn_card(player_id, true)?,
+                    "play" => self.play_drawn_card_with_target(player_id, true, swap_target_id.as_deref())?,
                     "keep" => self.keep_drawn_card(player_id)?,
                     _ => {
                         return Err(GameError::new(
@@ -4428,22 +4489,17 @@ impl GameEngine for UnoEngine {
             .and_then(|vid| self.players.get(self.current_player_index).filter(|p| p.id == vid && p.is_playing()))
             .is_some();
 
-        let playable_card_ids: Vec<String> = if let Some(vid) = viewer_id {
-            if is_viewer_turn
-                && self.status == "PLAYING"
+        let playable_card_ids: Vec<String> = if let Some(p) = viewer_id
+            .and_then(|vid| self.players.iter().find(|p| p.id == vid && p.is_playing()))
+        {
+            if self.status == "PLAYING"
                 && self.pending_auto_penalty.is_none()
                 && self.pending_uno_hold.is_none()
             {
-                let p = &self.players[self.current_player_index];
-                if p.id == vid {
-                    p.hand
-                        .iter()
-                        .filter(|c| self.is_card_playable(c, &p.hand))
-                        .map(|c| c.id.clone())
-                        .collect()
-                } else {
-                    Vec::new()
-                }
+                p.hand.iter()
+                    .filter(|c| if is_viewer_turn { self.is_card_playable(c, &p.hand) } else { self.can_jump_in(c) })
+                    .map(|c| c.id.clone())
+                    .collect()
             } else if is_viewer_turn && self.status == "WAITING_DRAWN_ACTION" {
                 self.drawn_card_id.clone().into_iter().collect()
             } else {
@@ -4625,6 +4681,26 @@ mod tests {
         engine.discard_pile = vec![UnoCard::new("top-r5", "red", "5")];
         engine.draw_pile = create_uno_deck(1, false).into_iter().take(40).collect();
         (engine, metas)
+    }
+
+    #[test]
+    fn jump_in_and_manual_swap_advance_from_the_playing_seat() {
+        let (mut engine, meta) = make_engine(
+            vec![
+                ("p1", vec![UnoCard::new("a", "red", "1")]),
+                ("p2", vec![UnoCard::new("exact", "red", "7"), UnoCard::new("wrong", "blue", "7")]),
+                ("p3", vec![UnoCard::new("c", "yellow", "3")]),
+            ],
+            json!({"variant": "custom", "enable07Rules": true, "enableJumpIn": true, "manualSevenSwap": true}),
+        );
+        engine.discard_pile = vec![UnoCard::new("top", "red", "7")];
+        assert_eq!(engine.serialize_for_viewer(Some("p2"), &meta)["playableCardIds"], json!(["exact"]));
+        assert!(engine.play_card("p2", "wrong", true).is_err());
+        assert!(engine.play_card_with_target("p2", "exact", true, Some("p2")).is_err());
+        assert_eq!(engine.current_player_index, 0);
+        engine.play_card_with_target("p2", "exact", true, Some("p1")).unwrap();
+        assert_eq!(engine.players[1].hand[0].id, "a");
+        assert_eq!(engine.current_player_index, 2);
     }
 
     #[test]

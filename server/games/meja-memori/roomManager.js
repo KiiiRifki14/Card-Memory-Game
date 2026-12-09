@@ -30,6 +30,7 @@ import {
   serializeRoomChat
 } from '../../shared/roomChat.js';
 import { dispatchRoomVoiceSignal } from '../../shared/roomVoice.js';
+import { dispatchRoomEmote } from '../../shared/roomEmote.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const MEJA_MEMORI_GAME_ID = 'meja-memori';
@@ -114,6 +115,7 @@ export class RoomManager {
     this.maxListenersPerRoom = maxListenersPerRoom;
     this.rng = rng;
     this.rooms = new Map();
+    this.sseTickets = new Map();
     this.timers = new Set();
   }
 
@@ -149,6 +151,37 @@ export class RoomManager {
       throw new RoomError('Pemain tidak terdaftar di room ini.', 403);
     }
     return idx;
+  }
+
+  requirePlayerToken(code, playerId, playerToken) {
+    const room = this._getRoom(code);
+    const index = this._findPlayerIndex(room, playerId);
+    if (index < 0 || !tokensMatch(room.players[index].authToken, playerToken)) {
+      throw new RoomError('Sesi pemain tidak valid.', 401, 'INVALID_PLAYER_TOKEN');
+    }
+  }
+
+  createSseTicket(code, playerId, playerToken) {
+    this.requirePlayerToken(code, playerId, playerToken);
+    const now = Date.now();
+    for (const [key, entry] of this.sseTickets) {
+      if (entry.expiresAt <= now) this.sseTickets.delete(key);
+    }
+    const ticket = generateSecretToken();
+    this.sseTickets.set(ticket, { code: normalizeCode(code), playerId, expiresAt: now + 30_000 });
+    return { ticket, expiresInMs: 30_000 };
+  }
+
+  consumeSseTicket(code, ticket) {
+    const entry = this.sseTickets.get(ticket);
+    if (!entry || entry.code !== normalizeCode(code) || entry.expiresAt <= Date.now()) {
+      throw new RoomError('Tiket koneksi room tidak valid.', 401, 'INVALID_SSE_TICKET');
+    }
+    this.sseTickets.delete(ticket);
+    if (this._findPlayerIndex(this._getRoom(code), entry.playerId) < 0) {
+      throw new RoomError('Sesi pemain tidak valid.', 401, 'INVALID_PLAYER_TOKEN');
+    }
+    return entry.playerId;
   }
 
   _clearTurnTimer(room) {
@@ -325,6 +358,7 @@ export class RoomManager {
     const cleanMax = normalizeMaxPlayers(maxPlayers);
     const code = this._generateRoomCode();
     const hostId = generateId(12);
+    const playerToken = generateSecretToken();
     const now = Date.now();
 
     const room = {
@@ -357,6 +391,7 @@ export class RoomManager {
       players: [
         {
           id: hostId,
+          authToken: playerToken,
           name: sanitizeName(hostName, 'Pemain 1'),
           score: 0,
           pairs: 0,
@@ -388,6 +423,7 @@ export class RoomManager {
     return {
       room: this.serializeRoom(room, 0),
       playerId: hostId,
+      playerToken,
       playerIndex: 0
     };
   }
@@ -546,6 +582,7 @@ export class RoomManager {
         status: 'approved',
         code: room.code,
         playerId: req.approvedAuth.playerId,
+        playerToken: req.approvedAuth.playerToken,
         playerIndex: req.approvedAuth.playerIndex,
         room: this.serializeRoom(room, req.approvedAuth.playerIndex)
       };
@@ -608,8 +645,10 @@ export class RoomManager {
     const midGame = room.status === 'playing' || room.status === 'peeking';
     const nextIdx = room.players.length;
     const guestId = generateId(12);
+    const playerToken = generateSecretToken();
     room.players.push({
       id: guestId,
+      authToken: playerToken,
       name: req.name,
       score: 0,
       pairs: 0,
@@ -624,7 +663,7 @@ export class RoomManager {
     markPlayerChatJoined(room, guestId);
     req.status = 'approved';
     req.updatedAt = Date.now();
-    req.approvedAuth = { playerId: guestId, playerIndex: nextIdx };
+    req.approvedAuth = { playerId: guestId, playerToken, playerIndex: nextIdx };
     room.updatedAt = Date.now();
     room.lastEvent = {
       id: this._nextEventId(room),
@@ -636,7 +675,7 @@ export class RoomManager {
     return this.serializeRoom(room, playerIndex);
   }
 
-  joinRoom({ code, guestName, playerId, expectedGameId, viaDirectory = false } = {}) {
+  joinRoom({ code, guestName, playerId, playerToken, expectedGameId } = {}) {
     const room = this._getRoom(code);
     if (expectedGameId && expectedGameId !== room.gameId) {
       throw new RoomError(
@@ -647,7 +686,8 @@ export class RoomManager {
     }
     const existingIdx = this._findPlayerIndex(room, playerId);
 
-    if (existingIdx !== -1) {
+    if (playerId) {
+      this.requirePlayerToken(code, playerId, playerToken);
       if (guestName && typeof guestName === 'string' && guestName.trim()) {
         room.players[existingIdx].name = sanitizeName(
           guestName,
@@ -659,6 +699,7 @@ export class RoomManager {
       return {
         room: this.serializeRoom(room, existingIdx),
         playerId: room.players[existingIdx].id,
+        playerToken,
         playerIndex: existingIdx
       };
     }
@@ -681,8 +722,10 @@ export class RoomManager {
 
     const nextIdx = room.players.length;
     const guestId = generateId(12);
+    const guestToken = generateSecretToken();
     room.players.push({
       id: guestId,
+      authToken: guestToken,
       name: sanitizeName(guestName, `Pemain ${nextIdx + 1}`),
       score: 0,
       pairs: 0,
@@ -706,6 +749,7 @@ export class RoomManager {
     return {
       room: this.serializeRoom(room, nextIdx),
       playerId: guestId,
+      playerToken: guestToken,
       playerIndex: nextIdx
     };
   }
@@ -1511,6 +1555,12 @@ export class RoomManager {
     });
   }
 
+  sendEmote({ code, playerId, emoteId }) {
+    const room = this._getRoom(code);
+    const seat = this._requirePlayer(room, playerId);
+    return dispatchRoomEmote(room, room.players[seat], seat, emoteId, (...args) => new RoomError(...args));
+  }
+
   sendVoiceSignal({ code, playerId, kind, toPeer, data } = {}) {
     const room = this._getRoom(code);
     const playerIndex = this._requirePlayer(room, playerId);
@@ -1632,7 +1682,8 @@ export class RoomManager {
         };
       }),
       lastEvent: room.lastEvent,
-      ...serializeRoomChat(room, viewerIndex >= 0 ? room.players[viewerIndex]?.id : null)
+      ...serializeRoomChat(room, viewerIndex >= 0 ? room.players[viewerIndex]?.id : null),
+      ...room.tournament
     };
   }
 

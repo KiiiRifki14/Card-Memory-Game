@@ -159,8 +159,11 @@ function isFinishedLikeStatus(status) {
 
 const REASON_LABELS = {
   SELESAI_NORMAL: 'Normal',
+  MENANG_BIASA: 'Normal',
   LAWAN_MENYERAH: 'Lawan Menyerah',
   MUNDUR: 'Mundur',
+  LAWAN_MUNDUR: 'Lawan Mundur',
+  LAWAN_WAKTU_HABIS: 'Waktu Lawan Habis',
   LAWAN_TIDAK_HADIR: 'Tidak Hadir (WO)',
   LAWAN_DISKUALIFIKASI: 'Diskualifikasi',
   LAWAN_TERPUTUS: 'Terputus',
@@ -964,11 +967,12 @@ export function initTournamentModule(bridge) {
   function syncCreateFormOptions() {
     if (!els.createGame || !els.createFormat || !els.createMax) return;
     const isCatur = els.createGame.value === 'catur';
+    const bracketOnly = isCatur || els.createGame.value === 'urut-kilat';
     const pointsOpt = els.createFormat.querySelector('option[value="points"]');
     if (pointsOpt) {
-      pointsOpt.disabled = isCatur;
+      pointsOpt.disabled = bracketOnly;
     }
-    if (isCatur) {
+    if (bracketOnly) {
       els.createFormat.value = 'bracket';
     }
     const isPoints = els.createFormat.value === 'points';
@@ -1576,9 +1580,11 @@ export function initTournamentModule(bridge) {
       const list = makeEl('ul', 'trn-audit-list');
       for (const rep of openReports) {
         const li = makeEl('li', 'trn-audit-item');
+        const reporter = rep.reportedByName ?? rep.reporterName ?? 'Peserta';
+        const reportType = (rep.heldMatch ?? (rep.kind !== 'live_ticket')) ? 'Sengketa' : 'Tiket pertandingan';
         li.append(
-          makeEl('strong', '', `${rep.matchId} • ${rep.reporterName}`),
-          makeEl('span', '', `${rep.reason} (${rep.kind === 'live_ticket' ? 'Tiket Live' : 'Sengketa'})`)
+          makeEl('strong', '', `${rep.matchId} • ${reporter}`),
+          makeEl('span', '', `${rep.reason} (${reportType})`)
         );
         list.appendChild(li);
       }

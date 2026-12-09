@@ -7,6 +7,7 @@ import {
   settleClock,
   validateRulesSnapshot
 } from '../../../public/games/catur/domain.js';
+import { chooseChessBotMove } from '../../../public/games/catur/bot.js';
 import {
   BoardRoomError,
   BoardRoomManagerBase,
@@ -29,6 +30,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
       disconnectGraceMs: options.disconnectGraceMs || 60_000,
       ...options
     });
+    this.botDelayMs = options.botDelayMs ?? 350;
   }
 
   createRoom({ hostName, visibility = 'public', config = {} } = {}) {
@@ -39,7 +41,8 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     const hostId = generateId('p');
     const hostToken = generateSecretToken(24);
     const now = Date.now();
-    const validatedConfig = validateRulesSnapshot({ ...config, allowUndo: false });
+    const rules = validateRulesSnapshot({ ...config, allowUndo: false });
+    const validatedConfig = { ...rules, fillWithBots: !rules.tournamentMode && config?.fillWithBots === true };
 
     const room = {
       code,
@@ -95,9 +98,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
       if (settled.timedOut) {
         const res = applyTimeout(room.matchState, settled.timedOutColor, Date.now());
         room.matchState = res.state;
-        room.status = 'finished';
-        this._recordMatchOutcomeIfNeeded(room);
-        this._clearTimeout(room.turnTimer);
+        this._finishMatch(room);
         this._broadcastState(room);
       }
     }
@@ -136,6 +137,15 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     this._syncPlayerWinsToMatchState(room);
   }
 
+  _finishMatch(room) {
+    room.status = 'finished';
+    this._recordMatchOutcomeIfNeeded(room);
+    this._clearTimeout(room.turnTimer);
+    this._clearTimeout(room.botTimer);
+    room.turnTimer = null;
+    room.botTimer = null;
+  }
+
   updateConfig({ code, playerId, playerToken, visibility, config = {}, ...rest }) {
     const room = this._getRoom(code);
     this._requireHost(room, playerId, playerToken);
@@ -145,8 +155,8 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     if (visibility !== undefined) {
       room.visibility = normalizeRoomVisibility(visibility, room.visibility);
     }
-    const merged = { ...room.config, ...rest, ...(config || {}), allowUndo: false };
-    room.config = validateRulesSnapshot(merged);
+    const merged = { ...room.config, ...rest, ...(config || {}), allowUndo: false, tournamentMode: room.config.tournamentMode };
+    room.config = { ...validateRulesSnapshot(merged), fillWithBots: !merged.tournamentMode && merged.fillWithBots === true };
     this._touch(room);
     this._broadcastState(room);
     return this.serializeForViewer(room, playerId);
@@ -167,9 +177,24 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     p1.color = hostColor === 'w' ? 'b' : 'w';
   }
 
-  _scheduleClockTimer(room) {
+  _scheduleTurnTimers(room) {
     this._clearTimeout(room.turnTimer);
+    room.turnTimer = null;
     const state = room.matchState;
+    this._clearTimeout(room.botTimer);
+    room.botTimer = null;
+    const active = state?.players.find((p) => p.color === state.turn);
+    if (state?.status === 'PLAYING' && active?.isBot) {
+      room.botTimer = this._trackTimeout(() => {
+        room.botTimer = null;
+        if (this.rooms.get(room.code) !== room || room.matchState !== state) return;
+        const move = chooseChessBotMove(state, room.config.botDifficulty, {
+          timeBudgetMs: { EASY: 30, MEDIUM: 65, HARD: 100, MASTER: 160 }[room.config.botDifficulty],
+          rng: this.rng
+        })?.move;
+        if (move) this._applyRoomAction(room, active.id, { ...move, type: 'MOVE' });
+      }, this.botDelayMs);
+    }
     if (!state || state.status !== 'PLAYING' || !state.clocks?.enabled || !state.clocks.activeColor) {
       return;
     }
@@ -187,13 +212,12 @@ export class CaturRoomManager extends BoardRoomManagerBase {
       if (settled.timedOut) {
         const res = applyTimeout(room.matchState, settled.timedOutColor, now);
         room.matchState = res.state;
-        room.status = 'finished';
-        this._recordMatchOutcomeIfNeeded(room);
+        this._finishMatch(room);
         this._touch(room);
         this._broadcastState(room);
       } else {
         room.matchState.clocks = settled.clock;
-        this._scheduleClockTimer(room);
+        this._scheduleTurnTimers(room);
       }
     }, delayMs);
   }
@@ -204,12 +228,15 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     if (room.status !== 'lobby') {
       throw new BoardRoomError('Pertandingan sudah berjalan.', 409, 'INVALID_PHASE');
     }
-    if (room.players.length !== 2) {
+    if (room.players.length !== 2 && !room.config.fillWithBots) {
       throw new BoardRoomError('Catur membutuhkan 2 pemain untuk memulai.', 400, 'CONFIG_INVALID');
     }
     const notReady = room.players.find((p) => p.id !== room.hostPlayerId && !p.ready);
     if (notReady) {
       throw new BoardRoomError(`${notReady.name} belum menekan tombol Siap.`, 409, 'INVALID_PHASE');
+    }
+    if (room.players.length === 1) {
+      room.players.push({ id: 'bot_catur', name: 'Bot Catur', isBot: true, ready: true, connected: true, wins: 0, draws: 0 });
     }
 
     this._assignColors(room, false);
@@ -222,7 +249,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     this._syncPlayerWinsToMatchState(room);
     room.status = room.matchState.status === 'PLAYING' ? 'playing' : 'finished';
     room.idempotencyCache.clear();
-    this._scheduleClockTimer(room);
+    this._scheduleTurnTimers(room);
     this._touch(room);
     this._broadcastState(room);
     return this.serializeForViewer(room, playerId);
@@ -241,6 +268,11 @@ export class CaturRoomManager extends BoardRoomManagerBase {
       return this.serializeForViewer(room, playerId);
     }
 
+    this._applyRoomAction(room, playerId, action);
+    return this.serializeForViewer(room, playerId);
+  }
+
+  _applyRoomAction(room, playerId, action) {
     let result;
     try {
       result = applyAction(room.matchState, { ...action, actorId: playerId }, Date.now());
@@ -253,17 +285,14 @@ export class CaturRoomManager extends BoardRoomManagerBase {
 
     room.matchState = result.state;
     if (room.matchState.status !== 'PLAYING') {
-      room.status = 'finished';
-      this._recordMatchOutcomeIfNeeded(room);
-      this._clearTimeout(room.turnTimer);
+      this._finishMatch(room);
     } else {
-      this._scheduleClockTimer(room);
+      this._scheduleTurnTimers(room);
     }
 
-    this._recordIdempotent(room, actionId, { ok: true, revision: room.matchState.revision });
+    this._recordIdempotent(room, action?.actionId, { ok: true, revision: room.matchState.revision });
     this._touch(room);
     this._broadcastState(room);
-    return this.serializeForViewer(room, playerId);
   }
 
   surrender({ code, playerId, playerToken }) {
@@ -283,9 +312,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     if (room.matchState && room.matchState.status === 'PLAYING') {
       const res = applyAction(room.matchState, { type: 'ABANDONMENT', actorId: playerId }, Date.now());
       room.matchState = res.state;
-      room.status = 'finished';
-      this._recordMatchOutcomeIfNeeded(room);
-      this._clearTimeout(room.turnTimer);
+      this._finishMatch(room);
       this._touch(room);
       this._broadcastState(room);
     }
@@ -296,9 +323,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
       try {
         const res = applyAction(room.matchState, { type: 'RESIGN', actorId: playerId }, Date.now());
         room.matchState = res.state;
-        room.status = 'finished';
-        this._recordMatchOutcomeIfNeeded(room);
-        this._clearTimeout(room.turnTimer);
+        this._finishMatch(room);
       } catch {
         // Ignore if already ended
       }
@@ -327,7 +352,7 @@ export class CaturRoomManager extends BoardRoomManagerBase {
     this._syncPlayerWinsToMatchState(room);
     room.status = room.matchState.status === 'PLAYING' ? 'playing' : 'finished';
     room.idempotencyCache.clear();
-    this._scheduleClockTimer(room);
+    this._scheduleTurnTimers(room);
     this._touch(room);
     this._broadcastState(room);
     return this.serializeForViewer(room, playerId);

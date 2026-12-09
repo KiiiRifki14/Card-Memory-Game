@@ -296,6 +296,13 @@ export async function handleCommonRoomRoutes({
     return { handled: true };
   }
 
+  if (method === 'POST' && action === 'emote') {
+    const body = await readJsonBody(req);
+    const { playerId, playerToken } = getAuthFromRequest(req, body);
+    sendJson(res, 200, manager.sendEmote({ code, playerId, playerToken, emoteId: body.emoteId }));
+    return { handled: true };
+  }
+
   if (method === 'POST' && action === 'voice') {
     const body = await readJsonBody(req);
     const { playerId, playerToken } = getAuthFromRequest(req, body);

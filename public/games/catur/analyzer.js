@@ -1,14 +1,5 @@
-import { applyMove, createInitialState } from './domain.js?v=38';
-import { evaluateBoard } from './bot.js?v=41';
-
-const PIECE_NAME_ID = {
-  p: 'Pion',
-  n: 'Kuda',
-  b: 'Gajah',
-  r: 'Benteng',
-  q: 'Menteri',
-  k: 'Raja'
-};
+import { applyMove, createInitialState, generateLegalMoves, posToSquare } from './domain.js?v=39';
+import { chooseChessBotMove, evaluateBoard } from './bot.js?v=42';
 
 const PIECE_MAT_VALUE = {
   p: 1,
@@ -21,11 +12,15 @@ const PIECE_MAT_VALUE = {
 
 const MATE_CP = 100000;
 
+function isDraw(status) {
+  return status === 'STALEMATE' || status?.startsWith('DRAW');
+}
+
 function formatEvalLabel(evalCp, status, winner) {
   if (status === 'CHECKMATE') {
     return winner === 'w' ? 'Putih Skakmat' : 'Hitam Skakmat';
   }
-  if (status === 'DRAW' || status === 'STALEMATE') {
+  if (isDraw(status)) {
     return 'Seimbang (Remis)';
   }
   const pawns = evalCp / 100;
@@ -43,7 +38,7 @@ export function evalToWhitePercent(evalCp, status, winner) {
   if (status === 'CHECKMATE') {
     return winner === 'w' ? 100 : 0;
   }
-  if (status === 'DRAW' || status === 'STALEMATE') {
+  if (isDraw(status)) {
     return 50;
   }
   const pawns = Math.max(-12, Math.min(12, evalCp / 100));
@@ -55,122 +50,50 @@ function colorNameId(color) {
   return color === 'w' ? 'Putih' : 'Hitam';
 }
 
-function classifyMove(move, prevEvalCp, nextEvalCp, nextState) {
-  const mover = move.color;
-  const moverSign = mover === 'w' ? 1 : -1;
-  const prevForMover = prevEvalCp * moverSign;
-  const nextForMover = nextEvalCp * moverSign;
-  const delta = nextForMover - prevForMover; // positive = mover improved position
-
-  const moverLabel = colorNameId(mover);
-  const capType = move.captured || (move.isEnPassant ? 'p' : null);
-  const capName = capType ? PIECE_NAME_ID[capType] || 'bidak' : '';
-  const capVal = capType ? PIECE_MAT_VALUE[capType] || 0 : 0;
-  const promoName = move.promotion ? PIECE_NAME_ID[move.promotion] || 'Menteri' : '';
-
-  if (nextState.status === 'CHECKMATE') {
-    return {
-      quality: 'checkmate',
-      badge: '#',
-      tagLabel: 'Skakmat!',
-      deltaForMover: delta,
-      note: `${moverLabel} menutup pertandingan dengan Skakmat (${move.san})!`
-    };
-  }
-
-  if (nextState.status === 'STALEMATE') {
-    return {
-      quality: 'mistake',
-      badge: '=',
-      tagLabel: 'Pat (Remis)',
-      deltaForMover: delta,
-      note: `${moverLabel} melangkah ${move.san} dan membuat lawan Pat — pertandingan berakhir Remis.`
-    };
-  }
-
-  if (delta <= -260) {
-    const dropPawns = (Math.abs(delta) / 100).toFixed(1);
-    return {
-      quality: 'blunder',
-      badge: '??',
-      tagLabel: 'Blunder',
-      deltaForMover: delta,
-      note: `${moverLabel} (${move.san}) kehilangan keunggulan besar (-${dropPawns}) dan membuka peluang bagi lawan.`
-    };
-  }
-
-  if (delta <= -130) {
-    const dropPawns = (Math.abs(delta) / 100).toFixed(1);
-    return {
-      quality: 'mistake',
-      badge: '?',
-      tagLabel: 'Kurang Tepat',
-      deltaForMover: delta,
-      note: `${moverLabel} (${move.san}) sedikit merugikan posisi (-${dropPawns}).`
-    };
-  }
-
-  if (move.promotion) {
-    return {
-      quality: 'strong',
-      badge: '!',
-      tagLabel: 'Promosi',
-      deltaForMover: delta,
-      note: `${moverLabel} mempromosikan Pion menjadi ${promoName} (${move.san})!`
-    };
-  }
-
-  if (delta >= 220 || (capVal >= 5 && delta >= 80)) {
-    const gainNote = capName ? ` merebut ${capName} lawan` : ' menemukan langkah tajam';
-    return {
-      quality: 'strong',
-      badge: '!',
-      tagLabel: 'Langkah Kuat',
-      deltaForMover: delta,
-      note: `${moverLabel} (${move.san})${gainNote} dan meningkatkan keunggulan posisi.`
-    };
-  }
-
-  if (move.isCastle) {
-    return {
-      quality: 'castle',
-      badge: 'O-O',
-      tagLabel: 'Rokade',
-      deltaForMover: delta,
-      note: `${moverLabel} melakukan Rokade (${move.san}) untuk mengamankan Raja & mengaktifkan Benteng.`
-    };
-  }
-
-  if (nextState.isCheck) {
-    const extra = capName ? ` sambil memakan ${capName}` : '';
-    return {
-      quality: 'check',
-      badge: '+',
-      tagLabel: 'Skak',
-      deltaForMover: delta,
-      note: `${moverLabel} menekan Raja lawan dengan Skak (${move.san})${extra}.`
-    };
-  }
-
-  if (capName) {
-    return {
-      quality: 'capture',
-      badge: '×',
-      tagLabel: 'Makan Bidak',
-      deltaForMover: delta,
-      note: `${moverLabel} memakan ${capName} lawan dengan ${move.san}.`
-    };
-  }
-
-  return {
-    quality: 'normal',
-    badge: '',
-    tagLabel: 'Langkah Normal',
-    deltaForMover: delta,
-    note: `${moverLabel} melangkah ${move.san}.`
-  };
+function sameMove(a, b) {
+  return a.from.row === b.from.row && a.from.col === b.from.col &&
+    a.to.row === b.to.row && a.to.col === b.to.col && (a.promotion || null) === (b.promotion || null);
 }
 
+const QUALITY = {
+  brilliant: ['!!', 'Brilliant'], great: ['!', 'Great'], best: ['★', 'Best'],
+  good: ['✓', 'Good'], inaccuracy: ['?!', 'Inaccuracy'], mistake: ['?', 'Mistake'],
+  blunder: ['??', 'Blunder'], checkmate: ['#', 'Skakmat!']
+};
+
+function classifyMove(move, previous, next, evalCp) {
+  const sign = move.color === 'w' ? 1 : -1;
+  const ranked = chooseChessBotMove(previous, 'MEDIUM', { review: true, maxNodes: 3500, timeBudgetMs: Infinity });
+  const played = Array.isArray(ranked) ? ranked.find((entry) => sameMove(entry.move, move)) : null;
+  const bestScore = ranked?.[0]?.score * sign;
+  const playedScore = next.status === 'CHECKMATE' ? MATE_CP
+    : isDraw(next.status) ? 0 : (played?.score ?? evalCp) * sign;
+  const loss = Number.isFinite(bestScore) ? Math.max(0, bestScore - playedScore) : 0;
+  const alternative = ranked?.find?.((entry) => !sameMove(entry.move, move));
+  const soleStrongMove = alternative && playedScore - alternative.score * sign >= 130;
+  const sacrificedPiece = PIECE_MAT_VALUE[move.piece] - (PIECE_MAT_VALUE[move.captured] || 0) >= 2 &&
+    !move.promotion && !move.isCastle && next.status === 'PLAYING' &&
+    generateLegalMoves(next).some((reply) => reply.to.row === move.to.row && reply.to.col === move.to.col && reply.captured === move.piece);
+  const quality = next.status === 'CHECKMATE' ? 'checkmate'
+    : loss >= 260 ? 'blunder'
+    : loss >= 130 ? 'mistake'
+    : loss >= 60 ? 'inaccuracy'
+    : loss <= 15 && soleStrongMove && sacrificedPiece && playedScore >= 50 && playedScore < MATE_CP / 2 ? 'brilliant'
+    : loss <= 15 && soleStrongMove ? 'great'
+    : loss <= 15 ? 'best' : 'good';
+  const [badge, tagLabel] = QUALITY[quality];
+  const bestWinChance = 50 + 50 * Math.tanh((Number.isFinite(bestScore) ? bestScore : playedScore) / 420);
+  const playedWinChance = 50 + 50 * Math.tanh(playedScore / 420);
+  const accuracy = 100 * Math.exp(-Math.max(0, bestWinChance - playedWinChance) / 35);
+  const principalMove = ranked?.[0]?.move;
+  const bestMove = principalMove ? `${posToSquare(principalMove.from)}–${posToSquare(principalMove.to)}` : '';
+  const detail = loss >= 60 && bestMove ? ` Opsi mesin: ${bestMove}.` : '';
+  return {
+    quality, badge, tagLabel, accuracy, loss,
+    deltaForMover: (evalCp - evaluateBoard(previous.board)) * sign,
+    note: `${colorNameId(move.color)} memainkan ${move.san}. ${tagLabel}${tagLabel.endsWith('!') ? '' : '.'}${detail}`
+  };
+}
 /**
  * Reconstructs every ply of a finished (or ongoing) chess match and produces
  * positional evaluations, per-move commentary, stats, and key turning points.
@@ -183,7 +106,8 @@ export function analyzeChessMatch(finalGame) {
   const players = finalGame.players.map((p) => ({ ...p }));
   const replayRules = {
     ...(finalGame.rules || {}),
-    timePreset: 'off'
+    timePreset: 'off',
+    allowUndo: false
   };
 
   let curState = createInitialState(players, replayRules, {
@@ -210,12 +134,11 @@ export function analyzeChessMatch(finalGame) {
   ];
 
   const stats = {
-    w: { moves: 0, captures: 0, checks: 0, blunders: 0, mistakes: 0, strong: 0 },
-    b: { moves: 0, captures: 0, checks: 0, blunders: 0, mistakes: 0, strong: 0 }
+    w: { moves: 0, captures: 0, checks: 0, blunders: 0, mistakes: 0, strong: 0, accuracy: null, accuracySum: 0 },
+    b: { moves: 0, captures: 0, checks: 0, blunders: 0, mistakes: 0, strong: 0, accuracy: null, accuracySum: 0 }
   };
 
   const history = Array.isArray(finalGame.moveHistory) ? finalGame.moveHistory : [];
-  let prevEvalCp = 0;
 
   for (let i = 0; i < history.length; i += 1) {
     const m = history[i];
@@ -238,20 +161,21 @@ export function analyzeChessMatch(finalGame) {
         ? nextState.winner === 'w'
           ? MATE_CP
           : -MATE_CP
-        : nextState.status === 'DRAW' || nextState.status === 'STALEMATE'
+        : isDraw(nextState.status)
           ? 0
           : evaluateBoard(nextState.board);
 
     const lastRecorded = nextState.moveHistory[nextState.moveHistory.length - 1] || m;
-    const info = classifyMove(lastRecorded, prevEvalCp, evalCp, nextState);
+    const info = classifyMove(lastRecorded, curState, nextState, evalCp);
     const moverStats = stats[lastRecorded.color];
     if (moverStats) {
       moverStats.moves += 1;
+      moverStats.accuracySum += info.accuracy;
       if (lastRecorded.captured || lastRecorded.isEnPassant) moverStats.captures += 1;
       if (nextState.isCheck) moverStats.checks += 1;
       if (info.quality === 'blunder') moverStats.blunders += 1;
       else if (info.quality === 'mistake') moverStats.mistakes += 1;
-      else if (info.quality === 'strong' || info.quality === 'checkmate') moverStats.strong += 1;
+      else if (['brilliant', 'great', 'checkmate'].includes(info.quality)) moverStats.strong += 1;
     }
 
     frames.push({
@@ -265,6 +189,8 @@ export function analyzeChessMatch(finalGame) {
       whitePct: evalToWhitePercent(evalCp, nextState.status, nextState.winner),
       evalLabel: formatEvalLabel(evalCp, nextState.status, nextState.winner),
       quality: info.quality,
+      accuracy: info.accuracy,
+      centipawnLoss: info.loss,
       badge: info.badge,
       tagLabel: info.tagLabel,
       deltaForMover: info.deltaForMover,
@@ -272,15 +198,20 @@ export function analyzeChessMatch(finalGame) {
     });
 
     curState = nextState;
-    prevEvalCp = evalCp;
   }
 
+  for (const side of Object.values(stats)) {
+    side.accuracy = side.moves ? Number((side.accuracySum / side.moves).toFixed(1)) : null;
+    delete side.accuracySum;
+  }
+
+  const resigned = ['RESIGN', 'RESIGNATION'].includes(finalGame.resultReason || finalGame.status);
   // If the match ended by resign/timeout/draw agreement, attach the final status note on the last frame
   const lastFrame = frames[frames.length - 1];
   if (lastFrame && finalGame.status !== 'PLAYING' && lastFrame.state.status === 'PLAYING') {
     const winColor = finalGame.winner;
     const winnerName = winColor ? (players.find((p) => p.color === winColor)?.name || colorNameId(winColor)) : null;
-    if (finalGame.resultReason === 'RESIGN' && winnerName) {
+    if (resigned && winnerName) {
       lastFrame.note = `${lastFrame.note} Lawan menyerah — ${winnerName} menang.`;
     } else if (finalGame.resultReason === 'TIMEOUT' && winnerName) {
       lastFrame.note = `${lastFrame.note} Waktu lawan habis — ${winnerName} menang.`;
@@ -311,7 +242,7 @@ export function analyzeChessMatch(finalGame) {
     .filter(
       (f) =>
         f.ply > 0 &&
-        f.quality === 'strong' &&
+        ['brilliant', 'great'].includes(f.quality) &&
         (!finalGame.winner || f.color === finalGame.winner)
     )
     .sort((a, b) => b.deltaForMover - a.deltaForMover);
@@ -377,7 +308,7 @@ export function analyzeChessMatch(finalGame) {
     const reasonPhrase =
       finalGame.status === 'CHECKMATE'
         ? `lewat Skakmat di langkah ke-${lastFrame.moveNum}`
-        : finalGame.resultReason === 'RESIGN'
+        : resigned
           ? `karena ${loseName} menyerah di langkah ke-${lastFrame.moveNum}`
           : finalGame.resultReason === 'TIMEOUT'
             ? `karena waktu ${loseName} habis di langkah ke-${lastFrame.moveNum}`

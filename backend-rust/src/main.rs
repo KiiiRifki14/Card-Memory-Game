@@ -18,6 +18,8 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use serde_json::json;
 use tower_http::compression::CompressionLayer;
@@ -162,6 +164,7 @@ pub fn build_router(
     let base_router = Router::new()
         .route("/", get(root_index_handler))
         .route("/api/health", get(health_handler))
+        .route("/api/voice/ice", get(voice_ice_handler))
         .route(
             "/api/feedback",
             post(feedback_submit_handler).layer(DefaultBodyLimit::max(8 * 1024)),
@@ -589,6 +592,31 @@ struct ProblemReportPayload {
     match_id: Option<String>,
     konteks_teknis: Option<TechContextPayload>,
     client_request_id: Option<String>,
+}
+
+async fn voice_ice_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    ws::ClientIp(client_ip): ws::ClientIp,
+) -> impl IntoResponse {
+    let headers = [(CACHE_CONTROL, HeaderValue::from_static("no-store"))];
+    if !registry.allow_rate_limit(&format!("voice_ice:{client_ip}"), 10, 60) {
+        return (StatusCode::TOO_MANY_REQUESTS, headers, Json(json!({ "error": "Terlalu banyak permintaan koneksi suara." })));
+    }
+
+    let raw_urls = std::env::var("TURN_URLS").unwrap_or_default();
+    let urls: Vec<_> = raw_urls.split(',').map(str::trim).filter(|url| {
+        url.strip_prefix("turn:").or_else(|| url.strip_prefix("turns:"))
+            .is_some_and(|host| !host.is_empty() && !host.chars().any(char::is_whitespace))
+    }).collect();
+    let expires_in = 3600;
+    let mut ice_servers = Vec::new();
+    if let Ok(secret) = std::env::var("TURN_SHARED_SECRET") && !secret.is_empty() && !urls.is_empty() {
+        let username = format!("{}:{}", crate::chat::now_ms() / 1000 + expires_in, uuid::Uuid::new_v4());
+        let mut mac = Hmac::<sha1::Sha1>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
+        mac.update(username.as_bytes());
+        ice_servers.push(json!({ "urls": urls, "username": username, "credential": STANDARD.encode(mac.finalize().into_bytes()) }));
+    }
+    (StatusCode::OK, headers, Json(json!({ "iceServers": ice_servers, "expiresIn": expires_in })))
 }
 
 async fn feedback_submit_handler(

@@ -7,6 +7,7 @@ import { WINNER_FEEDBACK_REMINDER_HOURS } from '../../public/js/core/feedbackVal
 export const TOURNAMENT_GAMES = Object.freeze({
   catur: 'Catur Kayu',
   'meja-memori': 'Meja Memori',
+  'urut-kilat': 'Urut Kilat',
   'uno-klasik': 'UNO Klasik',
   'ludo-kayu': 'Ludo Kayu',
   'ular-tangga': 'Ular Tangga Klasik'
@@ -290,6 +291,8 @@ const VALID_REASONS = new Set([
   'SELESAI_NORMAL',
   'LAWAN_MENYERAH',
   'MUNDUR',
+  'LAWAN_MUNDUR',
+  'LAWAN_WAKTU_HABIS',
   'LAWAN_TIDAK_HADIR',
   'LAWAN_DISKUALIFIKASI',
   'LAWAN_TERPUTUS',
@@ -656,6 +659,22 @@ export function createTournamentStore({
   function decryptSecret(encoded) {
     const parts = String(encoded || '').split(':');
     if (parts.length !== 3) return '';
+    if (/^[0-9a-f]{32}$/i.test(parts[0]) && /^[0-9a-f]{64}$/i.test(parts[1]) && /^(?:[0-9a-f]{2})*$/i.test(parts[2])) {
+      const nonce = Buffer.from(parts[0], 'hex');
+      const tag = Buffer.from(parts[1], 'hex');
+      const cipher = Buffer.from(parts[2], 'hex');
+      const plain = Buffer.alloc(cipher.length);
+      const counter = Buffer.alloc(4);
+      for (let offset = 0; offset < cipher.length; offset += 32) {
+        counter.writeUInt32LE(offset / 32);
+        const stream = crypto.createHash('sha256').update(aesKey).update(nonce).update(counter).digest();
+        for (let i = 0; i < Math.min(32, cipher.length - offset); i += 1) {
+          plain[offset + i] = cipher[offset + i] ^ stream[i];
+        }
+      }
+      const expected = crypto.createHmac('sha256', aesKey).update(nonce).update(plain).digest();
+      return crypto.timingSafeEqual(tag, expected) ? plain.toString('utf8') : '';
+    }
     try {
       const iv = Buffer.from(parts[0], 'base64');
       const tag = Buffer.from(parts[1], 'base64');
@@ -1095,7 +1114,7 @@ export function createTournamentStore({
     }
 
     let format = input.format === 'points' ? 'points' : 'bracket';
-    if (gameId === 'catur') format = 'bracket';
+    if (gameId === 'catur' || gameId === 'urut-kilat') format = 'bracket';
 
     const rawMax = Number(input.maxPlayers);
     let maxPlayers = 8;
@@ -2466,6 +2485,36 @@ export function createTournamentStore({
     return { ok: true, status: 200, ticket, roomCode: m.roomCode };
   }
 
+  function getManagedMatches() {
+    return [...tournaments.values()].flatMap((t) => t.matches
+      .filter((match) => ['active', 'paused'].includes(t.status) && ['playing', 'disputed'].includes(match.status) && match.roomCode)
+      .map((match) => ({
+        code: t.code, matchId: match.id, roomCode: match.roomCode, gameId: t.gameId,
+        paused: t.status === 'paused' || match.status === 'disputed',
+        matchFormat: match.matchFormat, format: t.format, chessTimeControl: t.chessTimeControl,
+        players: match.playerIds.filter(Boolean).map((id) => ({
+          id, name: participantDisplay(t.participants.find((p) => p.id === id))
+        }))
+      })));
+  }
+
+  function setManagedRoomCode(code, matchId, roomCode) {
+    const tournament = tournaments.get(code);
+    const match = tournament?.matches.find((item) => item.id === matchId);
+    if (!match || match.status !== 'playing') return;
+    match.roomCode = roomCode;
+    bumpVersion(tournament);
+    persistToDisk();
+  }
+
+  function consumeMatchTicket(roomCode, ticket) {
+    const entry = matchTickets.get(ticket);
+    if (!entry || entry.roomCode !== roomCode || entry.expiresAt <= Date.now()) return null;
+    matchTickets.delete(ticket);
+    const match = tournaments.get(entry.tournamentCode)?.matches.find((item) => item.id === entry.matchId);
+    return match?.status === 'playing' && match.roomCode === roomCode ? entry : null;
+  }
+
   function attachMatchRoom(rawCode, matchId, { roomCode = '', hostToken = '', playerToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
@@ -3811,6 +3860,9 @@ export function createTournamentStore({
     cancelTournament,
     checkInMatch,
     issueMatchTicket,
+    getManagedMatches,
+    setManagedRoomCode,
+    consumeMatchTicket,
     attachMatchRoom,
     reportMatchIssue,
     reportMatchResult: reportMatchIssue,

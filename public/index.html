@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=89" />
+  <link rel="preload" as="style" href="/styles.min.css?v=92" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=89" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=92" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=89" />
+    <link rel="stylesheet" href="/styles.min.css?v=92" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -924,7 +924,7 @@
                 </button>
                 <div id="hub-games-grid" class="hub-games-grid" role="region" aria-label="Daftar permainan Meja Main (geser menyamping)">
               <!-- Game 1: Meja Memori -->
-              <article class="hub-game-card" data-status="live" data-modes="solo local online">
+              <article class="hub-game-card" data-game-id="meja-memori">
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-live">Siap Main</span>
                   <div class="hub-card-art" aria-hidden="true">
@@ -973,7 +973,7 @@
               </article>
 
               <!-- Game 2: UNO Klasik -->
-              <article class="hub-game-card" data-status="live" data-modes="solo online">
+              <article class="hub-game-card" data-game-id="uno-klasik">
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-live">Siap Main</span>
                   <div class="hub-card-art" aria-hidden="true">
@@ -998,7 +998,7 @@
                   </div>
                   <div class="hub-card-info">
                     <h3>UNO Klasik</h3>
-                    <p>Solo vs Bot &middot; Online Room</p>
+                    <p>Solo vs Bot &middot; 1 Layar &middot; Online</p>
                   </div>
                   <div class="hub-card-actions">
                     <button type="button" id="hub-play-uno-btn" class="hub-play-pill" aria-label="Buka Lobi UNO Klasik">
@@ -1016,7 +1016,7 @@
               </article>
 
               <!-- Game 3: Urut Kilat -->
-              <article class="hub-game-card" data-status="live" data-modes="solo local">
+              <article class="hub-game-card" data-game-id="urut-kilat">
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-live">Siap Main</span>
                   <div class="hub-card-art" aria-hidden="true">
@@ -1038,7 +1038,7 @@
                   </div>
                   <div class="hub-card-info">
                     <h3>Urut Kilat</h3>
-                    <p>Solo &middot; 1 Layar (2-4 Orang)</p>
+                    <p>Solo &middot; 1 Layar &middot; Online</p>
                   </div>
                   <div class="hub-card-actions">
                     <button type="button" id="hub-play-sequence-btn" class="hub-play-pill" aria-label="Buka Lobi Urut Kilat">
@@ -1052,7 +1052,7 @@
               </article>
 
               <!-- Game 4: Catur Kayu -->
-              <article class="hub-game-card" data-status="live" data-modes="solo local online">
+              <article class="hub-game-card" data-game-id="catur">
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-live">Siap Main</span>
                   <div class="hub-card-art" aria-hidden="true">
@@ -1078,7 +1078,7 @@
               </article>
 
               <!-- Game 5: Ular Tangga Klasik -->
-              <article class="hub-game-card" data-status="live" data-modes="solo local online">
+              <article class="hub-game-card" data-game-id="ular-tangga">
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-live">Siap Main</span>
                   <div class="hub-card-art" aria-hidden="true">
@@ -1104,7 +1104,7 @@
               </article>
 
               <!-- Game 6: Ludo Kayu -->
-              <article class="hub-game-card" data-status="live" data-modes="solo local online">
+              <article class="hub-game-card" data-game-id="ludo-kayu">
                 <div class="hub-card-inner">
                   <span class="hub-card-badge is-live">Siap Main</span>
                   <div class="hub-card-art" aria-hidden="true">
@@ -1229,6 +1229,7 @@
                     <option value="catur" selected>Catur Kayu (1v1)</option>
                     <option value="uno-klasik">UNO Klasik (2-4 Orang)</option>
                     <option value="meja-memori">Meja Memori (2-4 Orang)</option>
+                    <option value="urut-kilat">Urut Kilat (1v1)</option>
                     <option value="ludo-kayu">Ludo Kayu (2-4 Orang)</option>
                     <option value="ular-tangga">Ular Tangga Klasik (2-4 Orang)</option>
                   </select>
@@ -2670,7 +2671,7 @@
             <p>Perhatikan urutan ubin kayu dan nada yang menyala, lalu ulangi secara berurutan lewat klik atau tombol angka 1 sampai 9.</p>
           </div>
 
-          <div class="mode-tabs is-two" role="tablist" aria-label="Pilih mode Urut Kilat">
+          <div class="mode-tabs" role="tablist" aria-label="Pilih mode Urut Kilat">
             <button type="button" class="mode-tab is-active" role="tab" id="seq-tab-solo" aria-selected="true" data-seq-mode="solo">
               <strong>Main Solo</strong>
               <span>Kejar Rekor Pola</span>
@@ -2679,14 +2680,17 @@
               <strong>1 Layar (2-4 Orang)</strong>
               <span>Sistem 2 Nyawa</span>
             </button>
+            <button type="button" class="mode-tab" role="tab" id="seq-tab-online" aria-selected="false" data-seq-mode="online">
+              <strong>Main Online</strong>
+              <span>Room 2–4 Orang</span>
+            </button>
           </div>
         </div>
 
         <div class="workspace-grid">
           <div class="pane pane-wood">
             <div class="pane-card-head">
-              <h3>Daftar Pemain</h3>
-              <p>Atur nama pemain di bawah dan pilih ukuran papan serta tempo pola di sebelah kanan.</p>
+              <h3 id="seq-setup-form-title">Daftar Pemain</h3>
             </div>
 
             <form id="seq-setup-form" class="setup-form">
@@ -2733,12 +2737,45 @@
                 </div>
               </div>
 
+              <div class="field" id="seq-visibility-field" hidden>
+                <label for="seq-visibility">Akses Room</label>
+                <select id="seq-visibility">
+                  <option value="public">Publik</option>
+                  <option value="private">Privat · Persetujuan Host</option>
+                </select>
+              </div>
+
               <div class="form-actions">
-                <button type="submit" class="btn btn-brass btn-wide">
+                <button type="submit" id="seq-create-btn" class="btn btn-brass btn-wide">
                   Mulai Urut Kilat
                 </button>
               </div>
             </form>
+
+            <section id="seq-online-entry" hidden aria-labelledby="seq-join-heading">
+              <hr class="pane-divider" />
+              <h3 id="seq-join-heading">Gabung Room</h3>
+              <form id="seq-join-form" class="setup-form">
+                <div class="field">
+                  <label for="seq-join-code">Kode Room</label>
+                  <input id="seq-join-code" type="text" autocomplete="off" maxlength="12" required />
+                </div>
+                <button type="submit" id="seq-join-btn" class="btn btn-forest">Gabung</button>
+              </form>
+              <div id="seq-join-wait" class="match-ticket" hidden>
+                <p id="seq-join-wait-detail" role="status"></p>
+                <button type="button" id="seq-join-cancel" class="btn btn-wood-quiet btn-compact">Batalkan</button>
+              </div>
+              <div class="block-head">
+                <h3>Room Aktif</h3>
+                <button type="button" id="seq-refresh-rooms" class="btn btn-wood-quiet btn-compact">Segarkan</button>
+              </div>
+              <div id="seq-room-list" class="server-list"></div>
+              <div id="seq-list-wait" class="match-ticket" hidden>
+                <p id="seq-list-wait-detail" role="status"></p>
+                <button type="button" id="seq-list-cancel" class="btn btn-wood-quiet btn-compact">Batalkan</button>
+              </div>
+            </section>
           </div>
 
           <div class="pane pane-config">
@@ -2777,6 +2814,44 @@
               </div>
               <div id="seq-mini-board-preview" class="seq-mini-preview cols-3" aria-hidden="true"></div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-seq-lobby" class="desk-shell" aria-labelledby="seq-lobby-title" hidden>
+        <div class="desk-subbar">
+          <button type="button" id="seq-leave-room-btn" class="btn btn-linen-outline btn-compact">Keluar Room</button>
+          <span id="seq-room-connection" role="status"></span>
+        </div>
+        <div class="game-lobby-header">
+          <div class="game-lobby-title">
+            <h2 id="seq-lobby-title">Lobi Urut Kilat</h2>
+            <p id="seq-room-rules"></p>
+          </div>
+        </div>
+        <div class="workspace-grid">
+          <div class="pane pane-wood">
+            <h3>Pemain</h3>
+            <div id="seq-room-seats" class="lobby-players"></div>
+            <div id="seq-room-requests" hidden>
+              <h3>Permintaan Masuk</h3>
+              <div id="seq-room-request-list"></div>
+            </div>
+          </div>
+          <div class="pane pane-config">
+            <h3>Undang Teman</h3>
+            <div class="match-ticket">
+              <div class="ticket-row">
+                <span>Kode Room</span>
+                <strong id="seq-room-code"></strong>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="seq-copy-invite-btn" class="btn btn-linen-outline">Salin Tautan</button>
+              <button type="button" id="seq-room-ready-btn" class="btn btn-forest" hidden>Siap</button>
+              <button type="button" id="seq-room-start-btn" class="btn btn-brass" hidden>Mulai Urut Kilat</button>
+            </div>
+            <p id="seq-room-note" role="status"></p>
           </div>
         </div>
       </section>
@@ -2892,7 +2967,7 @@
 
           <div class="mode-tabs is-four" role="tablist" aria-label="Pilih mode permainan UNO Klasik">
             <button type="button" class="mode-tab is-active" role="tab" id="uno-tab-solo" aria-selected="true" data-uno-mode="solo">
-              <strong>Solo vs Bot AI</strong>
+              <strong>Main Lokal</strong>
               <span>2-6 Kursi Meja</span>
             </button>
             <button type="button" class="mode-tab" role="tab" id="uno-tab-online-create" aria-selected="false" data-uno-mode="online_create">
@@ -2918,9 +2993,14 @@
                 <p id="uno-setup-mode-desc">Anda duduk di kursi P1 melawan 1 hingga 5 Bot AI dengan jeda tangkap UNO realistis.</p>
               </div>
 
+              <div class="mini-pill-group is-two" id="uno-local-mode-grid" role="group" aria-label="Cara main lokal UNO">
+                <button type="button" class="count-pill is-selected" data-uno-local-mode="solo" aria-pressed="true">Solo vs Bot</button>
+                <button type="button" class="count-pill" data-uno-local-mode="shared" aria-pressed="false">Lokal 1 Layar</button>
+              </div>
+
               <div class="player-count-row">
                 <span class="field-inline-label">Total Kursi Meja</span>
-                <div id="uno-seat-count-grid" class="mini-pill-group" role="group" aria-label="Jumlah kursi UNO Solo vs Bot">
+                <div id="uno-seat-count-grid" class="mini-pill-group" role="group" aria-label="Jumlah kursi UNO lokal">
                   <button type="button" class="count-pill" data-seats="2">2 Kursi</button>
                   <button type="button" class="count-pill" data-seats="3">3 Kursi</button>
                   <button type="button" class="count-pill is-selected" data-seats="4">4 Kursi</button>
@@ -2930,9 +3010,10 @@
               </div>
 
               <div class="field player-field is-p1">
-                <label for="uno-input-p1-name">Nama Anda (P1)</label>
+                <label for="uno-input-p1-name" id="uno-local-p1-label">Nama Anda (P1)</label>
                 <input type="text" id="uno-input-p1-name" minlength="4" maxlength="8" placeholder="Nama Anda" autocomplete="off" />
               </div>
+              <div id="uno-local-player-fields" class="setup-form" hidden></div>
 
               <div class="match-ticket">
                 <div class="ticket-row">
@@ -3071,7 +3152,7 @@
               </details>
             </div>
             <div class="uno-lock-notice" id="uno-lock-notice" hidden>
-              <span><strong>Aturan resmi dikunci.</strong> Pilih <strong>Kustom</strong> untuk mengubah aturan sendiri.</span>
+              <span><strong>Aturan bawaan dikunci.</strong> Pilih <strong>Kustom</strong> untuk mengubahnya.</span>
             </div>
 
             <div id="uno-hand-card" class="config-subcard is-span-2">
@@ -3356,6 +3437,22 @@
               </button>
             </div>
 
+            <div id="uno-jump-in-card" class="skill-toggle-row config-subcard is-skill-card uno-optional-rule">
+              <label for="uno-jump-in-toggle">
+                <strong class="block-label">Jump-In</strong>
+                <span class="block-hint">Mainkan kartu berwarna dan bersimbol sama di luar giliran.</span>
+              </label>
+              <input type="checkbox" id="uno-jump-in-toggle" />
+            </div>
+
+            <div id="uno-seven-swap-card" class="skill-toggle-row config-subcard is-skill-card uno-optional-rule" hidden>
+              <label for="uno-seven-swap-toggle">
+                <strong class="block-label">Pilih Lawan 7 Swap</strong>
+                <span class="block-hint">Pilih lawan saat memainkan kartu 7.</span>
+              </label>
+              <input type="checkbox" id="uno-seven-swap-toggle" />
+            </div>
+
             <div id="uno-stack-rule-card" class="config-subcard" hidden>
               <div class="block-head">
                 <label class="block-label">Syarat Tumpuk Penalti</label>
@@ -3616,7 +3713,7 @@
               </details>
             </div>
             <div class="uno-lock-notice" id="uno-lobby-lock-notice" hidden>
-              <span><strong>Aturan resmi dikunci.</strong> Pilih <strong>Kustom</strong> untuk mengubah aturan sendiri.</span>
+              <span><strong>Aturan bawaan dikunci.</strong> Pilih <strong>Kustom</strong> untuk mengubahnya.</span>
             </div>
 
             <div class="config-subcard is-span-2">
@@ -3793,6 +3890,22 @@
               <button type="button" id="uno-lobby-07-toggle" class="btn btn-linen-outline btn-compact skill-switch" aria-pressed="false">
                 0/7 Rule: Mati
               </button>
+            </div>
+
+            <div class="skill-toggle-row config-subcard is-skill-card uno-optional-rule">
+              <label for="uno-lobby-jump-in-toggle">
+                <strong class="block-label">Jump-In</strong>
+                <span class="block-hint">Mainkan kartu berwarna dan bersimbol sama di luar giliran.</span>
+              </label>
+              <input type="checkbox" id="uno-lobby-jump-in-toggle" />
+            </div>
+
+            <div id="uno-lobby-seven-swap-card" class="skill-toggle-row config-subcard is-skill-card uno-optional-rule" hidden>
+              <label for="uno-lobby-seven-swap-toggle">
+                <strong class="block-label">Pilih Lawan 7 Swap</strong>
+                <span class="block-hint">Pilih lawan saat memainkan kartu 7.</span>
+              </label>
+              <input type="checkbox" id="uno-lobby-seven-swap-toggle" />
             </div>
 
             <div id="uno-lobby-stack-rule-card" class="config-subcard" hidden>
@@ -4128,6 +4241,7 @@
               <div id="catur-time-grid" class="preset-grid cols-4" role="group">
                 <button type="button" class="count-pill is-selected" data-catur-time="off">Tanpa Jam</button>
                 <button type="button" class="count-pill" data-catur-time="1+0">1+0</button>
+                <button type="button" class="count-pill" data-catur-time="2+1">2+1</button>
                 <button type="button" class="count-pill" data-catur-time="3+0">3+0</button>
                 <button type="button" class="count-pill" data-catur-time="3+2">3+2</button>
                 <button type="button" class="count-pill" data-catur-time="5+0">5+0</button>
@@ -4262,6 +4376,7 @@
               <div id="catur-lobby-time-grid" class="preset-grid cols-4">
                 <button type="button" class="count-pill" data-catur-lobby-time="off">Tanpa Jam</button>
                 <button type="button" class="count-pill" data-catur-lobby-time="1+0">1+0</button>
+                <button type="button" class="count-pill" data-catur-lobby-time="2+1">2+1</button>
                 <button type="button" class="count-pill" data-catur-lobby-time="3+0">3+0</button>
                 <button type="button" class="count-pill" data-catur-lobby-time="3+2">3+2</button>
                 <button type="button" class="count-pill" data-catur-lobby-time="5+0">5+0</button>
@@ -4283,6 +4398,16 @@
                 <button type="button" class="count-pill" data-catur-lobby-vis="public">Publik</button>
                 <button type="button" class="count-pill" data-catur-lobby-vis="private">Privat</button>
               </div>
+            </div>
+            <div class="config-block" id="catur-lobby-bot-settings">
+              <label class="boardgame-toggle"><input type="checkbox" id="catur-lobby-fill-bots" /><span>Isi kursi kosong dengan Bot saat mulai</span></label>
+              <label for="catur-lobby-bot-level" class="block-label">Level Bot</label>
+              <select id="catur-lobby-bot-level" class="feedback-select">
+                <option value="EASY">Mudah</option>
+                <option value="MEDIUM">Sedang</option>
+                <option value="HARD">Sulit</option>
+                <option value="MASTER">Master</option>
+              </select>
             </div>
             <p id="catur-lobby-wait-note" class="modal-subtitle"></p>
             <div class="lobby-footer-actions">
@@ -4323,6 +4448,8 @@
               </select>
               <button type="button" id="catur-flip-btn" class="btn btn-wood-quiet btn-compact">Putar</button>
               <button type="button" id="catur-undo-btn" class="btn btn-wood-quiet btn-compact">Undo</button>
+              <button type="button" id="catur-premove-toggle" class="btn btn-wood-quiet btn-compact" aria-pressed="false" aria-describedby="catur-premove-status" hidden>Premove</button>
+              <span id="catur-premove-status" class="sr-only" role="status"></span>
               <button type="button" id="catur-offer-draw-btn" class="btn btn-wood-quiet btn-compact">Remis</button>
               <button type="button" id="catur-resign-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
               <button type="button" id="catur-toggle-history-btn" class="btn btn-wood-quiet btn-compact" aria-expanded="false" aria-controls="catur-side-panel">Riwayat</button>
@@ -5336,46 +5463,6 @@
           <button type="button" id="surrender-confirm-btn" class="btn btn-danger">
             Ya, Menyerah
           </button>
-          <!-- CATUR KAYU -->
-          <div class="rules-panel" data-rules-panel="catur" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Catur Standar FIDE</h3><span class="rules-tag">Solo Bot · 1 Layar · Online</span></div>
-              <ol class="rules-steps">
-                <li>Putih selalu melangkah pertama. Klik atau seret (drag &amp; drop) bidak ke petak tujuan yang sah.</li>
-                <li><strong>Rokade (O-O / O-O-O)</strong>: sah jika Raja dan Benteng terkait belum pernah bergerak, tidak ada bidak di antara keduanya, dan Raja tidak sedang skak maupun melewati petak yang diserang.</li>
-                <li><strong>En Passant</strong>: pion yang baru maju 2 petak dapat dimakan lewat pada tepat 1 giliran berikutnya saja.</li>
-                <li><strong>Promosi Pion</strong>: pion yang mencapai baris akhir wajib berubah menjadi Menteri, Benteng, Gajah, atau Kuda.</li>
-                <li><strong>Remis FIDE</strong>: Pat (Stalemate), Posisi Mati, Pengulangan 5x, dan 75 Langkah otomatis seri. Pengulangan 3x &amp; 50 Langkah dapat diklaim melalui tombol klaim saat giliran Anda.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- LUDO KAYU -->
-          <div class="rules-panel" data-rules-panel="ludo" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ludo Kayu</h3><span class="rules-tag">2-4 Pemain · Mode Cepat &amp; Wajib Makan</span></div>
-              <ol class="rules-steps">
-                <li>Untuk keluar dari Kandang ke Petak Start, Anda harus melempar dadu angka <strong>6</strong>.</li>
-                <li>Dadu angka <strong>6</strong>, <strong>memakan pion lawan</strong>, atau <strong>memasukkan pion ke Finish</strong> memberi 1 bonus lempar dadu (maksimal 1 bonus per lemparan).</li>
-                <li><strong>Penalti Triple-6</strong>: melempar angka 6 tiga kali berturut-turut membatalkan lemparan ke-3 dan mengakhiri giliran.</li>
-                <li><strong>Petak Aman (Bintang &amp; Start)</strong>: pion di 8 petak aman tidak dapat dimakan. Jika opsi Tumpukan Aman aktif, 2+ pion sewarna di petak biasa juga kebal dimakan.</li>
-                <li><strong>Wajib Makan</strong> (opsional): pion terus berputar di jalur utama hingga Anda memakan minimal 1 pion lawan sebelum masuk Jalur Rumah.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- ULAR TANGGA KLASIK -->
-          <div class="rules-panel" data-rules-panel="snakes" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ular Tangga Klasik</h3><span class="rules-tag">2-6 Pemain · 5 Peta + Mini 64 + Acak</span></div>
-              <ol class="rules-steps">
-                <li>Papan zig-zag dimulai dari <strong>Petak 1</strong> di kiri bawah menuju <strong>Petak Akhir</strong> (100 atau 64 pada Mini 64).</li>
-                <li><strong>Tangga &amp; Ular</strong> hanya aktif di petak pendaratan akhir, tidak di petak yang hanya dilewati di tengah langkah.</li>
-                <li><strong>Pantul Balik vs Tepat Pas</strong>: jika angka dadu melebihi Petak Akhir, mode Pantul Balik memantulkan sisa langkah mundur (dan tetap mengecek ular di petak pendaratan!).</li>
-                <li><strong>Petak Kejutan</strong> (opsional): <strong>Dadu Emas (+1)</strong> memberi lempar ulang, <strong>Beku (❄)</strong> melewati 1 giliran berikutnya, dan <strong>Perisai (🛡)</strong> menahan 1 gigitan ular.</li>
-              </ol>
-            </section>
-          </div>
         </div>
       </div>
     </div>
@@ -5476,46 +5563,6 @@
           <button type="button" id="result-rematch-btn" class="btn btn-brass">
             Main Lagi
           </button>
-          <!-- CATUR KAYU -->
-          <div class="rules-panel" data-rules-panel="catur" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Catur Standar FIDE</h3><span class="rules-tag">Solo Bot · 1 Layar · Online</span></div>
-              <ol class="rules-steps">
-                <li>Putih selalu melangkah pertama. Klik atau seret (drag &amp; drop) bidak ke petak tujuan yang sah.</li>
-                <li><strong>Rokade (O-O / O-O-O)</strong>: sah jika Raja dan Benteng terkait belum pernah bergerak, tidak ada bidak di antara keduanya, dan Raja tidak sedang skak maupun melewati petak yang diserang.</li>
-                <li><strong>En Passant</strong>: pion yang baru maju 2 petak dapat dimakan lewat pada tepat 1 giliran berikutnya saja.</li>
-                <li><strong>Promosi Pion</strong>: pion yang mencapai baris akhir wajib berubah menjadi Menteri, Benteng, Gajah, atau Kuda.</li>
-                <li><strong>Remis FIDE</strong>: Pat (Stalemate), Posisi Mati, Pengulangan 5x, dan 75 Langkah otomatis seri. Pengulangan 3x &amp; 50 Langkah dapat diklaim melalui tombol klaim saat giliran Anda.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- LUDO KAYU -->
-          <div class="rules-panel" data-rules-panel="ludo" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ludo Kayu</h3><span class="rules-tag">2-4 Pemain · Mode Cepat &amp; Wajib Makan</span></div>
-              <ol class="rules-steps">
-                <li>Untuk keluar dari Kandang ke Petak Start, Anda harus melempar dadu angka <strong>6</strong>.</li>
-                <li>Dadu angka <strong>6</strong>, <strong>memakan pion lawan</strong>, atau <strong>memasukkan pion ke Finish</strong> memberi 1 bonus lempar dadu (maksimal 1 bonus per lemparan).</li>
-                <li><strong>Penalti Triple-6</strong>: melempar angka 6 tiga kali berturut-turut membatalkan lemparan ke-3 dan mengakhiri giliran.</li>
-                <li><strong>Petak Aman (Bintang &amp; Start)</strong>: pion di 8 petak aman tidak dapat dimakan. Jika opsi Tumpukan Aman aktif, 2+ pion sewarna di petak biasa juga kebal dimakan.</li>
-                <li><strong>Wajib Makan</strong> (opsional): pion terus berputar di jalur utama hingga Anda memakan minimal 1 pion lawan sebelum masuk Jalur Rumah.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- ULAR TANGGA KLASIK -->
-          <div class="rules-panel" data-rules-panel="snakes" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ular Tangga Klasik</h3><span class="rules-tag">2-6 Pemain · 5 Peta + Mini 64 + Acak</span></div>
-              <ol class="rules-steps">
-                <li>Papan zig-zag dimulai dari <strong>Petak 1</strong> di kiri bawah menuju <strong>Petak Akhir</strong> (100 atau 64 pada Mini 64).</li>
-                <li><strong>Tangga &amp; Ular</strong> hanya aktif di petak pendaratan akhir, tidak di petak yang hanya dilewati di tengah langkah.</li>
-                <li><strong>Pantul Balik vs Tepat Pas</strong>: jika angka dadu melebihi Petak Akhir, mode Pantul Balik memantulkan sisa langkah mundur (dan tetap mengecek ular di petak pendaratan!).</li>
-                <li><strong>Petak Kejutan</strong> (opsional): <strong>Dadu Emas (+1)</strong> memberi lempar ulang, <strong>Beku (❄)</strong> melewati 1 giliran berikutnya, dan <strong>Perisai (🛡)</strong> menahan 1 gigitan ular.</li>
-              </ol>
-            </section>
-          </div>
         </div>
       </div>
     </div>
@@ -5541,46 +5588,6 @@
           <button type="button" id="seq-result-rematch-btn" class="btn btn-brass">
             Main Lagi
           </button>
-          <!-- CATUR KAYU -->
-          <div class="rules-panel" data-rules-panel="catur" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Catur Standar FIDE</h3><span class="rules-tag">Solo Bot · 1 Layar · Online</span></div>
-              <ol class="rules-steps">
-                <li>Putih selalu melangkah pertama. Klik atau seret (drag &amp; drop) bidak ke petak tujuan yang sah.</li>
-                <li><strong>Rokade (O-O / O-O-O)</strong>: sah jika Raja dan Benteng terkait belum pernah bergerak, tidak ada bidak di antara keduanya, dan Raja tidak sedang skak maupun melewati petak yang diserang.</li>
-                <li><strong>En Passant</strong>: pion yang baru maju 2 petak dapat dimakan lewat pada tepat 1 giliran berikutnya saja.</li>
-                <li><strong>Promosi Pion</strong>: pion yang mencapai baris akhir wajib berubah menjadi Menteri, Benteng, Gajah, atau Kuda.</li>
-                <li><strong>Remis FIDE</strong>: Pat (Stalemate), Posisi Mati, Pengulangan 5x, dan 75 Langkah otomatis seri. Pengulangan 3x &amp; 50 Langkah dapat diklaim melalui tombol klaim saat giliran Anda.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- LUDO KAYU -->
-          <div class="rules-panel" data-rules-panel="ludo" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ludo Kayu</h3><span class="rules-tag">2-4 Pemain · Mode Cepat &amp; Wajib Makan</span></div>
-              <ol class="rules-steps">
-                <li>Untuk keluar dari Kandang ke Petak Start, Anda harus melempar dadu angka <strong>6</strong>.</li>
-                <li>Dadu angka <strong>6</strong>, <strong>memakan pion lawan</strong>, atau <strong>memasukkan pion ke Finish</strong> memberi 1 bonus lempar dadu (maksimal 1 bonus per lemparan).</li>
-                <li><strong>Penalti Triple-6</strong>: melempar angka 6 tiga kali berturut-turut membatalkan lemparan ke-3 dan mengakhiri giliran.</li>
-                <li><strong>Petak Aman (Bintang &amp; Start)</strong>: pion di 8 petak aman tidak dapat dimakan. Jika opsi Tumpukan Aman aktif, 2+ pion sewarna di petak biasa juga kebal dimakan.</li>
-                <li><strong>Wajib Makan</strong> (opsional): pion terus berputar di jalur utama hingga Anda memakan minimal 1 pion lawan sebelum masuk Jalur Rumah.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- ULAR TANGGA KLASIK -->
-          <div class="rules-panel" data-rules-panel="snakes" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ular Tangga Klasik</h3><span class="rules-tag">2-6 Pemain · 5 Peta + Mini 64 + Acak</span></div>
-              <ol class="rules-steps">
-                <li>Papan zig-zag dimulai dari <strong>Petak 1</strong> di kiri bawah menuju <strong>Petak Akhir</strong> (100 atau 64 pada Mini 64).</li>
-                <li><strong>Tangga &amp; Ular</strong> hanya aktif di petak pendaratan akhir, tidak di petak yang hanya dilewati di tengah langkah.</li>
-                <li><strong>Pantul Balik vs Tepat Pas</strong>: jika angka dadu melebihi Petak Akhir, mode Pantul Balik memantulkan sisa langkah mundur (dan tetap mengecek ular di petak pendaratan!).</li>
-                <li><strong>Petak Kejutan</strong> (opsional): <strong>Dadu Emas (+1)</strong> memberi lempar ulang, <strong>Beku (❄)</strong> melewati 1 giliran berikutnya, dan <strong>Perisai (🛡)</strong> menahan 1 gigitan ular.</li>
-              </ol>
-            </section>
-          </div>
         </div>
       </div>
     </div>
@@ -5622,46 +5629,6 @@
               <span class="uno-pick-corner is-br"><span class="uno-shape-dot is-square"></span></span>
             </span>
           </button>
-          <!-- CATUR KAYU -->
-          <div class="rules-panel" data-rules-panel="catur" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Catur Standar FIDE</h3><span class="rules-tag">Solo Bot · 1 Layar · Online</span></div>
-              <ol class="rules-steps">
-                <li>Putih selalu melangkah pertama. Klik atau seret (drag &amp; drop) bidak ke petak tujuan yang sah.</li>
-                <li><strong>Rokade (O-O / O-O-O)</strong>: sah jika Raja dan Benteng terkait belum pernah bergerak, tidak ada bidak di antara keduanya, dan Raja tidak sedang skak maupun melewati petak yang diserang.</li>
-                <li><strong>En Passant</strong>: pion yang baru maju 2 petak dapat dimakan lewat pada tepat 1 giliran berikutnya saja.</li>
-                <li><strong>Promosi Pion</strong>: pion yang mencapai baris akhir wajib berubah menjadi Menteri, Benteng, Gajah, atau Kuda.</li>
-                <li><strong>Remis FIDE</strong>: Pat (Stalemate), Posisi Mati, Pengulangan 5x, dan 75 Langkah otomatis seri. Pengulangan 3x &amp; 50 Langkah dapat diklaim melalui tombol klaim saat giliran Anda.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- LUDO KAYU -->
-          <div class="rules-panel" data-rules-panel="ludo" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ludo Kayu</h3><span class="rules-tag">2-4 Pemain · Mode Cepat &amp; Wajib Makan</span></div>
-              <ol class="rules-steps">
-                <li>Untuk keluar dari Kandang ke Petak Start, Anda harus melempar dadu angka <strong>6</strong>.</li>
-                <li>Dadu angka <strong>6</strong>, <strong>memakan pion lawan</strong>, atau <strong>memasukkan pion ke Finish</strong> memberi 1 bonus lempar dadu (maksimal 1 bonus per lemparan).</li>
-                <li><strong>Penalti Triple-6</strong>: melempar angka 6 tiga kali berturut-turut membatalkan lemparan ke-3 dan mengakhiri giliran.</li>
-                <li><strong>Petak Aman (Bintang &amp; Start)</strong>: pion di 8 petak aman tidak dapat dimakan. Jika opsi Tumpukan Aman aktif, 2+ pion sewarna di petak biasa juga kebal dimakan.</li>
-                <li><strong>Wajib Makan</strong> (opsional): pion terus berputar di jalur utama hingga Anda memakan minimal 1 pion lawan sebelum masuk Jalur Rumah.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- ULAR TANGGA KLASIK -->
-          <div class="rules-panel" data-rules-panel="snakes" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ular Tangga Klasik</h3><span class="rules-tag">2-6 Pemain · 5 Peta + Mini 64 + Acak</span></div>
-              <ol class="rules-steps">
-                <li>Papan zig-zag dimulai dari <strong>Petak 1</strong> di kiri bawah menuju <strong>Petak Akhir</strong> (100 atau 64 pada Mini 64).</li>
-                <li><strong>Tangga &amp; Ular</strong> hanya aktif di petak pendaratan akhir, tidak di petak yang hanya dilewati di tengah langkah.</li>
-                <li><strong>Pantul Balik vs Tepat Pas</strong>: jika angka dadu melebihi Petak Akhir, mode Pantul Balik memantulkan sisa langkah mundur (dan tetap mengecek ular di petak pendaratan!).</li>
-                <li><strong>Petak Kejutan</strong> (opsional): <strong>Dadu Emas (+1)</strong> memberi lempar ulang, <strong>Beku (❄)</strong> melewati 1 giliran berikutnya, dan <strong>Perisai (🛡)</strong> menahan 1 gigitan ular.</li>
-              </ol>
-            </section>
-          </div>
         </div>
       </div>
     </div>
@@ -5681,49 +5648,26 @@
           <button type="button" id="uno-challenge-stack-btn" class="btn btn-brass uno-act-btn" hidden>
             Balas Tumpuk (+4)
           </button>
-          <!-- CATUR KAYU -->
-          <div class="rules-panel" data-rules-panel="catur" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Catur Standar FIDE</h3><span class="rules-tag">Solo Bot · 1 Layar · Online</span></div>
-              <ol class="rules-steps">
-                <li>Putih selalu melangkah pertama. Klik atau seret (drag &amp; drop) bidak ke petak tujuan yang sah.</li>
-                <li><strong>Rokade (O-O / O-O-O)</strong>: sah jika Raja dan Benteng terkait belum pernah bergerak, tidak ada bidak di antara keduanya, dan Raja tidak sedang skak maupun melewati petak yang diserang.</li>
-                <li><strong>En Passant</strong>: pion yang baru maju 2 petak dapat dimakan lewat pada tepat 1 giliran berikutnya saja.</li>
-                <li><strong>Promosi Pion</strong>: pion yang mencapai baris akhir wajib berubah menjadi Menteri, Benteng, Gajah, atau Kuda.</li>
-                <li><strong>Remis FIDE</strong>: Pat (Stalemate), Posisi Mati, Pengulangan 5x, dan 75 Langkah otomatis seri. Pengulangan 3x &amp; 50 Langkah dapat diklaim melalui tombol klaim saat giliran Anda.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- LUDO KAYU -->
-          <div class="rules-panel" data-rules-panel="ludo" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ludo Kayu</h3><span class="rules-tag">2-4 Pemain · Mode Cepat &amp; Wajib Makan</span></div>
-              <ol class="rules-steps">
-                <li>Untuk keluar dari Kandang ke Petak Start, Anda harus melempar dadu angka <strong>6</strong>.</li>
-                <li>Dadu angka <strong>6</strong>, <strong>memakan pion lawan</strong>, atau <strong>memasukkan pion ke Finish</strong> memberi 1 bonus lempar dadu (maksimal 1 bonus per lemparan).</li>
-                <li><strong>Penalti Triple-6</strong>: melempar angka 6 tiga kali berturut-turut membatalkan lemparan ke-3 dan mengakhiri giliran.</li>
-                <li><strong>Petak Aman (Bintang &amp; Start)</strong>: pion di 8 petak aman tidak dapat dimakan. Jika opsi Tumpukan Aman aktif, 2+ pion sewarna di petak biasa juga kebal dimakan.</li>
-                <li><strong>Wajib Makan</strong> (opsional): pion terus berputar di jalur utama hingga Anda memakan minimal 1 pion lawan sebelum masuk Jalur Rumah.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- ULAR TANGGA KLASIK -->
-          <div class="rules-panel" data-rules-panel="snakes" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ular Tangga Klasik</h3><span class="rules-tag">2-6 Pemain · 5 Peta + Mini 64 + Acak</span></div>
-              <ol class="rules-steps">
-                <li>Papan zig-zag dimulai dari <strong>Petak 1</strong> di kiri bawah menuju <strong>Petak Akhir</strong> (100 atau 64 pada Mini 64).</li>
-                <li><strong>Tangga &amp; Ular</strong> hanya aktif di petak pendaratan akhir, tidak di petak yang hanya dilewati di tengah langkah.</li>
-                <li><strong>Pantul Balik vs Tepat Pas</strong>: jika angka dadu melebihi Petak Akhir, mode Pantul Balik memantulkan sisa langkah mundur (dan tetap mengecek ular di petak pendaratan!).</li>
-                <li><strong>Petak Kejutan</strong> (opsional): <strong>Dadu Emas (+1)</strong> memberi lempar ulang, <strong>Beku (❄)</strong> melewati 1 giliran berikutnya, dan <strong>Perisai (🛡)</strong> menahan 1 gigitan ular.</li>
-              </ol>
-            </section>
-          </div>
         </div>
       </div>
     </div>
+
+    <dialog id="uno-handoff-dialog" class="modal-card modal-sm uno-turn-dialog" aria-labelledby="uno-handoff-title">
+      <h2 id="uno-handoff-title">Serahkan Perangkat</h2>
+      <p id="uno-handoff-message" class="modal-subtitle"></p>
+      <div class="modal-actions">
+        <button type="button" id="uno-handoff-exit" class="btn btn-linen-outline">Keluar</button>
+        <button type="button" id="uno-handoff-reveal" class="btn btn-brass" autofocus>Buka Kartu</button>
+      </div>
+    </dialog>
+
+    <dialog id="uno-seven-swap-dialog" class="modal-card modal-sm uno-turn-dialog" aria-labelledby="uno-seven-swap-title">
+      <h2 id="uno-seven-swap-title">Tukar Kartu dengan Siapa?</h2>
+      <div id="uno-seven-swap-targets" class="preset-grid cols-2"></div>
+      <div class="modal-actions">
+        <button type="button" id="uno-seven-swap-cancel" class="btn btn-linen-outline">Batal</button>
+      </div>
+    </dialog>
 
     <!-- UNO RESULT MODAL (ROUND_OVER & GAME_OVER) -->
     <div id="uno-result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uno-result-title" hidden>
@@ -5747,46 +5691,6 @@
           <button type="button" id="uno-result-rematch-btn" class="btn btn-brass">
             Main Lagi
           </button>
-          <!-- CATUR KAYU -->
-          <div class="rules-panel" data-rules-panel="catur" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Catur Standar FIDE</h3><span class="rules-tag">Solo Bot · 1 Layar · Online</span></div>
-              <ol class="rules-steps">
-                <li>Putih selalu melangkah pertama. Klik atau seret (drag &amp; drop) bidak ke petak tujuan yang sah.</li>
-                <li><strong>Rokade (O-O / O-O-O)</strong>: sah jika Raja dan Benteng terkait belum pernah bergerak, tidak ada bidak di antara keduanya, dan Raja tidak sedang skak maupun melewati petak yang diserang.</li>
-                <li><strong>En Passant</strong>: pion yang baru maju 2 petak dapat dimakan lewat pada tepat 1 giliran berikutnya saja.</li>
-                <li><strong>Promosi Pion</strong>: pion yang mencapai baris akhir wajib berubah menjadi Menteri, Benteng, Gajah, atau Kuda.</li>
-                <li><strong>Remis FIDE</strong>: Pat (Stalemate), Posisi Mati, Pengulangan 5x, dan 75 Langkah otomatis seri. Pengulangan 3x &amp; 50 Langkah dapat diklaim melalui tombol klaim saat giliran Anda.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- LUDO KAYU -->
-          <div class="rules-panel" data-rules-panel="ludo" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ludo Kayu</h3><span class="rules-tag">2-4 Pemain · Mode Cepat &amp; Wajib Makan</span></div>
-              <ol class="rules-steps">
-                <li>Untuk keluar dari Kandang ke Petak Start, Anda harus melempar dadu angka <strong>6</strong>.</li>
-                <li>Dadu angka <strong>6</strong>, <strong>memakan pion lawan</strong>, atau <strong>memasukkan pion ke Finish</strong> memberi 1 bonus lempar dadu (maksimal 1 bonus per lemparan).</li>
-                <li><strong>Penalti Triple-6</strong>: melempar angka 6 tiga kali berturut-turut membatalkan lemparan ke-3 dan mengakhiri giliran.</li>
-                <li><strong>Petak Aman (Bintang &amp; Start)</strong>: pion di 8 petak aman tidak dapat dimakan. Jika opsi Tumpukan Aman aktif, 2+ pion sewarna di petak biasa juga kebal dimakan.</li>
-                <li><strong>Wajib Makan</strong> (opsional): pion terus berputar di jalur utama hingga Anda memakan minimal 1 pion lawan sebelum masuk Jalur Rumah.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- ULAR TANGGA KLASIK -->
-          <div class="rules-panel" data-rules-panel="snakes" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ular Tangga Klasik</h3><span class="rules-tag">2-6 Pemain · 5 Peta + Mini 64 + Acak</span></div>
-              <ol class="rules-steps">
-                <li>Papan zig-zag dimulai dari <strong>Petak 1</strong> di kiri bawah menuju <strong>Petak Akhir</strong> (100 atau 64 pada Mini 64).</li>
-                <li><strong>Tangga &amp; Ular</strong> hanya aktif di petak pendaratan akhir, tidak di petak yang hanya dilewati di tengah langkah.</li>
-                <li><strong>Pantul Balik vs Tepat Pas</strong>: jika angka dadu melebihi Petak Akhir, mode Pantul Balik memantulkan sisa langkah mundur (dan tetap mengecek ular di petak pendaratan!).</li>
-                <li><strong>Petak Kejutan</strong> (opsional): <strong>Dadu Emas (+1)</strong> memberi lempar ulang, <strong>Beku (❄)</strong> melewati 1 giliran berikutnya, dan <strong>Perisai (🛡)</strong> menahan 1 gigitan ular.</li>
-              </ol>
-            </section>
-          </div>
         </div>
       </div>
     </div>
@@ -5895,12 +5799,14 @@
         </div>
       </div>
 
+      <button type="button" id="room-voice-resume" class="room-voice-resume" hidden>Putar suara pemain</button>
       <div id="room-chat-messages" class="room-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
         <div id="room-chat-empty" class="room-chat-empty">
           Belum ada obrolan di room ini. Sapa temanmu dulu sebelum mulai!
         </div>
       </div>
 
+      <div class="room-chat-tools">
       <div id="room-chat-quick" class="room-chat-quick" role="group" aria-label="Pesan cepat">
         <button type="button" class="room-chat-chip" data-quick-chat="Siap!">Siap!</button>
         <button type="button" class="room-chat-chip" data-quick-chat="Gas mulai!">Gas!</button>
@@ -5908,6 +5814,11 @@
         <button type="button" class="room-chat-chip" data-quick-chat="Tunggu bentar ya">Bentar ya</button>
         <button type="button" class="room-chat-chip" data-quick-chat="Hoki banget!">Hoki!</button>
         <button type="button" class="room-chat-chip" data-quick-chat="GG! 👏">GG 👏</button>
+      </div>
+      <details id="room-chat-emote-menu" class="room-chat-emote-menu">
+        <summary class="room-chat-chip">Emote</summary>
+        <div id="room-chat-emotes" class="room-chat-emotes" role="group" aria-label="Emote karakter"></div>
+      </details>
       </div>
 
       <form id="room-chat-form" class="room-chat-form">
@@ -6148,50 +6059,10 @@
           </div>
           <p id="feedback-owner-status" class="feedback-status-msg" hidden></p>
           <div id="feedback-owner-list" class="feedback-owner-list"></div>
-          <!-- CATUR KAYU -->
-          <div class="rules-panel" data-rules-panel="catur" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Catur Standar FIDE</h3><span class="rules-tag">Solo Bot · 1 Layar · Online</span></div>
-              <ol class="rules-steps">
-                <li>Putih selalu melangkah pertama. Klik atau seret (drag &amp; drop) bidak ke petak tujuan yang sah.</li>
-                <li><strong>Rokade (O-O / O-O-O)</strong>: sah jika Raja dan Benteng terkait belum pernah bergerak, tidak ada bidak di antara keduanya, dan Raja tidak sedang skak maupun melewati petak yang diserang.</li>
-                <li><strong>En Passant</strong>: pion yang baru maju 2 petak dapat dimakan lewat pada tepat 1 giliran berikutnya saja.</li>
-                <li><strong>Promosi Pion</strong>: pion yang mencapai baris akhir wajib berubah menjadi Menteri, Benteng, Gajah, atau Kuda.</li>
-                <li><strong>Remis FIDE</strong>: Pat (Stalemate), Posisi Mati, Pengulangan 5x, dan 75 Langkah otomatis seri. Pengulangan 3x &amp; 50 Langkah dapat diklaim melalui tombol klaim saat giliran Anda.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- LUDO KAYU -->
-          <div class="rules-panel" data-rules-panel="ludo" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ludo Kayu</h3><span class="rules-tag">2-4 Pemain · Mode Cepat &amp; Wajib Makan</span></div>
-              <ol class="rules-steps">
-                <li>Untuk keluar dari Kandang ke Petak Start, Anda harus melempar dadu angka <strong>6</strong>.</li>
-                <li>Dadu angka <strong>6</strong>, <strong>memakan pion lawan</strong>, atau <strong>memasukkan pion ke Finish</strong> memberi 1 bonus lempar dadu (maksimal 1 bonus per lemparan).</li>
-                <li><strong>Penalti Triple-6</strong>: melempar angka 6 tiga kali berturut-turut membatalkan lemparan ke-3 dan mengakhiri giliran.</li>
-                <li><strong>Petak Aman (Bintang &amp; Start)</strong>: pion di 8 petak aman tidak dapat dimakan. Jika opsi Tumpukan Aman aktif, 2+ pion sewarna di petak biasa juga kebal dimakan.</li>
-                <li><strong>Wajib Makan</strong> (opsional): pion terus berputar di jalur utama hingga Anda memakan minimal 1 pion lawan sebelum masuk Jalur Rumah.</li>
-              </ol>
-            </section>
-          </div>
-
-          <!-- ULAR TANGGA KLASIK -->
-          <div class="rules-panel" data-rules-panel="snakes" hidden>
-            <section class="rules-section">
-              <div class="rules-section-head"><h3>Aturan Ular Tangga Klasik</h3><span class="rules-tag">2-6 Pemain · 5 Peta + Mini 64 + Acak</span></div>
-              <ol class="rules-steps">
-                <li>Papan zig-zag dimulai dari <strong>Petak 1</strong> di kiri bawah menuju <strong>Petak Akhir</strong> (100 atau 64 pada Mini 64).</li>
-                <li><strong>Tangga &amp; Ular</strong> hanya aktif di petak pendaratan akhir, tidak di petak yang hanya dilewati di tengah langkah.</li>
-                <li><strong>Pantul Balik vs Tepat Pas</strong>: jika angka dadu melebihi Petak Akhir, mode Pantul Balik memantulkan sisa langkah mundur (dan tetap mengecek ular di petak pendaratan!).</li>
-                <li><strong>Petak Kejutan</strong> (opsional): <strong>Dadu Emas (+1)</strong> memberi lempar ulang, <strong>Beku (❄)</strong> melewati 1 giliran berikutnya, dan <strong>Perisai (🛡)</strong> menahan 1 gigitan ular.</li>
-              </ol>
-            </section>
-          </div>
         </div>
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=78"></script>
+    <script type="module" src="/js/core/app.js?v=83"></script>
 </body>
 </html>

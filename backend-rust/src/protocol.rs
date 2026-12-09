@@ -182,6 +182,7 @@ pub enum ClientMessage {
     #[serde(rename_all = "camelCase")]
     UnoPlayCard {
         card_id: String,
+        swap_target_id: Option<String>,
         expected_version: Option<u64>,
     },
     #[serde(rename_all = "camelCase")]
@@ -196,6 +197,7 @@ pub enum ClientMessage {
     #[serde(rename_all = "camelCase")]
     UnoResolveDrawn {
         decision: String,
+        swap_target_id: Option<String>,
         expected_version: Option<u64>,
     },
     #[serde(rename_all = "camelCase")]
@@ -377,6 +379,8 @@ pub struct EmotePayload {
     pub id: String,
     pub player_id: String,
     pub player_name: String,
+    pub sender_tag: String,
+    pub sender_seat: usize,
     pub emote_id: String,
     pub at: u64,
 }

@@ -17,6 +17,15 @@ function fromFen(fen) {
   );
 }
 
+test('MEDIUM takes mate in one even when random variation picks another candidate', () => {
+  const state = fromFen('7k/8/5K2/8/8/8/8/6Q1 w - - 0 1');
+  let draw = 0;
+  const count = chooseChessBotMove(state, 'MEDIUM', { review: true, timeBudgetMs: 2000 }).filter(item => Math.abs(item.score) < 90000).length;
+  const rng = () => ++draw <= count ? 0.5 : draw === count + 1 ? 0 : 0.99;
+  const { move } = chooseChessBotMove(state, 'MEDIUM', { rng, timeBudgetMs: 2000 });
+  assert.equal(applyAction(state, { ...move, type: 'MOVE', actorId: 'w1' }).state.status, 'CHECKMATE');
+});
+
 test('MASTER finds forced Mate-in-2 (back-rank Rxd8+ Rxd8 Re8#)', () => {
   // 3r2k1/5ppp/8/8/8/8/5PPP/3RR1K1 w - - 0 1
   // 1. Rxd8+ Rxd8 2. Re8# (or 1. Re8+ Rxe8 2. Rxe8#)

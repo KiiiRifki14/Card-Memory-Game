@@ -11,11 +11,17 @@ export class VoiceChatManager {
 
     this.roomKey = null;
     this.sendSignalFn = null;
+    this.selfTag = '';
+    this.roomEpoch = 0;
+    this.discoveryTimer = null;
 
     this.micEnabled = false;
     this.micBusy = false;
     this.localSpeaking = false;
     this.localStream = null;
+    this.turnServers = [];
+    this.iceExpiresAt = 0;
+    this.iceRequest = null;
 
     this.peers = new Map(); // peerId -> { pc, name, seat, audioEl, stream, activeMic, speaking, pendingIce, analyser, source }
     this.audioCtx = null;
@@ -33,15 +39,26 @@ export class VoiceChatManager {
     );
   }
 
-  setRoomContext(roomKey, sendSignalFn) {
+  setRoomContext(roomKey, sendSignalFn, selfTag = '') {
     if (this.roomKey === roomKey) {
       this.sendSignalFn = sendSignalFn;
+      if (!this.selfTag && selfTag) {
+        this.selfTag = selfTag;
+        this._scheduleDiscovery();
+      }
       return;
     }
     this.reset({ notifyPeers: Boolean(this.micEnabled && this.sendSignalFn) });
     this.roomKey = roomKey || null;
     this.sendSignalFn = sendSignalFn || null;
+    this.selfTag = selfTag;
+    if (selfTag) this._scheduleDiscovery();
     this._emitState();
+  }
+
+  _scheduleDiscovery() {
+    clearTimeout(this.discoveryTimer);
+    this.discoveryTimer = setTimeout(() => this._send('discover'), 350);
   }
 
   getState() {
@@ -60,6 +77,7 @@ export class VoiceChatManager {
       roomKey: this.roomKey,
       micEnabled: this.micEnabled,
       micBusy: this.micBusy,
+      playbackBlocked: [...this.peers.values()].some((entry) => entry.playbackBlocked),
       localSpeaking: this.localSpeaking,
       activePeers
     };
@@ -69,15 +87,29 @@ export class VoiceChatManager {
     this.onStateChange?.(this.getState());
   }
 
-  _send(kind, { toPeer = null, data = null } = {}) {
-    if (!this.sendSignalFn || !this.roomKey) return;
+  async _send(kind, { toPeer = null, data = null } = {}) {
+    if (!this.sendSignalFn || !this.roomKey) return false;
     try {
-      const p = this.sendSignalFn({ kind, toPeer, data });
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => {});
-      }
+      return Boolean((await this.sendSignalFn({ kind, toPeer, data }))?.ok);
     } catch {
-      // Ignore transient signaling errors
+      return false;
+    }
+  }
+
+  async _playPeerAudio(entry) {
+    try {
+      await entry.audioEl.play();
+      entry.playbackBlocked = false;
+    } catch (error) {
+      entry.playbackBlocked = error?.name === 'NotAllowedError';
+    }
+    this._emitState();
+  }
+
+  resumePlayback() {
+    this._ensureAudioContext();
+    for (const entry of this.peers.values()) {
+      if (entry.playbackBlocked && entry.audioEl) this._playPeerAudio(entry);
     }
   }
 
@@ -174,7 +206,9 @@ export class VoiceChatManager {
     }
     if (this.micEnabled || this.micBusy) return this.micEnabled;
 
+    const epoch = this.roomEpoch;
     this.micBusy = true;
+    this.resumePlayback();
     this._emitState();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -185,8 +219,22 @@ export class VoiceChatManager {
         },
         video: false
       });
+      if (epoch !== this.roomEpoch) {
+        stream.getTracks().forEach((track) => track.stop());
+        return false;
+      }
+      const audioTrack = stream.getAudioTracks()[0];
+      if (audioTrack?.readyState !== 'live') {
+        stream.getTracks().forEach((track) => track.stop());
+        throw new Error('Tidak ada track mikrofon aktif.');
+      }
       this.localStream = stream;
       this.micEnabled = true;
+      audioTrack.addEventListener('ended', () => {
+        if (this.localStream !== stream) return;
+        this.disableMic();
+        this.onError?.('Mikrofon terputus. Sambungkan kembali perangkat audio, lalu nyalakan mic.');
+      }, { once: true });
 
       const ctx = this._ensureAudioContext();
       if (ctx) {
@@ -202,30 +250,22 @@ export class VoiceChatManager {
       }
       this._startMeteringLoop();
 
-      // Attach local audio track to existing peers (if already listening to them) & renegotiate
-      const audioTrack = stream.getAudioTracks()[0];
-      for (const [peerId, entry] of this.peers.entries()) {
-        if (!entry.pc || !audioTrack) continue;
-        try {
-          const sender = entry.pc.getSenders().find((s) => s.track?.kind === 'audio' || s.track === null);
-          if (sender) {
-            await sender.replaceTrack(audioTrack);
-          } else {
-            entry.pc.addTrack(audioTrack, stream);
-          }
-          const offer = await entry.pc.createOffer();
-          await entry.pc.setLocalDescription(offer);
-          this._send('offer', { toPeer: peerId, data: { sdp: entry.pc.localDescription } });
-        } catch {
-          // Will re-establish cleanly via join handshake
-        }
+      for (const entry of this.peers.values()) {
+        if (entry.audioTransceiver) entry.audioTransceiver.sender.replaceTrack(audioTrack).catch(() => {});
       }
 
-      this._send('join');
+      const announced = await this._send('join');
+      if (epoch !== this.roomEpoch) return false;
+      if (!announced) {
+        this.disableMic({ notifyPeers: false });
+        this.onError?.('Mic belum tersambung ke room. Coba lagi setelah koneksi pulih.');
+        return false;
+      }
       this._emitState();
       return true;
     } catch (err) {
-      this.micEnabled = false;
+      if (epoch !== this.roomEpoch) return false;
+      this.disableMic({ notifyPeers: false });
       const name = err?.name || '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         this.onError?.('Izin mikrofon ditolak. Aktifkan izin mic di pengaturan browser Anda.');
@@ -237,8 +277,10 @@ export class VoiceChatManager {
       this._emitState();
       return false;
     } finally {
-      this.micBusy = false;
-      this._emitState();
+      if (epoch === this.roomEpoch) {
+        this.micBusy = false;
+        this._emitState();
+      }
     }
   }
 
@@ -265,23 +307,33 @@ export class VoiceChatManager {
     }
 
     // Stop sending audio on existing connections; keep listening if remote peer still has mic ON
-    for (const [peerId, entry] of [...this.peers.entries()]) {
-      if (entry.pc) {
-        for (const sender of entry.pc.getSenders()) {
-          if (sender.track) {
-            sender.replaceTrack(null).catch(() => {});
-          }
-        }
-      }
-      if (!entry.activeMic) {
-        this._cleanupPeer(peerId);
-      }
+    for (const entry of this.peers.values()) {
+      const sender = entry.audioTransceiver?.sender;
+      if (sender?.track) sender.replaceTrack(null).catch(() => {});
     }
 
     if (wasEnabled && notifyPeers) {
       this._send('leave');
     }
     this._emitState();
+  }
+
+  async _loadTurnServers() {
+    if (Date.now() < this.iceExpiresAt) return;
+    if (!this.iceRequest) {
+      this.iceRequest = fetch('/api/voice/ice', { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+        .then((response) => response.ok ? response.json() : null)
+        .then((config) => {
+          this.turnServers = Array.isArray(config?.iceServers) ? config.iceServers : [];
+          this.iceExpiresAt = Date.now() + (config ? Math.max(30, config.expiresIn - 60) : 30) * 1000;
+        })
+        .catch(() => {
+          this.turnServers = [];
+          this.iceExpiresAt = Date.now() + 30_000;
+        })
+        .finally(() => { this.iceRequest = null; });
+    }
+    await this.iceRequest;
   }
 
   _getOrCreatePeer(peerId, { name = 'Pemain', seat = -1 } = {}) {
@@ -295,7 +347,7 @@ export class VoiceChatManager {
       this._cleanupPeer(peerId);
     }
 
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const pc = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...this.turnServers] });
     entry = {
       pc,
       name,
@@ -305,16 +357,14 @@ export class VoiceChatManager {
       activeMic: false,
       speaking: false,
       pendingIce: [],
+      playbackBlocked: false,
+      audioTransceiver: null,
+      ignoreOffer: false,
+      signals: Promise.resolve(),
       analyser: null,
       source: null
     };
     this.peers.set(peerId, entry);
-
-    if (this.micEnabled && this.localStream) {
-      for (const track of this.localStream.getAudioTracks()) {
-        pc.addTrack(track, this.localStream);
-      }
-    }
 
     pc.onicecandidate = (ev) => {
       if (ev.candidate) {
@@ -325,7 +375,6 @@ export class VoiceChatManager {
     pc.ontrack = (ev) => {
       const remoteStream = ev.streams?.[0] || new MediaStream([ev.track]);
       entry.stream = remoteStream;
-      entry.activeMic = true;
 
       if (!entry.audioEl && typeof document !== 'undefined') {
         const audio = document.createElement('audio');
@@ -338,7 +387,7 @@ export class VoiceChatManager {
       }
       if (entry.audioEl) {
         entry.audioEl.srcObject = remoteStream;
-        entry.audioEl.play().catch(() => {});
+        this._playPeerAudio(entry);
       }
 
       const ctx = this._ensureAudioContext();
@@ -359,6 +408,10 @@ export class VoiceChatManager {
     };
 
     pc.onconnectionstatechange = () => {
+      if (this.peers.get(peerId) !== entry) return;
+      if (pc.connectionState === 'failed') {
+        this.onError?.('Suara antarpemain tidak tersambung. Coba nyalakan ulang mic atau gunakan jaringan lain.');
+      }
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         this._cleanupPeer(peerId);
         this._emitState();
@@ -387,93 +440,86 @@ export class VoiceChatManager {
   }
 
   async handleSignal(payload) {
-    if (!payload || !payload.fromPeer || !this.roomKey) return;
-    if (typeof RTCPeerConnection !== 'function') return;
-
+    if (!payload?.fromPeer || !this.roomKey || typeof RTCPeerConnection !== 'function') return;
     const { kind, fromPeer, fromName, fromSeat, data } = payload;
-
-    if (kind === 'join') {
-      const entry = this._getOrCreatePeer(fromPeer, { name: fromName, seat: fromSeat });
-      entry.activeMic = true;
-      this._emitState();
-      // Tell speaker we are here so speaker sends an offer (works even if our own mic is OFF!)
-      this._send('hello', { toPeer: fromPeer });
+    if (fromPeer === this.selfTag) return;
+    if (kind === 'discover') {
+      if (this.micEnabled) await this._send('join', { toPeer: fromPeer });
       return;
     }
 
-    if (kind === 'hello') {
-      if (!this.micEnabled || !this.localStream) return;
-      const entry = this._getOrCreatePeer(fromPeer, { name: fromName, seat: fromSeat });
-      try {
-        const offer = await entry.pc.createOffer({ offerToReceiveAudio: true });
-        await entry.pc.setLocalDescription(offer);
-        this._send('offer', { toPeer: fromPeer, data: { sdp: entry.pc.localDescription } });
-      } catch {
-        // Ignore transient offer failure
-      }
-      return;
+    const epoch = this.roomEpoch;
+    if (kind !== 'leave') {
+      await this._loadTurnServers();
+      if (epoch !== this.roomEpoch) return;
     }
+    const peer = kind === 'leave'
+      ? this.peers.get(fromPeer)
+      : this._getOrCreatePeer(fromPeer, { name: fromName, seat: fromSeat });
+    if (!peer) return;
+    peer.signals = peer.signals.then(async () => {
+      if (epoch !== this.roomEpoch || this.peers.get(fromPeer) !== peer) return;
+      const { pc } = peer;
+      const track = this.localStream?.getAudioTracks()[0] || null;
 
-    if (kind === 'offer' && data?.sdp) {
-      const entry = this._getOrCreatePeer(fromPeer, { name: fromName, seat: fromSeat });
-      entry.activeMic = true;
-      try {
-        await entry.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-        for (const cand of entry.pendingIce) {
-          await entry.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+      if (kind === 'join') {
+        peer.activeMic = true;
+        this._emitState();
+        if (!pc.remoteDescription) {
+          await this._send('hello', { toPeer: fromPeer, data: { micEnabled: this.micEnabled } });
         }
-        entry.pendingIce = [];
-        const answer = await entry.pc.createAnswer();
-        await entry.pc.setLocalDescription(answer);
-        this._send('answer', { toPeer: fromPeer, data: { sdp: entry.pc.localDescription } });
-      } catch {
-        // Ignore malformed SDP
-      }
-      this._emitState();
-      return;
-    }
-
-    if (kind === 'answer' && data?.sdp) {
-      const entry = this.peers.get(fromPeer);
-      if (!entry?.pc) return;
-      try {
-        if (entry.pc.signalingState === 'have-local-offer') {
-          await entry.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-          for (const cand of entry.pendingIce) {
-            await entry.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+      } else if (kind === 'hello') {
+        if (!track || pc.signalingState !== 'stable' || pc.remoteDescription) return;
+        if (data?.micEnabled && this.selfTag && this.selfTag > fromPeer) return;
+        peer.audioTransceiver ||= pc.addTransceiver('audio', { direction: 'sendrecv' });
+        await peer.audioTransceiver.sender.replaceTrack(track);
+        await pc.setLocalDescription(await pc.createOffer());
+        await this._send('offer', { toPeer: fromPeer, data: { sdp: pc.localDescription } });
+      } else if ((kind === 'offer' || kind === 'answer') && data?.sdp) {
+        const incomingOffer = kind === 'offer';
+        const collision = incomingOffer && pc.signalingState !== 'stable';
+        peer.ignoreOffer = collision && this.selfTag && this.selfTag < fromPeer;
+        if (peer.ignoreOffer || (!incomingOffer && pc.signalingState !== 'have-local-offer')) return;
+        if (collision) peer.pendingIce = [];
+        await pc.setRemoteDescription(data.sdp);
+        for (const candidate of peer.pendingIce.splice(0)) {
+          await pc.addIceCandidate(candidate).catch(() => {});
+        }
+        if (incomingOffer) {
+          peer.activeMic = true;
+          peer.audioTransceiver = pc.getTransceivers().find(({ receiver }) => receiver.track.kind === 'audio');
+          if (peer.audioTransceiver) {
+            peer.audioTransceiver.direction = 'sendrecv';
+            await peer.audioTransceiver.sender.replaceTrack(track);
           }
-          entry.pendingIce = [];
+          await pc.setLocalDescription(await pc.createAnswer());
+          await this._send('answer', { toPeer: fromPeer, data: { sdp: pc.localDescription } });
         }
-      } catch {
-        // Ignore stale answer
+        this._emitState();
+      } else if (kind === 'ice' && data?.candidate && !peer.ignoreOffer) {
+        if (pc.remoteDescription) {
+          await pc.addIceCandidate(data.candidate).catch(() => {});
+        } else if (peer.pendingIce.length < 40) {
+          peer.pendingIce.push(data.candidate);
+        }
+      } else if (kind === 'leave') {
+        peer.activeMic = false;
+        peer.speaking = false;
+        peer.playbackBlocked = false;
+        this._emitState();
       }
-      return;
-    }
-
-    if (kind === 'ice' && data?.candidate) {
-      const entry = this.peers.get(fromPeer);
-      if (!entry?.pc) return;
-      if (entry.pc.remoteDescription) {
-        entry.pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {});
-      } else if (entry.pendingIce.length < 40) {
-        entry.pendingIce.push(data.candidate);
-      }
-      return;
-    }
-
-    if (kind === 'leave') {
-      const entry = this.peers.get(fromPeer);
-      if (!entry) return;
-      entry.activeMic = false;
-      entry.speaking = false;
-      if (!this.micEnabled) {
-        this._cleanupPeer(fromPeer);
-      }
+    }).catch(() => {
+      if (epoch !== this.roomEpoch || this.peers.get(fromPeer) !== peer) return;
+      this._cleanupPeer(fromPeer);
       this._emitState();
-    }
+    });
+    return peer.signals;
   }
 
   reset({ notifyPeers = false } = {}) {
+    this.roomEpoch += 1;
+    clearTimeout(this.discoveryTimer);
+    this.micBusy = false;
     this.disableMic({ notifyPeers });
     for (const peerId of [...this.peers.keys()]) {
       this._cleanupPeer(peerId);
@@ -481,6 +527,7 @@ export class VoiceChatManager {
     this._stopMeteringLoop();
     this.roomKey = null;
     this.sendSignalFn = null;
+    this.selfTag = '';
     this._emitState();
   }
 }

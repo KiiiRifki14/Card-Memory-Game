@@ -4,11 +4,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use uuid::Uuid;
 
 use crate::games::{EngineStepResult, GameEngine, GameError, GameOutcome, RoomPlayerMeta};
 use crate::protocol::{ClientMessage, GameId};
 
-const INITIAL_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const FILES: [char; 8] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
 fn now_epoch_ms() -> u64 {
@@ -186,6 +186,8 @@ fn is_false(b: &bool) -> bool {
 
 #[derive(Debug, Clone)]
 struct ChessConfig {
+    fill_with_bots: bool,
+    bot_difficulty: String,
     time_preset: String,
     time_enabled: bool,
     base_ms: u64,
@@ -199,6 +201,8 @@ struct ChessConfig {
 impl Default for ChessConfig {
     fn default() -> Self {
         Self {
+            fill_with_bots: false,
+            bot_difficulty: "MEDIUM".to_string(),
             time_preset: "off".to_string(),
             time_enabled: false,
             base_ms: 0,
@@ -240,6 +244,7 @@ struct ChessClock {
 
 #[derive(Debug, Clone)]
 struct MatchState {
+    bot_turn_at: Instant,
     match_id: String,
     revision: u64,
     created_at_ms: u64,
@@ -1038,6 +1043,148 @@ impl CaturEngine {
         ms.clocks.active_since_epoch_ms = None;
     }
 
+    fn bot_evaluation(board: &[[Option<Piece>; 8]; 8], turn: PieceColor) -> i32 {
+        board.iter().enumerate().map(|(row, rank)| {
+            rank.iter().enumerate().filter_map(|(col, square)| {
+                let p = square.as_ref()?;
+                let center = 14 - (2 * row as i32 - 7).abs() - (2 * col as i32 - 7).abs();
+                let progress = if p.color == PieceColor::W { 6 - row as i32 } else { row as i32 - 1 };
+                let score = match p.kind {
+                    PieceType::P => 100 + center + 6 * progress,
+                    PieceType::N => 320 + 4 * center,
+                    PieceType::B => 330 + 3 * center,
+                    PieceType::R => 500 + center,
+                    PieceType::Q => 900 + center,
+                    PieceType::K => -center,
+                };
+                Some(if p.color == turn { score } else { -score })
+            }).sum::<i32>()
+        }).sum()
+    }
+
+    fn bot_search(
+        board: &[[Option<Piece>; 8]; 8], turn: PieceColor, rights: (CastlingRights, Option<SquarePos>),
+        depth: u8, mut alpha: i32, beta: i32, deadline: Instant,
+    ) -> Option<i32> {
+        if Instant::now() >= deadline {
+            return None;
+        }
+        let mut legal = Self::generate_legal(board, turn, rights.0, rights.1);
+        if legal.is_empty() {
+            return Some(if Self::is_in_check(board, turn) { -100_000 - i32::from(depth) } else { 0 });
+        }
+        if Self::is_dead_position(board) {
+            return Some(0);
+        }
+        if depth == 0 {
+            return Some(Self::bot_evaluation(board, turn));
+        }
+        legal.sort_by_key(|mv| !(mv.captured.is_some() || mv.promotion.is_some()));
+        let mut best = -200_000;
+        for mv in &legal {
+            let child = Self::simulate_move(board, mv);
+            let score = -Self::bot_search(&child, turn.opp(), Self::next_move_rights(rights.0, mv), depth - 1, -beta, -alpha, deadline)?;
+            best = best.max(score);
+            alpha = alpha.max(best);
+            if alpha >= beta {
+                break;
+            }
+        }
+        Some(best)
+    }
+
+    fn choose_bot_move(&self, ms: &MatchState) -> Option<(String, CandidateMove)> {
+        let id = "bot_catur";
+        if ms.player_colors.get(id) != Some(&ms.turn) {
+            return None;
+        }
+        let (max_depth, budget_ms) = match self.config.bot_difficulty.as_str() {
+            "EASY" => (1, 30),
+            "HARD" => (3, 90),
+            "MASTER" => (5, 150),
+            _ => (2, 60),
+        };
+        let deadline = Instant::now() + Duration::from_millis(budget_ms);
+        let mut legal = Self::generate_legal(&ms.board, ms.turn, ms.castling, ms.ep_target);
+        legal.sort_by_key(|mv| !(mv.captured.is_some() || mv.promotion.is_some()));
+        let mut best = legal.first()?.clone();
+        for depth in 1..=max_depth {
+            let mut scored = Vec::with_capacity(legal.len());
+            let mut alpha = -200_000;
+            for mv in &legal {
+                let child = Self::simulate_move(&ms.board, mv);
+                let Some(score) = Self::bot_search(&child, ms.turn.opp(), Self::next_move_rights(ms.castling, mv), depth - 1, -200_000, -alpha, deadline) else {
+                    return Some((id.to_string(), best));
+                };
+                if max_depth > 1 {
+                    alpha = alpha.max(-score);
+                }
+                scored.push((-score, mv.clone()));
+            }
+            scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+            let choice = if max_depth == 1 && scored[0].0 < 100_000 {
+                rand::rng().random_range(0..scored.len().min(3))
+            } else {
+                0
+            };
+            best = scored[choice].1.clone();
+            legal = scored.iter().map(|(_, mv)| mv.clone()).collect();
+            if scored[0].0 >= 100_000 {
+                break;
+            }
+        }
+        Some((id.to_string(), best))
+    }
+
+    fn next_move_rights(mut castling: CastlingRights, mv: &CandidateMove) -> (CastlingRights, Option<SquarePos>) {
+        if mv.piece == PieceType::K {
+            if mv.color == PieceColor::W {
+                castling.w_k = false;
+                castling.w_q = false;
+            } else {
+                castling.b_k = false;
+                castling.b_q = false;
+            }
+        }
+        if mv.piece == PieceType::R {
+            if mv.color == PieceColor::W && mv.from.row == 7 && mv.from.col == 7 {
+                castling.w_k = false;
+            }
+            if mv.color == PieceColor::W && mv.from.row == 7 && mv.from.col == 0 {
+                castling.w_q = false;
+            }
+            if mv.color == PieceColor::B && mv.from.row == 0 && mv.from.col == 7 {
+                castling.b_k = false;
+            }
+            if mv.color == PieceColor::B && mv.from.row == 0 && mv.from.col == 0 {
+                castling.b_q = false;
+            }
+        }
+        if mv.to.row == 7 && mv.to.col == 7 {
+            castling.w_k = false;
+        }
+        if mv.to.row == 7 && mv.to.col == 0 {
+            castling.w_q = false;
+        }
+        if mv.to.row == 0 && mv.to.col == 7 {
+            castling.b_k = false;
+        }
+        if mv.to.row == 0 && mv.to.col == 0 {
+            castling.b_q = false;
+        }
+
+        let ep_target = if mv.piece == PieceType::P && mv.from.row.abs_diff(mv.to.row) == 2 {
+            Some(SquarePos {
+                row: (mv.from.row + mv.to.row) / 2,
+                col: mv.from.col,
+            })
+        } else {
+            None
+        };
+
+        (castling, ep_target)
+    }
+
     fn execute_move(
         ms: &mut MatchState,
         mv: &CandidateMove,
@@ -1046,50 +1193,7 @@ impl CaturEngine {
         tournament_mode: bool,
     ) {
         let next_board = Self::simulate_move(&ms.board, mv);
-        if mv.piece == PieceType::K {
-            if mv.color == PieceColor::W {
-                ms.castling.w_k = false;
-                ms.castling.w_q = false;
-            } else {
-                ms.castling.b_k = false;
-                ms.castling.b_q = false;
-            }
-        }
-        if mv.piece == PieceType::R {
-            if mv.color == PieceColor::W && mv.from.row == 7 && mv.from.col == 7 {
-                ms.castling.w_k = false;
-            }
-            if mv.color == PieceColor::W && mv.from.row == 7 && mv.from.col == 0 {
-                ms.castling.w_q = false;
-            }
-            if mv.color == PieceColor::B && mv.from.row == 0 && mv.from.col == 7 {
-                ms.castling.b_k = false;
-            }
-            if mv.color == PieceColor::B && mv.from.row == 0 && mv.from.col == 0 {
-                ms.castling.b_q = false;
-            }
-        }
-        if mv.to.row == 7 && mv.to.col == 7 {
-            ms.castling.w_k = false;
-        }
-        if mv.to.row == 7 && mv.to.col == 0 {
-            ms.castling.w_q = false;
-        }
-        if mv.to.row == 0 && mv.to.col == 7 {
-            ms.castling.b_k = false;
-        }
-        if mv.to.row == 0 && mv.to.col == 0 {
-            ms.castling.b_q = false;
-        }
-
-        ms.ep_target = if mv.piece == PieceType::P && mv.from.row.abs_diff(mv.to.row) == 2 {
-            Some(SquarePos {
-                row: (mv.from.row + mv.to.row) / 2,
-                col: mv.from.col,
-            })
-        } else {
-            None
-        };
+        (ms.castling, ms.ep_target) = Self::next_move_rights(ms.castling, mv);
 
         if mv.piece == PieceType::P || mv.captured.is_some() || mv.is_en_passant {
             ms.half_move_clock = 0;
@@ -1236,7 +1340,8 @@ impl CaturEngine {
         counts.insert(key, 1);
 
         self.match_state = Some(MatchState {
-            match_id: format!("catur_{now_ms}"),
+            bot_turn_at: now_inst + Duration::from_millis(350),
+            match_id: format!("catur_{}", Uuid::new_v4().simple()),
             revision: 0,
             created_at_ms: now_ms,
             started_at_ms: now_ms,
@@ -1343,6 +1448,7 @@ impl GameEngine for CaturEngine {
     fn on_host_reset_to_lobby(&mut self, players: &mut Vec<RoomPlayerMeta>) {
         self.phase = "lobby".to_string();
         self.match_state = None;
+        players.retain(|p| !p.is_bot);
         for p in players.iter_mut() {
             p.surrendered = false;
             p.ready = false;
@@ -1350,6 +1456,14 @@ impl GameEngine for CaturEngine {
     }
 
     fn update_config(&mut self, config: &Value, _max_players: usize) -> Result<(), GameError> {
+        if let Some(fill) = config.get("fillWithBots").and_then(Value::as_bool) {
+            self.config.fill_with_bots = fill && !self.tournament_mode;
+        }
+        if let Some(level) = config.get("botDifficulty").and_then(Value::as_str) {
+            if matches!(level, "EASY" | "MEDIUM" | "HARD" | "MASTER") {
+                self.config.bot_difficulty = level.to_string();
+            }
+        }
         if let Some(tp) = config.get("timePreset").and_then(|v| v.as_str()) {
             let (id, en, base, inc) = resolve_preset(tp);
             self.config.time_preset = id.to_string();
@@ -1388,6 +1502,17 @@ impl GameEngine for CaturEngine {
                 409,
             ));
         }
+        self.update_config(config, 2)?;
+        if players.len() == 1 && self.config.fill_with_bots && !self.tournament_mode {
+            players.push(RoomPlayerMeta {
+                id: "bot_catur".to_string(),
+                name: "Bot Catur".to_string(),
+                is_bot: true,
+                connected: false,
+                ready: true,
+                surrendered: false,
+            });
+        }
         if players.len() != 2 {
             return Err(GameError::new(
                 "CONFIG_INVALID",
@@ -1395,7 +1520,6 @@ impl GameEngine for CaturEngine {
                 400,
             ));
         }
-        self.update_config(config, 2)?;
         for p in players.iter_mut() {
             p.surrendered = false;
         }
@@ -1556,6 +1680,7 @@ impl GameEngine for CaturEngine {
                             .clone();
 
                             Self::execute_move(ms, &chosen, &legal, now_inst, tournament_mode);
+                            ms.bot_turn_at = Instant::now() + Duration::from_millis(350);
                             if ms.status != "PLAYING" {
                                 Self::apply_armageddon_if_draw(is_armageddon, ms);
                                 self.phase = "finished".to_string();
@@ -1616,7 +1741,7 @@ impl GameEngine for CaturEngine {
         }
     }
 
-    fn on_timer(&mut self, _players: &mut Vec<RoomPlayerMeta>) -> EngineStepResult {
+    fn on_timer(&mut self, players: &mut Vec<RoomPlayerMeta>) -> EngineStepResult {
         if self.clocks_paused {
             return EngineStepResult::unchanged();
         }
@@ -1640,21 +1765,35 @@ impl GameEngine for CaturEngine {
             self.record_outcome_if_needed();
             return EngineStepResult::changed();
         }
+        if let Some(ms) = self.match_state.as_ref() {
+            if ms.status == "PLAYING" && Instant::now() >= ms.bot_turn_at {
+                if let Some((id, mv)) = self.choose_bot_move(ms) {
+                    let action = json!({"type": "MOVE", "from": mv.from, "to": mv.to, "promotion": mv.promotion});
+                    return self.handle_action(&id, &ClientMessage::ChessAction { action }, players)
+                        .unwrap_or_else(|_| EngineStepResult::unchanged());
+                }
+            }
+        }
         EngineStepResult::unchanged()
     }
 
     fn next_deadline(&self) -> Option<Instant> {
         let ms = self.match_state.as_ref()?;
-        if ms.status != "PLAYING" || !ms.clocks.enabled {
+        if ms.status != "PLAYING" || self.clocks_paused {
             return None;
         }
-        let active = ms.clocks.active_color?;
-        let since = ms.clocks.active_since_instant?;
-        let rem = match active {
-            PieceColor::W => ms.clocks.white_remaining_ms,
-            PieceColor::B => ms.clocks.black_remaining_ms,
-        };
-        Some(since + Duration::from_millis(rem.saturating_add(25)))
+        let clock = ms.clocks.active_color.zip(ms.clocks.active_since_instant).map(|(active, since)| {
+            let remaining = match active {
+                PieceColor::W => ms.clocks.white_remaining_ms,
+                PieceColor::B => ms.clocks.black_remaining_ms,
+            };
+            since + Duration::from_millis(remaining.saturating_add(25))
+        });
+        let bot_turn = ms.player_colors.get("bot_catur") == Some(&ms.turn);
+        if bot_turn {
+            return Some(clock.map_or(ms.bot_turn_at, |at| at.min(ms.bot_turn_at)));
+        }
+        clock
     }
 
     fn set_clocks_paused(&mut self, paused: bool) {
@@ -1781,7 +1920,7 @@ impl GameEngine for CaturEngine {
                     "seatIndex": idx,
                     "isBot": p.is_bot,
                     "ready": p.ready,
-                    "connected": p.connected,
+                    "connected": p.connected || p.is_bot,
                     "color": color,
                     "wins": self.player_wins.get(&p.id).copied().unwrap_or(0),
                     "draws": self.player_draws.get(&p.id).copied().unwrap_or(0),
@@ -1845,6 +1984,7 @@ impl GameEngine for CaturEngine {
                     "baseMs": self.config.base_ms,
                     "incrementMs": self.config.increment_ms,
                     "sideSelection": self.config.side_selection,
+                    "botDifficulty": self.config.bot_difficulty,
                     "boardTheme": self.config.board_theme,
                     "showLegalHints": self.config.show_legal_hints,
                     "autoQueen": self.config.auto_queen,
@@ -1874,6 +2014,8 @@ impl GameEngine for CaturEngine {
                 "baseMs": self.config.base_ms,
                 "incrementMs": self.config.increment_ms,
                 "sideSelection": self.config.side_selection,
+                "fillWithBots": self.config.fill_with_bots,
+                "botDifficulty": self.config.bot_difficulty,
                 "boardTheme": self.config.board_theme,
                 "showLegalHints": self.config.show_legal_hints,
                 "autoQueen": self.config.auto_queen,
@@ -1881,5 +2023,44 @@ impl GameEngine for CaturEngine {
             },
             "game": game_val,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bot_opens_as_white_and_leaves_human_seat_on_rematch_and_lobby() {
+        let mut engine = CaturEngine::new(2, &json!({
+            "fillWithBots": true,
+            "sideSelection": "BLACK",
+            "timePreset": "off"
+        })).unwrap();
+        let mut players = vec![RoomPlayerMeta {
+            id: "host".into(), name: "Host".into(), is_bot: false,
+            connected: true, ready: true, surrendered: false,
+        }];
+        engine.start_game(&mut players, &json!({})).unwrap();
+        assert_eq!(players.len(), 2);
+        assert!(players[1].is_bot);
+        assert!(engine.next_deadline().is_some());
+        engine.match_state.as_mut().unwrap().bot_turn_at = Instant::now();
+        assert!(engine.on_timer(&mut players).state_changed);
+        let game = engine.match_state.as_ref().unwrap();
+        assert_eq!(game.turn, PieceColor::B);
+        assert_eq!(game.move_history.len(), 1);
+        assert_eq!(game.revision, 1);
+        assert!(engine.next_deadline().is_none());
+
+        engine.handle_action("host", &ClientMessage::ChessAction { action: json!({"type": "RESIGN"}) }, &mut players).unwrap();
+        engine.handle_action("host", &ClientMessage::ChessRematch, &mut players).unwrap();
+        let rematch = engine.match_state.as_ref().unwrap();
+        assert_eq!(rematch.player_colors.get("host"), Some(&PieceColor::W));
+        assert!(rematch.move_history.is_empty());
+        engine.on_host_reset_to_lobby(&mut players);
+        assert_eq!(players.len(), 1);
+        assert_eq!(players[0].id, "host");
+        assert!(engine.next_deadline().is_none());
     }
 }

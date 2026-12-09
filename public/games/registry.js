@@ -10,14 +10,14 @@ export const GAME_CATALOG = [
     id: 'uno-klasik',
     name: 'UNO Klasik',
     status: 'live',
-    modes: ['solo', 'online'],
-    summary: 'Permainan kartu 108 dek standar resmi vs Bot AI atau Online Room dengan fitur +4 Challenge, UNO!, dan opsional Stacking.'
+    modes: ['solo', 'local_multi', 'online'],
+    summary: 'UNO Klasik, No Mercy, dan Kustom sampai 6 kursi dengan opsi Jump-In dan pemilihan target kartu 7.'
   },
   {
     id: 'urut-kilat',
     name: 'Urut Kilat',
     status: 'live',
-    modes: ['solo', 'local_multi'],
+    modes: ['solo', 'local_multi', 'online'],
     summary: 'Hafalkan dan ulangi urutan ubin kayu serta nada di atas papan kanvas, hingga 4 pemain bergiliran.'
   },
   {
@@ -25,7 +25,7 @@ export const GAME_CATALOG = [
     name: 'Catur Kayu',
     status: 'live',
     modes: ['solo', 'local_multi', 'online'],
-    summary: 'Catur standar FIDE lengkap dengan Rokade, En Passant, Promosi, Jam Catur, dan Bot AI 4 tingkat.'
+    summary: 'Catur dengan bot online opsional, jam 2+1, premove, dan analisis akurasi pascapartandingan.'
   },
   {
     id: 'ular-tangga',

@@ -604,11 +604,17 @@ describe('HTTP + SSE Server Integration', () => {
       });
       assert.equal(createRes.status, 201);
       const created = await createRes.json();
+      const playerHeaders = { 'Content-Type': 'application/json', 'X-Player-Token': created.playerToken };
+      const ticketResult = await fetch(`${baseUrl}/api/rooms/${created.room.code}/sse-ticket`, {
+        method: 'POST', headers: playerHeaders, body: JSON.stringify({ playerId: created.playerId })
+      });
+      assert.equal(ticketResult.status, 201);
+      const { ticket } = await ticketResult.json();
 
       const receivedStates = [];
       await new Promise((resolve, reject) => {
         sseReq = http.get(
-          `${baseUrl}/api/rooms/${created.room.code}/events?playerId=${created.playerId}`,
+          `${baseUrl}/api/rooms/${created.room.code}/events?ticket=${ticket}`,
           (res) => {
             assert.equal(res.statusCode, 200);
             let buffer = '';
@@ -639,7 +645,7 @@ describe('HTTP + SSE Server Integration', () => {
 
       const cfgRes = await fetch(`${baseUrl}/api/rooms/${created.room.code}/config`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: playerHeaders,
         body: JSON.stringify({
           playerId: created.playerId,
           cardCount: 150,
@@ -653,7 +659,7 @@ describe('HTTP + SSE Server Integration', () => {
 
       const startRes = await fetch(`${baseUrl}/api/rooms/${created.room.code}/start`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: playerHeaders,
         body: JSON.stringify({ playerId: created.playerId })
       });
       assert.equal(startRes.status, 200);
@@ -666,7 +672,7 @@ describe('HTTP + SSE Server Integration', () => {
 
       const flipRes = await fetch(`${baseUrl}/api/rooms/${created.room.code}/flip`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: playerHeaders,
         body: JSON.stringify({ playerId: created.playerId, cardIndex: 0 })
       });
       assert.equal(flipRes.status, 200);
@@ -685,7 +691,7 @@ describe('HTTP + SSE Server Integration', () => {
       const firstSkillId = latest.players[0].skills[0].id;
       const skillRes = await fetch(`${baseUrl}/api/rooms/${created.room.code}/skill`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: playerHeaders,
         body: JSON.stringify({ playerId: created.playerId, skillId: firstSkillId })
       });
       assert.equal(skillRes.status, 200);
@@ -709,7 +715,7 @@ describe('HTTP + SSE Server Integration', () => {
       // Test POST /surrender over HTTP + SSE
       const surRes = await fetch(`${baseUrl}/api/rooms/${created.room.code}/surrender`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: playerHeaders,
         body: JSON.stringify({ playerId: created.playerId })
       });
       assert.equal(surRes.status, 200);

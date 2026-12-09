@@ -5,7 +5,7 @@ import {
   posToSquare,
   simulateMoveOnBoard,
   squareToPos
-} from './domain.js?v=38';
+} from './domain.js?v=39';
 
 const PIECE_VALUES = {
   p: 100,
@@ -411,7 +411,7 @@ function makeChildState(state, move) {
 
 function checkDeadline(ctx) {
   ctx.nodes += 1;
-  if ((ctx.nodes & 255) === 0 && Date.now() >= ctx.deadline) {
+  if (ctx.nodes >= ctx.maxNodes || ((ctx.nodes & 31) === 0 && Date.now() >= ctx.deadline)) {
     ctx.aborted = true;
   }
   return ctx.aborted;
@@ -667,7 +667,8 @@ function buildInitialPathCounts(state) {
 export function chooseChessBotMove(state, difficulty = 'MEDIUM', options = {}) {
   const legal = generateLegalMoves(state, state.turn);
   if (legal.length === 0) return null;
-  if (legal.length === 1) return { move: legal[0], evalCp: 0 };
+  const review = options.review === true;
+  if (!review && legal.length === 1) return { move: legal[0], evalCp: 0 };
 
   const rng = typeof options.rng === 'function' ? options.rng : Math.random;
 
@@ -718,7 +719,7 @@ export function chooseChessBotMove(state, difficulty = 'MEDIUM', options = {}) {
     }
   };
 
-  const cfg = configMap[difficulty] || configMap.MEDIUM;
+  const cfg = review ? { ...configMap.MEDIUM, jitter: 0, topKChance: 0 } : configMap[difficulty] || configMap.MEDIUM;
   const timeBudgetMs = Number(options.timeBudgetMs) || cfg.defaultBudgetMs;
   const deadline = Date.now() + timeBudgetMs;
 
@@ -730,6 +731,7 @@ export function chooseChessBotMove(state, difficulty = 'MEDIUM', options = {}) {
   const maximizingWhite = state.turn === 'w';
   const ctx = {
     deadline,
+    maxNodes: options.maxNodes ?? Infinity,
     aborted: false,
     nodes: 0,
     useQuiescence: cfg.quiescence,
@@ -761,7 +763,7 @@ export function chooseChessBotMove(state, difficulty = 'MEDIUM', options = {}) {
         const child = makeChildState(state, move);
         // For EASY/MEDIUM with jitter/topK, search full window so we get accurate rankings for top-K.
         // For HARD/MASTER, use full root alpha-beta pruning for maximum depth & speed!
-        const useRootWindow = cfg.topKChance === 0 && cfg.jitter === 0;
+        const useRootWindow = !review && cfg.topKChance === 0 && cfg.jitter === 0;
         const score = alphaBeta(
           child,
           depth - 1,
@@ -822,8 +824,14 @@ export function chooseChessBotMove(state, difficulty = 'MEDIUM', options = {}) {
     return { move: fallback, evalCp: 0 };
   }
 
+  if (review) return bestCompletedScored;
+
   if (cfg.jitter === 0 && cfg.topKChance === 0 && bestCompletedMove) {
     return { move: bestCompletedMove, evalCp: Math.round(bestCompletedScore) };
+  }
+
+  if (difficulty === 'MEDIUM' && Math.abs(bestCompletedScore) >= MATE_THRESHOLD) {
+    return { move: bestCompletedMove, evalCp: bestCompletedScore };
   }
 
   // Apply controlled skill jitter for lower tiers while keeping forced mates sharp
@@ -841,7 +849,9 @@ export function chooseChessBotMove(state, difficulty = 'MEDIUM', options = {}) {
   }
 
   if (cfg.topKChance > 0 && rng() < cfg.topKChance) {
-    const pool = ranked.slice(0, Math.min(cfg.topKSize, ranked.length));
+    const pool = ranked.slice(0, cfg.topKSize).filter(item =>
+      difficulty !== 'MEDIUM' || Math.abs(ranked[0].score - item.score) <= 60
+    );
     const chosen = pool[Math.floor(rng() * pool.length)];
     return { move: chosen.move, evalCp: Math.round(chosen.score) };
   }

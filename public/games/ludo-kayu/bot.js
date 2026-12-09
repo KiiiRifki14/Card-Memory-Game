@@ -36,7 +36,7 @@ function scoreTokenMove(state, player, token, diceValue, difficulty = 'MEDIUM') 
   if (target === null) return -Infinity;
 
   const isHard = difficulty === 'HARD';
-  const needsCapture = Boolean(state.rules?.mustCaptureToEnterHome) && (player.captures || 0) === 0;
+  const needsCapture = Boolean(state.rules?.wajibMakan) && (player.captures || 0) === 0;
   const safeStackRule = Boolean(state.rules?.safeSameColorStack);
 
   let score = 0;

@@ -13,8 +13,11 @@ export const TIME_PRESETS = Object.freeze({
   '3+0': { id: '3+0', label: 'Blitz 3+0', enabled: true, baseMs: 180_000, incrementMs: 0 },
   '3+2': { id: '3+2', label: 'Blitz 3+2', enabled: true, baseMs: 180_000, incrementMs: 2_000 },
   '5+0': { id: '5+0', label: 'Blitz 5+0', enabled: true, baseMs: 300_000, incrementMs: 0 },
+  '5+3': { id: '5+3', label: 'Blitz 5+3', enabled: true, baseMs: 300_000, incrementMs: 3_000 },
   '10+0': { id: '10+0', label: 'Rapid 10+0', enabled: true, baseMs: 600_000, incrementMs: 0 },
-  '15+10': { id: '15+10', label: 'Rapid 15+10', enabled: true, baseMs: 900_000, incrementMs: 10_000 }
+  '10+5': { id: '10+5', label: 'Rapid 10+5', enabled: true, baseMs: 600_000, incrementMs: 5_000 },
+  '15+10': { id: '15+10', label: 'Rapid 15+10', enabled: true, baseMs: 900_000, incrementMs: 10_000 },
+  armageddon: { id: 'armageddon', label: 'Armageddon', enabled: true, baseMs: 300_000, blackBaseMs: 240_000, incrementMs: 0 }
 });
 
 export class ChessDomainError extends Error {
@@ -679,6 +682,13 @@ export function evaluateAutomaticDraws(state, nextLegalMoves = null) {
     };
   }
 
+  if (state.rules?.tournamentMode && count >= 3) {
+    return { terminal: true, status: 'DRAW_THREEFOLD_CLAIM', reason: 'THREEFOLD_REPETITION', winner: null };
+  }
+  if (state.rules?.tournamentMode && state.halfMoveClock >= 100) {
+    return { terminal: true, status: 'DRAW_FIFTY_MOVE_CLAIM', reason: 'FIFTY_MOVE_RULE', winner: null };
+  }
+
   return { terminal: false, status: 'PLAYING', reason: null, winner: null };
 }
 
@@ -708,6 +718,7 @@ function buildSnapshotForUndo(state) {
   return {
     board: cloneBoard(state.board),
     turn: state.turn,
+    clocks: state.clocks?.enabled ? { ...state.clocks } : null,
     castlingRights: { ...state.castlingRights },
     enPassantTarget: state.enPassantTarget ? { ...state.enPassantTarget } : null,
     halfMoveClock: state.halfMoveClock,
@@ -941,7 +952,7 @@ export function canClaimFiftyMove(state, intendedMove = null) {
   }
 }
 
-export function undoMove(state, plies = 1) {
+export function undoMove(state, plies = 1, nowMs = Date.now()) {
   if (!state.rules?.allowUndo) {
     throw new ChessDomainError('INVALID_ACTION', 'Undo tidak diizinkan pada mode ini.');
   }
@@ -957,6 +968,9 @@ export function undoMove(state, plies = 1) {
   const snap = stack[targetIdx];
   return {
     ...state,
+    clocks: state.clocks?.enabled
+      ? { ...(snap.clocks || settleClock(state.clocks, nowMs).clock), activeColor: snap.turn, activeSinceServerTime: nowMs }
+      : state.clocks,
     board: cloneBoard(snap.board),
     turn: snap.turn,
     castlingRights: { ...snap.castlingRights },
@@ -978,13 +992,14 @@ export function undoMove(state, plies = 1) {
 }
 
 export function validateRulesSnapshot(raw = {}) {
-  const presetId = typeof raw.timePreset === 'string' && TIME_PRESETS[raw.timePreset] ? raw.timePreset : 'off';
+  const presetId = typeof raw.timePreset === 'string' && Object.hasOwn(TIME_PRESETS, raw.timePreset) ? raw.timePreset : 'off';
   const preset = TIME_PRESETS[presetId];
   const sideSelection = ['WHITE', 'BLACK', 'RANDOM'].includes(raw.sideSelection) ? raw.sideSelection : 'WHITE';
   const botDifficulty = ['EASY', 'MEDIUM', 'HARD', 'MASTER'].includes(raw.botDifficulty)
     ? raw.botDifficulty
     : 'MEDIUM';
   const boardTheme = ['walnut', 'felt', 'slate'].includes(raw.boardTheme) ? raw.boardTheme : 'walnut';
+  const tournamentMode = raw.tournamentMode === true;
 
   return {
     timePreset: preset.id,
@@ -993,7 +1008,8 @@ export function validateRulesSnapshot(raw = {}) {
     incrementMs: preset.incrementMs,
     sideSelection,
     botDifficulty,
-    allowUndo: Boolean(raw.allowUndo),
+    allowUndo: !tournamentMode && Boolean(raw.allowUndo),
+    tournamentMode,
     autoFlipLocal: Boolean(raw.autoFlipLocal),
     showLegalHints: raw.showLegalHints !== false,
     autoQueen: Boolean(raw.autoQueen),
@@ -1048,7 +1064,7 @@ export function createInitialState(players, rawRules = {}, options = {}) {
       enabled: rules.timeControlEnabled,
       incrementMs: rules.incrementMs,
       whiteRemainingMs: rules.baseMs,
-      blackRemainingMs: rules.baseMs,
+      blackRemainingMs: TIME_PRESETS[rules.timePreset].blackBaseMs ?? rules.baseMs,
       activeColor: rules.timeControlEnabled ? parsed.turn : null,
       activeSinceServerTime: rules.timeControlEnabled ? nowMs : null
     }
@@ -1091,6 +1107,10 @@ export function applyAction(state, action, nowMs = Date.now()) {
   const actor = state.players.find((p) => p.id === action.actorId);
   if (!actor) {
     throw new ChessDomainError('PLAYER_NOT_IN_ROOM', 'Pemain tidak terdaftar di pertandingan ini.', 403);
+  }
+
+  if (state.rules?.tournamentMode && ['OFFER_DRAW', 'ACCEPT_DRAW', 'DECLINE_DRAW'].includes(action.type)) {
+    throw new ChessDomainError('INVALID_ACTION', 'Tawaran remis tidak tersedia pada mode turnamen.');
   }
 
   if (action.type === 'RESIGN') {

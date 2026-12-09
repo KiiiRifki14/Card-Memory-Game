@@ -249,6 +249,21 @@ describe('Ludo Kayu Domain Engine & Bot AI (Addendum H.8)', () => {
     const chosen = chooseLudoBotToken(rolled, 'HARD');
     assert.equal(chosen, rolled.players[0].tokens[0].id);
   });
+
+  it('11. Bot prioritizes capture over home-entry overshoot when wajibMakan is active and captures === 0', () => {
+    const state = makeLudoState(2, { wajibMakan: true });
+    state.players[0].captures = 0;
+    // RED token 0 at stepProgress=48 -> +3 -> stepProgress=51 (wraps to 0 under wajibMakan, NOT home entry)
+    // RED token 1 at stepProgress=24 -> +3 -> global 27 (captures YELLOW at stepProgress=1 -> global 27)
+    state.players[0].tokens[0].stepProgress = 48;
+    state.players[0].tokens[1].stepProgress = 24;
+    state.players[0].tokens[2].stepProgress = -1;
+    state.players[0].tokens[3].stepProgress = -1;
+    state.players[1].tokens[0].stepProgress = 1;
+    const rolled = resolveTurn(state, { type: 'ROLL_DICE', playerId: 'p1', forcedDice: 3 }).state;
+    const chosen = chooseLudoBotToken(rolled, 'HARD');
+    assert.equal(chosen, rolled.players[0].tokens[1].id);
+  });
 });
 
 describe('LudoRoomManager & HTTP Integration (/api/ludo/rooms)', () => {

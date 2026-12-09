@@ -3,7 +3,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use aes_gcm::{Aes256Gcm, KeyInit, Nonce, aead::Aead};
 use axum::http::StatusCode;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use hmac::{Hmac, Mac};
 use rand::seq::SliceRandom;
 use rand::{Rng, RngCore};
@@ -73,6 +75,7 @@ pub fn game_display_name(game_id: &str) -> Option<&'static str> {
     match game_id {
         "catur" => Some("Catur Kayu"),
         "meja-memori" => Some("Meja Memori"),
+        "urut-kilat" => Some("Urut Kilat"),
         "uno-klasik" => Some("UNO Klasik"),
         "ludo-kayu" => Some("Ludo Kayu"),
         "ular-tangga" => Some("Ular Tangga Klasik"),
@@ -1930,33 +1933,18 @@ impl TournamentStore {
     }
 
     fn encrypt_secret(&self, plain: &str) -> String {
-        let mut nonce = [0u8; 16];
+        let mut nonce = [0u8; 12];
         rand::rng().fill_bytes(&mut nonce);
-
-        let mut mac = <HmacSha256 as Mac>::new_from_slice(&self.crypto_key).unwrap();
-        mac.update(&nonce);
-        mac.update(plain.as_bytes());
-        let tag = mac.finalize().into_bytes();
-
-        let mut cipher = Vec::with_capacity(plain.len());
-        let mut counter: u32 = 0;
-        for chunk in plain.as_bytes().chunks(32) {
-            let mut h = Sha256::new();
-            h.update(self.crypto_key);
-            h.update(nonce);
-            h.update(counter.to_le_bytes());
-            let stream = h.finalize();
-            for (b, k) in chunk.iter().zip(stream.iter()) {
-                cipher.push(b ^ k);
-            }
-            counter += 1;
-        }
+        let encryption = Aes256Gcm::new((&self.crypto_key).into());
+        let sealed = encryption.encrypt(Nonce::from_slice(&nonce), plain.as_bytes())
+            .expect("payout data is smaller than the AES-GCM limit");
+        let (cipher, tag) = sealed.split_at(sealed.len() - 16);
 
         format!(
             "{}:{}:{}",
-            hex_encode(&nonce),
-            hex_encode(&tag),
-            hex_encode(&cipher)
+            STANDARD.encode(nonce),
+            STANDARD.encode(tag),
+            STANDARD.encode(cipher)
         )
     }
 
@@ -1965,6 +1953,19 @@ impl TournamentStore {
         if parts.len() != 3 {
             return String::new();
         }
+        if let (Ok(nonce), Ok(tag), Ok(mut cipher)) = (
+            STANDARD.decode(parts[0]), STANDARD.decode(parts[1]), STANDARD.decode(parts[2]),
+        ) && nonce.len() == 12 && tag.len() == 16
+        {
+            cipher.extend_from_slice(&tag);
+            return Aes256Gcm::new((&self.crypto_key).into())
+                .decrypt(Nonce::from_slice(&nonce), cipher.as_slice())
+                .ok()
+                .and_then(|value| String::from_utf8(value).ok())
+                .unwrap_or_default();
+        }
+
+        // Preserve payouts saved by Rust before both backends adopted AES-GCM.
         let Some(nonce) = hex_decode(parts[0]) else {
             return String::new();
         };
@@ -2358,6 +2359,7 @@ impl TournamentStore {
                 "turnSeconds": 45,
                 "fillWithBots": false,
             }),
+            "urut-kilat" => json!({ "tileCount": 6, "speedMode": "normal" }),
             "ludo-kayu" => json!({
                 "mode": "quick",
                 "endOnFirstWinner": true,
@@ -2570,7 +2572,7 @@ impl TournamentStore {
         } else {
             "bracket".to_string()
         };
-        if game_id == "catur" {
+        if matches!(game_id.as_str(), "catur" | "urut-kilat") {
             format = "bracket".to_string();
         }
 
@@ -7256,6 +7258,19 @@ mod tests {
             Some("kunci_enkripsi_tes".to_string()),
         );
         (store, tmp)
+    }
+
+    #[test]
+    fn reads_node_aes_gcm_payouts_and_authenticates_new_writes() {
+        let (store, _) = make_store();
+        let node_fixture = "BwcHBwcHBwcHBwcH:TmC1ANjKtWvvu2yvIjjn2A==:Ux2YZ4CNI57x3g==";
+        assert_eq!(store.decrypt_secret(node_fixture), "1234567890");
+        let encoded = store.encrypt_secret("0123456789");
+        assert_eq!(store.decrypt_secret(&encoded), "0123456789");
+        let (nonce, rest) = encoded.split_once(':').unwrap();
+        let (_, ciphertext) = rest.split_once(':').unwrap();
+        let bad_tag = STANDARD.encode([0u8; 16]);
+        assert_eq!(store.decrypt_secret(&format!("{nonce}:{bad_tag}:{ciphertext}")), "");
     }
 
     #[test]

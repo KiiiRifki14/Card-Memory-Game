@@ -2,18 +2,21 @@ import {
   CATUR_GAME_ID,
   TIME_PRESETS,
   applyAction,
+  applyTimeout,
   canClaimFiftyMove,
   canClaimThreefold,
   createInitialState,
   generateLegalMoves,
+  posToSquare,
   settleClock,
   undoMove
-} from './domain.js?v=38';
-import { chooseChessBotMove } from './bot.js?v=41';
-import { analyzeChessMatch } from './analyzer.js?v=3';
-import { ChessCanvasBoard } from './canvasBoard.js?v=41';
-import { CaturOnlineClient } from './onlineClient.js?v=51';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=2';
+} from './domain.js?v=40';
+import { chooseChessBotMove } from './bot.js?v=43';
+import { analyzeChessMatch } from './analyzer.js?v=4';
+import { ChessCanvasBoard } from './canvasBoard.js?v=42';
+import { createPremove, generatePremoveCandidates, resolvePremove } from './premove.js?v=1';
+import { CaturOnlineClient } from './onlineClient.js?v=54';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=3';
 
 const RESULT_LABELS = {
   CHECKMATE: 'Skakmat!',
@@ -22,7 +25,10 @@ const RESULT_LABELS = {
   FIVEFOLD_REPETITION: 'Remis Otomatis (Pengulangan 5 Kali)',
   SEVENTY_FIVE_MOVE: 'Remis Otomatis (Aturan 75 Langkah)',
   THREEFOLD_CLAIM: 'Remis (Klaim Pengulangan 3 Kali)',
+  THREEFOLD_REPETITION: 'Remis (Pengulangan 3 Kali)',
   FIFTY_MOVE_CLAIM: 'Remis (Klaim Aturan 50 Langkah)',
+  FIFTY_MOVE_RULE: 'Remis (Aturan 50 Langkah)',
+  ARMAGEDDON_DRAW_BLACK_WIN: 'Remis Armageddon, Hitam Menang',
   DRAW_AGREEMENT: 'Remis (Kesepakatan Bersama)',
   TIMEOUT: 'Waktu Habis!',
   TIMEOUT_DEAD_POSITION: 'Remis (Waktu Habis vs Posisi Mati)',
@@ -47,6 +53,14 @@ function formatClockMs(ms) {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function setPremovePreference(enabled) {
+  try { localStorage.setItem('catur-premove', String(enabled)); } catch { /* Storage can be unavailable */ }
+}
+
+function readPremovePreference() {
+  try { return localStorage.getItem('catur-premove') === 'true'; } catch { return false; }
 }
 
 export function initCaturModule(ctx) {
@@ -207,6 +221,9 @@ export function initCaturModule(ctx) {
     flipped: false,
     historyOpen: false,
     pendingPromoMove: null,
+    premoveEnabled: readPremovePreference(),
+    queuedPremove: null,
+    onlineConnected: false,
     botWorker: null,
     botThinking: false,
     botTimer: null,
@@ -218,6 +235,7 @@ export function initCaturModule(ctx) {
     pendingJoinReq: null,
     reqPollTimer: null,
     analysis: null,
+    analysisRequest: null,
     analysisMatchKey: null,
     analysisActive: false,
     analysisPly: 0,
@@ -273,9 +291,17 @@ export function initCaturModule(ctx) {
     onMoveIntent: ({ from, to }) => handlePlayerMoveIntent(from, to)
   });
 
+  const premoveToggle = document.getElementById('catur-premove-toggle');
+  const premoveStatus = document.getElementById('catur-premove-status');
+  const lobbyBotSettings = document.getElementById('catur-lobby-bot-settings');
+  const lobbyFillBots = document.getElementById('catur-lobby-fill-bots');
+  const lobbyBotLevel = document.getElementById('catur-lobby-bot-level');
+
   const onlineClient = new CaturOnlineClient({
     onConnectionChange: (status) => {
       sound.syncConnectionState?.('catur', status);
+      localState.onlineConnected = status === 'connected';
+      if (!localState.onlineConnected) clearPremove();
       if (!els.connBadge) return;
       const map = {
         connected: 'Live Tersambung',
@@ -298,7 +324,9 @@ export function initCaturModule(ctx) {
     onVoice: (payload) => {
       ctx.onIncomingRoomVoice?.(payload);
     },
+    onEmote: (payload) => ctx.onIncomingRoomEmote?.(payload, 'catur'),
     onRoomState: (room) => {
+      if (room.game?.matchId === localState.game?.matchId && room.game?.revision < localState.game?.revision) return;
       clearLocalSnapshot();
       localState.room = room;
       syncRoomChatUI();
@@ -321,6 +349,10 @@ export function initCaturModule(ctx) {
         return;
       }
       if (room.game) {
+        if (localState.game?.matchId !== room.game.matchId) {
+          clearPremove();
+          cancelAnalysisRequest();
+        }
         localState.activeMode = 'online';
         localState.game = room.game;
         const me = room.game.players?.find((p) => p.id === onlineClient.playerId);
@@ -335,6 +367,8 @@ export function initCaturModule(ctx) {
   });
 
   function stopTimers() {
+    clearPremove();
+    cancelAnalysisRequest();
     clearTimeout(localState.botTimer);
     localState.botTimer = null;
     localState.botThinking = false;
@@ -349,6 +383,32 @@ export function initCaturModule(ctx) {
       localState.botWorker = null;
     }
     stopAnalysisAutoPlay();
+  }
+
+  function clearPremove(message = '') {
+    localState.queuedPremove = null;
+    board.setPremove(null);
+    if (localState.pendingPromoMove?.isPremove) {
+      localState.pendingPromoMove = null;
+      els.promoModal.hidden = true;
+    }
+    if (premoveStatus) premoveStatus.textContent = message;
+    if (premoveToggle) premoveToggle.textContent = localState.premoveEnabled ? 'Premove aktif' : 'Premove';
+  }
+
+  function mayPremove(game) {
+    return localState.premoveEnabled && game.status === 'PLAYING' && game.turn !== localState.humanColor &&
+      (localState.activeMode === 'solo' || (localState.activeMode === 'online' && localState.onlineConnected && !localState.room?.isSpectator));
+  }
+
+  function playQueuedMove(game) {
+    const queued = localState.queuedPremove;
+    if (!queued || game.turn !== localState.humanColor) return;
+    const move = resolvePremove(game, queued);
+    clearPremove(move ? '' : 'Premove batal karena langkah tersebut sudah tidak sah.');
+    if (move && (localState.activeMode !== 'online' || localState.onlineConnected)) {
+      handlePlayerMoveIntent(move.from, move.to, move.promotion);
+    }
   }
 
   function stopAnalysisAutoPlay() {
@@ -372,16 +432,45 @@ export function initCaturModule(ctx) {
     }
   }
 
-  function ensureAnalysis(g) {
-    if (!g) return null;
-    const key = `${g.matchId || 'm'}:${g.moveHistory?.length || 0}:${g.status}:${g.resultReason || ''}`;
-    if (localState.analysis && localState.analysisMatchKey === key) {
-      return localState.analysis;
+  function getAnalysisKey(g) {
+    return `${g.matchId || 'm'}:${g.moveHistory?.length || 0}:${g.status}:${g.resultReason || ''}`;
+  }
+
+  function cancelAnalysisRequest() {
+    localState.analysisRequest?.worker?.terminate();
+    localState.analysisRequest = null;
+  }
+
+  function requestAnalysis(game) {
+    const key = getAnalysisKey(game);
+    if (!game.moveHistory?.length || localState.analysisRequest?.key === key) return;
+    cancelAnalysisRequest();
+    const pending = { key, worker: null };
+    localState.analysisRequest = pending;
+    const finish = (report) => {
+      if (localState.analysisRequest !== pending) return;
+      cancelAnalysisRequest();
+      localState.analysis = report;
+      localState.analysisMatchKey = key;
+      if (localState.game && getAnalysisKey(localState.game) === key && !els.resultModal.hidden) {
+        renderResultAnalysis(report);
+      }
+    };
+    const fallback = () => setTimeout(() => {
+      if (localState.analysisRequest === pending) finish(analyzeChessMatch(game));
+    }, 0);
+    try {
+      pending.worker = new Worker(new URL('./analysisWorker.js?v=1', import.meta.url), { type: 'module' });
+      pending.worker.onmessage = ({ data }) => finish(data);
+      pending.worker.onerror = () => {
+        pending.worker.terminate();
+        fallback();
+      };
+      pending.worker.postMessage(game);
+    } catch {
+      pending.worker?.terminate();
+      fallback();
     }
-    const report = analyzeChessMatch(g);
-    localState.analysis = report;
-    localState.analysisMatchKey = key;
-    return report;
   }
 
   function playReplayMoveSound(frame) {
@@ -549,7 +638,7 @@ export function initCaturModule(ctx) {
   function enterAnalysisMode(startPly = null) {
     const g = localState.game;
     if (!g || g.status === 'PLAYING') return;
-    const report = ensureAnalysis(g);
+    const report = localState.analysisMatchKey === getAnalysisKey(g) ? localState.analysis : null;
     if (!report) return;
 
     stopAnalysisAutoPlay();
@@ -787,6 +876,12 @@ export function initCaturModule(ctx) {
     });
 
     const cfg = room.config || {};
+    const showBotSettings = !room.isTournamentRoom && !room.tournamentMode;
+    lobbyBotSettings.hidden = !showBotSettings;
+    lobbyFillBots.checked = cfg.fillWithBots === true;
+    lobbyFillBots.disabled = !isHost || room.players.length > 1;
+    lobbyBotLevel.value = cfg.botDifficulty || 'MEDIUM';
+    lobbyBotLevel.disabled = lobbyFillBots.disabled || !lobbyFillBots.checked;
     updateGroupSelection(els.lobbyTimeGrid, 'catur-lobby-time', cfg.timePreset || 'off');
     updateGroupSelection(els.lobbySideGrid, 'catur-lobby-side', cfg.sideSelection || 'WHITE');
     updateGroupSelection(els.lobbyVisGrid, 'catur-lobby-vis', room.visibility || 'public');
@@ -795,10 +890,13 @@ export function initCaturModule(ctx) {
     els.lobbyVisGrid?.querySelectorAll('button').forEach((b) => { b.disabled = !isHost; });
 
     if (isHost) {
-      const canStart = room.players.length === 2 && room.players.every((p) => p.id === room.hostPlayerId || p.ready);
+      const fillEmptySeat = showBotSettings && cfg.fillWithBots && room.players.length === 1;
+      const canStart = fillEmptySeat || (room.players.length === 2 && room.players.every((p) => p.id === room.hostPlayerId || p.ready));
       els.lobbyStartBtn.textContent = 'Mulai Pertandingan';
       els.lobbyStartBtn.disabled = !canStart;
-      els.lobbyWaitNote.textContent = canStart
+      els.lobbyWaitNote.textContent = fillEmptySeat
+        ? 'Bot akan mengisi kursi kosong saat pertandingan dimulai.'
+        : canStart
         ? 'Semua pemain siap! Klik Mulai untuk bermain.'
         : 'Menunggu lawan bergabung dan menekan Siap.';
     } else {
@@ -871,7 +969,7 @@ export function initCaturModule(ctx) {
       localState.scoredMatchId = null;
       const restoredGame = parsed.game;
       if (restoredGame.clocks?.enabled && restoredGame.clocks.activeSinceServerTime != null) {
-        restoredGame.clocks = { ...restoredGame.clocks, activeSinceServerTime: Date.now() };
+        restoredGame.clocks = { ...restoredGame.clocks, activeColor: restoredGame.turn, activeSinceServerTime: Date.now() };
       }
       localState.game = restoredGame;
       localState.lastSoundMoveCount = restoredGame.moveHistory?.length || 0;
@@ -955,16 +1053,10 @@ export function initCaturModule(ctx) {
         const settled = settleClock(localState.game.clocks, now);
         updateClockLabels(settled.clock);
         if (settled.timedOut && localState.activeMode !== 'online') {
-          const res = settleClock(localState.game.clocks, now);
-          if (res.timedOut) {
-            import('./domain.js').then(({ applyTimeout }) => {
-              const out = applyTimeout(localState.game, res.timedOutColor, now);
-              localState.game = out.state;
-              renderPlayState();
-            });
-            localState.clockRaf = null;
-            return;
-          }
+          localState.game = applyTimeout(localState.game, settled.timedOutColor, now).state;
+          localState.clockRaf = null;
+          renderPlayState();
+          return;
         }
         localState.clockRaf = requestAnimationFrame(tick);
       };
@@ -985,7 +1077,7 @@ export function initCaturModule(ctx) {
   function runBotSearch(gameSnapshot) {
     const finishBot = (chosenMove) => {
       localState.botThinking = false;
-      if (!localState.game || localState.game.status !== 'PLAYING' || localState.game.turn !== gameSnapshot.turn) {
+      if (localState.game !== gameSnapshot || gameSnapshot.status !== 'PLAYING') {
         return;
       }
       if (!chosenMove) return;
@@ -1013,7 +1105,7 @@ export function initCaturModule(ctx) {
     if (typeof Worker !== 'undefined') {
       try {
         if (!localState.botWorker) {
-          localState.botWorker = new Worker(new URL('./botWorker.js?v=41', import.meta.url), { type: 'module' });
+          localState.botWorker = new Worker(new URL('./botWorker.js?v=43', import.meta.url), { type: 'module' });
         }
         const reqId = Date.now();
         const onMsg = (ev) => {
@@ -1053,7 +1145,9 @@ export function initCaturModule(ctx) {
     const g = localState.game;
     if (!g || g.status !== 'PLAYING') return;
 
-    const legal = generateLegalMoves(g, g.turn);
+    const isPremove = mayPremove(g);
+    if (!isPremove && localState.activeMode !== 'local_multi' && g.turn !== localState.humanColor) return;
+    const legal = isPremove ? generatePremoveCandidates(g, localState.humanColor) : generateLegalMoves(g, g.turn);
     const matches = legal.filter(
       (m) => m.from.row === from.row && m.from.col === from.col && m.to.row === to.row && m.to.col === to.col
     );
@@ -1065,11 +1159,22 @@ export function initCaturModule(ctx) {
         if (localState.config.autoQueen || g.rules?.autoQueen) {
           promotion = 'q';
         } else {
-          localState.pendingPromoMove = { from, to };
+          localState.pendingPromoMove = { from, to, isPremove };
           els.promoModal.hidden = false;
           return;
         }
       }
+    }
+
+    if (isPremove) {
+      const queued = createPremove(g, localState.humanColor, from, to, promotion);
+      if (!queued) return;
+      localState.queuedPremove = queued;
+      board.setPremove(queued);
+      const squares = `${posToSquare(from)}–${posToSquare(to)}`;
+      premoveToggle.textContent = `Batal ${squares}`;
+      premoveStatus.textContent = `Premove ${squares}. Tekan Escape untuk membatalkan.`;
+      return;
     }
 
     if (localState.activeMode === 'online') {
@@ -1186,6 +1291,10 @@ export function initCaturModule(ctx) {
   function renderPlayState() {
     const g = localState.game;
     if (!g) return;
+    if (g.status !== 'PLAYING') clearPremove();
+    premoveToggle.hidden = g.status !== 'PLAYING' || localState.activeMode === 'local_multi' || Boolean(localState.room?.isSpectator);
+    premoveToggle.setAttribute('aria-pressed', String(localState.premoveEnabled));
+    if (!localState.queuedPremove) premoveToggle.textContent = localState.premoveEnabled ? 'Premove aktif' : 'Premove';
 
     recordLocalOutcomeIfNeeded(g);
     playMoveAudio(g);
@@ -1198,8 +1307,8 @@ export function initCaturModule(ctx) {
 
     const allowedColor =
       localState.activeMode === 'local_multi' ? null : localState.humanColor;
-    const canInteract =
-      g.status === 'PLAYING' && (allowedColor === null || g.turn === allowedColor);
+    const canInteract = g.status === 'PLAYING' && !localState.room?.isSpectator &&
+      (allowedColor === null || g.turn === allowedColor);
     if (localState.activeMode === 'online') {
       sound.syncTurnState?.(`catur:${onlineClient.code || 'room'}`, canInteract);
     }
@@ -1208,6 +1317,7 @@ export function initCaturModule(ctx) {
       board.setState(g, {
         canInteract,
         allowedColor,
+        premoveColor: mayPremove(g) ? allowedColor : null,
         showLegalHints: g.rules?.showLegalHints !== false,
         animateLastMove: true
       });
@@ -1263,8 +1373,8 @@ export function initCaturModule(ctx) {
     els.undoBtn.disabled = !undoAllowed;
 
     const myTurn = allowedColor === null ? true : g.turn === allowedColor;
-    const can3Fold = g.status === 'PLAYING' && myTurn && canClaimThreefold(g);
-    const can50Move = g.status === 'PLAYING' && myTurn && canClaimFiftyMove(g);
+    const can3Fold = g.status === 'PLAYING' && myTurn && !g.rules?.tournamentMode && canClaimThreefold(g);
+    const can50Move = g.status === 'PLAYING' && myTurn && !g.rules?.tournamentMode && canClaimFiftyMove(g);
     els.claimThreefoldBtn.hidden = !can3Fold;
     els.claimFiftyBtn.hidden = !can50Move;
 
@@ -1290,7 +1400,7 @@ export function initCaturModule(ctx) {
       Boolean(localState.room?.isTournamentRoom) ||
       Boolean(localState.room?.isSpectator) ||
       g.drawOfferBy === localState.humanColor;
-    els.offerDrawBtn.hidden = localState.activeMode === 'solo' || Boolean(localState.room?.isTournamentRoom);
+    els.offerDrawBtn.hidden = g.players.some((player) => player.isBot) || Boolean(localState.room?.isTournamentRoom);
     els.resignBtn.disabled = g.status !== 'PLAYING' || Boolean(localState.room?.isSpectator);
 
     if (g.status !== 'PLAYING') {
@@ -1308,9 +1418,11 @@ export function initCaturModule(ctx) {
         persistLocalSnapshot();
       }
     }
+    playQueuedMove(g);
   }
 
   function openResultModal(g) {
+    if (g.status === 'PLAYING') return;
     const reasonText = RESULT_LABELS[g.resultReason] || 'Permainan Selesai';
     const winnerPlayer = g.winner ? g.players.find((p) => p.color === g.winner) : null;
     els.resultBadge.textContent =
@@ -1320,7 +1432,9 @@ export function initCaturModule(ctx) {
           ? 'Lokal 1 Layar'
           : 'Online Room';
     els.resultTitle.textContent = winnerPlayer ? `${winnerPlayer.name} Menang!` : 'Pertandingan Remis';
-    els.resultSubtitle.textContent = reasonText;
+    els.resultSubtitle.textContent = g.resultReason === 'TIMEOUT' && winnerPlayer
+      ? `Waktu ${g.winner === 'w' ? 'Hitam' : 'Putih'} habis.`
+      : reasonText;
 
     const p0 = g.players[0];
     const p1 = g.players[1];
@@ -1348,28 +1462,9 @@ export function initCaturModule(ctx) {
     addCard('Skor Sesi', seriesLabel);
     els.resultSummary.replaceChildren(grid);
 
-    const report = ensureAnalysis(g);
-    if (els.resultInsight) {
-      if (report && report.totalPlies > 0) {
-        els.resultInsight.replaceChildren();
-        const heading = document.createElement('strong');
-        heading.textContent = 'Analisis Singkat';
-        const body = document.createElement('span');
-        body.textContent = report.headline;
-        const statsRow = document.createElement('div');
-        statsRow.className = 'catur-result-insight-stats';
-        statsRow.textContent =
-          `Putih: ${report.stats.w.captures} makan · ${report.stats.w.checks} skak · ${report.stats.w.blunders} blunder  |  ` +
-          `Hitam: ${report.stats.b.captures} makan · ${report.stats.b.checks} skak · ${report.stats.b.blunders} blunder`;
-        els.resultInsight.append(heading, body, statsRow);
-        els.resultInsight.hidden = false;
-      } else {
-        els.resultInsight.hidden = true;
-      }
-    }
-    if (els.resultAnalyzeBtn) {
-      els.resultAnalyzeBtn.hidden = !report || report.totalPlies <= 0;
-    }
+    const report = localState.analysisMatchKey === getAnalysisKey(g) ? localState.analysis : null;
+    renderResultAnalysis(report, !report && g.moveHistory?.length > 0);
+    if (!report) requestAnalysis(g);
 
     const isTrn = Boolean(localState.room?.isTournamentRoom);
     if (els.resultRematchBtn) {
@@ -1383,6 +1478,35 @@ export function initCaturModule(ctx) {
           : 'Menu Utama';
     }
     els.resultModal.hidden = false;
+  }
+
+  function renderResultAnalysis(report, loading = false) {
+    if (els.resultInsight) {
+      if (report && report.totalPlies > 0) {
+        els.resultInsight.replaceChildren();
+        const heading = document.createElement('strong');
+        heading.textContent = 'Analisis Singkat';
+        const body = document.createElement('span');
+        body.textContent = report.headline;
+        const statsRow = document.createElement('div');
+        statsRow.className = 'catur-result-insight-stats';
+        statsRow.textContent =
+          `Putih: ${report.stats.w.captures} makan · ${report.stats.w.checks} skak · ${report.stats.w.blunders} blunder  |  ` +
+          `Hitam: ${report.stats.b.captures} makan · ${report.stats.b.checks} skak · ${report.stats.b.blunders} blunder`;
+        const accuracyRow = document.createElement('div');
+        accuracyRow.className = 'catur-result-insight-stats';
+        const formatAccuracy = (value) => value === null ? '—' : `${value.toLocaleString('id-ID')}%`;
+        accuracyRow.textContent = `Akurasi Putih ${formatAccuracy(report.stats.w.accuracy)} · Hitam ${formatAccuracy(report.stats.b.accuracy)}`;
+        els.resultInsight.append(heading, body, accuracyRow, statsRow);
+        els.resultInsight.hidden = false;
+      } else {
+        els.resultInsight.textContent = loading ? 'Menganalisis langkah…' : '';
+        els.resultInsight.hidden = !loading;
+      }
+    }
+    if (els.resultAnalyzeBtn) {
+      els.resultAnalyzeBtn.hidden = !report || report.totalPlies <= 0;
+    }
   }
 
   // --- Wire Setup Events ---
@@ -1514,6 +1638,18 @@ export function initCaturModule(ctx) {
     if (!btn || !localState.room?.isHost) return;
     onlineClient.updateConfig({ config: { timePreset: btn.dataset.caturLobbyTime } }).catch((err) => showAlert(err.message));
   });
+  lobbyFillBots?.addEventListener('change', () => {
+    onlineClient.updateConfig({ config: { fillWithBots: lobbyFillBots.checked } }).catch((err) => {
+      renderOnlineLobby(localState.room);
+      showAlert(err.message);
+    });
+  });
+  lobbyBotLevel?.addEventListener('change', () => {
+    onlineClient.updateConfig({ config: { botDifficulty: lobbyBotLevel.value } }).catch((err) => {
+      renderOnlineLobby(localState.room);
+      showAlert(err.message);
+    });
+  });
   els.lobbySideGrid?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-catur-lobby-side]');
     if (!btn || btn.disabled || !localState.room?.isHost) return;
@@ -1543,6 +1679,17 @@ export function initCaturModule(ctx) {
   });
 
   // --- Wire Play Events ---
+  premoveToggle?.addEventListener('click', () => {
+    if (localState.queuedPremove) {
+      clearPremove('Premove dibatalkan.');
+      board.clearSelection();
+      return;
+    }
+    localState.premoveEnabled = !localState.premoveEnabled;
+    setPremovePreference(localState.premoveEnabled);
+    if (!localState.premoveEnabled) clearPremove();
+    if (localState.game) renderPlayState();
+  });
   els.flipBtn?.addEventListener('click', () => {
     sound.playWoodClick();
     localState.flipped = !localState.flipped;
@@ -1561,11 +1708,14 @@ export function initCaturModule(ctx) {
   els.undoBtn?.addEventListener('click', () => {
     if (localState.activeMode === 'online' || !localState.game) return;
     sound.playWoodClick();
-    const plies = localState.activeMode === 'solo' && localState.game.moveHistory.length >= 2 ? 2 : 1;
+    const plies = localState.activeMode === 'solo' && localState.game.turn === localState.humanColor ? 2 : 1;
     try {
-      localState.game = undoMove(localState.game, plies);
+      const restored = undoMove(localState.game, plies);
+      stopTimers();
+      localState.game = restored;
       localState.lastSoundMoveCount = localState.game.moveHistory.length;
       renderPlayState();
+      maybeTriggerBotOrClock();
     } catch (err) {
       showAlert(err.message);
     }
@@ -1712,6 +1862,10 @@ export function initCaturModule(ctx) {
   });
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && localState.queuedPremove) {
+      clearPremove('Premove dibatalkan.');
+      return;
+    }
     if (!localState.analysisActive || !localState.analysis) return;
     if (els.resultModal && !els.resultModal.hidden) return;
     const tag = e.target?.tagName;
@@ -1782,6 +1936,7 @@ export function initCaturModule(ctx) {
       setView('catur_setup');
     },
     setPaused(paused) {
+      if (paused) clearPremove();
       board.setPaused(paused);
     },
     async confirmSurrender() {

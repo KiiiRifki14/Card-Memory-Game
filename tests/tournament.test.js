@@ -7,6 +7,8 @@ import { createTournamentStore } from '../server/shared/tournamentStore.js';
 import { createEmailService } from '../server/shared/emailService.js';
 import { createAppServer } from '../server.js';
 import { RoomManager } from '../server/games/meja-memori/roomManager.js';
+import { CaturRoomManager } from '../server/games/catur/roomManager.js';
+import { createTournamentRooms } from '../server/shared/tournamentRooms.js';
 
 function makeTempStorePath(name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mejamain-trn-'));
@@ -25,6 +27,85 @@ function extractOtpFromEmail(emailObj) {
   const match = String(emailObj?.text || '').match(/\b(\d{6})\b/);
   return match ? match[1] : '';
 }
+
+it('opens a locked tournament room, redeems its seat ticket, and finalizes a completed match', () => {
+  const manager = new RoomManager();
+  const spec = {
+    code: 'TRNABC', matchId: 'M1', roomCode: 'TSTUB1', gameId: 'meja-memori',
+    format: 'bracket', matchFormat: 'bo1', paused: false,
+    players: [{ id: 'A', name: 'Raka' }, { id: 'B', name: 'Dina' }]
+  };
+  let redeemed = false;
+  let result;
+  const runtime = createTournamentRooms({
+    getManagedMatches: () => result ? [] : [spec],
+    setManagedRoomCode: (_t, _m, code) => { spec.roomCode = code; },
+    consumeMatchTicket: (code, ticket) => {
+      if (redeemed || ticket !== 'valid' || code !== spec.roomCode) return null;
+      redeemed = true;
+      return { tournamentCode: spec.code, matchId: spec.matchId, participantId: 'A' };
+    },
+    finalizeMatchFromRoom: (_t, _m, payload) => { result = payload; return { ok: true }; }
+  }, { 'meja-memori': manager });
+  const now = 1000;
+  try {
+    runtime.sync(now);
+    const code = spec.roomCode;
+    const room = manager.rooms.get(code);
+    const seat = runtime.join(code, 'valid');
+    assert.equal(room.tournament.prepRemainingSecs, 60);
+    assert.equal(room.visibility, 'private');
+    assert.throws(() => runtime.join(code, 'valid'), { code: 'INVALID_MATCH_TICKET' });
+    assert.throws(() => runtime.enforce(`/api/rooms/${code}/config`, 'POST'), { code: 'SYSTEM_MANAGED_ROOM' });
+    assert.throws(() => runtime.enforce(`/api/rooms/${code}/flip`, 'POST'), { code: 'TOURNAMENT_ROOM_INACTIVE' });
+    runtime.sync(now + 60_000);
+    assert.equal(room.status, 'peeking');
+    manager.surrender(seat);
+    runtime.sync(now + 61_000);
+    assert.equal(result.winnerId, 'B');
+    assert.equal(room.tournament.isSealed, true);
+  } finally {
+    manager.dispose();
+  }
+});
+
+it('sets Node tournament chess clocks for the two draw tiebreak stages', () => {
+  const manager = new CaturRoomManager();
+  const spec = {
+    code: 'TRNXYZ', matchId: 'M2', roomCode: 'TSTUB2', gameId: 'catur',
+    format: 'bracket', matchFormat: 'bo1', chessTimeControl: '10+5', paused: false,
+    players: [{ id: 'A', name: 'Raka' }, { id: 'B', name: 'Dina' }]
+  };
+  let result;
+  const runtime = createTournamentRooms({
+    getManagedMatches: () => [spec],
+    setManagedRoomCode: (_t, _m, code) => { spec.roomCode = code; },
+    finalizeMatchFromRoom: (_t, _m, payload) => { result = payload; return { ok: true }; }
+  }, { catur: manager });
+  try {
+    runtime.sync(0);
+    runtime.sync(60_000);
+    const room = manager.rooms.get(spec.roomCode);
+    const finishDraw = (time) => {
+      room.status = 'finished';
+      room.matchState.status = 'STALEMATE';
+      room.matchState.winner = null;
+      runtime.sync(time);
+    };
+    assert.equal(room.matchState.rules.timePreset, '10+5');
+    finishDraw(61_000);
+    runtime.sync(81_000);
+    assert.equal(room.matchState.rules.timePreset, '5+3');
+    finishDraw(82_000);
+    runtime.sync(102_000);
+    assert.equal(room.matchState.rules.timePreset, 'armageddon');
+    const black = room.players.find((p) => p.color === 'b');
+    finishDraw(103_000);
+    assert.equal(result.winnerId, black.id === room.players[0].id ? 'A' : 'B');
+  } finally {
+    manager.dispose();
+  }
+});
 
 function extractQueryParamFromEmail(emailObj, key) {
   const regex = new RegExp(`[?&]${key}=([A-Za-z0-9_-]+)`);
@@ -461,6 +542,13 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
       assert.equal(adminDetail.ok, true);
       assert.equal(adminDetail.payoutDetail.accountNumber, '081299991234');
       assert.equal(adminDetail.payoutDetail.nameMatches, true);
+
+      const persisted = JSON.parse(rawFile);
+      persisted.tournaments[0].payout.accountEncrypted =
+        '08080808080808080808080808080808:06ce5160037a7ad38144196f2a9917fb62cc148d289c4def4bfe0b5ad2c13cfc:f2b692e41d3159289ef8ba1f';
+      fs.writeFileSync(filePath, JSON.stringify(persisted));
+      const migrated = createTournamentStore({ storePath: filePath, adminKey: 'adm123', payoutKey: 'secret-aes-key-for-tests' });
+      assert.equal(migrated.getAdminPayout(created.code, { hostToken: created.hostToken }).payoutDetail.accountNumber, '081299991234');
 
       // Mark paid -> transitions to finished + sends email
       const paid = await store.markPayoutPaid(created.code, {

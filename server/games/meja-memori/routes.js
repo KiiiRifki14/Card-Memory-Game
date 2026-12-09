@@ -43,8 +43,21 @@ export async function handleMejaMemoriRoutes({
 
   const code = roomMatch[1];
   const action = roomMatch[2] || '';
+  const playerToken = req.headers['x-player-token'];
+  const readPlayerBody = async () => {
+    const body = await readJsonBody(req);
+    roomManager.requirePlayerToken(code, body.playerId, playerToken);
+    return body;
+  };
+
+  if (method === 'POST' && action === 'sse-ticket') {
+    const body = await readJsonBody(req);
+    sendJson(res, 201, roomManager.createSseTicket(code, body.playerId, playerToken));
+    return true;
+  }
 
   if (method === 'GET' && action === 'events') {
+    const playerId = roomManager.consumeSseTicket(code, url.searchParams.get('ticket'));
     const sseSlot = acquireSseSlot
       ? acquireSseSlot()
       : sseConnections.size >= maxSseConnections
@@ -55,7 +68,6 @@ export async function handleMejaMemoriRoutes({
       return true;
     }
 
-    const playerId = url.searchParams.get('playerId') || '';
     let subscription;
 
     req.setTimeout?.(0);
@@ -133,6 +145,7 @@ export async function handleMejaMemoriRoutes({
         code,
         guestName: body.guestName,
         playerId: body.playerId,
+        playerToken,
         expectedGameId: body.expectedGameId,
         viaDirectory: Boolean(body.viaDirectory)
       });
@@ -158,7 +171,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'config') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const room = roomManager.updateConfig({
       code,
       playerId: body.playerId,
@@ -207,7 +220,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'respond-request') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const room = roomManager.respondJoinRequest({
       code,
       playerId: body.playerId,
@@ -219,7 +232,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'ready') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const room = roomManager.setRematchReady({
       code,
       playerId: body.playerId,
@@ -230,7 +243,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'start') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const room = roomManager.startGame({
       code,
       playerId: body.playerId,
@@ -244,7 +257,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'flip') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const room = roomManager.flipCard({
       code,
       playerId: body.playerId,
@@ -255,7 +268,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'skill') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const room = roomManager.useSkill({
       code,
       playerId: body.playerId,
@@ -266,7 +279,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'surrender') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const room = roomManager.surrender({
       code,
       playerId: body.playerId
@@ -276,7 +289,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'return-to-lobby') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const room = roomManager.returnToLobby({
       code,
       playerId: body.playerId
@@ -286,7 +299,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'leave') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const result = roomManager.leaveRoom({
       code,
       playerId: body.playerId
@@ -296,7 +309,7 @@ export async function handleMejaMemoriRoutes({
   }
 
   if (method === 'POST' && action === 'chat') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const result = roomManager.sendChat({
       code,
       playerId: body.playerId,
@@ -306,8 +319,14 @@ export async function handleMejaMemoriRoutes({
     return true;
   }
 
+  if (method === 'POST' && action === 'emote') {
+    const body = await readPlayerBody();
+    sendJson(res, 200, roomManager.sendEmote({ code, playerId: body.playerId, emoteId: body.emoteId }));
+    return true;
+  }
+
   if (method === 'POST' && action === 'voice') {
-    const body = await readJsonBody(req);
+    const body = await readPlayerBody();
     const result = roomManager.sendVoiceSignal({
       code,
       playerId: body.playerId,
@@ -321,6 +340,7 @@ export async function handleMejaMemoriRoutes({
 
   if (method === 'GET' && action === '') {
     const playerId = url.searchParams.get('playerId') || '';
+    roomManager.requirePlayerToken(code, playerId, playerToken);
     const room = roomManager.getRoomState({ code, playerId });
     sendJson(res, 200, { room });
     return true;

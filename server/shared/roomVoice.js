@@ -1,6 +1,6 @@
 import { createPlayerChatTag, ensureRoomChatState } from './roomChat.js';
 
-export const ALLOWED_VOICE_KINDS = new Set(['join', 'hello', 'leave', 'offer', 'answer', 'ice']);
+export const ALLOWED_VOICE_KINDS = new Set(['discover', 'join', 'hello', 'leave', 'offer', 'answer', 'ice']);
 const MAX_VOICE_DATA_CHARS = 12_000;
 
 export function dispatchRoomVoiceSignal({

@@ -86,3 +86,16 @@ test('evalToWhitePercent stays bounded [0..100] and handles mate/draw cleanly', 
   assert.ok(evalToWhitePercent(400, 'PLAYING', null) > 70);
   assert.ok(evalToWhitePercent(-400, 'PLAYING', null) < 30);
 });
+
+test('analysis reports move accuracy and recognizes engine resignation status', () => {
+  const players = [
+    { id: 'p1', name: 'Andi', color: 'w' },
+    { id: 'p2', name: 'Budi', color: 'b' }
+  ];
+  const state = playMoves(createInitialState(players), [['e2', 'e4']]);
+  const report = analyzeChessMatch({ ...state, status: 'RESIGNATION', resultReason: 'RESIGNATION', winner: 'w' });
+  assert.ok(report.stats.w.accuracy > 0 && report.stats.w.accuracy <= 100);
+  assert.equal(report.stats.b.accuracy, null);
+  assert.match(report.headline, /Budi menyerah/);
+  assert.equal(evalToWhitePercent(600, 'DRAW_AGREEMENT', null), 50);
+});

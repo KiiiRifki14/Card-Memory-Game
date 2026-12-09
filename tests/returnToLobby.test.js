@@ -90,7 +90,9 @@ describe('Host Return to Lobby (all 5 online games)', () => {
 
   it('UNO Klasik: host returnToLobby resets mid-game (with bots stripped) to LOBBY and allows rematch start', () => {
     const manager = new UnoRoomManager();
-    const host = manager.createRoom({ hostName: 'HostUno', maxPlayers: 4, fillWithBots: true });
+    const host = manager.createRoom({
+      hostName: 'HostUno', maxPlayers: 4, fillWithBots: true, variant: 'custom', openingCardRule: 'number_only'
+    });
     const code = host.room.code;
     const guest = manager.joinRoom({ code, guestName: 'GuestUno' });
     manager.setReady({ code, playerId: guest.playerId, playerToken: guest.playerToken, ready: true });
@@ -178,15 +180,18 @@ describe('Host Return to Lobby (all 5 online games)', () => {
       assert.equal(memGuest.status, 200);
       await httpJson(baseUrl, `/api/rooms/${memCode}/start`, {
         method: 'POST',
+        headers: { 'X-Player-Token': memCreate.data.playerToken },
         body: { playerId: memCreate.data.playerId }
       });
       const memDeny = await httpJson(baseUrl, `/api/rooms/${memCode}/return-to-lobby`, {
         method: 'POST',
+        headers: { 'X-Player-Token': memGuest.data.playerToken },
         body: { playerId: memGuest.data.playerId }
       });
       assert.equal(memDeny.status, 403);
       const memRet = await httpJson(baseUrl, `/api/rooms/${memCode}/return-to-lobby`, {
         method: 'POST',
+        headers: { 'X-Player-Token': memCreate.data.playerToken },
         body: { playerId: memCreate.data.playerId }
       });
       assert.equal(memRet.status, 200);

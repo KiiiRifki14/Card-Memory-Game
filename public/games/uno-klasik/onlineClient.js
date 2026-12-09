@@ -1,5 +1,5 @@
 import { detectBackendTransport, getSharedSocket } from '../../js/core/wsClient.js';
-import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=52';
+import { forfeitHttpTournamentRoom, syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=54';
 
 const UNO_SESSION_STORAGE_KEY = 'uno-klasik-online-session';
 export const UNO_Klasik_GAME_ID = 'uno-klasik';
@@ -258,8 +258,13 @@ export class UnoOnlineClient {
   }
 
   forfeitTournamentMatch() {
-    if (!this.ws || !this.ws.isOpen() || !this.code) return;
-    this.ws.emit('TournamentForfeitMatch');
+    if (!this.code || !this.playerId || !this.playerToken) return;
+    if (this.ws?.isOpen()) {
+      this.ws.emit('TournamentForfeitMatch');
+      return;
+    }
+    return forfeitHttpTournamentRoom(this.code, this.playerId, this.playerToken)
+      .catch((err) => this.onError?.(err.message));
   }
 
   async createRoom({
@@ -275,6 +280,8 @@ export class UnoOnlineClient {
     turnSeconds = 20,
     mercyLimit = 0,
     enable07Rules = false,
+    enableJumpIn = false,
+    manualSevenSwap = false,
     plusCardScale = 100,
     pointTarget,
     drawMode,
@@ -306,6 +313,8 @@ export class UnoOnlineClient {
             turnSeconds,
             mercyLimit,
             enable07Rules,
+            enableJumpIn,
+            manualSevenSwap,
             plusCardScale,
             pointTarget,
             drawMode,
@@ -338,6 +347,8 @@ export class UnoOnlineClient {
         turnSeconds,
         mercyLimit,
         enable07Rules,
+        enableJumpIn,
+        manualSevenSwap,
         plusCardScale,
         pointTarget,
         drawMode,
@@ -568,6 +579,8 @@ export class UnoOnlineClient {
     turnSeconds,
     mercyLimit,
     enable07Rules,
+    enableJumpIn,
+    manualSevenSwap,
     plusCardScale,
     pointTarget,
     drawMode,
@@ -595,6 +608,8 @@ export class UnoOnlineClient {
             turnSeconds,
             mercyLimit,
             enable07Rules,
+            enableJumpIn,
+            manualSevenSwap,
             plusCardScale,
             pointTarget,
             drawMode,
@@ -625,6 +640,8 @@ export class UnoOnlineClient {
         turnSeconds,
         mercyLimit,
         enable07Rules,
+        enableJumpIn,
+        manualSevenSwap,
         plusCardScale,
         pointTarget,
         drawMode,
@@ -682,10 +699,11 @@ export class UnoOnlineClient {
     return data.room;
   }
 
-  async playCard(cardId) {
+  async playCard(cardId, swapTargetId) {
     if (await this._useWs()) {
       return this._wsVersionedRequest('UnoPlayCard', {
         cardId,
+        swapTargetId,
         expectedVersion: this.lastStateVersion
       });
     }
@@ -693,7 +711,7 @@ export class UnoOnlineClient {
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/play`, {
       method: 'POST',
       retryResyncOn409: true,
-      body: { playerId: this.playerId, cardId, expectedVersion: this.lastStateVersion }
+      body: { playerId: this.playerId, cardId, swapTargetId, expectedVersion: this.lastStateVersion }
     });
     if (data.room) this._applyRoom(data.room);
     return data.room;
@@ -732,10 +750,11 @@ export class UnoOnlineClient {
     return data.room;
   }
 
-  async resolveDrawn(decision) {
+  async resolveDrawn(decision, swapTargetId) {
     if (await this._useWs()) {
       return this._wsVersionedRequest('UnoResolveDrawn', {
         decision,
+        swapTargetId,
         expectedVersion: this.lastStateVersion
       });
     }
@@ -743,7 +762,7 @@ export class UnoOnlineClient {
     const data = await this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/drawn-action`, {
       method: 'POST',
       retryResyncOn409: true,
-      body: { playerId: this.playerId, decision, expectedVersion: this.lastStateVersion }
+      body: { playerId: this.playerId, decision, swapTargetId, expectedVersion: this.lastStateVersion }
     });
     if (data.room) this._applyRoom(data.room);
     return data.room;
@@ -833,8 +852,7 @@ export class UnoOnlineClient {
     if (!this.code || !this.playerId) return null;
     if (await this._useWs()) {
       await this.ws.connect();
-      this.ws.emit('SendEmote', { emoteId });
-      return { ok: true };
+      return { ok: this.ws.emit('SendEmote', { emoteId }) };
     }
 
     return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/emote`, {
@@ -860,8 +878,7 @@ export class UnoOnlineClient {
     if (!this.code || !this.playerId) return null;
     if (await this._useWs()) {
       this._bindWsListeners();
-      this.ws.emit('VoiceSignal', { kind, toPeer, data });
-      return { ok: true };
+      return { ok: this.ws.emit('VoiceSignal', { kind, toPeer, data }) };
     }
     return this._request(`/api/uno/rooms/${encodeURIComponent(this.code)}/voice`, {
       method: 'POST',

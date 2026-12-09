@@ -1,5 +1,6 @@
 import { getCanvasPointerPos } from '../../js/shared/rules.js?v=39';
-import { generateLegalMoves } from './domain.js?v=38';
+import { generateLegalMoves } from './domain.js?v=39';
+import { generatePremoveCandidates } from './premove.js?v=1';
 
 export const CHESS_THEMES = Object.freeze({
   walnut: {
@@ -417,7 +418,6 @@ export class ChessCanvasBoard {
     this.validTargetsForSelection = [];
     this.isFlipped = false;
     this.canInteract = false;
-    this.allowedColor = null; // null = both (local 2p), 'w' or 'b'
     this.showLegalHints = true;
     this.themeId = 'walnut';
 
@@ -462,14 +462,19 @@ export class ChessCanvasBoard {
     this.isFlipped = Boolean(flipped);
   }
 
-  setState(state, { canInteract = true, allowedColor = null, showLegalHints = true, animateLastMove = true } = {}) {
+  setState(state, { canInteract = true, allowedColor = null, premoveColor = null, showLegalHints = true, animateLastMove = true } = {}) {
+    const prevMatchId = this.state?.matchId;
     const prevLast = this.state?.lastMove;
     const prevMoveCount = this.state?.moveHistory?.length || 0;
     this.state = state;
-    this.canInteract = canInteract && state?.status === 'PLAYING';
-    this.allowedColor = allowedColor;
-    this.showLegalHints = showLegalHints;
-    this.legalMoves = state && state.status === 'PLAYING' ? generateLegalMoves(state, state.turn) : [];
+    this.canInteract = (canInteract || premoveColor) && state?.status === 'PLAYING';
+    const inputColor = premoveColor || state?.turn;
+    if (inputColor !== this.inputColor || state?.matchId !== prevMatchId) this.clearSelection();
+    this.inputColor = inputColor;
+    this.showLegalHints = showLegalHints && !premoveColor;
+    this.legalMoves = !this.canInteract ? [] : premoveColor
+      ? generatePremoveCandidates(state, premoveColor)
+      : !allowedColor || allowedColor === state.turn ? generateLegalMoves(state, state.turn) : [];
 
     // Keep selection only if still valid
     if (this.selectedPos) {
@@ -533,6 +538,10 @@ export class ChessCanvasBoard {
     } else if (state?.status === 'PLAYING') {
       this.confetti = [];
     }
+  }
+
+  setPremove(move) {
+    this.premove = move;
   }
 
   clearSelection() {
@@ -604,7 +613,7 @@ export class ChessCanvasBoard {
     if (fromSq.row !== targetSq.row) return null;
     const fromPiece = this.state.board[fromSq.row]?.[fromSq.col];
     const targetPiece = this.state.board[targetSq.row]?.[targetSq.col];
-    if (!fromPiece || !targetPiece || fromPiece.color !== this.state.turn || targetPiece.color !== this.state.turn) {
+    if (!fromPiece || !targetPiece || fromPiece.color !== this.inputColor || targetPiece.color !== this.inputColor) {
       return null;
     }
 
@@ -638,7 +647,6 @@ export class ChessCanvasBoard {
 
     this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.canInteract || !this.state) return;
-      if (this.allowedColor && this.state.turn !== this.allowedColor) return;
       const p = getCanvasPointerPos(this.canvas, e.clientX, e.clientY, this.width, this.height);
       const sq = this._canvasToBoard(p.x, p.y);
       if (!sq) return;
@@ -660,7 +668,7 @@ export class ChessCanvasBoard {
         }
       }
 
-      if (piece && piece.color === this.state.turn) {
+      if (piece && piece.color === this.inputColor) {
         const movesFrom = this.legalMoves.filter(
           (m) => m.from.row === sq.row && m.from.col === sq.col
         );
@@ -852,6 +860,11 @@ export class ChessCanvasBoard {
         if (this.selectedPos && this.selectedPos.row === r && this.selectedPos.col === c) {
           ctx.fillStyle = theme.select;
           ctx.fillRect(x, y, this.sqSize, this.sqSize);
+        }
+        if ([this.premove?.from, this.premove?.to].some((square) => square?.row === r && square?.col === c)) {
+          ctx.strokeStyle = '#166d8a';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(x + 2, y + 2, this.sqSize - 4, this.sqSize - 4);
         }
       }
     }

@@ -1,5 +1,5 @@
-import { CATUR_GAME_ID } from './domain.js?v=37';
-import { BoardOnlineClientBase, makeActionId } from '../shared/boardOnlineBase.js?v=52';
+import { CATUR_GAME_ID } from './domain.js?v=39';
+import { BoardOnlineClientBase, makeActionId } from '../shared/boardOnlineBase.js?v=54';
 
 export { CATUR_GAME_ID };
 

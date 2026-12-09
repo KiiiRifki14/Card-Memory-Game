@@ -1,4 +1,4 @@
-import { chooseChessBotMove } from './bot.js?v=41';
+import { chooseChessBotMove } from './bot.js?v=43';
 
 self.onmessage = (event) => {
   const { requestId, state, difficulty, timeBudgetMs } = event.data || {};

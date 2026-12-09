@@ -1,6 +1,6 @@
 import { PLAYER_PALETTES, computeWinners, findNextActivePlayer, getCanvasPointerPos } from '../../js/shared/rules.js?v=39';
 import { drawSymbol } from '../../js/shared/symbols.js';
-import { sound } from '../../js/core/sound.js?v=39';
+import { sound } from '../../js/core/sound.js?v=40';
 
 // 9 distinct non-neon woodblock heritage tile inks & pitches (for 2x2, 3x2, and 3x3 boards)
 const TILE_SPECS = [
@@ -61,6 +61,8 @@ export class SequenceCanvasGame {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onStateChange = onStateChange;
+    this.onlineInput = null;
+    this.onlineCue = '';
 
     this.mode = 'solo'; // 'solo' | 'multi'
     this.tileCount = 6; // 4, 6, or 9
@@ -109,7 +111,7 @@ export class SequenceCanvasGame {
       if (e.pointerType === 'touch') return;
       const idx = this._hitTest(e.clientX, e.clientY);
       this.hoverTile = idx;
-      this.canvas.style.cursor = this.phase === 'input' && idx !== -1 ? 'pointer' : 'default';
+      this.canvas.style.cursor = this._canPressTile() && idx !== -1 ? 'pointer' : 'default';
     };
 
     this._onPointerLeave = () => {
@@ -366,9 +368,38 @@ export class SequenceCanvasGame {
     }, offset + 80);
   }
 
+  _canPressTile() {
+    return this.phase === 'input' && (this.mode !== 'online' || Boolean(this.onlineInput));
+  }
+
+  applyOnlineState(state, onTilePress) {
+    this._clearTimers();
+    this.mode = 'online';
+    this.onlineInput = onTilePress;
+    this.phase = state.phase;
+    this.currentTurn = state.currentTurn || 0;
+    this.litTile = state.litTile ?? -1;
+    this.litErrorTile = state.litErrorTile ?? -1;
+    const cue = `${this.phase}:${this.currentTurn}:${state.inputIndex}:${this.litTile}:${this.litErrorTile}`;
+    if (cue !== this.onlineCue) {
+      if (this.litErrorTile !== -1) sound.playMismatch();
+      else if (this.litTile !== -1) this._playTileNote(this.litTile);
+      this.onlineCue = cue;
+    }
+    if (this.tileCount !== state.tileCount) {
+      this.tileCount = state.tileCount;
+      this.focusTile = 0;
+      this.forceResize();
+    }
+  }
+
   handleTilePress(tileIdx) {
-    if (this.phase !== 'input') return;
+    if (!this._canPressTile()) return;
     if (tileIdx < 0 || tileIdx >= this.tileCount) return;
+    if (this.mode === 'online') {
+      this.onlineInput(tileIdx);
+      return;
+    }
 
     const expected = this.sequence[this.inputIndex];
     const actor = this.players[this.currentTurn];
@@ -632,7 +663,7 @@ export class SequenceCanvasGame {
       const spec = TILE_SPECS[i % TILE_SPECS.length];
       const isLit = this.litTile === i;
       const isErr = this.litErrorTile === i;
-      const isHovered = this.phase === 'input' && this.hoverTile === i;
+      const isHovered = this._canPressTile() && this.hoverTile === i;
       const lift = isLit ? 4 : isHovered ? 2 : 0;
 
       // Grounded shadow
@@ -681,6 +712,8 @@ export class SequenceCanvasGame {
 
   stop() {
     this._clearTimers();
+    this.onlineInput = null;
+    this.onlineCue = '';
     this.phase = 'idle';
     this.setPaused(true);
   }

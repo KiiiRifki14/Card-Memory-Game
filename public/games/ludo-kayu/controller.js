@@ -3,10 +3,10 @@ import {
   createInitialState,
   resolveTurn
 } from './domain.js?v=37';
-import { chooseLudoBotToken } from './bot.js?v=39';
+import { chooseLudoBotToken } from './bot.js?v=40';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
-import { LudoOnlineClient } from './onlineClient.js?v=51';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=2';
+import { LudoOnlineClient } from './onlineClient.js?v=53';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=3';
 
 export function initLudoModule(ctx) {
   const { sound, setView, navigateWithTransition, showAlert, sanitizeName, syncRoomChatUI, openRulesModal } = ctx;
@@ -222,6 +222,7 @@ export function initLudoModule(ctx) {
     },
     onChat: (msg) => ctx.onIncomingRoomChat?.('Ludo Kayu', onlineClient.code, msg),
     onVoice: (payload) => ctx.onIncomingRoomVoice?.(payload),
+    onEmote: (payload) => ctx.onIncomingRoomEmote?.(payload, 'ludo-kayu'),
     onRoomState: (room) => {
       clearLocalSnapshot();
       localState.room = room;

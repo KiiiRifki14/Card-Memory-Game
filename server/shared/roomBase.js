@@ -7,6 +7,7 @@ import {
   serializeRoomChat
 } from './roomChat.js';
 import { dispatchRoomVoiceSignal } from './roomVoice.js';
+import { dispatchRoomEmote } from './roomEmote.js';
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -202,7 +203,8 @@ export class BoardRoomManagerBase {
       chatMessages: chat.chatMessages,
       yourChatTag: chat.yourChatTag,
       createdAt: room.createdAt,
-      updatedAt: room.updatedAt
+      updatedAt: room.updatedAt,
+      ...room.tournament
     };
   }
 
@@ -255,7 +257,7 @@ export class BoardRoomManagerBase {
   listRooms() {
     const list = [];
     for (const room of this.rooms.values()) {
-      if (room.players.length === 0) continue;
+      if (room.players.length === 0 || room.tournament) continue;
       list.push({
         code: room.code,
         gameId: this.gameId,
@@ -337,7 +339,7 @@ export class BoardRoomManagerBase {
       if (player && !player.isBot) {
         player.connected = false;
         this._broadcastState(room);
-        this._scheduleDisconnectGrace(room, viewerId);
+        if (!room.tournament) this._scheduleDisconnectGrace(room, viewerId);
       }
     }
   }
@@ -379,7 +381,7 @@ export class BoardRoomManagerBase {
     this._broadcastState(room);
   }
 
-  joinRoom({ code, guestName, playerId, playerToken, expectedGameId, viaDirectory = false }) {
+  joinRoom({ code, guestName, playerId, playerToken, expectedGameId }) {
     const room = this._getRoom(code);
     if (expectedGameId && expectedGameId !== this.gameId) {
       throw new BoardRoomError(
@@ -410,7 +412,7 @@ export class BoardRoomManagerBase {
       };
     }
 
-    if (room.visibility === 'private' && viaDirectory) {
+    if (room.visibility === 'private') {
       throw new BoardRoomError('Room ini bersifat privat. Gunakan permintaan masuk.', 403, 'PRIVATE_ROOM');
     }
     if (room.status !== 'lobby') {
@@ -613,6 +615,12 @@ export class BoardRoomManagerBase {
     });
     this._broadcastEvent(room, 'chat', result.message);
     return { ok: true, message: result.message };
+  }
+
+  sendEmote({ code, playerId, playerToken, emoteId }) {
+    const room = this._getRoom(code);
+    const seat = this._requireAuth(room, playerId, playerToken);
+    return dispatchRoomEmote(room, room.players[seat], seat, emoteId, (...args) => new BoardRoomError(...args));
   }
 
   sendVoiceSignal({ code, playerId, playerToken, kind, toPeer, data }) {

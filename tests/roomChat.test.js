@@ -67,6 +67,52 @@ async function waitForEvent(reader, predicate, timeoutMs = 2000) {
 }
 
 describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
+  it('relays authenticated emotes and voice discovery in every online game', async () => {
+    const manager = new RoomManager();
+    const server = createAppServer(manager, { disableRateLimit: true });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const readers = [];
+    const post = async (path, body, token = '') => {
+      const res = await fetch(`${base}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Player-Token': token },
+        body: JSON.stringify(body)
+      });
+      return { status: res.status, payload: await res.json() };
+    };
+    try {
+      for (const game of ['', 'uno', 'catur', 'ludo', 'ular-tangga', 'urut-kilat']) {
+        const prefix = game ? `/api/${game}/rooms` : '/api/rooms';
+        const { status, payload: host } = await post(prefix, { hostName: 'Raka', maxPlayers: 2 });
+        assert.equal(status, 201, prefix);
+        const room = `${prefix}/${host.code || host.room.code}`;
+        const { payload: guest } = await post(`${room}/join`, { guestName: 'Dina' });
+        const { payload: { ticket } } = await post(`${room}/sse-ticket`, { playerId: guest.playerId }, guest.playerToken);
+        const reader = await openSseReader(`${base}${room}/events?ticket=${ticket}`);
+        readers.push(reader);
+        const body = { playerId: host.playerId, emoteId: 'clap' };
+        assert.ok((await post(`${room}/emote`, body)).status >= 400, prefix);
+        const sent = await post(`${room}/emote`, body, host.playerToken);
+        assert.equal(sent.status, 200, prefix);
+        const sticker = await waitForEvent(reader, (item) => item.event === 'emote');
+        assert.equal(sticker.data.emoteId, 'clap');
+        assert.equal(sticker.data.playerName, 'Raka');
+        assert.equal((await post(`${room}/emote`, body, host.playerToken)).payload.throttled, true);
+
+        const announced = await post(`${room}/voice`, { playerId: host.playerId, kind: 'discover' }, host.playerToken);
+        assert.equal(announced.status, 200, prefix);
+        const signal = await waitForEvent(reader, (item) => item.event === 'voice');
+        assert.equal(signal.data.kind, 'discover');
+        assert.equal(signal.data.fromPeer, sticker.data.senderTag);
+      }
+    } finally {
+      for (const reader of readers) reader.close();
+      manager.dispose();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it('sanitizes control/BiDi characters, normalizes whitespace, and enforces length limit', () => {
     assert.equal(sanitizeChatText('\u202EHalo\x00   teman\n\t\u200Bku!'), 'Halo teman ku!');
     assert.equal(sanitizeChatText('   \n\t  '), '');
@@ -104,7 +150,7 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
 
       const lobbyChatRes = await fetch(`${base}/api/rooms/${code}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Player-Token': created.playerToken },
         body: JSON.stringify({ playerId: created.playerId, message: 'Halo lobby Memori!' })
       });
       assert.equal(lobbyChatRes.status, 200);
@@ -128,19 +174,25 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
       assert.ok(!JSON.stringify(joined.room).includes(joined.playerId));
 
       // 3. Connect SSE for Guest + Host, start Meja Memori game, then send In-Game chat
-      const guestReader = await openSseReader(
-        `${base}/api/rooms/${code}/events?playerId=${encodeURIComponent(joined.playerId)}`
-      );
-      const hostReader = await openSseReader(
-        `${base}/api/rooms/${code}/events?playerId=${encodeURIComponent(created.playerId)}`
-      );
+      const connect = async ({ playerId, playerToken }) => {
+        const response = await fetch(`${base}/api/rooms/${code}/sse-ticket`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Player-Token': playerToken },
+          body: JSON.stringify({ playerId })
+        });
+        assert.equal(response.status, 201);
+        const { ticket } = await response.json();
+        return openSseReader(`${base}/api/rooms/${code}/events?ticket=${ticket}`);
+      };
+      const guestReader = await connect(joined);
+      const hostReader = await connect(created);
       sseReaders.push(guestReader, hostReader);
       await waitForEvent(guestReader, (e) => e.event === 'state');
       await waitForEvent(hostReader, (e) => e.event === 'state');
 
       const startRes = await fetch(`${base}/api/rooms/${code}/start`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Player-Token': created.playerToken },
         body: JSON.stringify({ playerId: created.playerId })
       });
       assert.equal(startRes.status, 200);
@@ -148,7 +200,7 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
 
       const gameChatRes = await fetch(`${base}/api/rooms/${code}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Player-Token': joined.playerToken },
         body: JSON.stringify({ playerId: joined.playerId, message: 'Gas in-game Memori!' })
       });
       assert.equal(gameChatRes.status, 200);
@@ -166,7 +218,7 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ playerId: 'fake_id', message: 'hack' })
       });
-      assert.equal(unauthRes.status, 403);
+      assert.equal(unauthRes.status, 401);
 
       for (const payload of [
         '<script>alert(1)</script>',
@@ -176,7 +228,7 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
       ]) {
         const xssRes = await fetch(`${base}/api/rooms/${code}/chat`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Player-Token': joined.playerToken },
           body: JSON.stringify({ playerId: joined.playerId, message: payload })
         });
         assert.equal(xssRes.status, 400);
@@ -184,14 +236,14 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
 
       const emptyRes = await fetch(`${base}/api/rooms/${code}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Player-Token': joined.playerToken },
         body: JSON.stringify({ playerId: joined.playerId, message: '   ' })
       });
       assert.equal(emptyRes.status, 400);
 
       const spam2 = await fetch(`${base}/api/rooms/${code}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Player-Token': joined.playerToken },
         body: JSON.stringify({ playerId: joined.playerId, message: 'Pesan cepat 2' })
       });
       assert.equal(spam2.status, 429);

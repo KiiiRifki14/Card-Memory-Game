@@ -15,7 +15,9 @@ import {
   startUnoRound,
   surrenderPlayer,
   timeoutPlayerTurn
-} from './engine.js?v=39';
+} from './engine.js?v=40';
+
+const ACTIVE_PHASES = new Set(['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4']);
 
 function createBrowserCryptoRng() {
   if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
@@ -39,8 +41,11 @@ export class UnoLocalRunner {
 
     this.state = null;
     this.humanId = 'human';
+    this.passAndPlay = false;
+    this.revealedPlayerId = null;
     this.timers = new Set();
     this.botTimer = null;
+    this.botTurnKey = '';
     this.botCatchTimer = null;
     this.autoPenaltyTimer = null;
     this.unoHoldTimer = null;
@@ -53,6 +58,7 @@ export class UnoLocalRunner {
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
     this.botTimer = null;
+    this.botTurnKey = '';
     this.botCatchTimer = null;
     this.autoPenaltyTimer = null;
     this.unoHoldTimer = null;
@@ -71,17 +77,36 @@ export class UnoLocalRunner {
     this.turnEndsAt = 0;
   }
 
+  _clearBotTurnTimer() {
+    if (this.botTimer) {
+      clearTimeout(this.botTimer);
+      this.timers.delete(this.botTimer);
+      this.botTimer = null;
+    }
+    this.botTurnKey = '';
+  }
+
+  _turnKey(actor) {
+    const { roundNumber, status, discardPile } = this.state;
+    return `${roundNumber}:${status}:${actor.id}:${discardPile.at(-1)?.id || ''}`;
+  }
+
   _buildViewState() {
     if (!this.state) return null;
-    const view = sanitizeViewerState(this.state, this.humanId);
-    const activePhases = new Set(['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4']);
+    const active = ACTIVE_PHASES.has(this.state.status);
+    const currentPlayer = this.state.players[this.state.currentPlayerIndex];
+    const viewerId = this.passAndPlay ? this.revealedPlayerId : this.humanId;
+    const view = sanitizeViewerState(this.state, viewerId);
+    view.viewerPlayerId = viewerId;
+    view.handoffPending = this.passAndPlay && active && !viewerId;
+    view.passAndPlay = this.passAndPlay;
     const isHumanTurn =
-      activePhases.has(this.state.status) &&
+      active &&
       !this.state.pendingAutoPenalty &&
       !this.state.pendingUnoHold &&
-      this.state.players[this.state.currentPlayerIndex]?.id === this.humanId &&
-      !this.state.players[this.state.currentPlayerIndex]?.finished &&
-      !this.state.players[this.state.currentPlayerIndex]?.eliminated;
+      currentPlayer?.id === viewerId &&
+      !currentPlayer?.finished &&
+      !currentPlayer?.eliminated;
 
     const effectiveTurnMs =
       this.state.config && Number.isFinite(this.state.config.turnSeconds)
@@ -95,14 +120,17 @@ export class UnoLocalRunner {
 
   _emitAndSchedule() {
     if (!this.state) return;
+    if (this.passAndPlay && (!ACTIVE_PHASES.has(this.state.status) ||
+        this.revealedPlayerId !== this.state.players[this.state.currentPlayerIndex]?.id)) {
+      this.revealedPlayerId = null;
+    }
     this._scheduleNext();
     this.onStateChange?.(this._buildViewState());
   }
 
   _scheduleNext() {
     if (!this.state) return;
-    const activePhases = new Set(['PLAYING', 'CHOOSING_COLOR', 'WAITING_DRAWN_ACTION', 'CHALLENGE_WD4']);
-    if (!activePhases.has(this.state.status)) {
+    if (!ACTIVE_PHASES.has(this.state.status)) {
       this._clearTimers();
       return;
     }
@@ -110,6 +138,7 @@ export class UnoLocalRunner {
     // Deferred classic/strict/gali penalty catch window (2000ms for ALL victims: human & bot)
     if (this.state.pendingAutoPenalty) {
       this._clearHumanTurnTimer();
+      this._clearBotTurnTimer();
       if (!this.autoPenaltyTimer) {
         const timer = setTimeout(() => {
           this.timers.delete(timer);
@@ -129,6 +158,7 @@ export class UnoLocalRunner {
     // Hold self-continuation (Skip Everyone / A=2 Skip/Reverse) briefly so Catch UNO works
     if (this.state.pendingUnoHold) {
       this._clearHumanTurnTimer();
+      this._clearBotTurnTimer();
       if (!this.unoHoldTimer) {
         const timer = setTimeout(() => {
           this.timers.delete(timer);
@@ -152,7 +182,7 @@ export class UnoLocalRunner {
     const humanVuln = Array.isArray(this.state.unoVulnerablePlayerIds)
       ? this.state.unoVulnerablePlayerIds.includes(this.humanId)
       : this.state.unoVulnerablePlayerId === this.humanId;
-    if (humanVuln) {
+    if (humanVuln && !this.passAndPlay) {
       if (!this.botCatchTimer) {
         const delay = 2000 + Math.floor(Math.random() * 650);
         const timer = setTimeout(() => {
@@ -193,14 +223,11 @@ export class UnoLocalRunner {
         ? this.state.config.turnSeconds * 1000
         : this.turnTimeoutMs;
     if (!actor || !actor.isBot || actor.surrendered || actor.finished || actor.eliminated) {
-      if (this.botTimer) {
-        clearTimeout(this.botTimer);
-        this.timers.delete(this.botTimer);
-        this.botTimer = null;
-      }
+      this._clearBotTurnTimer();
       // Schedule per-turn countdown timer for the human player
-      if (actor && !actor.isBot && !actor.surrendered && !actor.finished && !actor.eliminated && effectiveTurnMs > 0) {
-        const turnKey = `${this.state.roundNumber}:${this.state.status}:${this.state.currentPlayerIndex}:${actor.id}`;
+      if (actor && !actor.isBot && !actor.surrendered && !actor.finished && !actor.eliminated && effectiveTurnMs > 0 &&
+          (!this.passAndPlay || this.revealedPlayerId === actor.id)) {
+        const turnKey = this._turnKey(actor);
         if (this.humanTurnKey !== turnKey || !this.humanTurnTimer) {
           this._clearHumanTurnTimer();
           this.humanTurnKey = turnKey;
@@ -214,7 +241,7 @@ export class UnoLocalRunner {
             if (!this.state) return;
             const cur = this.state.players[this.state.currentPlayerIndex];
             if (!cur || cur.id !== actor.id || cur.surrendered || cur.finished) return;
-            const nowKey = `${this.state.roundNumber}:${this.state.status}:${this.state.currentPlayerIndex}:${cur.id}`;
+            const nowKey = this._turnKey(cur);
             if (nowKey !== turnKey) return;
 
             timeoutPlayerTurn(this.state, actor.id, this.rng, { deferAutoPenalty: true });
@@ -231,7 +258,10 @@ export class UnoLocalRunner {
 
     this._clearHumanTurnTimer();
 
-    if (this.botTimer) return;
+    const turnKey = this._turnKey(actor);
+    if (this.botTimer && this.botTurnKey === turnKey) return;
+    this._clearBotTurnTimer();
+    this.botTurnKey = turnKey;
     const extraUnoWait = this.state.unoVulnerablePlayerId ? Math.max(this.botDelayMs, this.autoPenaltyDelayMs) : 0;
     const lastEv = this.state.lastEvent || {};
     const lastType = lastEv.type || '';
@@ -323,6 +353,7 @@ export class UnoLocalRunner {
 
   start({
     playerName = 'Anda',
+    playerNames,
     seatCount = 4,
     variant = 'classic',
     deckType = 'classic',
@@ -334,6 +365,8 @@ export class UnoLocalRunner {
     turnSeconds = 20,
     mercyLimit = 0,
     enable07Rules = false,
+    enableJumpIn = false,
+    manualSevenSwap = false,
     plusCardScale = 100,
     pointTarget,
     drawMode,
@@ -345,6 +378,8 @@ export class UnoLocalRunner {
   } = {}) {
     this._clearTimers();
     this.lastSoundEventId = 0;
+    this.passAndPlay = Array.isArray(playerNames);
+    this.revealedPlayerId = null;
 
     const prevWinsById = new Map(
       preserveWins && this.state?.players?.length
@@ -354,11 +389,12 @@ export class UnoLocalRunner {
 
     const count = Math.max(2, Math.min(6, Number(seatCount) || 4));
     const safeFinishMode = count < 3 && finishMode === 'last_loser' ? 'first_win' : finishMode;
-    const players = [{ id: this.humanId, name: playerName || 'Anda', isBot: false, wins: prevWinsById.get(this.humanId) || 0 }];
-    for (let i = 1; i < count; i += 1) {
-      const botId = `bot_${i}`;
-      players.push({ id: botId, name: `Bot ${i}`, isBot: true, wins: prevWinsById.get(botId) || 0 });
-    }
+    const players = Array.from({ length: count }, (_, i) => {
+      const isBot = !this.passAndPlay && i > 0;
+      const id = i === 0 ? this.humanId : isBot ? `bot_${i}` : `local_${i}`;
+      const name = this.passAndPlay ? playerNames[i] || `Pemain ${i + 1}` : isBot ? `Bot ${i}` : playerName || 'Anda';
+      return { id, name, isBot, wins: prevWinsById.get(id) || 0 };
+    });
 
     this.state = createUnoMatch({
       players,
@@ -373,6 +409,8 @@ export class UnoLocalRunner {
         turnSeconds,
         mercyLimit,
         enable07Rules,
+        enableJumpIn: enableJumpIn && !this.passAndPlay,
+        manualSevenSwap,
         plusCardScale,
         pointTarget,
         drawMode,
@@ -390,43 +428,67 @@ export class UnoLocalRunner {
     return this._buildViewState();
   }
 
-  playCard(cardId) {
+  restart(preserveWins = false) {
     if (!this.state) return;
-    playCard(this.state, this.humanId, cardId, this.rng, { deferAutoPenalty: true });
+    const { config, players } = this.state;
+    this.start({
+      ...config,
+      playerName: players[0].name,
+      playerNames: this.passAndPlay ? players.map((p) => p.name) : undefined,
+      seatCount: players.length,
+      preserveWins
+    });
+  }
+
+  revealHand() {
+    if (!this.passAndPlay || !this.state || !ACTIVE_PHASES.has(this.state.status)) return;
+    this.revealedPlayerId = this.state.players[this.state.currentPlayerIndex]?.id || null;
+    this._emitAndSchedule();
+  }
+
+  _actionPlayer() {
+    if (!this.passAndPlay) return this.humanId;
+    if (this.revealedPlayerId) return this.revealedPlayerId;
+    throw new Error('Serahkan perangkat dan buka kartu sebelum bermain.');
+  }
+
+  playCard(cardId, swapTargetId) {
+    if (!this.state) return;
+    playCard(this.state, this._actionPlayer(), cardId, this.rng, { deferAutoPenalty: true, swapTargetId });
     this._emitAndSchedule();
   }
 
   chooseColor(color) {
     if (!this.state) return;
-    chooseWildColor(this.state, this.humanId, color, this.rng, { deferAutoPenalty: true });
+    chooseWildColor(this.state, this._actionPlayer(), color, this.rng, { deferAutoPenalty: true });
     this._emitAndSchedule();
   }
 
   drawCard() {
     if (!this.state) return;
-    drawOneCard(this.state, this.humanId, this.rng);
+    drawOneCard(this.state, this._actionPlayer(), this.rng);
     this._emitAndSchedule();
   }
 
-  resolveDrawn(decision) {
+  resolveDrawn(decision, swapTargetId) {
     if (!this.state) return;
     if (decision === 'play') {
-      playDrawnCard(this.state, this.humanId, this.rng, { deferAutoPenalty: true });
+      playDrawnCard(this.state, this._actionPlayer(), this.rng, { deferAutoPenalty: true, swapTargetId });
     } else {
-      keepDrawnCard(this.state, this.humanId);
+      keepDrawnCard(this.state, this._actionPlayer());
     }
     this._emitAndSchedule();
   }
 
   respondChallenge(action, cardId = null) {
     if (!this.state) return;
-    respondToWild4(this.state, this.humanId, action, { cardId }, this.rng);
+    respondToWild4(this.state, this._actionPlayer(), action, { cardId }, this.rng);
     this._emitAndSchedule();
   }
 
   callUno() {
     if (!this.state) return;
-    const res = callUno(this.state, this.humanId);
+    const res = callUno(this.state, this._actionPlayer());
     if (res.called) {
       this._emitAndSchedule();
     }
@@ -434,20 +496,22 @@ export class UnoLocalRunner {
 
   catchUno(targetId = null) {
     if (!this.state) return;
-    catchUno(this.state, this.humanId, targetId, this.rng);
+    catchUno(this.state, this._actionPlayer(), targetId, this.rng);
     this._emitAndSchedule();
   }
 
   nextRound() {
     if (!this.state || this.state.status !== 'ROUND_OVER') return;
+    this.revealedPlayerId = null;
     startUnoRound(this.state, this.rng, { rotateDealer: true });
     this._emitAndSchedule();
   }
 
   surrender() {
     if (!this.state) return;
+    const playerId = this._actionPlayer();
     this._clearTimers();
-    surrenderPlayer(this.state, this.humanId);
+    surrenderPlayer(this.state, playerId, this.rng);
     this._emitAndSchedule();
   }
 
@@ -455,6 +519,8 @@ export class UnoLocalRunner {
     if (!snapshotState || !Array.isArray(snapshotState.players)) return;
     this._clearTimers();
     this.state = snapshotState;
+    this.passAndPlay = snapshotState.players.every((p) => !p.isBot);
+    this.revealedPlayerId = null;
     this._emitAndSchedule();
   }
 

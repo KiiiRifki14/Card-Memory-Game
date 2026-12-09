@@ -33,19 +33,9 @@ import {
   serializeRoomChat
 } from '../../shared/roomChat.js';
 import { dispatchRoomVoiceSignal } from '../../shared/roomVoice.js';
+import { dispatchRoomEmote } from '../../shared/roomEmote.js';
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const ALLOWED_EMOTE_IDS = new Set([
-  'mock',
-  'laugh',
-  'smug',
-  'sweat',
-  'angry',
-  'clap',
-  'cry',
-  'gloom',
-  'star'
-]);
 
 export { UnoRuleError as UnoRoomError };
 
@@ -351,7 +341,7 @@ export class UnoRoomManager {
     const actor = state.players[state.currentPlayerIndex];
     if (!actor || actor.surrendered || actor.finished || actor.eliminated) return;
 
-    const turnKey = `${state.roundNumber}:${state.status}:${state.currentPlayerIndex}:${actor.id}`;
+    const turnKey = `${state.roundNumber}:${state.status}:${actor.id}:${state.discardPile.at(-1)?.id || ''}`;
 
     // 3. Bot actor turn scheduling
     if (actor.isBot) {
@@ -477,7 +467,7 @@ export class UnoRoomManager {
     const state = room.state;
     const actor = state.players[state.currentPlayerIndex];
     if (!actor || actor.id !== expectedActorId || actor.surrendered) return;
-    const currentKey = `${state.roundNumber}:${state.status}:${state.currentPlayerIndex}:${actor.id}`;
+    const currentKey = `${state.roundNumber}:${state.status}:${actor.id}:${state.discardPile.at(-1)?.id || ''}`;
     if (currentKey !== expectedKey) return;
 
     const nextTimeoutCount = (actor.consecutiveTimeouts || 0) + 1;
@@ -546,7 +536,8 @@ export class UnoRoomManager {
       visibility: room.visibility === 'private' ? 'private' : 'public',
       joinRequests: viewerId === room.hostPlayerId ? this._serializeJoinRequestsForHost(room) : [],
       ...sanitizeViewerState(room.state, viewerId),
-      ...serializeRoomChat(room, viewerId)
+      ...serializeRoomChat(room, viewerId),
+      ...room.tournament
     };
   }
 
@@ -575,6 +566,8 @@ export class UnoRoomManager {
     turnSeconds,
     mercyLimit,
     enable07Rules,
+    enableJumpIn,
+    manualSevenSwap,
     plusCardScale,
     pointTarget,
     drawMode,
@@ -621,6 +614,8 @@ export class UnoRoomManager {
         turnSeconds,
         mercyLimit,
         enable07Rules,
+        enableJumpIn,
+        manualSevenSwap,
         plusCardScale,
         pointTarget,
         drawMode,
@@ -848,6 +843,8 @@ export class UnoRoomManager {
     turnSeconds,
     mercyLimit,
     enable07Rules,
+    enableJumpIn,
+    manualSevenSwap,
     plusCardScale,
     pointTarget,
     drawMode,
@@ -913,6 +910,8 @@ export class UnoRoomManager {
       turnSeconds: turnSeconds !== undefined ? turnSeconds : prevCfg.turnSeconds,
       mercyLimit: nextMercy,
       enable07Rules: enable07Rules !== undefined ? enable07Rules : prevCfg.enable07Rules,
+      enableJumpIn: enableJumpIn ?? prevCfg.enableJumpIn,
+      manualSevenSwap: manualSevenSwap ?? prevCfg.manualSevenSwap,
       plusCardScale: plusCardScale !== undefined ? plusCardScale : prevCfg.plusCardScale,
       pointTarget: pointTarget !== undefined ? pointTarget : deckChanged ? undefined : prevCfg.pointTarget,
       drawMode: drawMode !== undefined ? drawMode : prevCfg.drawMode,
@@ -1076,12 +1075,12 @@ export class UnoRoomManager {
     return this.serializeForViewer(room, playerId);
   }
 
-  play({ code, playerId, playerToken, cardId, expectedVersion } = {}) {
+  play({ code, playerId, playerToken, cardId, swapTargetId, expectedVersion } = {}) {
     const room = this._getRoom(code);
     this._requireAuth(room, playerId, playerToken);
     this._assertVersion(room, expectedVersion);
 
-    playCard(room.state, playerId, cardId, this.rng, { deferAutoPenalty: true });
+    playCard(room.state, playerId, cardId, this.rng, { deferAutoPenalty: true, swapTargetId });
     room.updatedAt = Date.now();
     this._syncTimers(room);
     this._broadcast(room);
@@ -1112,13 +1111,13 @@ export class UnoRoomManager {
     return this.serializeForViewer(room, playerId);
   }
 
-  resolveDrawn({ code, playerId, playerToken, decision, expectedVersion } = {}) {
+  resolveDrawn({ code, playerId, playerToken, decision, swapTargetId, expectedVersion } = {}) {
     const room = this._getRoom(code);
     this._requireAuth(room, playerId, playerToken);
     this._assertVersion(room, expectedVersion);
 
     if (decision === 'play') {
-      playDrawnCard(room.state, playerId, this.rng, { deferAutoPenalty: true });
+      playDrawnCard(room.state, playerId, this.rng, { deferAutoPenalty: true, swapTargetId });
     } else if (decision === 'keep') {
       keepDrawnCard(room.state, playerId);
     } else {
@@ -1295,7 +1294,7 @@ export class UnoRoomManager {
     this.cleanupStaleRooms();
     const rooms = [];
     for (const room of this.rooms.values()) {
-      if (!this._hasAnyHumans(room)) continue;
+      if (room.tournament?.isTournamentRoom || !this._hasAnyHumans(room)) continue;
       const host = room.state.players.find((p) => p.id === room.hostPlayerId) || room.state.players[0];
       const isLobby = room.state.status === 'LOBBY';
       const isFinalOver = room.state.status === 'FINAL_GAME_OVER';
@@ -1540,36 +1539,10 @@ export class UnoRoomManager {
 
   sendEmote({ code, playerId, playerToken, emoteId }) {
     const room = this._getRoom(code);
-    const idx = this._requireAuth(room, playerId, playerToken);
-    const player = room.state.players[idx];
-    const cleanEmote = typeof emoteId === 'string' ? emoteId.trim().toLowerCase() : '';
-    if (!ALLOWED_EMOTE_IDS.has(cleanEmote)) {
-      throw new UnoRuleError('Emote tidak dikenal.', 400, 'INVALID_EMOTE');
-    }
-    if (!room.emoteCooldowns) room.emoteCooldowns = new Map();
-    const now = Date.now();
-    const lastAt = room.emoteCooldowns.get(player.id) || 0;
-    if (now - lastAt < 1200) {
-      return { ok: true, throttled: true };
-    }
-    room.emoteCooldowns.set(player.id, now);
-    room.emoteSeq = (room.emoteSeq || 0) + 1;
-    const payload = {
-      id: `${now}_${room.emoteSeq}`,
-      playerId: player.id,
-      playerName: player.name,
-      emoteId: cleanEmote,
-      at: now
-    };
-    for (const [listener] of room.listeners.entries()) {
-      try {
-        listener('emote', payload);
-      } catch {
-        // Ignore broken listener
-      }
-    }
-    room.updatedAt = now;
-    return { ok: true, emote: payload };
+    const seat = this._requireAuth(room, playerId, playerToken);
+    return dispatchRoomEmote(room, room.state.players[seat], seat, emoteId, (...args) => new UnoRuleError(...args), {
+      includePlayerId: true
+    });
   }
 
   sendChat({ code, playerId, playerToken, message } = {}) {

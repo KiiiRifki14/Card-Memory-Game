@@ -296,7 +296,15 @@ export class UnoTableCanvas {
     const prevHandLen = prevHand.length;
 
     this.state = state;
-    this.viewerId = viewerId || state?.viewerPlayerId || state?.players?.[0]?.id || null;
+    this.viewerId = viewerId || state?.viewerPlayerId || (state?.handoffPending ? state.currentPlayerId : state?.players?.[0]?.id) || null;
+
+    if (state?.handoffPending) {
+      this.handHitBoxes = [];
+      this.activeDraggedCard = null;
+      this.dragReturnCard = null;
+      this.touchPeekIndex = -1;
+      this.newlyDrawnCardId = null;
+    }
 
     if (state && state.turnRemainingMs > 0 && !state.pendingPenaltyActive) {
       this.turnCooldownSeatId = state.currentPlayerId || null;
@@ -324,7 +332,7 @@ export class UnoTableCanvas {
     }
 
     // Detect newly added card in viewer hand for shimmer highlight
-    if (prevState && hand.length > prevHandLen) {
+    if (prevState && !prevState.handoffPending && hand.length > prevHandLen) {
       const added = hand.find((c) => !prevHandIds.has(c.id));
       if (added) {
         this.newlyDrawnCardId = added.id;
@@ -3824,7 +3832,8 @@ export class UnoTableCanvas {
     this._drawRipples(ctx, now);
 
     // Draw Viewer Hand at Bottom
-    this._drawViewerHand(ctx, state, this._getViewerHand(state), isViewerTurn, metrics, now);
+    const canPlayFromHand = isViewerTurn || Boolean(state.playableCardIds?.length);
+    this._drawViewerHand(ctx, state, this._getViewerHand(state), canPlayFromHand, metrics, now);
 
     // Draw airborne flying cards & Swap/Pass hand-packet transfers above piles & hand
     this._drawHandTransfers(ctx, now);

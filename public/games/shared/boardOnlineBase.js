@@ -2,6 +2,16 @@ import { detectBackendTransport, getSharedSocket } from '../../js/core/wsClient.
 
 let activeTournamentForfeitCb = null;
 
+export async function forfeitHttpTournamentRoom(code, playerId, playerToken) {
+  const res = await fetch(`/api/tournament-rooms/${encodeURIComponent(code)}/forfeit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Player-Token': playerToken },
+    body: JSON.stringify({ playerId })
+  });
+  const payload = await res.json();
+  if (!res.ok) throw new Error(payload.error || 'Gagal mundur dari meja turnamen.');
+}
+
 export function syncTournamentRoomHud(room, onForfeit = null) {
   const hud = document.getElementById('trn-room-hud');
   const txt = document.getElementById('trn-room-hud-text');
@@ -64,6 +74,7 @@ export class BoardOnlineClientBase {
     onError,
     onChat,
     onVoice,
+    onEmote,
     onKicked
   }) {
     this.gameId = gameId;
@@ -74,6 +85,7 @@ export class BoardOnlineClientBase {
     this.onError = onError;
     this.onChat = onChat;
     this.onVoice = onVoice;
+    this.onEmote = onEmote;
     this.onKicked = onKicked;
 
     this.code = null;
@@ -121,6 +133,9 @@ export class BoardOnlineClientBase {
     this._onWsVoice = (payload) => {
       if (this.code) this.onVoice?.(payload);
     };
+    this._onWsEmote = (payload) => {
+      if (this.code) this.onEmote?.(payload);
+    };
     this._onWsConn = (status) => {
       if (this.code) this.onConnectionChange?.(status);
     };
@@ -156,6 +171,7 @@ export class BoardOnlineClientBase {
     this.ws.on('RoomJoined', this._onWsJoined);
     this.ws.on('ChatMessage', this._onWsChat);
     this.ws.on('VoiceSignal', this._onWsVoice);
+    this.ws.on('EmoteCast', this._onWsEmote);
     this.ws.on('Kicked', this._onWsKicked);
     this.ws.on('SessionTakenOver', this._onWsTakenOver);
     this.ws.on('TournamentMatchFinalized', this._onWsTournamentFinalized);
@@ -170,6 +186,7 @@ export class BoardOnlineClientBase {
     this.ws.off('RoomJoined', this._onWsJoined);
     this.ws.off('ChatMessage', this._onWsChat);
     this.ws.off('VoiceSignal', this._onWsVoice);
+    this.ws.off('EmoteCast', this._onWsEmote);
     this.ws.off('Kicked', this._onWsKicked);
     this.ws.off('SessionTakenOver', this._onWsTakenOver);
     this.ws.off('TournamentMatchFinalized', this._onWsTournamentFinalized);
@@ -289,9 +306,14 @@ export class BoardOnlineClientBase {
     return payload.room;
   }
 
-  forfeitTournamentMatch() {
-    if (!this.ws || !this.ws.isOpen() || !this.code) return;
-    this.ws.emit('TournamentForfeitMatch');
+  async forfeitTournamentMatch() {
+    if (!this.code) return;
+    if (await this._useWs()) {
+      this.ws?.emit('TournamentForfeitMatch');
+    } else {
+      await forfeitHttpTournamentRoom(this.code, this.playerId, this.playerToken)
+        .catch((err) => this.onError?.(err.message));
+    }
   }
 
   async fetchRoomInfo(code) {
@@ -544,12 +566,19 @@ export class BoardOnlineClientBase {
     });
   }
 
+  async sendEmote(emoteId) {
+    if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) return { ok: this.ws.emit('SendEmote', { emoteId }) };
+    return this._request(`${this.apiPrefix}/${encodeURIComponent(this.code)}/emote`, {
+      method: 'POST', body: { playerId: this.playerId, emoteId }
+    });
+  }
+
   async sendVoiceSignal({ kind, toPeer = null, data = null } = {}) {
     if (!this.code || !this.playerId) return null;
     if (await this._useWs()) {
       this._bindWsListeners();
-      this.ws.emit('VoiceSignal', { kind, toPeer, data });
-      return { ok: true };
+      return { ok: this.ws.emit('VoiceSignal', { kind, toPeer, data }) };
     }
     return this._request(`${this.apiPrefix}/${encodeURIComponent(this.code)}/voice`, {
       method: 'POST',
@@ -630,6 +659,9 @@ export class BoardOnlineClientBase {
       } catch {
         // Ignore
       }
+    });
+    es.addEventListener('emote', (ev) => {
+      try { this.onEmote?.(JSON.parse(ev.data)); } catch { /* Ignore malformed events. */ }
     });
     es.addEventListener('kicked', (ev) => {
       let data = {};

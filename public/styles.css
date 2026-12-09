@@ -14,12 +14,6 @@ html.is-css-swapping *::after {
   line-gap-override: 0%;
 }
 
-html.is-css-swapping *,
-html.is-css-swapping *::before,
-html.is-css-swapping *::after {
-  transition: none !important;
-}
-
 @font-face {
   font-family: "Baloo2Fallback";
   src: local("Liberation Sans"), local("Arial"), local("DejaVu Sans");
@@ -30,12 +24,6 @@ html.is-css-swapping *::after {
   line-gap-override: 0%;
 }
 
-html.is-css-swapping *,
-html.is-css-swapping *::before,
-html.is-css-swapping *::after {
-  transition: none !important;
-}
-
 @font-face {
   font-family: "NunitoWin";
   src: local("Segoe UI");
@@ -44,12 +32,6 @@ html.is-css-swapping *::after {
   ascent-override: 98%;
   descent-override: 32%;
   line-gap-override: 0%;
-}
-
-html.is-css-swapping *,
-html.is-css-swapping *::before,
-html.is-css-swapping *::after {
-  transition: none !important;
 }
 
 @font-face {
@@ -5399,6 +5381,33 @@ html.js-reveal-ready [data-reveal].is-visible {
   max-width: 480px;
 }
 
+.uno-turn-dialog {
+  width: min(480px, calc(100% - 32px));
+}
+
+.uno-turn-dialog:not([open]) {
+  display: none;
+}
+
+.uno-turn-dialog::backdrop {
+  background: rgba(20, 14, 10, 0.78);
+}
+
+#uno-handoff-dialog::backdrop {
+  background: #24170f;
+}
+
+.uno-optional-rule label,
+.uno-optional-rule input {
+  cursor: pointer;
+}
+
+.uno-optional-rule input {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
 .rules-head {
   display: flex;
   align-items: center;
@@ -7683,6 +7692,7 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .room-chat-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7837,19 +7847,75 @@ html.js-reveal-ready [data-reveal].is-visible {
   color: #FFFDF7;
 }
 
-.room-chat-quick {
+.room-chat-tools {
+  flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  gap: 5px;
+  align-items: flex-start;
+  gap: 6px;
   padding: 7px 10px 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
   background: rgba(27, 15, 7, 0.72);
   border-top: 1px solid rgba(251, 241, 222, 0.1);
 }
 
-.room-chat-quick::-webkit-scrollbar {
-  display: none;
+.room-chat-quick {
+  display: flex;
+  flex: 1 1 220px;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.room-chat-emote-menu[open] {
+  flex-basis: 100%;
+}
+
+.room-chat-emote-menu summary {
+  width: fit-content;
+}
+
+.room-chat-emotes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(32px, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.room-chat-emotes button {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 1px solid rgba(232, 184, 75, 0.34);
+  border-radius: 8px;
+  background: rgba(68, 42, 23, 0.8);
+  cursor: pointer;
+}
+
+.room-chat-emotes img {
+  width: 100%;
+  max-width: 38px;
+  height: auto;
+}
+
+.room-chat-bubble.has-room-emote,
+#room-chat-toast-text.has-room-emote {
+  display: inline-flex;
+  align-items: center;
+}
+
+.room-voice-resume {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border: 0;
+  background: #F5B83D;
+  color: #2B1A0F;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-voice-trigger svg[hidden] {
+  display: none !important;
 }
 
 .room-chat-chip {
@@ -7880,6 +7946,7 @@ html.js-reveal-ready [data-reveal].is-visible {
 }
 
 .room-chat-form {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -11888,6 +11955,31 @@ html.js-reveal-ready [data-reveal].is-visible {
   background: #2B1A0F;
   color: #FFE49E;
 }
+.catur-move-tag.is-brilliant,
+.catur-ply-badge.is-brilliant {
+  background: #185b70;
+  color: #fffdf7;
+}
+.catur-move-tag.is-great,
+.catur-ply-badge.is-great {
+  background: #415282;
+  color: #fffdf7;
+}
+.catur-move-tag.is-best,
+.catur-ply-badge.is-best {
+  background: #286242;
+  color: #fffdf7;
+}
+.catur-move-tag.is-good,
+.catur-ply-badge.is-good {
+  background: #465e42;
+  color: #fffdf7;
+}
+.catur-move-tag.is-inaccuracy,
+.catur-ply-badge.is-inaccuracy {
+  background: #84521b;
+  color: #fffdf7;
+}
 .catur-result-insight {
   margin-top: 10px;
   padding: 10px 12px;
@@ -12660,7 +12752,8 @@ html.js-reveal-ready [data-reveal].is-visible {
 
   .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-head,
   .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-messages,
-  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-quick {
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-chat-tools,
+  .app-shell.is-playing.is-typing-drawer-chat .room-chat-drawer.is-typing-mode .room-voice-resume {
     display: none !important;
   }
 

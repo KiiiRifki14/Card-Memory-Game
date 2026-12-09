@@ -293,6 +293,7 @@ describe('Server Browser, Public/Private Visibility & Join Requests', () => {
 
       const respondAcc = await httpJson(baseUrl, `/api/rooms/${memCode}/respond-request`, {
         method: 'POST',
+        headers: { 'X-Player-Token': createMem.data.playerToken },
         body: {
           playerId: hostId,
           requestId: reqAcc.data.requestId,
@@ -317,6 +318,7 @@ describe('Server Browser, Public/Private Visibility & Join Requests', () => {
       // Host switches room visibility from private to public via /config
       const toggleVis = await httpJson(baseUrl, `/api/rooms/${memCode}/config`, {
         method: 'POST',
+        headers: { 'X-Player-Token': createMem.data.playerToken },
         body: { playerId: hostId, visibility: 'public' }
       });
       assert.equal(toggleVis.status, 200);

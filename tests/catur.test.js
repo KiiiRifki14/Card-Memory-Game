@@ -22,6 +22,7 @@ import {
   undoMove
 } from '../public/games/catur/domain.js';
 import { chooseChessBotMove } from '../public/games/catur/bot.js';
+import { resolvePremove, createPremove } from '../public/games/catur/premove.js';
 
 function makeStateFromFen(fen, rules = {}, nowMs = 1000) {
   const players = [
@@ -71,6 +72,59 @@ function httpJson(baseUrl, pathname, { method = 'GET', body = null, headers = {}
 }
 
 describe('Catur Kayu FIDE Domain Engine & Bot AI (Addendum H.9)', () => {
+  it('restores the clock of the player to move after undo, including old saves', () => {
+    const start = makeStateFromFen('4k2r/8/8/8/8/8/8/R3K3 w - - 0 1', { timePreset: '2+1', allowUndo: true });
+    const moved = makeMove(start, 'a1', 'a2', undefined, 2000);
+    const restored = undoMove(moved, 1, 8000);
+    assert.equal(restored.clocks.activeColor, restored.turn);
+    assert.equal(restored.clocks.whiteRemainingMs, 119000);
+    assert.equal(settleClock(restored.clocks, 9000).clock.whiteRemainingMs, 118000);
+    assert.equal(makeMove(restored, 'a1', 'a3', undefined, 9000).status, 'PLAYING');
+    delete moved.undoStack[0].clocks;
+    assert.equal(undoMove(moved, 1, 8000).clocks.activeColor, 'w');
+  });
+  it('applies Armageddon clocks and tournament draw constraints', () => {
+    const state = makeStateFromFen('4k2r/8/8/8/8/8/8/R3K3 w - - 99 1', {
+      timePreset: 'armageddon', tournamentMode: true, allowUndo: true
+    });
+    assert.equal(state.clocks.whiteRemainingMs, 300_000);
+    assert.equal(state.clocks.blackRemainingMs, 240_000);
+    assert.equal(state.clocks.incrementMs, 0);
+    assert.equal(state.rules.allowUndo, false);
+    assert.throws(() => applyAction(state, { type: 'OFFER_DRAW', actorId: 'w1' }), { code: 'INVALID_ACTION' });
+    assert.equal(makeMove(state, 'a1', 'a2').status, 'DRAW_FIFTY_MOVE_CLAIM');
+    assert.equal(TIME_PRESETS['5+3'].incrementMs, 3000);
+    assert.equal(TIME_PRESETS['10+5'].incrementMs, 5000);
+  });
+  it('revalidates a queued pawn capture on the immediately following turn', () => {
+    const board = makeStateFromFen('4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1');
+    const from = { row: 3, col: 4 };
+    const to = { row: 2, col: 3 };
+    const queued = createPremove(board, 'w', from, to);
+    assert.ok(queued);
+    assert.ok(resolvePremove(makeMove(board, 'd7', 'd5'), queued)?.isEnPassant);
+    assert.equal(resolvePremove(makeMove(board, 'e8', 'f7'), queued), null);
+    assert.equal(resolvePremove({ ...makeMove(board, 'd7', 'd5'), matchId: 'new' }, queued), null);
+  });
+  it('fills an empty online seat and makes a server-side opening move as White', async () => {
+    const manager = new CaturRoomManager({ botDelayMs: 1 });
+    const host = manager.createRoom({ config: { fillWithBots: true, sideSelection: 'BLACK', timePreset: '2+1' } });
+    const started = manager.startGame(host);
+    assert.equal(started.game.players.find((player) => player.color === 'w').isBot, true);
+    assert.equal(started.game.clocks.incrementMs, 1000);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const room = manager.getRoomState(host);
+    assert.equal(room.game.moveHistory.length, 1);
+    assert.equal(room.game.turn, 'b');
+    manager.surrender(host);
+    const rematch = manager.rematch(host);
+    assert.equal(rematch.game.players.find((player) => player.color === 'b').isBot, true);
+    manager.performAction({ ...host, action: { type: 'MOVE', from: 'e2', to: 'e4' } });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(manager.getRoomState(host).game.moveHistory.length, 2);
+    manager.returnToLobby(host);
+    assert.equal(manager.getRoomState(host).players.length, 1);
+  });
   it('1. generates standard opening legal moves (20) and handles Scholar Mate (4 moves)', () => {
     let state = createInitialState([
       { id: 'w1', name: 'Putih', color: 'w' },

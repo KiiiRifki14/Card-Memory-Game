@@ -48,6 +48,8 @@ export async function handleUnoRoutes({
       turnSeconds: body.turnSeconds,
       mercyLimit: body.mercyLimit,
       enable07Rules: body.enable07Rules,
+      enableJumpIn: body.enableJumpIn,
+      manualSevenSwap: body.manualSevenSwap,
       plusCardScale: body.plusCardScale,
       pointTarget: body.pointTarget,
       drawMode: body.drawMode,
@@ -220,6 +222,8 @@ export async function handleUnoRoutes({
       turnSeconds: body.turnSeconds,
       mercyLimit: body.mercyLimit,
       enable07Rules: body.enable07Rules,
+      enableJumpIn: body.enableJumpIn,
+      manualSevenSwap: body.manualSevenSwap,
       plusCardScale: body.plusCardScale,
       pointTarget: body.pointTarget,
       drawMode: body.drawMode,
@@ -323,6 +327,7 @@ export async function handleUnoRoutes({
       playerId,
       playerToken,
       cardId: body.cardId,
+      swapTargetId: body.swapTargetId,
       expectedVersion: body.expectedVersion
     });
     sendJson(res, 200, { room });
@@ -364,6 +369,7 @@ export async function handleUnoRoutes({
       playerId,
       playerToken,
       decision: body.decision,
+      swapTargetId: body.swapTargetId,
       expectedVersion: body.expectedVersion
     });
     sendJson(res, 200, { room });

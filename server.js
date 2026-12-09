@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { createHmac, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,10 +14,13 @@ import { LudoRoomError, LudoRoomManager } from './server/games/ludo-kayu/roomMan
 import { handleLudoRoutes } from './server/games/ludo-kayu/routes.js';
 import { SnakesRoomError, UlarTanggaRoomManager } from './server/games/ular-tangga/roomManager.js';
 import { handleUlarTanggaRoutes } from './server/games/ular-tangga/routes.js';
+import { SequenceRoomManager } from './server/games/urut-kilat/roomManager.js';
+import { handleSequenceRoutes } from './server/games/urut-kilat/routes.js';
 import { BoardRoomError } from './server/shared/roomBase.js';
 import { createFeedbackStore } from './server/shared/feedbackStore.js';
 import { createEmailService } from './server/shared/emailService.js';
 import { createTournamentStore } from './server/shared/tournamentStore.js';
+import { createTournamentRooms } from './server/shared/tournamentRooms.js';
 import {
   validateWinnerClaimFeedback,
   validatePostMatchFeedback,
@@ -44,6 +48,8 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
@@ -207,7 +213,8 @@ const OG_GAME_NAMES = {
   'uno-klasik': 'UNO Klasik',
   'meja-memori': 'Meja Memori',
   'ludo-kayu': 'Ludo Kayu',
-  'ular-tangga': 'Ular Tangga Klasik'
+  'ular-tangga': 'Ular Tangga Klasik',
+  'urut-kilat': 'Urut Kilat'
 };
 
 const OG_TRN_STATUS_LABELS = {
@@ -349,6 +356,8 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
   const ownsLudoManager = !options.ludoRoomManager;
   const ularTanggaRoomManager = options.ularTanggaRoomManager || new UlarTanggaRoomManager();
   const ownsUlarTanggaManager = !options.ularTanggaRoomManager;
+  const sequenceRoomManager = options.sequenceRoomManager || new SequenceRoomManager();
+  const ownsSequenceManager = !options.sequenceRoomManager;
   const sseConnections = new Set();
   const sseByIp = new Map();
   const rateLimiter = createRateLimiter();
@@ -378,6 +387,14 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
       payoutKey: options.payoutEncryptionKey,
       emailService
     });
+  const tournamentRooms = createTournamentRooms(tournamentStore, {
+    'meja-memori': roomManager,
+    'uno-klasik': unoRoomManager,
+    'urut-kilat': sequenceRoomManager,
+    catur: caturRoomManager,
+    'ludo-kayu': ludoRoomManager,
+    'ular-tangga': ularTanggaRoomManager
+  });
 
   const acquireSseSlot = (ip) => {
     if (sseConnections.size >= maxSse) {
@@ -423,10 +440,28 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             unoRooms: unoRoomManager.rooms.size,
             caturRooms: caturRoomManager.rooms.size,
             ludoRooms: ludoRoomManager.rooms.size,
-            snakesRooms: ularTanggaRoomManager.rooms.size
+            snakesRooms: ularTanggaRoomManager.rooms.size,
+            sequenceRooms: sequenceRoomManager.rooms.size
           },
           req
         );
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/voice/ice') {
+        if (!disableRateLimit && !rateLimiter.allow(`voice_ice:${ip}`, 10, 60_000)) {
+          sendJson(res, 429, { error: 'Terlalu banyak permintaan koneksi suara.' }, req);
+          return;
+        }
+        const urls = (process.env.TURN_URLS || '').split(',').map((url) => url.trim())
+          .filter((url) => /^turns?:\S+$/.test(url));
+        const secret = process.env.TURN_SHARED_SECRET;
+        const expiresIn = 3600;
+        const username = `${Math.floor(Date.now() / 1000) + expiresIn}:${randomUUID()}`;
+        const iceServers = secret && urls.length ? [{
+          urls, username, credential: createHmac('sha1', secret).update(username).digest('base64')
+        }] : [];
+        sendJson(res, 200, { iceServers, expiresIn }, req);
         return;
       }
 
@@ -1105,7 +1140,12 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             let result;
             if (subAction === 'checkin') {
               result = tournamentStore.checkInMatch(code, matchId, { playerToken });
+              if (result.ok) {
+                tournamentRooms.sync();
+                result = tournamentStore.getTournament(code, { playerToken });
+              }
             } else if (subAction === 'ticket') {
+              tournamentRooms.sync();
               result = tournamentStore.issueMatchTicket(code, matchId, {
                 playerToken,
                 hostToken,
@@ -1177,13 +1217,14 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
               pathname === '/api/uno/rooms' ||
               pathname === '/api/catur/rooms' ||
               pathname === '/api/ludo/rooms' ||
-              pathname === '/api/ular-tangga/rooms');
+              pathname === '/api/ular-tangga/rooms' ||
+              pathname === '/api/urut-kilat/rooms');
           const isLookupOrJoin =
-            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga)\/)?rooms\/[A-Za-z0-9]+\/(?:info|join)$/.test(pathname) &&
+            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga|urut-kilat)\/)?rooms\/[A-Za-z0-9]+\/(?:info|join)$/.test(pathname) &&
             (method === 'GET' || method === 'POST');
           const isGameplayAction =
             method === 'POST' &&
-            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga)\/)?rooms\/[A-Za-z0-9]+\/[a-z-]+$/.test(pathname) &&
+            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga|urut-kilat)\/)?rooms\/[A-Za-z0-9]+\/[a-z-]+$/.test(pathname) &&
             !isLookupOrJoin;
 
           if (isCreateRoom) {
@@ -1208,6 +1249,23 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         }
       }
 
+      const tournamentJoin = pathname.match(/^\/api\/tournament-rooms\/([A-Za-z0-9]+)\/(join|forfeit)$/);
+      if (method === 'POST' && tournamentJoin) {
+        if (!isSameOriginAllowed(req)) {
+          sendJson(res, 403, { error: 'Asal permintaan (Origin) tidak diizinkan.' }, req);
+          return;
+        }
+        const body = await readJsonBody(req);
+        tournamentRooms.sync();
+        const roomCode = tournamentJoin[1].toUpperCase();
+        const result = tournamentJoin[2] === 'join'
+          ? tournamentRooms.join(roomCode, body.ticket)
+          : tournamentRooms.forfeit(roomCode, body.playerId, req.headers['x-player-token']);
+        sendJson(res, 200, result, req);
+        return;
+      }
+
+      tournamentRooms.enforce(pathname, method);
       const handledMejaMemori = await handleMejaMemoriRoutes({
         req,
         res,
@@ -1246,7 +1304,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         return;
       }
 
-      const otherManagers = [roomManager, unoRoomManager, caturRoomManager, ludoRoomManager, ularTanggaRoomManager];
+      const otherManagers = [roomManager, unoRoomManager, caturRoomManager, ludoRoomManager, ularTanggaRoomManager, sequenceRoomManager];
 
       const handledCatur = await handleCaturRoutes({
         req,
@@ -1305,6 +1363,25 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         return;
       }
 
+      const handledSequence = await handleSequenceRoutes({
+        req,
+        res,
+        url,
+        pathname,
+        method,
+        sequenceRoomManager,
+        otherManagers: otherManagers.filter((manager) => manager !== sequenceRoomManager),
+        sseConnections,
+        maxSseConnections: maxSse,
+        acquireSseSlot: () => acquireSseSlot(ip),
+        securityHeaders: getSecurityHeaders(req),
+        sendJson: (targetRes, status, payload) => sendJson(targetRes, status, payload, req),
+        readJsonBody
+      });
+      if (handledSequence) {
+        return;
+      }
+
       if (pathname.startsWith('/api/')) {
         sendJson(res, 404, { error: 'Endpoint tidak ditemukan.' }, req);
         return;
@@ -1353,6 +1430,9 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
     if (ownsUlarTanggaManager) {
       ularTanggaRoomManager.dispose();
     }
+    if (ownsSequenceManager) {
+      sequenceRoomManager.dispose();
+    }
     for (const conn of sseConnections) {
       clearInterval(conn.heartbeat);
       if (!conn.res.writableEnded) {
@@ -1366,7 +1446,8 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
   server.tournamentStore = tournamentStore;
   const tournamentTickTimer = setInterval(() => {
     tournamentStore.tickTimers();
-  }, 60_000);
+    tournamentRooms.sync();
+  }, 2000);
   tournamentTickTimer.unref();
   server.on('close', () => {
     clearInterval(tournamentTickTimer);
@@ -1399,12 +1480,14 @@ if (isMainModule) {
   const caturRoomManager = new CaturRoomManager();
   const ludoRoomManager = new LudoRoomManager();
   const ularTanggaRoomManager = new UlarTanggaRoomManager();
+  const sequenceRoomManager = new SequenceRoomManager();
   const cleanupInterval = setInterval(() => {
     roomManager.cleanupStaleRooms();
     unoRoomManager.cleanupStaleRooms();
     caturRoomManager.cleanupStaleRooms();
     ludoRoomManager.cleanupStaleRooms();
     ularTanggaRoomManager.cleanupStaleRooms();
+    sequenceRoomManager.cleanupStaleRooms();
   }, 15 * 60 * 1000);
   cleanupInterval.unref();
 
@@ -1412,7 +1495,8 @@ if (isMainModule) {
     unoRoomManager,
     caturRoomManager,
     ludoRoomManager,
-    ularTanggaRoomManager
+    ularTanggaRoomManager,
+    sequenceRoomManager
   });
   server.listen(port, '0.0.0.0', () => {
     console.log(`Meja Main berjalan di http://localhost:${port}`);
@@ -1431,6 +1515,7 @@ if (isMainModule) {
     caturRoomManager.dispose();
     ludoRoomManager.dispose();
     ularTanggaRoomManager.dispose();
+    sequenceRoomManager.dispose();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   };

@@ -1,10 +1,39 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { createHmac } from 'node:crypto';
 import { createAppServer } from '../server.js';
 import { RoomManager } from '../server/games/meja-memori/roomManager.js';
 
 describe('Security Hardening', () => {
+  it('issues temporary TURN credentials without publishing the relay secret', async () => {
+    const manager = new RoomManager();
+    const server = createAppServer(manager);
+    const previousUrls = process.env.TURN_URLS;
+    const previousSecret = process.env.TURN_SHARED_SECRET;
+    process.env.TURN_URLS = 'turn:relay.example.test,invalid,turns:relay.example.test';
+    process.env.TURN_SHARED_SECRET = 'test-relay-secret';
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api/voice/ice`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      const { iceServers, expiresIn } = await res.json();
+      assert.equal(expiresIn, 3600);
+      assert.deepEqual(iceServers[0].urls, ['turn:relay.example.test', 'turns:relay.example.test']);
+      const { username, credential } = iceServers[0];
+      assert.ok(Number(username.split(':')[0]) > Date.now() / 1000);
+      assert.equal(credential, createHmac('sha1', 'test-relay-secret').update(username).digest('base64'));
+    } finally {
+      if (previousUrls === undefined) delete process.env.TURN_URLS;
+      else process.env.TURN_URLS = previousUrls;
+      if (previousSecret === undefined) delete process.env.TURN_SHARED_SECRET;
+      else process.env.TURN_SHARED_SECRET = previousSecret;
+      manager.dispose();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it('sets strict security headers on HTML, API, and HTTPS proxy requests', async () => {
     const manager = new RoomManager({ mismatchDelayMs: 20, peekScale: 0.02 });
     const server = createAppServer(manager);
@@ -182,9 +211,10 @@ describe('Security Hardening', () => {
       const created = await createRes.json();
       const code = created.room.code;
       const pid = created.playerId;
+      const getTicket = () => manager.createSseTicket(code, pid, created.playerToken).ticket;
 
       for (let i = 0; i < 2; i += 1) {
-        const res = await fetch(`${base}/api/rooms/${code}/events?playerId=${encodeURIComponent(pid)}`, {
+        const res = await fetch(`${base}/api/rooms/${code}/events?ticket=${getTicket()}`, {
           headers: { 'X-Forwarded-For': `1.1.1.${i}, 203.0.113.77` }
         });
         assert.equal(res.status, 200);
@@ -192,7 +222,7 @@ describe('Security Hardening', () => {
       }
 
       // Same rightmost proxy IP (203.0.113.77) even with spoofed leftmost IP must hit 429
-      const blocked = await fetch(`${base}/api/rooms/${code}/events?playerId=${encodeURIComponent(pid)}`, {
+      const blocked = await fetch(`${base}/api/rooms/${code}/events?ticket=${getTicket()}`, {
         headers: { 'X-Forwarded-For': '8.8.8.8, 203.0.113.77' }
       });
       assert.equal(blocked.status, 429);

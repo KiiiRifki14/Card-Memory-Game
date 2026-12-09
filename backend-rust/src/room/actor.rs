@@ -1653,6 +1653,8 @@ impl RoomActor {
                     id: format!("{now}_{}", self.emote_seq),
                     player_id: player_id.to_string(),
                     player_name: self.players[idx].name.clone(),
+                    sender_tag: self.chat.player_tag(player_id),
+                    sender_seat: idx,
                     emote_id: clean,
                     at: now,
                 };
@@ -1667,7 +1669,7 @@ impl RoomActor {
                 };
                 let clean_kind = kind.trim().to_ascii_lowercase();
                 const ALLOWED_VOICE_KINDS: &[&str] =
-                    &["join", "hello", "leave", "offer", "answer", "ice"];
+                    &["discover", "join", "hello", "leave", "offer", "answer", "ice"];
                 if !ALLOWED_VOICE_KINDS.contains(&clean_kind.as_str()) {
                     return (
                         Err(("INVALID_VOICE", "Jenis sinyal voice tidak valid.".to_string(), 400)),

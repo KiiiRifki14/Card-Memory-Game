@@ -124,6 +124,8 @@ export const UNO_CONFIG_DEFAULTS = Object.freeze({
   turnSeconds: UNO_DEFAULT_TURN_SECONDS, // 0 (tanpa batas) atau 10..60 detik
   mercyLimit: 0, // 0 (mati) atau 15..100 kartu
   enable07Rules: false,
+  enableJumpIn: false,
+  manualSevenSwap: false,
   plusCardScale: 100, // 100 (Normal), 80 (-20%), 50 (-50%), 25 (-75%)
   pointTarget: UNO_POINT_TARGET,
   drawMode: 'single', // 'single' | 'until_playable'
@@ -271,6 +273,8 @@ export function normalizeUnoConfig(rawConfig = {}) {
     turnSeconds,
     mercyLimit,
     enable07Rules,
+    enableJumpIn: src.enableJumpIn === true,
+    manualSevenSwap: enable07Rules && src.manualSevenSwap === true,
     plusCardScale,
     pointTarget,
     drawMode,
@@ -518,6 +522,15 @@ export function isCardPlayable(card, hand, state) {
   }
 
   return card.color === state.activeColor || (topCard.color !== 'wild' && card.value === topCard.value);
+}
+
+function canJumpIn(card, state) {
+  const top = getTopDiscardCard(state);
+  return Boolean(
+    state.config.enableJumpIn && state.status === 'PLAYING' && !state.isStackingActive &&
+    !state.pendingAutoPenalty && !state.pendingUnoHold && card && card.color !== 'wild' &&
+    card.color === top?.color && card.value === top.value
+  );
 }
 
 export function formatCardLabel(card) {
@@ -1238,7 +1251,7 @@ export function startUnoRound(state, rng = Math.random, { rotateDealer = false }
   return state;
 }
 
-export function playCard(state, playerId, cardId, rng = Math.random, { deferAutoPenalty = false } = {}) {
+export function playCard(state, playerId, cardId, rng = Math.random, { deferAutoPenalty = false, swapTargetId } = {}) {
   if (state.status !== 'PLAYING') {
     throw new UnoRuleError('Sedang menunggu aksi khusus sebelum dapat memainkan kartu.', 409, 'INVALID_STATE');
   }
@@ -1250,11 +1263,13 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
   }
 
   const pIdx = ensurePlayerIndex(state, playerId);
-  if (pIdx !== state.currentPlayerIndex) {
+  const player = state.players[pIdx];
+  const cardIndex = player.hand.findIndex((c) => c.id === cardId);
+  const card = player.hand[cardIndex];
+  if (pIdx !== state.currentPlayerIndex && !canJumpIn(card, state)) {
     throw new UnoRuleError('Bukan giliran Anda.', 409, 'NOT_YOUR_TURN');
   }
 
-  const player = state.players[pIdx];
   if (player.surrendered) {
     throw new UnoRuleError('Anda sudah menyerah pada ronde ini.', 403, 'PLAYER_SURRENDERED');
   }
@@ -1264,18 +1279,28 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
   if (player.finished) {
     throw new UnoRuleError('Anda sudah menyelesaikan kartu pada ronde ini.', 403, 'PLAYER_FINISHED');
   }
+  if (player.waitingNextRound) {
+    throw new UnoRuleError('Anda menunggu ronde berikutnya.', 403, 'PLAYER_WAITING');
+  }
 
-  const cardIndex = player.hand.findIndex((c) => c.id === cardId);
   if (cardIndex === -1) {
     throw new UnoRuleError('Kartu tidak ditemukan di tangan Anda.', 400, 'CARD_NOT_IN_HAND');
   }
-  const card = player.hand[cardIndex];
 
   // Bagian 10.B.1: Validate before anything moves
   if (!isCardPlayable(card, player.hand, state)) {
     throw new UnoRuleError('Kartu ini tidak cocok dengan warna, simbol, atau status meja saat ini.', 400, 'CARD_NOT_PLAYABLE');
   }
+  let swapTargetIndex;
+  if (state.config.enable07Rules && card.value === '7' && player.hand.length > 1 &&
+      state.config.manualSevenSwap && swapTargetId != null) {
+    swapTargetIndex = state.players.findIndex((p, idx) => idx !== pIdx && p.id === swapTargetId && isPlayerPlaying(p));
+    if (swapTargetIndex === -1) {
+      throw new UnoRuleError('Pilih lawan yang masih bermain untuk bertukar kartu.', 400, 'INVALID_SWAP_TARGET');
+    }
+  }
 
+  state.currentPlayerIndex = pIdx;
   player.consecutiveTimeouts = 0;
   state.hasDrawnThisTurn = false;
   state.lastRevealDraw = null;
@@ -1686,8 +1711,7 @@ export function playCard(state, playerId, cardId, rng = Math.random, { deferAuto
       { cardValue: '0', color: card.color, direction: state.direction, cycleIds }
     );
   } else if (state.config.enable07Rules && card.value === '7') {
-    // 7 Swap: swap hand with next active player in current direction
-    const targetIdx = getNextPlayerIndex(state.players, pIdx, state.direction, 1);
+    const targetIdx = swapTargetIndex ?? getNextPlayerIndex(state.players, pIdx, state.direction, 1);
     const target = state.players[targetIdx];
     const actorCountBefore = player.hand.length;
     const targetCountBefore = target ? target.hand.length : 0;
@@ -2290,10 +2314,18 @@ export function playDrawnCard(state, playerId, rng = Math.random, opts = {}) {
   }
 
   const cardId = state.drawnCardId;
+  const hadDrawn = state.hasDrawnThisTurn;
   state.drawnCardId = null;
   state.hasDrawnThisTurn = false;
   state.status = 'PLAYING';
-  return playCard(state, playerId, cardId, rng, opts);
+  try {
+    return playCard(state, playerId, cardId, rng, opts);
+  } catch (err) {
+    state.drawnCardId = cardId;
+    state.hasDrawnThisTurn = hadDrawn;
+    state.status = 'WAITING_DRAWN_ACTION';
+    throw err;
+  }
 }
 
 export function keepDrawnCard(state, playerId) {
@@ -3024,8 +3056,8 @@ export function sanitizeViewerState(state, viewerId = null) {
     isPlayerPlaying(viewerPlayer);
 
   const playableCardIds =
-    viewerPlayer && state.status === 'PLAYING' && isViewerTurn && !state.pendingAutoPenalty && !state.pendingUnoHold
-      ? viewerPlayer.hand.filter((c) => isCardPlayable(c, viewerPlayer.hand, state)).map((c) => c.id)
+    isPlayerPlaying(viewerPlayer) && state.status === 'PLAYING' && !state.pendingAutoPenalty && !state.pendingUnoHold
+      ? viewerPlayer.hand.filter((c) => isViewerTurn ? isCardPlayable(c, viewerPlayer.hand, state) : canJumpIn(c, state)).map((c) => c.id)
       : viewerPlayer && state.status === 'WAITING_DRAWN_ACTION' && isViewerTurn && state.drawnCardId
         ? [state.drawnCardId]
         : [];

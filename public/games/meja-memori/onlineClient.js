@@ -1,5 +1,5 @@
 import { detectBackendTransport, getSharedSocket } from '../../js/core/wsClient.js';
-import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=52';
+import { forfeitHttpTournamentRoom, syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=54';
 
 const SESSION_STORAGE_KEY = 'meja-memori-online-session';
 export const MEJA_MEMORI_GAME_ID = 'meja-memori';
@@ -8,11 +8,11 @@ async function apiJson(url, options = {}) {
   let response;
   try {
     response = await fetch(url, {
+      ...options,
       headers: {
         'Content-Type': 'application/json',
         ...(options.headers || {})
-      },
-      ...options
+      }
     });
   } catch {
     throw new Error('Tidak dapat terhubung ke server. Periksa koneksi Anda.');
@@ -20,24 +20,29 @@ async function apiJson(url, options = {}) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.error || `Permintaan gagal (${response.status}).`);
+    throw Object.assign(new Error(data.error || `Permintaan gagal (${response.status}).`), {
+      status: response.status, code: data.code
+    });
   }
   return data;
 }
 
 export class OnlineClient {
-  constructor({ onRoomState, onConnectionChange, onError, onChat, onVoice } = {}) {
+  constructor({ onRoomState, onConnectionChange, onError, onChat, onVoice, onEmote } = {}) {
     this.onRoomState = onRoomState;
     this.onConnectionChange = onConnectionChange;
     this.onError = onError;
     this.onChat = onChat;
     this.onVoice = onVoice;
+    this.onEmote = onEmote;
 
     this.code = null;
     this.playerId = null;
     this.playerToken = null;
     this.playerIndex = null;
     this.eventSource = null;
+    this.streamGeneration = 0;
+    this.streamRetry = null;
 
     this.ws = null;
     this._wsBound = false;
@@ -83,6 +88,9 @@ export class OnlineClient {
     this._onWsVoice = (payload) => {
       if (this.code) this.onVoice?.(payload);
     };
+    this._onWsEmote = (payload) => {
+      if (this.code) this.onEmote?.(payload);
+    };
     this._onWsConn = (status) => {
       if (this.code) this.onConnectionChange?.(status);
     };
@@ -108,6 +116,7 @@ export class OnlineClient {
     this.ws.on('RoomJoined', this._onWsJoined);
     this.ws.on('ChatMessage', this._onWsChat);
     this.ws.on('VoiceSignal', this._onWsVoice);
+    this.ws.on('EmoteCast', this._onWsEmote);
     this.ws.on('SessionTakenOver', this._onWsTakenOver);
     this.ws.on('TournamentMatchFinalized', this._onWsTournamentFinalized);
     this.ws.on('connection', this._onWsConn);
@@ -121,6 +130,7 @@ export class OnlineClient {
     this.ws.off('RoomJoined', this._onWsJoined);
     this.ws.off('ChatMessage', this._onWsChat);
     this.ws.off('VoiceSignal', this._onWsVoice);
+    this.ws.off('EmoteCast', this._onWsEmote);
     this.ws.off('SessionTakenOver', this._onWsTakenOver);
     this.ws.off('TournamentMatchFinalized', this._onWsTournamentFinalized);
     this.ws.off('connection', this._onWsConn);
@@ -208,6 +218,7 @@ export class OnlineClient {
     });
     this.code = data.room.code;
     this.playerId = data.playerId;
+    this.playerToken = data.playerToken;
     this.playerIndex = data.playerIndex;
     this.saveSession();
     this.connectEvents();
@@ -263,10 +274,12 @@ export class OnlineClient {
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(cleanCode)}/join`, {
       method: 'POST',
+      ...(playerToken ? { headers: { 'X-Player-Token': playerToken } } : {}),
       body: JSON.stringify({ guestName, playerId, expectedGameId, viaDirectory })
     });
     this.code = data.room.code;
     this.playerId = data.playerId;
+    this.playerToken = data.playerToken;
     this.playerIndex = data.playerIndex;
     this.saveSession();
     this.connectEvents();
@@ -290,6 +303,7 @@ export class OnlineClient {
     }
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/config`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({
         playerId: this.playerId,
@@ -315,6 +329,7 @@ export class OnlineClient {
     }
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/ready`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, ready })
     });
@@ -336,6 +351,7 @@ export class OnlineClient {
     }
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/start`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({
         playerId: this.playerId,
@@ -359,6 +375,7 @@ export class OnlineClient {
     }
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/flip`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, cardIndex })
     });
@@ -376,6 +393,7 @@ export class OnlineClient {
     }
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/skill`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, skillId })
     });
@@ -393,6 +411,7 @@ export class OnlineClient {
     }
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/surrender`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId })
     });
@@ -410,8 +429,19 @@ export class OnlineClient {
     }
 
     return apiJson(`/api/rooms/${encodeURIComponent(this.code)}/chat`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, message })
+    });
+  }
+
+  async sendEmote(emoteId) {
+    if (!this.code || !this.playerId) return null;
+    if (await this._useWs()) return { ok: this.ws.emit('SendEmote', { emoteId }) };
+    return apiJson(`/api/rooms/${encodeURIComponent(this.code)}/emote`, {
+      method: 'POST',
+      headers: { 'X-Player-Token': this.playerToken },
+      body: JSON.stringify({ playerId: this.playerId, emoteId })
     });
   }
 
@@ -419,10 +449,10 @@ export class OnlineClient {
     if (!this.code || !this.playerId) return null;
     if (await this._useWs()) {
       this._bindWsListeners();
-      this.ws.emit('VoiceSignal', { kind, toPeer, data });
-      return { ok: true };
+      return { ok: this.ws.emit('VoiceSignal', { kind, toPeer, data }) };
     }
     return apiJson(`/api/rooms/${encodeURIComponent(this.code)}/voice`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId, kind, toPeer, data })
     });
@@ -435,6 +465,7 @@ export class OnlineClient {
       return payload;
     }
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/return-to-lobby`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({ playerId: this.playerId })
     });
@@ -447,6 +478,7 @@ export class OnlineClient {
   async leaveRoom() {
     const code = this.code;
     const playerId = this.playerId;
+    const playerToken = this.playerToken;
     if (await this._useWs()) {
       if (this.ws && this.ws.isOpen() && code && playerId) {
         this.ws.emit('LeaveRoom');
@@ -461,6 +493,7 @@ export class OnlineClient {
     if (code && playerId) {
       try {
         await apiJson(`/api/rooms/${encodeURIComponent(code)}/leave`, {
+          headers: { 'X-Player-Token': playerToken },
           method: 'POST',
           body: JSON.stringify({ playerId })
         });
@@ -470,13 +503,36 @@ export class OnlineClient {
     }
   }
 
-  connectEvents() {
+  async connectEvents() {
     this.closeStream();
-    if (!this.code || !this.playerId) return;
+    const { code, playerId, playerToken, streamGeneration } = this;
+    if (!code || !playerId || !playerToken) return;
 
-    const url = `/api/rooms/${encodeURIComponent(this.code)}/events?playerId=${encodeURIComponent(
-      this.playerId
-    )}`;
+    const roomUrl = `/api/rooms/${encodeURIComponent(code)}`;
+    const retry = () => {
+      this.onConnectionChange?.('reconnecting');
+      this.streamRetry = setTimeout(() => this.connectEvents(), 1500);
+    };
+    let ticket;
+    try {
+      ({ ticket } = await apiJson(`${roomUrl}/sse-ticket`, {
+        method: 'POST',
+        headers: { 'X-Player-Token': playerToken },
+        body: JSON.stringify({ playerId })
+      }));
+    } catch (err) {
+      if (streamGeneration !== this.streamGeneration) return;
+      if ([401, 403, 404].includes(err.status)) {
+        this.disconnect();
+        this.clearSession();
+        this.onError?.(err.message);
+      } else {
+        retry();
+      }
+      return;
+    }
+    if (streamGeneration !== this.streamGeneration) return;
+    const url = `${roomUrl}/events?ticket=${encodeURIComponent(ticket)}`;
     const es = new EventSource(url);
     this.eventSource = es;
 
@@ -487,6 +543,7 @@ export class OnlineClient {
     es.addEventListener('state', (event) => {
       try {
         const room = JSON.parse(event.data);
+        syncTournamentRoomHud(room, () => this.forfeitTournamentMatch());
         if (typeof room.yourIndex === 'number' && room.yourIndex >= 0) {
           if (this.playerIndex !== room.yourIndex) {
             this.playerIndex = room.yourIndex;
@@ -516,6 +573,9 @@ export class OnlineClient {
         // Ignore malformed voice payload
       }
     });
+    es.addEventListener('emote', (event) => {
+      try { this.onEmote?.(JSON.parse(event.data)); } catch { /* Ignore malformed events. */ }
+    });
 
     es.addEventListener('error', (event) => {
       if (event?.data) {
@@ -531,10 +591,10 @@ export class OnlineClient {
           // Fall through
         }
       }
-      if (es.readyState === EventSource.CONNECTING) {
-        this.onConnectionChange?.('reconnecting');
-      } else {
-        this.onConnectionChange?.('disconnected');
+      if (this.eventSource === es) {
+        es.close();
+        this.eventSource = null;
+        retry();
       }
     });
   }
@@ -617,6 +677,7 @@ export class OnlineClient {
     }
 
     const data = await apiJson(`/api/rooms/${encodeURIComponent(this.code)}/respond-request`, {
+      headers: { 'X-Player-Token': this.playerToken },
       method: 'POST',
       body: JSON.stringify({
         playerId: this.playerId,
@@ -665,6 +726,9 @@ export class OnlineClient {
   }
 
   closeStream() {
+    this.streamGeneration += 1;
+    clearTimeout(this.streamRetry);
+    this.streamRetry = null;
     if (this.eventSource) {
       this.eventSource.close();
       this.eventSource = null;
@@ -695,9 +759,14 @@ export class OnlineClient {
     return payload.room;
   }
 
-  forfeitTournamentMatch() {
-    if (!this.ws || !this.ws.isOpen() || !this.code) return;
-    this.ws.emit('TournamentForfeitMatch');
+  async forfeitTournamentMatch() {
+    if (!this.code) return;
+    if (await this._useWs()) {
+      this.ws?.emit('TournamentForfeitMatch');
+    } else {
+      await forfeitHttpTournamentRoom(this.code, this.playerId, this.playerToken)
+        .catch((err) => this.onError?.(err.message));
+    }
   }
 
   disconnect() {

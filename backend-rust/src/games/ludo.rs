@@ -164,20 +164,6 @@ impl LudoEngine {
         Self::target_progress_with(self.config.wajib_makan, player, token, dice)
     }
 
-    fn valid_tokens_for(&self, ms: &LudoMatch, dice: u8) -> Vec<String> {
-        let Some(p) = ms.players.get(ms.current_player_index) else {
-            return Vec::new();
-        };
-        if p.is_finished || p.forfeited {
-            return Vec::new();
-        }
-        p.tokens
-            .iter()
-            .filter(|t| self.target_progress(p, t, dice).is_some())
-            .map(|t| t.id.clone())
-            .collect()
-    }
-
     fn build_step_path(&self, player: &LudoPlayer, token: &LudoToken, dice: u8) -> Vec<i32> {
         if token.step_progress == -1 {
             return if dice == 6 { vec![0] } else { Vec::new() };

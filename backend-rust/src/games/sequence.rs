@@ -5,7 +5,7 @@ use rand::Rng;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::games::{EngineStepResult, GameEngine, GameError, RoomPlayerMeta};
+use crate::games::{EngineStepResult, GameEngine, GameError, GameOutcome, RoomPlayerMeta};
 use crate::protocol::{ClientMessage, GameId};
 
 #[derive(Debug, Clone)]
@@ -34,6 +34,7 @@ struct SerializedSeqPlayer {
     cleared: u32,
     lives: u8,
     connected: bool,
+    ready: bool,
     surrendered: bool,
 }
 
@@ -62,6 +63,7 @@ pub struct UrutKilatEngine {
     pub winners: Vec<usize>,
     pub ended_by_surrender: bool,
     player_states: HashMap<String, SeqPlayerState>,
+    player_order: Vec<String>,
     timer_deadline: Option<Instant>,
     timer_action: Option<SeqTimerAction>,
 }
@@ -84,6 +86,7 @@ impl UrutKilatEngine {
             winners: Vec::new(),
             ended_by_surrender: false,
             player_states: HashMap::new(),
+            player_order: Vec::new(),
             timer_deadline: None,
             timer_action: None,
         };
@@ -264,7 +267,7 @@ impl GameEngine for UrutKilatEngine {
     }
 
     fn is_lobby(&self) -> bool {
-        self.phase == "waiting" || self.phase == "finished"
+        self.phase == "waiting"
     }
 
     fn summary_extra(&self) -> Value {
@@ -295,8 +298,6 @@ impl GameEngine for UrutKilatEngine {
         if let Some(st) = self.player_states.get_mut(player_id) {
             st.lives = 0;
         }
-        self.clear_timer();
-
         let active_indices: Vec<usize> = players
             .iter()
             .enumerate()
@@ -305,6 +306,9 @@ impl GameEngine for UrutKilatEngine {
             .collect();
 
         if active_indices.len() <= 1 {
+            self.clear_timer();
+            self.lit_tile = -1;
+            self.lit_error_tile = -1;
             self.phase = "finished".to_string();
             self.ended_by_surrender = true;
             self.winner = active_indices
@@ -322,11 +326,51 @@ impl GameEngine for UrutKilatEngine {
         EngineStepResult::changed()
     }
 
+    fn on_player_leave(&mut self, player_id: &str, players: &mut [RoomPlayerMeta]) -> EngineStepResult {
+        self.player_states.remove(player_id);
+        let Some(index) = self.player_order.iter().position(|id| id == player_id) else {
+            return EngineStepResult::changed();
+        };
+        self.player_order.remove(index);
+        if self.phase == "finished" {
+            self.winners.retain(|&i| i != index);
+            for i in &mut self.winners {
+                if *i > index {
+                    *i -= 1;
+                }
+            }
+            self.winner = self.winners.first().map_or_else(|| json!("draw"), |i| json!(i));
+        } else if self.phase != "waiting" {
+            let active: Vec<usize> = players.iter().enumerate()
+                .filter(|(_, p)| !p.surrendered)
+                .map(|(i, _)| i)
+                .collect();
+            if active.len() <= 1 {
+                self.clear_timer();
+                self.phase = "finished".to_string();
+                self.ended_by_surrender = true;
+                self.lit_tile = -1;
+                self.lit_error_tile = -1;
+                self.winner = active.first().map_or_else(|| json!("draw"), |i| json!(i));
+                self.winners = active;
+            } else if index == self.current_turn {
+                self.current_turn = active.iter().copied().find(|&i| i >= index).unwrap_or(active[0]);
+                self.begin_showing();
+            } else if index < self.current_turn {
+                self.current_turn -= 1;
+            }
+        }
+        self.current_turn = self.current_turn.min(players.len().saturating_sub(1));
+        EngineStepResult::changed()
+    }
+
     fn on_host_reset_to_lobby(&mut self, players: &mut Vec<RoomPlayerMeta>) {
         self.clear_timer();
+        self.player_order.clear();
         self.phase = "waiting".to_string();
         self.sequence.clear();
         self.input_index = 0;
+        self.current_turn = 0;
         self.round_level = 1;
         self.lit_tile = -1;
         self.lit_error_tile = -1;
@@ -349,23 +393,27 @@ impl GameEngine for UrutKilatEngine {
                 400,
             ));
         }
-        self.max_players = max_players;
-        if let Some(tc) = config.get("tileCount").and_then(|v| v.as_u64()) {
-            let tc = tc as usize;
-            if !matches!(tc, 4 | 6 | 9) {
-                return Err(GameError::new(
+        let tile_count = match config.get("tileCount") {
+            Some(value) => match value.as_u64() {
+                Some(count @ (4 | 6 | 9)) => count as usize,
+                _ => return Err(GameError::new(
                     "INVALID_TILE_COUNT",
                     "Jumlah ubin harus 4, 6, atau 9.",
                     400,
-                ));
-            }
-            self.tile_count = tc;
-        }
-        if let Some(sm) = config.get("speedMode").and_then(|v| v.as_str()) {
-            if matches!(sm, "santai" | "normal" | "kilat") {
-                self.speed_mode = sm.to_string();
-            }
-        }
+                )),
+            },
+            None => self.tile_count,
+        };
+        let speed_mode = match config.get("speedMode") {
+            Some(value) => match value.as_str() {
+                Some(mode @ ("santai" | "normal" | "kilat")) => mode,
+                _ => return Err(GameError::new("INVALID_SPEED_MODE", "Tempo pola tidak valid.", 400)),
+            },
+            None => &self.speed_mode,
+        };
+        self.speed_mode = speed_mode.to_string();
+        self.tile_count = tile_count;
+        self.max_players = max_players;
         Ok(())
     }
 
@@ -374,15 +422,19 @@ impl GameEngine for UrutKilatEngine {
     }
 
     fn start_game(&mut self, players: &mut Vec<RoomPlayerMeta>, config: &Value) -> Result<EngineStepResult, GameError> {
-        if players.len() < 2 {
+        if !matches!(self.phase.as_str(), "waiting" | "finished") {
+            return Err(GameError::new("INVALID_PHASE", "Pertandingan sudah berlangsung.", 409));
+        }
+        if players.len() < 2 || players.iter().any(|p| !p.connected) {
             return Err(GameError::new(
                 "MIN_PLAYERS",
-                "Minimal 2 pemain diperlukan untuk memulai Urut Kilat Online.",
+                "Minimal 2 pemain harus terhubung untuk mulai.",
                 409,
             ));
         }
         self.update_config(config, self.max_players)?;
         self.clear_timer();
+        self.player_order = players.iter().map(|p| p.id.clone()).collect();
 
         for p in players.iter_mut() {
             p.surrendered = false;
@@ -490,6 +542,33 @@ impl GameEngine for UrutKilatEngine {
         self.timer_deadline
     }
 
+    fn game_outcome(&self, players: &[RoomPlayerMeta]) -> Option<GameOutcome> {
+        if self.phase != "finished" {
+            return None;
+        }
+        let winner_id = self.winner.as_u64()
+            .and_then(|index| players.get(index as usize))
+            .map(|p| p.id.clone());
+        let mut ranked: Vec<_> = players.iter().enumerate().collect();
+        ranked.sort_by_key(|(index, player)| {
+            let score = self.player_states.get(&player.id).map_or(0, |state| state.score);
+            (!self.winners.contains(index), std::cmp::Reverse(score))
+        });
+        let reason = if winner_id.is_none() {
+            "TANPA_PEMENANG"
+        } else if self.ended_by_surrender {
+            "LAWAN_MENYERAH"
+        } else {
+            "MENANG_BIASA"
+        };
+        Some(GameOutcome {
+            is_draw: winner_id.is_none(),
+            winner_id,
+            placements: ranked.into_iter().map(|(_, player)| player.id.clone()).collect(),
+            reason: reason.to_string(),
+        })
+    }
+
     fn serialize_for_viewer(&self, viewer_id: Option<&str>, players: &[RoomPlayerMeta]) -> Value {
         let viewer_index = viewer_id
             .and_then(|vid| players.iter().position(|p| p.id == vid))
@@ -507,6 +586,7 @@ impl GameEngine for UrutKilatEngine {
                     cleared: st.cleared,
                     lives: st.lives,
                     connected: p.connected,
+                    ready: p.ready,
                     surrendered: p.surrendered,
                 }
             })
@@ -631,11 +711,34 @@ mod tests {
         engine.on_player_surrender("p2", &mut players);
         assert!(players[1].surrendered);
         assert_ne!(engine.phase, "finished");
+        assert!(engine.next_deadline().is_some());
 
         // Surrender p3 -> p1 wins
         engine.on_player_surrender("p3", &mut players);
         assert_eq!(engine.phase, "finished");
         assert!(engine.ended_by_surrender);
         assert_eq!(engine.winner, json!(0));
+        let outcome = engine.game_outcome(&players).unwrap();
+        assert_eq!(outcome.winner_id.as_deref(), Some("p1"));
+        assert_eq!(outcome.placements, ["p1", "p2", "p3"]);
+        assert_eq!(outcome.reason, "LAWAN_MENYERAH");
+    }
+
+    #[test]
+    fn remaps_current_turn_when_a_player_leaves() {
+        let mut players = three_players();
+        let mut engine = UrutKilatEngine::new(3, &json!({})).unwrap();
+        engine.start_game(&mut players, &json!({})).unwrap();
+        engine.current_turn = 1;
+        players.remove(0);
+        engine.on_player_leave("p1", &mut players);
+        assert_eq!(players[engine.current_turn].id, "p2");
+
+        players.remove(0);
+        engine.on_player_leave("p2", &mut players);
+        assert_eq!(
+            engine.game_outcome(&players).unwrap().winner_id.as_deref(),
+            Some("p3")
+        );
     }
 }

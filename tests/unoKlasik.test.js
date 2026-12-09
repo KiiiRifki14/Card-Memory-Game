@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createAppServer } from '../server.js';
 import { RoomManager } from '../server/games/meja-memori/roomManager.js';
 import { UnoRoomManager } from '../server/games/uno-klasik/roomManager.js';
+import { UnoLocalRunner } from '../public/games/uno-klasik/localRunner.js';
 import {
   UNO_COLORS,
   UNO_GAME_ID,
@@ -48,6 +49,83 @@ function makePlayingState(playersSpec, { config = {}, topCard = { id: 'top-r5', 
 }
 
 describe('UNO Klasik Engine (Official Spec 10.G)', () => {
+  it('allows an exact colored duplicate to jump in and advances from the jumping seat', () => {
+    const exact = { id: 'exact', color: 'red', value: '5' };
+    const wrongColor = { id: 'wrong-color', color: 'blue', value: '5' };
+    const wrongValue = { id: 'wrong-value', color: 'red', value: '6' };
+    const makeState = (enableJumpIn) => makePlayingState([
+      { hand: [{ id: 'a', color: 'red', value: '1' }] },
+      { hand: [exact, wrongColor, wrongValue] },
+      { hand: [{ id: 'c', color: 'red', value: '3' }] }
+    ], { config: { enableJumpIn } });
+    assert.throws(() => playCard(makeState(false), 'p2', 'exact'), { code: 'NOT_YOUR_TURN' });
+    const state = makeState(true);
+    assert.deepEqual(sanitizeViewerState(state, 'p2').playableCardIds, ['exact']);
+    assert.throws(() => playCard(state, 'p2', 'wrong-color'), { code: 'NOT_YOUR_TURN' });
+    assert.throws(() => playCard(state, 'p2', 'wrong-value'), { code: 'NOT_YOUR_TURN' });
+    state.isStackingActive = true;
+    assert.throws(() => playCard(state, 'p2', 'exact'), { code: 'NOT_YOUR_TURN' });
+    state.isStackingActive = false;
+    playCard(state, 'p2', 'exact');
+    assert.equal(state.currentPlayerIndex, 2);
+    assert.equal(state.discardPile.at(-1).id, 'exact');
+  });
+
+  it('swaps with a validated manual target and uses the next active seat when omitted', () => {
+    const seven = { id: 'seven', color: 'red', value: '7' };
+    const makeState = (manualSevenSwap) => makePlayingState([
+      { hand: [seven, { id: 'a', color: 'green', value: '1' }] },
+      { hand: [{ id: 'b', color: 'blue', value: '2' }] },
+      { hand: [{ id: 'c', color: 'yellow', value: '3' }] }
+    ], { config: { enable07Rules: true, manualSevenSwap } });
+    const state = makeState(true);
+    state.status = 'WAITING_DRAWN_ACTION';
+    state.drawnCardId = seven.id;
+    assert.throws(() => playDrawnCard(state, 'p1', Math.random, { swapTargetId: 'p1' }), { code: 'INVALID_SWAP_TARGET' });
+    assert.equal(state.status, 'WAITING_DRAWN_ACTION');
+    assert.equal(state.drawnCardId, seven.id);
+    playDrawnCard(state, 'p1', Math.random, { swapTargetId: 'p3' });
+    assert.equal(state.lastEvent.targetId, 'p3');
+    assert.equal(state.players[0].hand[0].id, 'c');
+    assert.equal(state.currentPlayerIndex, 1);
+    const legacy = makeState(false);
+    playCard(legacy, 'p1', seven.id);
+    assert.equal(legacy.lastEvent.targetId, 'p2');
+  });
+
+  it('requires each local player to reveal their hand after receiving the device', () => {
+    const runner = new UnoLocalRunner();
+    try {
+      runner.start({ seatCount: 3, playerNames: ['Ayu', 'Bima', 'Citra'], turnSeconds: 30 });
+      const concealed = runner.getViewerState();
+      assert.equal(concealed.handoffPending, true);
+      assert.equal(concealed.turnRemainingMs, 0);
+      assert.ok(concealed.players.every((p) => !p.isBot && !('hand' in p)));
+      assert.throws(() => runner.drawCard(), /Serahkan perangkat/);
+      const activeId = concealed.currentPlayerId;
+      runner.revealHand();
+      const visible = runner.getViewerState();
+      assert.deepEqual(visible.players.filter((p) => 'hand' in p).map((p) => p.id), [activeId]);
+      assert.ok(visible.turnRemainingMs > 0);
+      // A restored pass-and-play game hides all hands before drawing the table again.
+      runner.restore(runner.state);
+      assert.ok(runner.getViewerState().players.every((p) => !('hand' in p)));
+
+      runner.restore(makePlayingState([
+        { hand: [{ id: 'a', color: 'red', value: '1' }, { id: 'b', color: 'blue', value: '2' }] },
+        { hand: [{ id: 'c', color: 'green', value: '3' }] }
+      ]));
+      runner.revealHand();
+      runner.playCard('a');
+      const nextTurn = runner.getViewerState();
+      assert.equal(nextTurn.currentPlayerId, 'p2');
+      assert.equal(nextTurn.handoffPending, true);
+      assert.ok(nextTurn.players.every((p) => !('hand' in p)));
+    } finally {
+      runner.stop();
+    }
+  });
+
   it('1. generates exact 108-card standard deck with unique IDs', () => {
     const deck = createUnoDeck();
     assert.equal(deck.length, 108);
@@ -508,6 +586,35 @@ describe('UNO Klasik Engine (Official Spec 10.G)', () => {
 });
 
 describe('UNO Klasik Online Server, Security, Tickets & Timeouts', () => {
+  it('honors Jump-In and manual 7 Swap through the authenticated room action', () => {
+    const manager = new UnoRoomManager();
+    try {
+      const host = manager.createRoom({
+        hostName: 'Host', maxPlayers: 3, variant: 'custom', turnSeconds: 0,
+        enable07Rules: true, enableJumpIn: true, manualSevenSwap: true
+      });
+      const code = host.room.code;
+      const player = manager.joinRoom({ code, guestName: 'Bima' });
+      const opponent = manager.joinRoom({ code, guestName: 'Citra' });
+      const room = manager.rooms.get(code);
+      const fixture = makePlayingState([
+        { id: host.playerId, hand: [{ id: 'a', color: 'red', value: '1' }] },
+        { id: player.playerId, hand: [{ id: 'exact', color: 'red', value: '7' }, { id: 'b', color: 'blue', value: '2' }] },
+        { id: opponent.playerId, hand: [{ id: 'c', color: 'green', value: '3' }] }
+      ], { config: room.state.config, topCard: { id: 'top', color: 'red', value: '7' } });
+      room.state = fixture;
+      const args = { code, playerId: player.playerId, playerToken: player.playerToken, cardId: 'exact', swapTargetId: host.playerId };
+      assert.throws(() => manager.play({ ...args, expectedVersion: fixture.stateVersion - 1 }), { code: 'VERSION_CONFLICT' });
+      const updated = manager.play({ ...args, expectedVersion: fixture.stateVersion });
+      assert.equal(updated.currentPlayerId, opponent.playerId);
+      assert.equal(updated.lastEvent.targetId, host.playerId);
+      assert.deepEqual(updated.players.find((p) => p.id === player.playerId).hand.map((c) => c.id), ['a']);
+      assert.ok(updated.players.filter((p) => p.id !== player.playerId).every((p) => !('hand' in p)));
+    } finally {
+      manager.dispose();
+    }
+  });
+
   it('12. requires X-Player-Token, enforces single-use 30s SSE tickets, and redacts secret state', async () => {
     const memManager = new RoomManager();
     const unoManager = new UnoRoomManager({ sseTicketTtlMs: 35, botDelayMs: 25, turnTimeoutMs: 0 });
