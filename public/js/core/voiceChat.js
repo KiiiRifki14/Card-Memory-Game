@@ -16,6 +16,7 @@ export class VoiceChatManager {
     this.discoveryTimer = null;
 
     this.micEnabled = false;
+    this.peerAudioEnabled = true;
     this.micBusy = false;
     this.localSpeaking = false;
     this.localStream = null;
@@ -77,7 +78,8 @@ export class VoiceChatManager {
       roomKey: this.roomKey,
       micEnabled: this.micEnabled,
       micBusy: this.micBusy,
-      playbackBlocked: [...this.peers.values()].some((entry) => entry.playbackBlocked),
+      peerAudioEnabled: this.peerAudioEnabled,
+      playbackBlocked: this.peerAudioEnabled && [...this.peers.values()].some((entry) => entry.playbackBlocked),
       localSpeaking: this.localSpeaking,
       activePeers
     };
@@ -107,10 +109,21 @@ export class VoiceChatManager {
   }
 
   resumePlayback() {
+    if (!this.peerAudioEnabled) return;
     this._ensureAudioContext();
     for (const entry of this.peers.values()) {
       if (entry.playbackBlocked && entry.audioEl) this._playPeerAudio(entry);
     }
+  }
+
+  setPeerAudioEnabled(enabled) {
+    this.peerAudioEnabled = Boolean(enabled);
+    for (const entry of this.peers.values()) {
+      if (!entry.audioEl) continue;
+      entry.audioEl.muted = !this.peerAudioEnabled;
+    }
+    this.resumePlayback();
+    this._emitState();
   }
 
   _ensureAudioContext() {
@@ -380,7 +393,7 @@ export class VoiceChatManager {
         const audio = document.createElement('audio');
         audio.autoplay = true;
         audio.playsInline = true;
-        audio.muted = false;
+        audio.muted = !this.peerAudioEnabled;
         audio.style.display = 'none';
         document.body.appendChild(audio);
         entry.audioEl = audio;

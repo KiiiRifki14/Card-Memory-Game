@@ -1,10 +1,10 @@
 import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=39';
 import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
 import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=42';
-import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=43';
+import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=44';
 import { SequenceOnlineClient, URUT_KILAT_GAME_ID } from '../../games/urut-kilat/onlineClient.js?v=4';
 import { GAME_CATALOG } from '../../games/registry.js?v=1';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../../games/shared/boardLobbyUi.js?v=3';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../../games/shared/boardLobbyUi.js?v=4';
 import { UNO_COLOR_LABELS, UNO_GAME_ID, isPlayerPlaying } from '../../games/uno-klasik/engine.js?v=40';
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=39';
 import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=40';
@@ -21,9 +21,9 @@ import {
   normalizeTurnSeconds
 } from '../shared/rules.js?v=39';
 import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
-import { sound } from './sound.js?v=40';
+import { sound } from './sound.js?v=42';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=39';
-import { VoiceChatManager } from './voiceChat.js?v=3';
+import { VoiceChatManager } from './voiceChat.js?v=4';
 import { detectBackendTransport } from './wsClient.js';
 
 const CATUR_GAME_ID = 'catur';
@@ -61,7 +61,7 @@ async function ensureTournamentModule() {
 async function ensureCaturModule() {
   if (caturModule) return caturModule;
   if (!caturLoadPromise) {
-    caturLoadPromise = import('../../games/catur/controller.js?v=60')
+    caturLoadPromise = import('../../games/catur/controller.js?v=61')
       .then((mod) => {
         if (!caturModule && boardCtxRef) {
           caturModule = mod.initCaturModule(boardCtxRef);
@@ -78,7 +78,7 @@ async function ensureCaturModule() {
 async function ensureLudoModule() {
   if (ludoModule) return ludoModule;
   if (!ludoLoadPromise) {
-    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=58')
+    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=59')
       .then((mod) => {
         if (!ludoModule && boardCtxRef) {
           ludoModule = mod.initLudoModule(boardCtxRef);
@@ -95,7 +95,7 @@ async function ensureLudoModule() {
 async function ensureSnakesModule() {
   if (snakesModule) return snakesModule;
   if (!snakesLoadPromise) {
-    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=55')
+    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=56')
       .then((mod) => {
         if (!snakesModule && boardCtxRef) {
           snakesModule = mod.initUlarTanggaModule(boardCtxRef);
@@ -726,9 +726,13 @@ const el = {
   roomChatForm: document.getElementById('room-chat-form'),
   roomChatInput: document.getElementById('room-chat-input'),
   roomChatSendBtn: document.getElementById('room-chat-send-btn'),
-  roomVoiceBar: document.getElementById('room-voice-bar'),
-  roomVoicePillBtn: document.getElementById('room-voice-pill-btn'),
-  roomVoiceStatusText: document.getElementById('room-voice-status-text'),
+  soundSettings: document.getElementById('sound-settings'),
+  roomAudioSettings: document.getElementById('room-audio-settings'),
+  soundMic: document.getElementById('sound-mic'),
+  soundMicError: document.getElementById('sound-mic-error'),
+  soundPeers: document.getElementById('sound-peers'),
+  soundMusic: document.getElementById('sound-music'),
+  soundEffects: document.getElementById('sound-effects'),
   roomChatVoiceBtn: document.getElementById('room-chat-voice-btn'),
 
   navFeedbackBtn: document.getElementById('nav-feedback-btn'),
@@ -1874,39 +1878,17 @@ function refreshSeqSetupDisplays() {
 }
 
 function updateSoundLabels() {
-  const onIcon = el.soundToggleBtn.querySelector('.ico-sound-on');
-  const offIcon = el.soundToggleBtn.querySelector('.ico-sound-off');
-  if (onIcon && offIcon) {
-    onIcon.hidden = sound.muted;
-    offIcon.hidden = !sound.muted;
-  } else {
-    el.soundToggleBtn.textContent = sound.muted ? 'Suara: Mati' : 'Suara: Nyala';
+  el.soundMusic.checked = !sound.musicMuted;
+  el.soundEffects.checked = !sound.muted;
+  for (const id of ['sound-toggle-btn', 'mobile-nav-sound-btn', 'play-sound-btn', 'uno-sound-btn',
+    'catur-play-sound-btn', 'ludo-play-sound-btn', 'snakes-play-sound-btn']) {
+    const button = document.getElementById(id);
+    button.removeAttribute('aria-pressed');
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-controls', 'sound-settings');
+    button.setAttribute('aria-label', 'Pengaturan suara');
+    button.title = 'Pengaturan suara';
   }
-  el.soundToggleBtn.classList.toggle('is-muted', sound.muted);
-  el.soundToggleBtn.setAttribute('aria-pressed', String(sound.muted));
-  el.soundToggleBtn.setAttribute(
-    'aria-label',
-    sound.muted ? 'Suara mati, klik untuk menyalakan' : 'Suara aktif, klik untuk membisukan'
-  );
-  el.soundToggleBtn.title = sound.muted ? 'Suara: Mati' : 'Suara: Nyala';
-
-  el.playSoundBtn.textContent = sound.muted ? 'Suara: Mati' : 'Suara';
-  el.playSoundBtn.setAttribute('aria-pressed', String(sound.muted));
-  if (el.unoSoundBtn) {
-    el.unoSoundBtn.textContent = sound.muted ? 'Suara: Mati' : 'Suara';
-    el.unoSoundBtn.setAttribute('aria-pressed', String(sound.muted));
-  }
-  if (el.mobileNavSoundBtn) {
-    el.mobileNavSoundBtn.textContent = sound.muted ? 'Suara: Bisu' : 'Suara: Nyala';
-    el.mobileNavSoundBtn.setAttribute('aria-pressed', String(sound.muted));
-  }
-  ['catur-play-sound-btn', 'ludo-play-sound-btn', 'snakes-play-sound-btn'].forEach((id) => {
-    const btn = document.getElementById(id);
-    if (btn) {
-      btn.textContent = sound.muted ? 'Suara: Mati' : 'Suara';
-      btn.setAttribute('aria-pressed', String(sound.muted));
-    }
-  });
 }
 
 function switchSetupMode(rawMode) {
@@ -2347,8 +2329,10 @@ function positionRoomChatFromFab() {
     syncChatFabToViewport();
   }
   const bounds = getChatFabBounds();
-  const { x: fx, y: fy } = roomChatState.fabPos;
-  const fs = bounds.fabSize;
+  const anchor = ctx.isUnoPlayAnchor ? el.unoInlineChatLogBtn.getBoundingClientRect() : null;
+  const fs = anchor?.width || bounds.fabSize;
+  const fx = anchor ? anchor.left : roomChatState.fabPos.x;
+  const fy = anchor ? anchor.bottom - fs : roomChatState.fabPos.y;
   const vw = bounds.vw;
   const vh = bounds.vh;
   const margin = 12;
@@ -2519,64 +2503,23 @@ const voiceChat = new VoiceChatManager({
     }
     syncRoomVoiceUI(state);
   },
-  onError: (msg) => showAlert(msg)
+  onError: (msg) => {
+    if (!el.soundSettings.open) {
+      showAlert(msg);
+      return;
+    }
+    el.soundMicError.hidden = false;
+    el.soundMicError.textContent = msg;
+  }
 });
 
 function syncRoomVoiceUI(state = voiceChat.getState()) {
-  const ctx = getActiveOnlineChatContext();
-  const micOn = Boolean(ctx && state.micEnabled);
-  const micBusy = Boolean(ctx && state.micBusy);
-  const localSpeaking = Boolean(micOn && state.localSpeaking);
-  const activePeers = ctx && Array.isArray(state.activePeers) ? state.activePeers : [];
-  const anySpeaking = localSpeaking || activePeers.some((p) => p.speaking);
-
-  document.querySelectorAll('[data-room-voice-toggle]').forEach((btn) => {
-    btn.setAttribute('aria-pressed', String(micOn));
-    btn.classList.toggle('is-mic-on', micOn);
-    btn.classList.toggle('is-mic-off', !micOn);
-    btn.classList.toggle('is-speaking', localSpeaking);
-    btn.classList.toggle('is-busy', micBusy);
-    btn.disabled = micBusy;
-    btn.setAttribute(
-      'aria-label',
-      micOn ? 'Matikan mikrofon room (Mute)' : 'Aktifkan mikrofon room (Unmute)'
-    );
-    const icoOff = btn.querySelector('.ico-mic-off');
-    const icoOn = btn.querySelector('.ico-mic-on');
-    icoOff?.toggleAttribute('hidden', micOn);
-    icoOn?.toggleAttribute('hidden', !micOn);
-    const dot = btn.querySelector('.voice-live-dot');
-    if (dot) dot.hidden = !micOn;
-    const lbl = btn.querySelector('.voice-btn-label');
-    if (lbl) lbl.textContent = micBusy ? '...' : micOn ? 'Mic Aktif' : 'Mic Mute';
-  });
-  const resumeButton = document.getElementById('room-voice-resume');
-  if (resumeButton) resumeButton.hidden = !ctx || !state.playbackBlocked;
-
-  if (el.roomVoiceBar && el.roomVoiceStatusText && el.roomVoicePillBtn) {
-    const showBar = Boolean(ctx && (ctx.isPlayAnchor || micOn || activePeers.length > 0));
-    el.roomVoiceBar.hidden = !showBar;
-    if (showBar) {
-      el.roomVoicePillBtn.classList.toggle('is-speaking', anySpeaking);
-      const talkingNames = activePeers.filter((p) => p.speaking).map((p) => p.name);
-      const peerNames = activePeers.map((p) => p.name);
-      if (micBusy) {
-        el.roomVoiceStatusText.textContent = 'Mic...';
-      } else if (micOn) {
-        if (talkingNames.length > 0) {
-          el.roomVoiceStatusText.textContent = `Mic Aktif · ${talkingNames.slice(0, 2).join(', ')}`;
-        } else if (peerNames.length > 0) {
-          el.roomVoiceStatusText.textContent = `Mic Aktif · ${peerNames.length + 1}`;
-        } else {
-          el.roomVoiceStatusText.textContent = localSpeaking ? 'Mic Aktif · Bicara' : 'Mic Aktif';
-        }
-      } else if (talkingNames.length > 0) {
-        el.roomVoiceStatusText.textContent = `Mic Mute · ${talkingNames.slice(0, 2).join(', ')}`;
-      } else {
-        el.roomVoiceStatusText.textContent = 'Mic Mute';
-      }
-    }
-  }
+  const inRoom = Boolean(getActiveOnlineChatContext());
+  el.roomAudioSettings.hidden = !inRoom;
+  el.soundMic.checked = inRoom && state.micEnabled;
+  el.soundMic.disabled = !inRoom || state.micBusy;
+  el.soundPeers.checked = state.peerAudioEnabled;
+  document.getElementById('room-voice-resume').hidden = !inRoom || !state.playbackBlocked;
 }
 
 function getActiveOnlineChatContext() {
@@ -2800,7 +2743,7 @@ function syncRoomChatUI() {
   syncRoomVoiceUI();
 
   if (el.roomChatFab) {
-    el.roomChatFab.hidden = !Boolean(ctx);
+    el.roomChatFab.hidden = !ctx || ctx.isUnoPlayAnchor;
   }
   if (el.memPlayChatBtn) {
     el.memPlayChatBtn.hidden = true;
@@ -2809,7 +2752,7 @@ function syncRoomChatUI() {
     el.unoPlayChatBtn.hidden = true;
   }
   if (el.unoInlineChatWrap) {
-    el.unoInlineChatWrap.hidden = !(appState.unoActiveMode === 'online' && unoOnlineClient.code);
+    el.unoInlineChatWrap.hidden = !ctx?.isUnoPlayAnchor;
   }
 
   if (!ctx) {
@@ -7293,9 +7236,21 @@ function init() {
   });
 
   const toggleSound = () => {
-    sound.toggleMute();
     updateSoundLabels();
+    syncRoomVoiceUI();
+    el.soundMicError.hidden = true;
+    if (!el.soundSettings.open) el.soundSettings.showModal();
   };
+  document.getElementById('room-chat-sound-btn').addEventListener('click', toggleSound);
+  el.soundMic.addEventListener('change', () => {
+    el.soundMicError.hidden = true;
+    el.soundMicError.textContent = '';
+    voiceChat.toggleMic();
+    syncRoomVoiceUI();
+  });
+  el.soundPeers.addEventListener('change', () => voiceChat.setPeerAudioEnabled(el.soundPeers.checked));
+  el.soundMusic.addEventListener('change', () => sound.setMusicMuted(!el.soundMusic.checked));
+  el.soundEffects.addEventListener('change', () => sound.setMuted(!el.soundEffects.checked));
 
   const sharedBoardCtx = {
     sound,
@@ -10017,12 +9972,6 @@ function init() {
   });
 
   document.addEventListener('click', (e) => {
-    const voiceTrigger = e.target.closest('[data-room-voice-toggle]');
-    if (voiceTrigger) {
-      e.preventDefault();
-      voiceChat.toggleMic();
-      return;
-    }
     const trigger = e.target.closest('[data-room-chat-trigger]');
     if (!trigger) return;
     if (trigger.id === 'room-chat-fab' && Date.now() < roomChatState.suppressClickUntil) {
@@ -10067,6 +10016,7 @@ function init() {
 
   // Keyboard Escape closes open nav/play/chat drawers or informational/result modals (never mandatory UNO decision modals)
   document.addEventListener('keydown', (e) => {
+    if (el.soundSettings.open) return;
     if (e.key === 'Escape') {
       if (document.activeElement === el.roomChatInput || document.activeElement === el.unoInlineChatInput) {
         document.activeElement.blur();

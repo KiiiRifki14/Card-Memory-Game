@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=92" />
+  <link rel="preload" as="style" href="/styles.min.css?v=93" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=92" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=93" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=92" />
+    <link rel="stylesheet" href="/styles.min.css?v=93" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -335,8 +335,8 @@
           <button type="button" id="mobile-nav-rules-btn" class="btn btn-wood-quiet btn-compact">
             Aturan
           </button>
-          <button type="button" id="mobile-nav-sound-btn" class="btn btn-wood-quiet btn-compact" aria-pressed="false">
-            Suara: Nyala
+          <button type="button" id="mobile-nav-sound-btn" class="btn btn-wood-quiet btn-compact" aria-haspopup="dialog">
+            Suara
           </button>
         </div>
         <button type="button" id="mobile-nav-feedback-btn" class="btn btn-wood-quiet btn-compact mobile-nav-btn">
@@ -5723,34 +5723,20 @@
       <span class="room-chat-toast-cta">Balas</span>
     </button>
 
-    <div id="room-voice-bar" class="room-voice-bar" role="status" aria-live="polite" hidden>
-      <button
-        type="button"
-        id="room-voice-pill-btn"
-        class="room-voice-pill-btn btn-voice-trigger is-mic-off"
-        data-room-voice-toggle
-        aria-pressed="false"
-        aria-label="Aktifkan mikrofon room"
-        title="On-Mic / Mute Mic (Tekan M)"
-      >
-        <svg class="ico-mic-off" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
-          <path d="M15 9.34V5a3 3 0 0 0-5.94-.6" />
-          <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
-          <line x1="12" y1="19" x2="12" y2="23" />
-          <line x1="8" y1="23" x2="16" y2="23" />
-          <line x1="2" y1="2" x2="22" y2="22" />
-        </svg>
-        <svg class="ico-mic-on" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-          <line x1="12" y1="19" x2="12" y2="23" />
-          <line x1="8" y1="23" x2="16" y2="23" />
-        </svg>
-        <span class="voice-live-dot" aria-hidden="true" hidden></span>
-        <span id="room-voice-status-text">Mic Mute</span>
-      </button>
-    </div>
+    <dialog id="sound-settings" class="sound-settings" aria-labelledby="sound-settings-title">
+      <form method="dialog" class="sound-settings-head">
+        <h2 id="sound-settings-title">Suara</h2>
+        <button class="btn btn-wood-quiet btn-compact" type="submit">Tutup</button>
+      </form>
+      <div id="room-audio-settings" hidden>
+        <label><span>Mic saya</span><input id="sound-mic" type="checkbox" role="switch" /></label>
+        <label><span>Suara teman</span><input id="sound-peers" type="checkbox" role="switch" checked /></label>
+        <p id="sound-mic-error" role="alert" hidden></p>
+        <button type="button" id="room-voice-resume" class="room-voice-resume" hidden>Putar suara pemain</button>
+      </div>
+      <label><span>Musik</span><input id="sound-music" type="checkbox" role="switch" /></label>
+      <label><span>Efek permainan</span><input id="sound-effects" type="checkbox" role="switch" /></label>
+    </dialog>
 
     <div
       id="room-chat-drawer"
@@ -5766,31 +5752,8 @@
           <span id="room-chat-subtitle">Ruang Tunggu Online</span>
         </div>
         <div class="room-chat-head-actions">
-          <button
-            type="button"
-            id="room-chat-voice-btn"
-            class="room-chat-voice-btn btn-voice-trigger is-mic-off"
-            data-room-voice-toggle
-            aria-pressed="false"
-            aria-label="Aktifkan mikrofon room"
-            title="On-Mic Room (Tekan M)"
-          >
-            <svg class="ico-mic-off" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
-              <path d="M15 9.34V5a3 3 0 0 0-5.94-.6" />
-              <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
-              <line x1="12" y1="19" x2="12" y2="23" />
-              <line x1="8" y1="23" x2="16" y2="23" />
-              <line x1="2" y1="2" x2="22" y2="22" />
-            </svg>
-            <svg class="ico-mic-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-              <line x1="12" y1="19" x2="12" y2="23" />
-              <line x1="8" y1="23" x2="16" y2="23" />
-            </svg>
-            <span class="voice-btn-label">Mic Mute</span>
-          </button>
+          <button type="button" id="room-chat-sound-btn" class="btn btn-wood-quiet btn-compact"
+            aria-haspopup="dialog" aria-controls="sound-settings">Suara</button>
           <button type="button" id="room-chat-close-btn" class="room-chat-close-btn" aria-label="Tutup panel chat">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -5799,7 +5762,6 @@
         </div>
       </div>
 
-      <button type="button" id="room-voice-resume" class="room-voice-resume" hidden>Putar suara pemain</button>
       <div id="room-chat-messages" class="room-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
         <div id="room-chat-empty" class="room-chat-empty">
           Belum ada obrolan di room ini. Sapa temanmu dulu sebelum mulai!
@@ -6063,6 +6025,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=83"></script>
+    <script type="module" src="/js/core/app.js?v=85"></script>
 </body>
 </html>

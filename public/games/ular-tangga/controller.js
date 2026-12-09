@@ -3,7 +3,7 @@ import { SNAKES_GAME_ID, applyAction, createInitialState } from './domain.js?v=4
 import { SnakesCanvasBoard } from './canvasBoard.js?v=44';
 import { SnakesOnlineClient } from './onlineClient.js?v=53';
 import { drawDiceCanvas } from '../ludo-kayu/canvasBoard.js?v=40';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=3';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 
 const PRESET_CARDS = [
   { id: 'CLASSIC_MEJA', name: 'Klasik Meja Main', diff: 'Seimbang', counts: '8 Tangga · 8 Ular', swatch: ['#FBF1DE', '#8A5A30'] },

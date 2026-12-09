@@ -47,3 +47,20 @@ test('permission arriving after leaving the room releases the track', async (t) 
   assert.equal(stream.track.readyState, 'ended');
   assert.equal(voice.getState().micEnabled, false);
 });
+
+test('muting the room speakers preserves the local mic and remote stream', () => {
+  const voice = new VoiceChatManager();
+  const remoteStream = {};
+  const audioEl = { muted: false, srcObject: remoteStream };
+  voice.micEnabled = true;
+  voice.peers.set('friend', { audioEl, activeMic: true });
+
+  voice.setPeerAudioEnabled(false);
+  assert.equal(audioEl.muted, true);
+  assert.equal(voice.getState().micEnabled, true);
+  assert.equal(audioEl.srcObject, remoteStream);
+  assert.equal(voice.getState().activePeers.length, 1);
+
+  voice.setPeerAudioEnabled(true);
+  assert.equal(audioEl.muted, false);
+});

@@ -6,7 +6,7 @@ import {
 import { chooseLudoBotToken } from './bot.js?v=40';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
 import { LudoOnlineClient } from './onlineClient.js?v=53';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=3';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 
 export function initLudoModule(ctx) {
   const { sound, setView, navigateWithTransition, showAlert, sanitizeName, syncRoomChatUI, openRulesModal } = ctx;

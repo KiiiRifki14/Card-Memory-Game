@@ -16,7 +16,7 @@ import { analyzeChessMatch } from './analyzer.js?v=4';
 import { ChessCanvasBoard } from './canvasBoard.js?v=42';
 import { createPremove, generatePremoveCandidates, resolvePremove } from './premove.js?v=1';
 import { CaturOnlineClient } from './onlineClient.js?v=54';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=3';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 
 const RESULT_LABELS = {
   CHECKMATE: 'Skakmat!',

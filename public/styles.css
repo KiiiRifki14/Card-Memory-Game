@@ -12899,6 +12899,51 @@ html.js-reveal-ready [data-reveal].is-visible {
   pointer-events: none;
 }
 
+.sound-settings {
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
+  border: 1px solid #956c31;
+  border-radius: 16px;
+  background: #29190e;
+  color: #f9e7cd;
+}
+
+.sound-settings::backdrop {
+  background: rgba(16, 9, 4, 0.64);
+}
+
+.sound-settings-head,
+.sound-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sound-settings-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.sound-settings label {
+  min-height: 44px;
+  margin-top: 6px;
+  border-bottom: 1px solid #51371f;
+  cursor: pointer;
+}
+
+.sound-settings input {
+  width: 22px;
+  height: 22px;
+  accent-color: #efb849;
+}
+
+.sound-settings #sound-mic-error {
+  color: #ffbcb0;
+}
+
 .room-voice-bar {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));

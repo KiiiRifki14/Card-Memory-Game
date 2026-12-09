@@ -1,12 +1,18 @@
 const STORAGE_KEY = 'meja-memori-muted';
+const MUSIC_MUTED_KEY = 'meja-main-music-muted';
 const SFX_VOLUME_KEY = 'meja-main-sfx-vol';
 const REDUCED_MOTION_KEY = 'meja-main-reduced-motion';
 const BGM_PLAYLIST = [
-  'assets/Audio/Afternoon_at_the_Oak_Desk.mp3',
-  'assets/Audio/Coffee_and_Hardcover.mp3',
-  'assets/Audio/Lazy_Porch_Swing.mp3',
-  'assets/Audio/Midnight_Desk_Lamp.mp3',
-  'assets/Audio/Where_the_Water_Rests.mp3'
+  '/assets/Audio/Afternoon_at_the_Oak_Desk.mp3?v=2',
+  '/assets/Audio/Coffee_and_Hardcover.mp3?v=2',
+  '/assets/Audio/Lazy_Porch_Swing.mp3?v=2',
+  '/assets/Audio/Midnight_Desk_Lamp.mp3?v=2',
+  '/assets/Audio/Where_the_Water_Rests.mp3?v=2',
+  '/assets/Audio/YTSave.to_YouTube_Media_B452TVVco2Q_SIENNA-SPIRO-Great-Expectation-Official-Music-Video_011_vbr.mp3?v=2',
+  '/assets/Audio/YTSave.to_YouTube_Media_Bs4MffKz9rk_adrianne-lenker-anything-official-audio_007_vbr.mp3?v=2',
+  '/assets/Audio/YTSave.to_YouTube_Media_F2PsSZKweTc_What-If-I-Call_009_vbr.mp3?v=2',
+  '/assets/Audio/YTSave.to_YouTube_Media_gc5vX-zw2gA_Mud-Pies_009_vbr.mp3?v=2',
+  '/assets/Audio/YTSave.to_YouTube_Media_mA9HZEJfmGw_Olivia-Rodrigo-cigarette-smoke-Lyric-Video_009_vbr.mp3?v=2'
 ];
 
 // Warm lo-fi / cozy tabletop chord progression (fallback if MP3 fails)
@@ -95,8 +101,10 @@ class SoundEffects {
 
     try {
       this.muted = localStorage.getItem(STORAGE_KEY) === 'true';
+      this.musicMuted = (localStorage.getItem(MUSIC_MUTED_KEY) ?? String(this.muted)) === 'true';
     } catch {
       this.muted = false;
+      this.musicMuted = false;
     }
 
     try {
@@ -158,7 +166,7 @@ class SoundEffects {
   }
 
   _currentBgmVolume() {
-    if (this.muted) return 0;
+    if (this.musicMuted) return 0;
     const scale = 0.25 + 0.75 * this.sfxVolume;
     if (this.bgmVoiceDipActive) return BGM_VOICE_DIP_VOLUME * scale;
     return (this.bgmDucked ? BGM_DUCKED_VOLUME : BGM_BASE_VOLUME) * scale;
@@ -190,14 +198,12 @@ class SoundEffects {
   }
 
   _playCurrentBgmTrack() {
-    if (!this.bgmAudio || this.bgmAudioFailed || !this.bgmRunning || this.muted) return;
+    if (!this.bgmAudio || this.bgmAudioFailed || !this.bgmRunning || this.musicMuted || this.pausedByVisibility) return;
     this.bgmAudio.volume = this._currentBgmVolume();
     const playPromise = this.bgmAudio.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
-        if (this.bgmRunning && !this.muted && this.bgmAudioFailed) {
-          this._startSynthBgm();
-        }
+        // Playback may be blocked until the next user interaction.
       });
     }
   }
@@ -207,9 +213,7 @@ class SoundEffects {
     this.bgmTrackIndex = (this.bgmTrackIndex + 1) % BGM_PLAYLIST.length;
     this.bgmAudio.src = BGM_PLAYLIST[this.bgmTrackIndex];
     this.bgmAudio.currentTime = 0;
-    if (this.bgmRunning && !this.muted) {
-      this._playCurrentBgmTrack();
-    }
+    this._playCurrentBgmTrack();
   }
 
   _ensureBgmAudio() {
@@ -228,9 +232,6 @@ class SoundEffects {
         this.bgmFailedTracks.add(this.bgmTrackIndex);
         if (this.bgmFailedTracks.size >= BGM_PLAYLIST.length) {
           this.bgmAudioFailed = true;
-          if (this.bgmRunning && !this.muted) {
-            this._startSynthBgm();
-          }
           return;
         }
         this._advanceBgmTrack();
@@ -272,13 +273,10 @@ class SoundEffects {
     this.autoStartBound = true;
 
     const unlock = (e) => {
-      if (e?.target?.closest?.('#sound-toggle-btn, #play-sound-btn')) {
-        return;
-      }
       if (!this.muted) {
         this._ensureContext();
-        this.startBgm();
       }
+      this.startBgm();
       document.removeEventListener('pointerdown', unlock, true);
       document.removeEventListener('keydown', unlock, true);
     };
@@ -397,7 +395,7 @@ class SoundEffects {
   }
 
   startBgm() {
-    if (this.muted) return;
+    if (this.musicMuted || this.pausedByVisibility) return;
     this.bgmRunning = true;
 
     const audio = this._ensureBgmAudio();
@@ -406,7 +404,6 @@ class SoundEffects {
       return;
     }
 
-    this._startSynthBgm();
   }
 
   _startSynthBgm() {
@@ -482,17 +479,14 @@ class SoundEffects {
   resumeFromBackground() {
     if (!this.pausedByVisibility) return;
     this.pausedByVisibility = false;
-    if (this.muted) return;
 
-    if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+    if (!this.muted && this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
       this.ctx.resume().catch(() => {});
     }
     if (!this.bgmRunning) return;
 
     if (this.bgmAudio && !this.bgmAudioFailed) {
       this._playCurrentBgmTrack();
-    } else {
-      this._startSynthBgm();
     }
   }
 
@@ -580,6 +574,7 @@ class SoundEffects {
     this.muted = Boolean(muted);
     try {
       localStorage.setItem(STORAGE_KEY, String(this.muted));
+      localStorage.setItem(MUSIC_MUTED_KEY, String(this.musicMuted));
     } catch {
       // Ignore storage errors
     }
@@ -590,10 +585,19 @@ class SoundEffects {
         this.bgmVoiceDipTimer = null;
       }
       this.bgmVoiceDipActive = false;
-      this.stopBgm();
-    } else {
-      this.startBgm();
+      this._applyBgmVolume();
     }
+  }
+
+  setMusicMuted(muted) {
+    this.musicMuted = Boolean(muted);
+    try {
+      localStorage.setItem(MUSIC_MUTED_KEY, String(this.musicMuted));
+    } catch {
+      // Storage may be unavailable in private browsing.
+    }
+    if (this.musicMuted) this.stopBgm();
+    else this.startBgm();
   }
 
   toggleMute() {
