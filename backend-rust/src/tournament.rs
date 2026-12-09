@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::chat::{contains_dangerous_code_pattern, now_ms, sanitize_chat_text};
+use crate::feedback::{FeedbackStore, WINNER_FEEDBACK_REMINDER_HOURS};
 use crate::room::registry::timing_safe_eq;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -282,6 +283,14 @@ fn default_match_format() -> String {
 pub struct PayoutRecord {
     #[serde(default = "default_payout_status")]
     pub status: String,
+    #[serde(default = "default_feedback_status")]
+    pub feedback_status: String,
+    #[serde(default)]
+    pub feedback_exempt_reason: String,
+    #[serde(default)]
+    pub feedback_exempted_at: Option<u64>,
+    #[serde(default)]
+    pub feedback_reminders_sent: Vec<u64>,
     pub method_type: Option<String>,
     pub provider_name: Option<String>,
     pub account_masked: Option<String>,
@@ -318,6 +327,34 @@ pub struct PayoutRecord {
 
 fn default_payout_status() -> String {
     "unpaid".to_string()
+}
+
+fn default_feedback_status() -> String {
+    "pending".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParticipantFeedbackLogEntry {
+    pub feedback_id: String,
+    pub participant_id: String,
+    pub source_type: String,
+    #[serde(default)]
+    pub claim_kind: Option<String>,
+    #[serde(default)]
+    pub match_id: Option<String>,
+    pub created_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SurveyTokenRecord {
+    pub token_hash: String,
+    pub participant_id: String,
+    pub display_name: String,
+    #[serde(default)]
+    pub used_at: Option<u64>,
+    pub created_at: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -382,6 +419,8 @@ pub struct TournamentRecord {
     #[serde(default = "default_tier")]
     pub tier: u32,
     pub next_tournament_code: Option<String>,
+    #[serde(default)]
+    pub feedback_required: bool,
     pub rules: String,
     pub draw_commit_hash: Option<String>,
     pub draw_seed_reveal: Option<String>,
@@ -395,6 +434,14 @@ pub struct TournamentRecord {
     pub matches: Vec<TournamentMatchRecord>,
     #[serde(default)]
     pub reports: Vec<MatchReportTicket>,
+    #[serde(default)]
+    pub participant_feedback_log: Vec<ParticipantFeedbackLogEntry>,
+    #[serde(default)]
+    pub survey_tokens: Vec<SurveyTokenRecord>,
+    #[serde(default)]
+    pub surveys_dispatched_at: Option<u64>,
+    #[serde(skip)]
+    pub pending_survey_emails: Vec<SurveyEmailTarget>,
     #[serde(default)]
     pub payout: PayoutRecord,
     #[serde(default)]
@@ -504,6 +551,11 @@ pub struct PublicParticipantDto {
 #[serde(rename_all = "camelCase")]
 pub struct PublicPayoutDto {
     pub status: String,
+    pub feedback_status: String,
+    pub feedback_exempt_reason: String,
+    pub feedback_exempted_at: Option<u64>,
+    pub feedback_reminders_sent: Vec<u64>,
+    pub ready_to_pay: bool,
     pub method_type: Option<String>,
     pub provider_name: Option<String>,
     pub account_masked: Option<String>,
@@ -567,6 +619,7 @@ pub struct PublicTournamentDto {
     pub dispute_window_ends_at: Option<u64>,
     pub tier: u32,
     pub next_tournament_code: Option<String>,
+    pub feedback_required: bool,
     pub rules: String,
     pub draw_commit_hash: Option<String>,
     pub draw_seed_reveal: Option<String>,
@@ -675,6 +728,7 @@ pub struct CreateTournamentInput {
     pub prize_source: Option<String>,
     pub prize_ready: Option<bool>,
     pub dispute_window_hours: Option<u32>,
+    pub feedback_required: Option<bool>,
     pub rules: Option<String>,
     pub visibility: Option<String>,
 }
@@ -690,6 +744,8 @@ pub struct RequestOtpInput {
     pub age_confirmed: bool,
     #[serde(default)]
     pub rules_accepted: bool,
+    #[serde(default)]
+    pub feedback_accepted: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -850,10 +906,70 @@ pub struct CreateTournamentOutput {
     pub tournament: PublicTournamentDto,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewerFeedbackDto {
+    pub post_match_submitted: bool,
+    pub winner_claim_submitted: bool,
+    pub winner_claim_exempted: bool,
+    pub survey_submitted: bool,
+    pub eligible_for_post_match: bool,
+    pub last_completed_match_id: Option<String>,
+}
+
 pub struct GetTournamentOutput {
     pub is_host: bool,
     pub viewer_participant_id: Option<String>,
+    pub claim_token_valid: bool,
+    pub viewer_feedback: Option<ViewerFeedbackDto>,
     pub tournament: PublicTournamentDto,
+}
+
+pub struct SubmitPayoutOutput {
+    pub next_step: String,
+    pub viewer_feedback: Option<ViewerFeedbackDto>,
+    pub tournament: PublicTournamentDto,
+}
+
+pub struct ClaimAuthContext {
+    pub tournament_code: String,
+    pub game_name: String,
+    pub participant_id: String,
+    pub display_name: String,
+    pub claim_kind: String,
+}
+
+pub struct ParticipantAuthContext {
+    pub tournament_code: String,
+    pub game_name: String,
+    pub participant_id: String,
+    pub display_name: String,
+}
+
+pub struct SurveyTokenInfo {
+    pub tournament_code: String,
+    pub tournament_title: String,
+    pub game_name: String,
+    pub participant_id: String,
+    pub display_name: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct FeedbackReminderTarget {
+    pub email_to: String,
+    pub full_name: String,
+    pub tournament_title: String,
+    pub tournament_code: String,
+    pub hours_elapsed: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct SurveyEmailTarget {
+    pub email_to: String,
+    pub display_name: String,
+    pub tournament_title: String,
+    pub tournament_code: String,
+    pub survey_token: String,
 }
 
 pub struct RequestOtpOutput {
@@ -993,6 +1109,10 @@ pub struct MarkPaidOutput {
 #[serde(rename_all = "camelCase")]
 pub struct AdminPayoutDetailDto {
     pub status: String,
+    pub feedback_required: bool,
+    pub feedback_status: String,
+    pub feedback_exempt_reason: String,
+    pub ready_to_pay: bool,
     pub method_type: Option<String>,
     pub provider_name: Option<String>,
     pub account_number: String,
@@ -1012,6 +1132,8 @@ pub struct AdminPayoutDetailDto {
 
 pub struct TickActions {
     pub rooms_to_spawn: Vec<TournamentRoomSpec>,
+    pub feedback_reminders_to_send: Vec<FeedbackReminderTarget>,
+    pub surveys_to_send: Vec<SurveyEmailTarget>,
 }
 
 pub struct TournamentStore {
@@ -2146,6 +2268,7 @@ impl TournamentStore {
             dispute_window_ends_at: t.dispute_window_ends_at,
             tier: t.tier,
             next_tournament_code: t.next_tournament_code.clone(),
+            feedback_required: t.feedback_required,
             rules: t.rules.clone(),
             draw_commit_hash: if hide_draft { None } else { t.draw_commit_hash.clone() },
             draw_seed_reveal: reveal_seed,
@@ -2158,6 +2281,15 @@ impl TournamentStore {
             reports: if is_host { t.reports.clone() } else { Vec::new() },
             payout: PublicPayoutDto {
                 status: t.payout.status.clone(),
+                feedback_status: if t.payout.feedback_status.is_empty() {
+                    "pending".to_string()
+                } else {
+                    t.payout.feedback_status.clone()
+                },
+                feedback_exempt_reason: t.payout.feedback_exempt_reason.clone(),
+                feedback_exempted_at: t.payout.feedback_exempted_at,
+                feedback_reminders_sent: t.payout.feedback_reminders_sent.clone(),
+                ready_to_pay: Self::compute_payout_ready_to_pay(t),
                 method_type: t.payout.method_type.clone(),
                 provider_name: t.payout.provider_name.clone(),
                 account_masked: t.payout.account_masked.clone(),
@@ -2523,6 +2655,7 @@ impl TournamentStore {
             dispute_window_ends_at: None,
             tier: 1,
             next_tournament_code: None,
+            feedback_required: input.feedback_required.unwrap_or(true),
             rules,
             draw_commit_hash: None,
             draw_seed_reveal: None,
@@ -2531,7 +2664,14 @@ impl TournamentStore {
             participants: Vec::new(),
             matches: Vec::new(),
             reports: Vec::new(),
-            payout: PayoutRecord::default(),
+            participant_feedback_log: Vec::new(),
+            survey_tokens: Vec::new(),
+            surveys_dispatched_at: None,
+            pending_survey_emails: Vec::new(),
+            payout: PayoutRecord {
+                feedback_status: "pending".to_string(),
+                ..PayoutRecord::default()
+            },
             payout_account_hashes: Vec::new(),
             access_resend_log: HashMap::new(),
             audit_log: Vec::new(),
@@ -2560,12 +2700,166 @@ impl TournamentStore {
         })
     }
 
+    fn has_winner_feedback_for_participant(t: &TournamentRecord, pid: &str) -> bool {
+        t.participant_feedback_log
+            .iter()
+            .any(|e| e.source_type == "winner_claim" && e.participant_id == pid)
+    }
+
+    fn compute_payout_ready_to_pay(t: &TournamentRecord) -> bool {
+        let has_payout_data = t.payout.account_encrypted.is_some()
+            && matches!(
+                t.payout.status.as_str(),
+                "payout_submitted" | "claim_complete" | "submitted"
+            );
+        if !has_payout_data {
+            return false;
+        }
+        if !t.feedback_required {
+            return true;
+        }
+        matches!(
+            t.payout.feedback_status.as_str(),
+            "submitted" | "exempted"
+        )
+    }
+
+    fn is_claim_token_valid_for_record(t: &TournamentRecord, claim_token: &str) -> bool {
+        let clean = claim_token.trim();
+        if clean.is_empty() {
+            return false;
+        }
+        let Some(expected) = t.payout.claim_token_hash.as_deref() else {
+            return false;
+        };
+        if !timing_safe_eq(expected, &sha256_hex(clean)) {
+            return false;
+        }
+        let now = now_ms();
+        if t.payout.status == "correction_requested" {
+            if t.payout.correction_deadline_at.is_some_and(|exp| exp < now) {
+                return false;
+            }
+        } else {
+            if t.payout.claim_deadline_at.is_some_and(|dl| dl < now) {
+                return false;
+            }
+            if t.payout.claim_expires_at.is_some_and(|exp| exp < now) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn build_viewer_feedback(
+        t: &TournamentRecord,
+        viewer_pid: Option<&str>,
+        claim_token_valid: bool,
+    ) -> Option<ViewerFeedbackDto> {
+        let claimant_id = t
+            .payout
+            .active_claimant_id
+            .as_deref()
+            .or(t.champion_id.as_deref());
+        let effective_id = viewer_pid.or(if claim_token_valid { claimant_id } else { None })?;
+
+        let post_match_submitted = t
+            .participant_feedback_log
+            .iter()
+            .any(|e| e.source_type == "participant_post_match" && e.participant_id == effective_id);
+        let winner_claim_submitted = Self::has_winner_feedback_for_participant(t, effective_id);
+        let winner_claim_exempted =
+            claimant_id == Some(effective_id) && t.payout.feedback_status == "exempted";
+        let survey_submitted = t
+            .participant_feedback_log
+            .iter()
+            .any(|e| e.source_type == "participant_survey" && e.participant_id == effective_id);
+
+        let participant = t.participants.iter().find(|p| p.id == effective_id);
+        let last_completed_match = t
+            .matches
+            .iter()
+            .rev()
+            .find(|m| {
+                m.status == "completed"
+                    && m.player_ids
+                        .iter()
+                        .any(|slot| slot.as_deref() == Some(effective_id))
+            });
+        let is_champ_or_claimant =
+            t.champion_id.as_deref() == Some(effective_id) || claimant_id == Some(effective_id);
+        let is_trn_ended = matches!(
+            t.status.as_str(),
+            "dispute_window" | "payout_pending" | "finished"
+        );
+        let is_participant_done = participant
+            .is_some_and(|p| matches!(p.status.as_str(), "eliminated" | "wo" | "dq"));
+        let eligible_for_post_match = !is_champ_or_claimant
+            && !post_match_submitted
+            && last_completed_match.is_some()
+            && (is_participant_done || is_trn_ended);
+
+        Some(ViewerFeedbackDto {
+            post_match_submitted,
+            winner_claim_submitted,
+            winner_claim_exempted,
+            survey_submitted,
+            eligible_for_post_match,
+            last_completed_match_id: last_completed_match.map(|m| m.id.clone()),
+        })
+    }
+
+    fn ensure_survey_tokens_locked(t: &mut TournamentRecord, now: u64) {
+        if t.surveys_dispatched_at.is_some() {
+            return;
+        }
+        t.surveys_dispatched_at = Some(now);
+        for p in &t.participants {
+            if p.status == "withdrawn" || t.champion_id.as_deref() == Some(p.id.as_str()) {
+                continue;
+            }
+            let raw_token = format!(
+                "{}{}",
+                Uuid::new_v4().simple(),
+                &Uuid::new_v4().simple().to_string()[..4]
+            );
+            let dname = participant_display(p);
+            t.survey_tokens.push(SurveyTokenRecord {
+                token_hash: sha256_hex(&raw_token),
+                participant_id: p.id.clone(),
+                display_name: dname.clone(),
+                used_at: None,
+                created_at: now,
+            });
+            if !p.email.is_empty() {
+                t.pending_survey_emails.push(SurveyEmailTarget {
+                    email_to: p.email.clone(),
+                    display_name: dname,
+                    tournament_title: t.title.clone(),
+                    tournament_code: t.code.clone(),
+                    survey_token: raw_token,
+                });
+            }
+        }
+    }
+
     pub fn get_tournament(
         &self,
         raw_code: &str,
         host_token: &str,
         player_token: &str,
         admin_key: &str,
+    ) -> Result<GetTournamentOutput, TournamentError> {
+        self.get_tournament_with_claim(raw_code, host_token, player_token, admin_key, "")
+    }
+
+    pub fn get_tournament_with_claim(
+        &self,
+        raw_code: &str,
+        host_token: &str,
+        player_token: &str,
+        admin_key: &str,
+        claim_token: &str,
     ) -> Result<GetTournamentOutput, TournamentError> {
         let code = normalize_code(raw_code);
         let mut guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
@@ -2578,10 +2872,15 @@ impl TournamentStore {
         })?;
         Self::prune_pending(t);
         let (is_host, viewer_pid) = self.resolve_viewer(t, host_token, player_token, admin_key);
+        let claim_token_valid = Self::is_claim_token_valid_for_record(t, claim_token);
+        let viewer_feedback =
+            Self::build_viewer_feedback(t, viewer_pid.as_deref(), claim_token_valid);
         let dto = Self::serialize_tournament(t, is_host, viewer_pid.as_deref());
         Ok(GetTournamentOutput {
             is_host,
             viewer_participant_id: viewer_pid,
+            claim_token_valid,
+            viewer_feedback,
             tournament: dto,
         })
     }
@@ -2688,6 +2987,13 @@ impl TournamentStore {
                 StatusCode::CONFLICT,
                 "REGISTRATION_CLOSED",
                 "Pendaftaran turnamen sudah ditutup.",
+            ));
+        }
+        if t.feedback_required && !input.feedback_accepted {
+            return Err(TournamentError::new(
+                StatusCode::BAD_REQUEST,
+                "FEEDBACK_ACK_REQUIRED",
+                "Konfirmasi kewajiban masukan pemenang wajib dicentang sebelum mendaftar.",
             ));
         }
         Self::prune_pending(t);
@@ -4729,12 +5035,14 @@ impl TournamentStore {
                         t.status = "payout_pending".to_string();
                         t.dispute_window_ends_at = Some(now);
                     }
+                    Self::ensure_survey_tokens_locked(t, now);
                 } else {
                     t.champion_id = None;
                     t.runner_up_id = None;
                     t.no_champion = true;
                     t.status = "finished".to_string();
                     t.finished_at = Some(now);
+                    Self::ensure_survey_tokens_locked(t, now);
                     Self::append_audit(t, "TOURNAMENT_NO_CHAMPION", "Final selesai tanpa pemenang");
                 }
             } else if let (Some(next_id), Some(slot)) = (next_id_opt, next_slot_opt) {
@@ -4804,6 +5112,7 @@ impl TournamentStore {
                     t.status = "payout_pending".to_string();
                     t.dispute_window_ends_at = Some(now);
                 }
+                Self::ensure_survey_tokens_locked(t, now);
             }
             Self::append_audit(t, "FINALIZE_MATCH", &format!("{match_id} ({norm_reason})"));
         }
@@ -5760,7 +6069,7 @@ impl TournamentStore {
         &self,
         raw_code: &str,
         input: SubmitPayoutInput,
-    ) -> Result<PublicTournamentDto, TournamentError> {
+    ) -> Result<SubmitPayoutOutput, TournamentError> {
         if contains_dangerous_code_pattern(&input.provider_name)
             || contains_dangerous_code_pattern(&input.account_number)
             || contains_dangerous_code_pattern(&input.account_name)
@@ -5929,7 +6238,26 @@ impl TournamentStore {
             t.payout_account_hashes.push(acc_hash.clone());
         }
 
-        t.payout.status = "submitted".to_string();
+        let already_has_feedback = claimant_id
+            .as_deref()
+            .is_some_and(|cid| Self::has_winner_feedback_for_participant(t, cid));
+        let is_exempted = t.payout.feedback_status == "exempted";
+        let next_fb_status = if already_has_feedback {
+            "submitted".to_string()
+        } else if is_exempted {
+            "exempted".to_string()
+        } else {
+            "pending".to_string()
+        };
+        let needs_feedback = t.feedback_required && !already_has_feedback && !is_exempted;
+        let next_status = if needs_feedback {
+            "payout_submitted".to_string()
+        } else {
+            "claim_complete".to_string()
+        };
+
+        t.payout.status = next_status;
+        t.payout.feedback_status = next_fb_status;
         t.payout.method_type = Some(method);
         t.payout.provider_name = Some(provider.clone());
         t.payout.account_masked = Some(masked.clone());
@@ -5950,9 +6278,19 @@ impl TournamentStore {
             ),
         );
         Self::bump_version(t);
+        let viewer_feedback =
+            Self::build_viewer_feedback(t, claimant_id.as_deref(), true);
         let dto = Self::serialize_tournament(t, false, claimant_id.as_deref());
         self.persist_locked(&guard);
-        Ok(dto)
+        Ok(SubmitPayoutOutput {
+            next_step: if needs_feedback {
+                "feedback".to_string()
+            } else {
+                "complete".to_string()
+            },
+            viewer_feedback,
+            tournament: dto,
+        })
     }
 
     pub fn request_payout_correction(
@@ -6043,9 +6381,18 @@ impl TournamentStore {
         let now = now_ms();
         if !t.payout.transferred_to_runner_up {
             if let Some(ru) = t.runner_up_id.clone() {
+                let ru_has_fb = Self::has_winner_feedback_for_participant(t, &ru);
                 t.payout.transferred_to_runner_up = true;
                 t.payout.active_claimant_id = Some(ru);
                 t.payout.status = "unpaid".to_string();
+                t.payout.feedback_status = if ru_has_fb {
+                    "submitted".to_string()
+                } else {
+                    "pending".to_string()
+                };
+                t.payout.feedback_exempt_reason.clear();
+                t.payout.feedback_exempted_at = None;
+                t.payout.feedback_reminders_sent.clear();
                 t.payout.claim_token_hash = None;
                 t.payout.claim_expires_at = None;
                 t.payout.claim_deadline_at = None;
@@ -6144,6 +6491,14 @@ impl TournamentStore {
 
         let detail = AdminPayoutDetailDto {
             status: t.payout.status.clone(),
+            feedback_required: t.feedback_required,
+            feedback_status: if t.payout.feedback_status.is_empty() {
+                "pending".to_string()
+            } else {
+                t.payout.feedback_status.clone()
+            },
+            feedback_exempt_reason: t.payout.feedback_exempt_reason.clone(),
+            ready_to_pay: Self::compute_payout_ready_to_pay(t),
             method_type: t.payout.method_type.clone(),
             provider_name: t.payout.provider_name.clone(),
             account_number: decrypted,
@@ -6256,6 +6611,424 @@ impl TournamentStore {
         Ok(out)
     }
 
+    pub fn resolve_claim_auth(
+        &self,
+        raw_code: &str,
+        claim_token: &str,
+        player_token: &str,
+    ) -> Result<ClaimAuthContext, TournamentError> {
+        let code = normalize_code(raw_code);
+        let guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
+        let t = guard.get(&code).ok_or_else(|| {
+            TournamentError::new(
+                StatusCode::NOT_FOUND,
+                "TOURNAMENT_NOT_FOUND",
+                "Turnamen tidak ditemukan.",
+            )
+        })?;
+        if t.no_champion {
+            return Err(TournamentError::new(
+                StatusCode::CONFLICT,
+                "NO_CHAMPION",
+                "Turnamen selesai tanpa juara.",
+            ));
+        }
+        let Some(claimant_id) = t
+            .payout
+            .active_claimant_id
+            .clone()
+            .or_else(|| t.champion_id.clone())
+        else {
+            return Err(TournamentError::new(
+                StatusCode::CONFLICT,
+                "NO_CHAMPION",
+                "Belum ada pemenang yang ditetapkan.",
+            ));
+        };
+        let Some(claimant) = t.participants.iter().find(|p| p.id == claimant_id) else {
+            return Err(TournamentError::new(
+                StatusCode::NOT_FOUND,
+                "CHAMPION_NOT_FOUND",
+                "Data pemenang tidak ditemukan.",
+            ));
+        };
+
+        let (_, viewer_pid) = self.resolve_viewer(t, "", player_token, "");
+        let clean_claim = claim_token.trim();
+        let has_valid_claim = !clean_claim.is_empty()
+            && t.payout
+                .claim_token_hash
+                .as_deref()
+                .is_some_and(|exp| timing_safe_eq(exp, &sha256_hex(clean_claim)));
+        let is_claimant_player = viewer_pid.as_deref() == Some(claimant_id.as_str());
+
+        if !has_valid_claim && !is_claimant_player {
+            return Err(TournamentError::new(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN_CLAIM_FEEDBACK",
+                "Hanya pemenang sah turnamen ini yang dapat mengirim masukan klaim hadiah.",
+            ));
+        }
+
+        if has_valid_claim {
+            let now = now_ms();
+            if t.payout.status == "correction_requested" {
+                if t.payout.correction_deadline_at.is_some_and(|dl| dl < now) {
+                    return Err(TournamentError::new(
+                        StatusCode::GONE,
+                        "CORRECTION_EXPIRED",
+                        "Batas waktu koreksi data 3 hari sudah berakhir.",
+                    ));
+                }
+            } else {
+                if t.payout.claim_deadline_at.is_some_and(|dl| dl < now) {
+                    return Err(TournamentError::new(
+                        StatusCode::GONE,
+                        "CLAIM_DEADLINE_PASSED",
+                        "Batas klaim hadiah 7 hari sudah berakhir.",
+                    ));
+                }
+                if t.payout.claim_expires_at.is_some_and(|exp| exp < now)
+                    && t.payout.submitted_at.is_none()
+                {
+                    return Err(TournamentError::new(
+                        StatusCode::GONE,
+                        "CLAIM_EXPIRED",
+                        "Tautan klaim hadiah sudah kedaluwarsa.",
+                    ));
+                }
+            }
+        } else if t.payout.submitted_at.is_none() {
+            return Err(TournamentError::new(
+                StatusCode::CONFLICT,
+                "PAYOUT_NOT_SUBMITTED",
+                "Simpan data pencairan hadiah (Langkah 1) terlebih dahulu.",
+            ));
+        }
+
+        Ok(ClaimAuthContext {
+            tournament_code: t.code.clone(),
+            game_name: game_display_name(&t.game_id)
+                .unwrap_or(&t.game_id)
+                .to_string(),
+            participant_id: claimant_id,
+            display_name: participant_display(claimant),
+            claim_kind: if t.payout.transferred_to_runner_up {
+                "runner_up_transfer".to_string()
+            } else {
+                "winner_original".to_string()
+            },
+        })
+    }
+
+    pub fn mark_winner_feedback_submitted(
+        &self,
+        raw_code: &str,
+        participant_id: &str,
+        feedback_id: &str,
+        claim_kind: &str,
+    ) -> Result<(Option<ViewerFeedbackDto>, PublicTournamentDto), TournamentError> {
+        let code = normalize_code(raw_code);
+        let mut guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
+        let t = guard.get_mut(&code).ok_or_else(|| {
+            TournamentError::new(
+                StatusCode::NOT_FOUND,
+                "TOURNAMENT_NOT_FOUND",
+                "Turnamen tidak ditemukan.",
+            )
+        })?;
+        if !t
+            .participant_feedback_log
+            .iter()
+            .any(|e| e.feedback_id == feedback_id)
+        {
+            t.participant_feedback_log.push(ParticipantFeedbackLogEntry {
+                feedback_id: feedback_id.to_string(),
+                participant_id: participant_id.to_string(),
+                source_type: "winner_claim".to_string(),
+                claim_kind: Some(claim_kind.to_string()),
+                match_id: None,
+                created_at: now_ms(),
+            });
+        }
+        let claimant_id = t
+            .payout
+            .active_claimant_id
+            .as_deref()
+            .or(t.champion_id.as_deref());
+        if claimant_id == Some(participant_id) {
+            t.payout.feedback_status = "submitted".to_string();
+            if matches!(
+                t.payout.status.as_str(),
+                "payout_submitted" | "submitted" | "claim_sent"
+            ) && t.payout.account_encrypted.is_some()
+            {
+                t.payout.status = "claim_complete".to_string();
+            }
+        }
+        Self::append_audit(
+            t,
+            "WINNER_SUBMITTED_FEEDBACK",
+            &format!("Masukan pemenang ({claim_kind})"),
+        );
+        Self::bump_version(t);
+        let vf = Self::build_viewer_feedback(t, Some(participant_id), true);
+        let dto = Self::serialize_tournament(t, false, Some(participant_id));
+        self.persist_locked(&guard);
+        Ok((vf, dto))
+    }
+
+    pub fn exempt_winner_feedback(
+        &self,
+        raw_code: &str,
+        reason: &str,
+        host_token: &str,
+        admin_key: &str,
+    ) -> Result<PublicTournamentDto, TournamentError> {
+        let code = normalize_code(raw_code);
+        let mut guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
+        let t = guard.get_mut(&code).ok_or_else(|| {
+            TournamentError::new(
+                StatusCode::NOT_FOUND,
+                "TOURNAMENT_NOT_FOUND",
+                "Turnamen tidak ditemukan.",
+            )
+        })?;
+        if !self.is_authorized_host(t, host_token, admin_key) {
+            return Err(TournamentError::new(
+                StatusCode::UNAUTHORIZED,
+                "UNAUTHORIZED",
+                "Hanya Panitia yang dapat membebaskan masukan pemenang.",
+            ));
+        }
+        let clean_reason = sanitize_field(Some(reason), "", 200);
+        if clean_reason.chars().count() < 4 {
+            return Err(TournamentError::new(
+                StatusCode::BAD_REQUEST,
+                "INVALID_REASON",
+                "Tuliskan alasan pembebasan masukan minimal 4 karakter.",
+            ));
+        }
+        t.payout.feedback_status = "exempted".to_string();
+        t.payout.feedback_exempt_reason = clean_reason.clone();
+        t.payout.feedback_exempted_at = Some(now_ms());
+        if matches!(t.payout.status.as_str(), "payout_submitted" | "submitted")
+            && t.payout.account_encrypted.is_some()
+        {
+            t.payout.status = "claim_complete".to_string();
+        }
+        Self::append_audit(t, "PAYOUT_FEEDBACK_EXEMPTED", &clean_reason);
+        Self::bump_version(t);
+        let dto = Self::serialize_tournament(t, true, None);
+        self.persist_locked(&guard);
+        Ok(dto)
+    }
+
+    pub fn resolve_participant_auth(
+        &self,
+        raw_code: &str,
+        player_token: &str,
+        host_token: &str,
+        admin_key: &str,
+        allow_host: bool,
+    ) -> Result<ParticipantAuthContext, TournamentError> {
+        let code = normalize_code(raw_code);
+        let guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
+        let t = guard.get(&code).ok_or_else(|| {
+            TournamentError::new(
+                StatusCode::NOT_FOUND,
+                "TOURNAMENT_NOT_FOUND",
+                "Turnamen tidak ditemukan.",
+            )
+        })?;
+        let (is_host, viewer_pid) = self.resolve_viewer(t, host_token, player_token, admin_key);
+        if let Some(pid) = viewer_pid {
+            if let Some(p) = t.participants.iter().find(|item| item.id == pid) {
+                return Ok(ParticipantAuthContext {
+                    tournament_code: t.code.clone(),
+                    game_name: game_display_name(&t.game_id)
+                        .unwrap_or(&t.game_id)
+                        .to_string(),
+                    participant_id: p.id.clone(),
+                    display_name: participant_display(p),
+                });
+            }
+        }
+        if allow_host && is_host {
+            return Ok(ParticipantAuthContext {
+                tournament_code: t.code.clone(),
+                game_name: game_display_name(&t.game_id)
+                    .unwrap_or(&t.game_id)
+                    .to_string(),
+                participant_id: "host".to_string(),
+                display_name: if t.host_name.is_empty() {
+                    "Panitia".to_string()
+                } else {
+                    t.host_name.clone()
+                },
+            });
+        }
+        Err(TournamentError::new(
+            StatusCode::FORBIDDEN,
+            "PARTICIPANT_AUTH_REQUIRED",
+            "Hanya peserta terverifikasi turnamen ini yang dapat mengirim masukan.",
+        ))
+    }
+
+    pub fn record_participant_feedback(
+        &self,
+        raw_code: &str,
+        participant_id: &str,
+        source_type: &str,
+        match_id: Option<&str>,
+        feedback_id: &str,
+    ) -> Option<ViewerFeedbackDto> {
+        let code = normalize_code(raw_code);
+        let mut guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
+        let t = guard.get_mut(&code)?;
+        if !t
+            .participant_feedback_log
+            .iter()
+            .any(|e| e.feedback_id == feedback_id)
+        {
+            t.participant_feedback_log.push(ParticipantFeedbackLogEntry {
+                feedback_id: feedback_id.to_string(),
+                participant_id: participant_id.to_string(),
+                source_type: source_type.to_string(),
+                claim_kind: None,
+                match_id: match_id.map(|m| m.to_string()),
+                created_at: now_ms(),
+            });
+        }
+        t.updated_at = now_ms();
+        let vf = Self::build_viewer_feedback(t, Some(participant_id), false);
+        self.persist_locked(&guard);
+        vf
+    }
+
+    pub fn validate_survey_token(
+        &self,
+        raw_code: &str,
+        raw_token: &str,
+    ) -> Result<SurveyTokenInfo, TournamentError> {
+        let code = normalize_code(raw_code);
+        let guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
+        let t = guard.get(&code).ok_or_else(|| {
+            TournamentError::new(
+                StatusCode::NOT_FOUND,
+                "TOURNAMENT_NOT_FOUND",
+                "Turnamen tidak ditemukan.",
+            )
+        })?;
+        let token = raw_token.trim();
+        if token.is_empty() {
+            return Err(TournamentError::new(
+                StatusCode::BAD_REQUEST,
+                "INVALID_SURVEY_TOKEN",
+                "Token survei tidak valid.",
+            ));
+        }
+        let token_hash = sha256_hex(token);
+        let Some(found) = t
+            .survey_tokens
+            .iter()
+            .find(|st| timing_safe_eq(&st.token_hash, &token_hash))
+        else {
+            return Err(TournamentError::new(
+                StatusCode::NOT_FOUND,
+                "INVALID_SURVEY_TOKEN",
+                "Tautan survei tidak ditemukan atau tidak valid.",
+            ));
+        };
+        if found.used_at.is_some() {
+            return Err(TournamentError::new(
+                StatusCode::CONFLICT,
+                "SURVEY_ALREADY_USED",
+                "Survei untuk tautan ini sudah pernah diisi. Terima kasih!",
+            ));
+        }
+        Ok(SurveyTokenInfo {
+            tournament_code: t.code.clone(),
+            tournament_title: t.title.clone(),
+            game_name: game_display_name(&t.game_id)
+                .unwrap_or(&t.game_id)
+                .to_string(),
+            participant_id: found.participant_id.clone(),
+            display_name: found.display_name.clone(),
+        })
+    }
+
+    pub fn consume_survey_token(
+        &self,
+        raw_code: &str,
+        raw_token: &str,
+        feedback_id: &str,
+    ) -> Result<(), TournamentError> {
+        let code = normalize_code(raw_code);
+        let mut guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
+        let t = guard.get_mut(&code).ok_or_else(|| {
+            TournamentError::new(
+                StatusCode::NOT_FOUND,
+                "TOURNAMENT_NOT_FOUND",
+                "Turnamen tidak ditemukan.",
+            )
+        })?;
+        let token_hash = sha256_hex(raw_token.trim());
+        let Some(pos) = t
+            .survey_tokens
+            .iter()
+            .position(|st| timing_safe_eq(&st.token_hash, &token_hash))
+        else {
+            return Err(TournamentError::new(
+                StatusCode::BAD_REQUEST,
+                "INVALID_SURVEY_TOKEN",
+                "Tautan survei tidak valid.",
+            ));
+        };
+        let now = now_ms();
+        if t.survey_tokens[pos].used_at.is_none() {
+            t.survey_tokens[pos].used_at = Some(now);
+        }
+        let pid = t.survey_tokens[pos].participant_id.clone();
+        if !t
+            .participant_feedback_log
+            .iter()
+            .any(|e| e.feedback_id == feedback_id)
+        {
+            t.participant_feedback_log.push(ParticipantFeedbackLogEntry {
+                feedback_id: feedback_id.to_string(),
+                participant_id: pid,
+                source_type: "participant_survey".to_string(),
+                claim_kind: None,
+                match_id: None,
+                created_at: now,
+            });
+        }
+        t.updated_at = now;
+        self.persist_locked(&guard);
+        Ok(())
+    }
+
+    pub fn anonymize_participant_data(
+        &self,
+        raw_code: &str,
+        participant_id: &str,
+        feedback_store: &FeedbackStore,
+    ) -> usize {
+        let code = normalize_code(raw_code);
+        let count = feedback_store.anonymize_participant(participant_id, Some(&code));
+        let mut guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = guard.get_mut(&code) {
+            for st in &mut t.survey_tokens {
+                if st.participant_id == participant_id {
+                    st.display_name = "Peserta Dihapus".to_string();
+                }
+            }
+            self.persist_locked(&guard);
+        }
+        count
+    }
+
     pub fn delete_tournament(
         &self,
         raw_code: &str,
@@ -6289,10 +7062,15 @@ impl TournamentStore {
     pub fn tick_timers(&self) -> TickActions {
         let now = now_ms();
         let mut rooms_to_spawn = Vec::new();
+        let mut feedback_reminders_to_send = Vec::new();
+        let mut surveys_to_send = Vec::new();
         let mut changed = false;
         let mut guard = self.tournaments.lock().unwrap_or_else(|e| e.into_inner());
 
         for t in guard.values_mut() {
+            if !t.pending_survey_emails.is_empty() {
+                surveys_to_send.append(&mut t.pending_survey_emails);
+            }
             if t.status == "paused" || t.status == "finished" || t.status == "cancelled" {
                 continue;
             }
@@ -6310,6 +7088,52 @@ impl TournamentStore {
                 Self::append_audit(t, "DISPUTE_WINDOW_CLOSED", "Masa sanggahan selesai tanpa sengketa terbuka");
                 Self::bump_version(t);
                 changed = true;
+            }
+
+            if t.feedback_required
+                && matches!(t.payout.status.as_str(), "payout_submitted" | "submitted")
+                && t.payout.feedback_status == "pending"
+            {
+                if let Some(sub_at) = t.payout.submitted_at {
+                    let claimant_id = t
+                        .payout
+                        .active_claimant_id
+                        .clone()
+                        .or_else(|| t.champion_id.clone());
+                    let champ = claimant_id
+                        .as_deref()
+                        .and_then(|cid| t.participants.iter().find(|p| p.id == cid))
+                        .cloned();
+                    for hrs in WINNER_FEEDBACK_REMINDER_HOURS {
+                        let threshold_ms = hrs * ONE_HOUR_MS;
+                        if now.saturating_sub(sub_at) >= threshold_ms
+                            && !t.payout.feedback_reminders_sent.contains(&hrs)
+                        {
+                            t.payout.feedback_reminders_sent.push(hrs);
+                            Self::append_audit(
+                                t,
+                                "WINNER_FEEDBACK_REMINDER",
+                                &format!("Pengingat masukan juara ({hrs} jam)"),
+                            );
+                            changed = true;
+                            if let Some(ref c) = champ {
+                                if !c.email.is_empty() {
+                                    feedback_reminders_to_send.push(FeedbackReminderTarget {
+                                        email_to: c.email.clone(),
+                                        full_name: if c.full_name.is_empty() {
+                                            participant_display(c)
+                                        } else {
+                                            c.full_name.clone()
+                                        },
+                                        tournament_title: t.title.clone(),
+                                        tournament_code: t.code.clone(),
+                                        hours_elapsed: hrs,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if t.status != "active" {
@@ -6412,7 +7236,11 @@ impl TournamentStore {
         if changed {
             self.persist_locked(&guard);
         }
-        TickActions { rooms_to_spawn }
+        TickActions {
+            rooms_to_spawn,
+            feedback_reminders_to_send,
+            surveys_to_send,
+        }
     }
 }
 
@@ -6454,6 +7282,7 @@ mod tests {
                     prize_source: None,
                     prize_ready: Some(true),
                     dispute_window_hours: Some(0),
+                    feedback_required: None,
                     rules: None,
                     visibility: Some("public".to_string()),
                 })
@@ -6561,6 +7390,7 @@ mod tests {
                 prize_source: None,
                 prize_ready: None,
                 dispute_window_hours: Some(0),
+                feedback_required: None,
                 rules: None,
                 visibility: None,
             })
@@ -6583,6 +7413,7 @@ mod tests {
                     whatsapp: None,
                     age_confirmed: true,
                     rules_accepted: true,
+                    feedback_accepted: true,
                 },
                 "1.1.1.1",
             )
@@ -6608,6 +7439,7 @@ mod tests {
                     whatsapp: None,
                     age_confirmed: true,
                     rules_accepted: true,
+                    feedback_accepted: true,
                 },
                 "1.1.1.2",
             )
@@ -6634,6 +7466,7 @@ mod tests {
                     whatsapp: None,
                     age_confirmed: true,
                     rules_accepted: true,
+                    feedback_accepted: true,
                 },
                 "1.1.1.3",
             )

@@ -40,7 +40,7 @@ let snakesLoadPromise = null;
 async function ensureTournamentModule() {
   if (tournamentModule) return tournamentModule;
   if (!tournamentLoadPromise) {
-    tournamentLoadPromise = import('./tournament.js?v=10')
+    tournamentLoadPromise = import('./tournament.js?v=11')
       .then((mod) => {
         if (!tournamentModule && tournamentBridgeRef) {
           tournamentModule = mod.initTournamentModule(tournamentBridgeRef);
@@ -696,6 +696,15 @@ const el = {
   feedbackAdminForm: document.getElementById('feedback-admin-form'),
   feedbackAdminKeyInput: document.getElementById('feedback-admin-key-input'),
   feedbackAdminLoadBtn: document.getElementById('feedback-admin-load-btn'),
+  feedbackOwnerSummary: document.getElementById('feedback-owner-summary'),
+  feedbackOwnerFilters: document.getElementById('feedback-owner-filters'),
+  fbFilterSource: document.getElementById('fb-filter-source'),
+  fbFilterCode: document.getElementById('fb-filter-code'),
+  fbFilterRating: document.getElementById('fb-filter-rating'),
+  fbFilterBug: document.getElementById('fb-filter-bug'),
+  fbFilterUnread: document.getElementById('fb-filter-unread'),
+  fbFilterLowq: document.getElementById('fb-filter-lowq'),
+  feedbackExportCsvBtn: document.getElementById('feedback-export-csv-btn'),
   feedbackOwnerStatus: document.getElementById('feedback-owner-status'),
   feedbackOwnerList: document.getElementById('feedback-owner-list'),
 
@@ -6222,9 +6231,44 @@ function setFeedbackStatus(elTarget, message, isError = false) {
   elTarget.hidden = false;
 }
 
+function setFeedbackDropdownOpen(open) {
+  const wrap = document.getElementById('feedback-dropdown');
+  const btn = document.getElementById('feedback-category-btn');
+  const menu = document.getElementById('feedback-category-menu');
+  if (!wrap || !btn || !menu) return;
+  const next = Boolean(open);
+  wrap.classList.toggle('is-open', next);
+  btn.setAttribute('aria-expanded', String(next));
+  menu.hidden = !next;
+}
+
+function selectFeedbackCategory(value) {
+  const menu = document.getElementById('feedback-category-menu');
+  const currentEl = document.getElementById('feedback-category-current');
+  const dotEl = document.getElementById('feedback-category-dot');
+  const cleanVal = String(value || 'saran');
+  if (el.feedbackCategory) el.feedbackCategory.value = cleanVal;
+
+  const opts = menu ? Array.from(menu.querySelectorAll('.feedback-dropdown-option')) : [];
+  const chosen = opts.find((opt) => opt.dataset.value === cleanVal) || opts[0];
+  opts.forEach((opt) => {
+    const selected = opt === chosen;
+    opt.classList.toggle('is-selected', selected);
+    opt.setAttribute('aria-selected', String(selected));
+  });
+
+  if (chosen && currentEl) {
+    currentEl.textContent = chosen.querySelector('strong')?.textContent || 'Saran Fitur';
+  }
+  if (dotEl) {
+    dotEl.className = `feedback-opt-dot is-${chosen?.dataset.value || 'saran'}`;
+  }
+}
+
 function openFeedbackModal(tab = 'send') {
   if (!el.feedbackModal) return;
   setFeedbackTab(tab);
+  setFeedbackDropdownOpen(false);
   setFeedbackStatus(el.feedbackStatusMsg, '');
   setFeedbackStatus(el.feedbackOwnerStatus, '');
   el.feedbackModal.hidden = false;
@@ -6232,33 +6276,187 @@ function openFeedbackModal(tab = 'send') {
 
 function closeFeedbackModal() {
   if (!el.feedbackModal) return;
+  setFeedbackDropdownOpen(false);
   el.feedbackModal.hidden = true;
+}
+
+let lastOwnerFeedbackItems = [];
+
+const SOURCE_TYPE_LABELS = {
+  winner_claim: 'Klaim Pemenang',
+  participant_post_match: 'Masukan Cepat',
+  participant_survey: 'Survei Akhir',
+  problem_report: 'Laporan Masalah',
+  general: 'Masukan Umum'
+};
+
+function sanitizeCsvCell(raw) {
+  let str = String(raw ?? '').replace(/\r?\n/g, ' ');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+function exportOwnerFeedbackCsv(items = []) {
+  const headers = [
+    'id',
+    'createdAt',
+    'sourceType',
+    'sourceLabel',
+    'claimKind',
+    'tournamentCode',
+    'gameName',
+    'matchId',
+    'displayName',
+    'rating',
+    'topik',
+    'jawabanUtama',
+    'adaBug',
+    'detailBug',
+    'saranLain',
+    'lowQuality',
+    'rewardEligible',
+    'dibaca',
+    'techBrowser',
+    'techViewport',
+    'techAppVersion'
+  ];
+  const rows = [headers.join(',')];
+  for (const item of items) {
+    const dt = item.createdAt ? new Date(Number(item.createdAt)).toISOString() : '';
+    const tech = item.konteksTeknis || {};
+    const vals = [
+      item.id || '',
+      dt,
+      item.sourceType || 'general',
+      item.sourceLabel || '',
+      item.claimKind || '',
+      item.tournamentCode || '',
+      item.gameName || '',
+      item.matchId || '',
+      item.displayName || item.name || 'Anonim',
+      Number.isInteger(item.rating) ? String(item.rating) : '',
+      item.topik || '',
+      item.jawabanUtama || item.message || '',
+      typeof item.adaBug === 'boolean' ? (item.adaBug ? 'Ya' : 'Tidak') : '',
+      item.detailBug || '',
+      item.saranLain || '',
+      item.lowQuality ? 'Ya' : 'Tidak',
+      item.rewardEligible ? 'Ya' : 'Tidak',
+      item.dibaca ? 'Sudah' : 'Belum',
+      tech.browserFamily || '',
+      tech.viewport || '',
+      tech.appVersion || ''
+    ];
+    rows.push(vals.map(sanitizeCsvCell).join(','));
+  }
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `mejamain-masukan-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function renderOwnerFeedbackSummary(summary) {
+  if (!el.feedbackOwnerSummary) return;
+  el.feedbackOwnerSummary.textContent = '';
+  if (!summary) {
+    el.feedbackOwnerSummary.hidden = true;
+    return;
+  }
+  el.feedbackOwnerSummary.hidden = false;
+  const grid = document.createElement('div');
+  grid.className = 'feedback-summary-grid';
+
+  const makeStat = (label, valueText, subText) => {
+    const box = document.createElement('div');
+    box.className = 'feedback-summary-stat';
+    const lbl = document.createElement('span');
+    lbl.className = 'feedback-summary-label';
+    lbl.textContent = label;
+    const val = document.createElement('strong');
+    val.className = 'feedback-summary-val';
+    val.textContent = valueText;
+    const sub = document.createElement('small');
+    sub.className = 'feedback-summary-sub';
+    sub.textContent = subText;
+    box.append(lbl, val, sub);
+    return box;
+  };
+
+  const wAvg = summary.winnerAvgRating !== null && summary.winnerAvgRating !== undefined ? `${summary.winnerAvgRating} / 5` : '-';
+  const oAvg = summary.otherAvgRating !== null && summary.otherAvgRating !== undefined ? `${summary.otherAvgRating} / 5` : '-';
+  grid.append(
+    makeStat('Rata-rata Pemenang', wAvg, `${summary.winnerCount || 0} rating pemenang`),
+    makeStat('Rata-rata Peserta Lain', oAvg, `${summary.otherCount || 0} rating peserta`),
+    makeStat('Total & Belum Dibaca', String(summary.totalCount || 0), `${summary.unreadCount || 0} belum dibaca`)
+  );
+
+  const note = document.createElement('p');
+  note.className = 'feedback-summary-note';
+  note.textContent = 'Catatan: rating pemenang cenderung lebih tinggi dibanding peserta yang kalah.';
+  el.feedbackOwnerSummary.append(grid, note);
 }
 
 function renderOwnerFeedbackList(items = []) {
   if (!el.feedbackOwnerList) return;
+  lastOwnerFeedbackItems = Array.isArray(items) ? items : [];
   el.feedbackOwnerList.textContent = '';
-  if (!Array.isArray(items) || items.length === 0) {
+  if (lastOwnerFeedbackItems.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'modal-subtitle';
-    empty.textContent = 'Belum ada masukan yang masuk.';
+    empty.textContent = 'Belum ada masukan yang cocok dengan filter.';
     el.feedbackOwnerList.appendChild(empty);
     return;
   }
   const frag = document.createDocumentFragment();
-  for (const item of items) {
+  for (const item of lastOwnerFeedbackItems) {
     const card = document.createElement('div');
-    card.className = 'feedback-owner-item';
+    card.className = `feedback-owner-item${item.dibaca ? ' is-read' : ''}`;
 
     const meta = document.createElement('div');
     meta.className = 'feedback-owner-meta';
     const left = document.createElement('strong');
     const dt = new Date(Number(item.createdAt) || Date.now());
-    left.textContent = `[${String(item.category || 'saran').toUpperCase()}] ${item.name || 'Anonim'} · ${dt.toLocaleString('id-ID')}`;
+    const srcLabel = item.sourceLabel || SOURCE_TYPE_LABELS[item.sourceType] || item.sourceType || 'Masukan';
+    const senderName = item.displayName || item.name || 'Anonim';
+    left.textContent = `${srcLabel} | ${senderName} | ${dt.toLocaleString('id-ID')}`;
+
+    const actions = document.createElement('div');
+    actions.className = 'feedback-owner-actions';
+
+    const readBtn = document.createElement('button');
+    readBtn.type = 'button';
+    readBtn.className = 'btn btn-linen-outline btn-compact trn-touch-min';
+    readBtn.textContent = item.dibaca ? 'Sudah dibaca' : 'Tandai sudah dibaca';
+    readBtn.addEventListener('click', async () => {
+      const key = el.feedbackAdminKeyInput?.value?.trim() || '';
+      if (!key) return;
+      const nextRead = !item.dibaca;
+      try {
+        const res = await fetch('/api/feedback/admin/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key },
+          body: JSON.stringify({ id: item.id, dibaca: nextRead })
+        });
+        if (res.ok) {
+          item.dibaca = nextRead;
+          card.classList.toggle('is-read', nextRead);
+          readBtn.textContent = nextRead ? 'Sudah dibaca' : 'Tandai sudah dibaca';
+        }
+      } catch {
+        // Ignore transient failure
+      }
+    });
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
-    delBtn.className = 'btn btn-danger-quiet btn-compact';
+    delBtn.className = 'btn btn-danger-quiet btn-compact trn-touch-min';
     delBtn.textContent = 'Hapus';
     delBtn.addEventListener('click', async () => {
       const key = el.feedbackAdminKeyInput?.value?.trim() || '';
@@ -6277,12 +6475,52 @@ function renderOwnerFeedbackList(items = []) {
       }
     });
 
-    meta.append(left, delBtn);
+    actions.append(readBtn, delBtn);
+    meta.append(left, actions);
+
+    const badges = document.createElement('div');
+    badges.className = 'feedback-owner-badges';
+    const addBadge = (text, cls = '') => {
+      const b = document.createElement('span');
+      b.className = `feedback-owner-badge ${cls}`.trim();
+      b.textContent = text;
+      badges.appendChild(b);
+    };
+    addBadge(SOURCE_TYPE_LABELS[item.sourceType] || 'Umum');
+    if (item.claimKind === 'winner_original') addBadge('Juara Asli');
+    if (item.claimKind === 'runner_up_transfer') addBadge('Pengalihan Juara 2');
+    if (Number.isInteger(item.rating)) addBadge(`Rating: ${item.rating}/5`);
+    if (item.topik) addBadge(item.topik);
+    if (item.adaBug === true) addBadge('Ada Bug / Lag', 'is-bug');
+    if (item.lowQuality) addBadge('lowQuality (Pendek/Berulang)', 'is-warn');
+    if (item.matchId) addBadge(`Match: ${item.matchId}`);
+
     const body = document.createElement('p');
     body.className = 'feedback-owner-msg';
-    body.textContent = item.message || '';
+    body.textContent = item.jawabanUtama || item.message || '';
 
-    card.append(meta, body);
+    card.append(meta, badges, body);
+
+    if (item.detailBug) {
+      const bugP = document.createElement('p');
+      bugP.className = 'feedback-owner-submsg';
+      bugP.textContent = `Detail bug: ${item.detailBug}`;
+      card.appendChild(bugP);
+    }
+    if (item.saranLain) {
+      const otherP = document.createElement('p');
+      otherP.className = 'feedback-owner-submsg';
+      otherP.textContent = `Saran lain: ${item.saranLain}`;
+      card.appendChild(otherP);
+    }
+    if (item.konteksTeknis) {
+      const tech = item.konteksTeknis;
+      const techP = document.createElement('p');
+      techP.className = 'feedback-owner-tech';
+      techP.textContent = `Teknis: ${tech.browserFamily || '-'} | ${tech.viewport || '-'} | v${tech.appVersion || '-'} | ${tech.timestamp || '-'}`;
+      card.appendChild(techP);
+    }
+
     frag.appendChild(card);
   }
   el.feedbackOwnerList.appendChild(frag);
@@ -6297,7 +6535,15 @@ async function loadOwnerFeedback() {
   if (el.feedbackAdminLoadBtn) el.feedbackAdminLoadBtn.disabled = true;
   setFeedbackStatus(el.feedbackOwnerStatus, '');
   try {
-    const res = await fetch('/api/feedback/admin', {
+    const qs = new URLSearchParams();
+    if (el.fbFilterSource?.value) qs.set('sourceType', el.fbFilterSource.value);
+    if (el.fbFilterCode?.value?.trim()) qs.set('tournamentCode', el.fbFilterCode.value.trim().toUpperCase());
+    if (el.fbFilterRating?.value) qs.set('rating', el.fbFilterRating.value);
+    if (el.fbFilterBug?.value) qs.set('adaBug', el.fbFilterBug.value);
+    if (el.fbFilterUnread?.checked) qs.set('unreadOnly', 'true');
+    if (el.fbFilterLowq?.checked) qs.set('lowQualityOnly', 'true');
+    const queryStr = qs.toString();
+    const res = await fetch(`/api/feedback/admin${queryStr ? `?${queryStr}` : ''}`, {
       headers: { 'X-Admin-Key': key }
     });
     const data = await res.json().catch(() => ({}));
@@ -6305,6 +6551,8 @@ async function loadOwnerFeedback() {
       setFeedbackStatus(el.feedbackOwnerStatus, data.error || 'Gagal memuat masukan.', true);
       return;
     }
+    if (el.feedbackOwnerFilters) el.feedbackOwnerFilters.hidden = false;
+    renderOwnerFeedbackSummary(data.summary || null);
     setFeedbackStatus(el.feedbackOwnerStatus, `Berhasil memuat ${data.total || 0} masukan.`);
     renderOwnerFeedbackList(data.items || []);
   } catch {
@@ -7527,7 +7775,37 @@ function init() {
     if (e.target === el.feedbackModal) closeFeedbackModal();
   });
   el.feedbackModal?.querySelectorAll('[data-feedback-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => setFeedbackTab(btn.dataset.feedbackTab));
+    btn.addEventListener('click', () => {
+      setFeedbackDropdownOpen(false);
+      setFeedbackTab(btn.dataset.feedbackTab);
+    });
+  });
+
+  const feedbackDropdown = document.getElementById('feedback-dropdown');
+  const feedbackCategoryBtn = document.getElementById('feedback-category-btn');
+  const feedbackCategoryMenu = document.getElementById('feedback-category-menu');
+  feedbackCategoryBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setFeedbackDropdownOpen(feedbackCategoryMenu?.hidden !== false);
+  });
+  feedbackCategoryMenu?.addEventListener('click', (e) => {
+    const opt = e.target.closest('.feedback-dropdown-option');
+    if (!opt) return;
+    selectFeedbackCategory(opt.dataset.value);
+    setFeedbackDropdownOpen(false);
+    feedbackCategoryBtn?.focus();
+  });
+  feedbackDropdown?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && feedbackCategoryMenu && !feedbackCategoryMenu.hidden) {
+      e.stopPropagation();
+      setFeedbackDropdownOpen(false);
+      feedbackCategoryBtn?.focus();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (feedbackCategoryMenu && !feedbackCategoryMenu.hidden && !e.target.closest('#feedback-dropdown')) {
+      setFeedbackDropdownOpen(false);
+    }
   });
   el.feedbackForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -7579,6 +7857,26 @@ function init() {
   el.feedbackAdminForm?.addEventListener('submit', (e) => {
     e.preventDefault();
     loadOwnerFeedback();
+  });
+  [
+    el.fbFilterSource,
+    el.fbFilterRating,
+    el.fbFilterBug,
+    el.fbFilterUnread,
+    el.fbFilterLowq
+  ].forEach((ctrl) => {
+    ctrl?.addEventListener('change', () => {
+      if (el.feedbackAdminKeyInput?.value?.trim()) loadOwnerFeedback();
+    });
+  });
+  el.fbFilterCode?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (el.feedbackAdminKeyInput?.value?.trim()) loadOwnerFeedback();
+    }
+  });
+  el.feedbackExportCsvBtn?.addEventListener('click', () => {
+    exportOwnerFeedbackCsv(lastOwnerFeedbackItems);
   });
 
   el.globalAlertClose.addEventListener('click', hideAlert);
@@ -9895,7 +10193,8 @@ function init() {
       }
       const magicToken = sanitizeInputText(params.get('magic') || '', 96);
       const claimToken = sanitizeInputText(params.get('claim') || '', 96);
-      if (magicToken || claimToken) {
+      const surveyToken = sanitizeInputText(params.get('survey') || '', 96);
+      if (magicToken || claimToken || surveyToken) {
         const cleanedUrl = `${window.location.pathname}?tournament=${encodeURIComponent(cleanTournamentCode)}`;
         window.history.replaceState({}, '', cleanedUrl);
       }
@@ -9905,7 +10204,8 @@ function init() {
         mod.openWithDeepLink({
           code: cleanTournamentCode,
           magicToken,
-          claimToken
+          claimToken,
+          surveyToken
         });
       } else {
         mod?.openByCode(cleanTournamentCode);

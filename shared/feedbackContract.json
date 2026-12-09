@@ -1,0 +1,170 @@
+{
+  "limits": {
+    "ratingMin": 1,
+    "ratingMax": 5,
+    "mainAnswerMin": 20,
+    "mainAnswerMax": 1000,
+    "bugDetailMax": 1000,
+    "otherSuggestionMax": 1000,
+    "postMatchCommentMax": 500,
+    "problemDescMin": 10,
+    "problemDescMax": 1000,
+    "lowQualityRepeatRun": 6,
+    "lowQualityMinUniqueRatioNum": 1,
+    "lowQualityMinUniqueRatioDen": 4,
+    "lowQualityMinCharsForRatio": 20,
+    "lowQualityMaxSingleWordShareNum": 3,
+    "lowQualityMaxSingleWordShareDen": 5,
+    "lowQualityMinWords": 3
+  },
+  "reminderHours": [24, 72],
+  "topics": [
+    "Gameplay & Aturan",
+    "Alur Turnamen",
+    "Tampilan HP / Desktop",
+    "Bug / Delay / Koneksi",
+    "Lainnya"
+  ],
+  "fixtures": [
+    {
+      "name": "reject_short_text",
+      "rating": 5,
+      "topik": "Alur Turnamen",
+      "jawabanUtama": "Terlalu pendek nih",
+      "adaBug": false,
+      "expectedOk": false
+    },
+    {
+      "name": "reject_zero_width_and_bidi_padding",
+      "rating": 4,
+      "topik": "Alur Turnamen",
+      "jawabanUtama": "halo\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u200B\u202E",
+      "adaBug": false,
+      "expectedOk": false
+    },
+    {
+      "name": "reject_whitespace_and_control_padding",
+      "rating": 4,
+      "topik": "Gameplay & Aturan",
+      "jawabanUtama": "   \t\n  pendek   \u0007   ",
+      "adaBug": false,
+      "expectedOk": false
+    },
+    {
+      "name": "accept_exact_20_chars_good_quality",
+      "rating": 5,
+      "topik": "Gameplay & Aturan",
+      "jawabanUtama": "Main lancar dan seru",
+      "adaBug": false,
+      "expectedOk": true,
+      "expectedLowQuality": false,
+      "expectedNormalized": "Main lancar dan seru"
+    },
+    {
+      "name": "reject_over_1000_chars",
+      "rating": 3,
+      "topik": "Lainnya",
+      "jawabanUtama": "kata satu dua tiga empat ",
+      "repeatJawaban": 50,
+      "adaBug": false,
+      "expectedOk": false
+    },
+    {
+      "name": "soft_flag_repeated_char_run_24a",
+      "rating": 5,
+      "topik": "Lainnya",
+      "jawabanUtama": "aaaaaaaaaaaaaaaaaaaaaaaa",
+      "adaBug": false,
+      "expectedOk": true,
+      "expectedLowQuality": true,
+      "expectedNormalized": "aaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "soft_flag_embedded_repeat_run_6",
+      "rating": 4,
+      "topik": "Gameplay & Aturan",
+      "jawabanUtama": "bagus bangeeeeeet gamenya lancar banget",
+      "adaBug": false,
+      "expectedOk": true,
+      "expectedLowQuality": true,
+      "expectedNormalized": "bagus bangeeeeeet gamenya lancar banget"
+    },
+    {
+      "name": "soft_flag_low_unique_ratio",
+      "rating": 3,
+      "topik": "Tampilan HP / Desktop",
+      "jawabanUtama": "abababababababababababab",
+      "adaBug": false,
+      "expectedOk": true,
+      "expectedLowQuality": true,
+      "expectedNormalized": "abababababababababababab"
+    },
+    {
+      "name": "soft_flag_single_word_over_60_percent",
+      "rating": 4,
+      "topik": "Alur Turnamen",
+      "jawabanUtama": "bagus bagus bagus bagus sekali",
+      "adaBug": false,
+      "expectedOk": true,
+      "expectedLowQuality": true,
+      "expectedNormalized": "bagus bagus bagus bagus sekali"
+    },
+    {
+      "name": "accept_single_word_exactly_60_percent",
+      "rating": 4,
+      "topik": "Alur Turnamen",
+      "jawabanUtama": "bagus bagus bagus sekali mantap",
+      "adaBug": false,
+      "expectedOk": true,
+      "expectedLowQuality": false,
+      "expectedNormalized": "bagus bagus bagus sekali mantap"
+    },
+    {
+      "name": "soft_flag_fewer_than_3_words",
+      "rating": 3,
+      "topik": "Tampilan HP / Desktop",
+      "jawabanUtama": "antarmukanya membingungkan",
+      "adaBug": false,
+      "expectedOk": true,
+      "expectedLowQuality": true,
+      "expectedNormalized": "antarmukanya membingungkan"
+    },
+    {
+      "name": "preserve_html_as_plain_text_not_rejected",
+      "rating": 4,
+      "topik": "Tampilan HP / Desktop",
+      "jawabanUtama": "<b>tombol</b> <script>alert(1)</script> agak kekecilan di hp",
+      "adaBug": true,
+      "detailBug": "tombol <img src=x onerror=alert(1)> agak ketutup di layar sempit",
+      "expectedOk": true,
+      "expectedLowQuality": false,
+      "expectedNormalized": "<b>tombol</b> <script>alert(1)</script> agak kekecilan di hp"
+    },
+    {
+      "name": "unicode_nfc_combining_normalization",
+      "rating": 5,
+      "topik": "Gameplay & Aturan",
+      "jawabanUtama": "kafe\u0301   sangat   bagus dan\u200B lancar   sekali",
+      "adaBug": false,
+      "expectedOk": true,
+      "expectedLowQuality": false,
+      "expectedNormalized": "kafé sangat bagus dan lancar sekali"
+    },
+    {
+      "name": "reject_invalid_rating",
+      "rating": 6,
+      "topik": "Lainnya",
+      "jawabanUtama": "Tombol check-in sudah sangat jelas dan responsif",
+      "adaBug": false,
+      "expectedOk": false
+    },
+    {
+      "name": "reject_invalid_topic",
+      "rating": 4,
+      "topik": "Topik Acak",
+      "jawabanUtama": "Tombol check-in sudah sangat jelas dan responsif",
+      "adaBug": false,
+      "expectedOk": false
+    }
+  ]
+}

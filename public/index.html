@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=82" />
+  <link rel="preload" as="style" href="/styles.min.css?v=85" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=82" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=85" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=82" />
+    <link rel="stylesheet" href="/styles.min.css?v=85" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -814,7 +814,7 @@
             </div>
           </div>
           <div class="band-inner footer-bottom">
-            <p class="footer-copy">&copy; 2026 Meja Main. Dibuat oleh <strong>KiiiRifki14</strong>.</p>
+            <p class="footer-copy">&copy; 2026 Meja Main. Dibuat oleh <strong>M Rifki H</strong>.</p>
             <div class="footer-socials" aria-label="Kontak pembuat">
               <a
                 href="https://instagram.com/kiiirifki_14"
@@ -1416,6 +1416,9 @@
                 <button type="button" id="trn-host-key-btn" class="btn btn-wood-quiet btn-compact">
                   Kunci Panitia
                 </button>
+                <button type="button" id="trn-open-problem-btn" class="btn btn-wood-quiet btn-compact">
+                  Laporkan Masalah
+                </button>
                 <button type="button" id="trn-detail-refresh-btn" class="btn btn-wood-quiet btn-compact">
                   Segarkan
                 </button>
@@ -1492,10 +1495,93 @@
               </div>
             </div>
 
+            <div id="trn-postmatch-fb-card" class="pane pane-linen trn-postmatch-fb-card" hidden>
+              <div class="trn-roster-head">
+                <div>
+                  <span class="trn-badge trn-badge-dark">Masukan Cepat (Opsional)</span>
+                  <h3>Bagaimana Pengalaman Bertandingmu Tadi?</h3>
+                  <p id="trn-postmatch-fb-sub" class="modal-subtitle">
+                    Pertandinganmu sudah selesai. Beri rating 1 ketukan untuk membantu kami memperbaiki sistem Meja Main.
+                  </p>
+                </div>
+                <button type="button" id="trn-postmatch-close-btn" class="btn btn-linen-outline btn-compact trn-touch-min" aria-label="Tutup kartu masukan">
+                  Tutup
+                </button>
+              </div>
+              <form id="trn-postmatch-fb-form" class="trn-join-form">
+                <div class="trn-star-row" id="trn-postmatch-rating-group" role="radiogroup" aria-label="Rating pengalaman bertanding">
+                  <button type="button" class="trn-star-btn" data-rating="1" aria-label="1 bintang: Sangat Buruk">1 ★<small>Sangat Buruk</small></button>
+                  <button type="button" class="trn-star-btn" data-rating="2" aria-label="2 bintang: Kurang">2 ★<small>Kurang</small></button>
+                  <button type="button" class="trn-star-btn" data-rating="3" aria-label="3 bintang: Cukup">3 ★<small>Cukup</small></button>
+                  <button type="button" class="trn-star-btn" data-rating="4" aria-label="4 bintang: Bagus">4 ★<small>Bagus</small></button>
+                  <button type="button" class="trn-star-btn" data-rating="5" aria-label="5 bintang: Sangat Bagus">5 ★<small>Sangat Bagus</small></button>
+                </div>
+                <div class="field">
+                  <label for="trn-postmatch-comment">Komentar Singkat (Opsional, maks. 500 karakter)</label>
+                  <textarea id="trn-postmatch-comment" class="feedback-textarea trn-fb-input" rows="2" maxlength="500" placeholder="Ceritakan singkat jika ada bagian yang membingungkan atau ingin diperbaiki..."></textarea>
+                </div>
+                <p class="trn-fb-privacy-note">Masukan ini hanya dibaca penyelenggara, tidak dipublikasikan.</p>
+                <div class="trn-join-actions">
+                  <button type="submit" id="trn-postmatch-submit-btn" class="btn btn-forest trn-touch-min">Kirim Masukan</button>
+                </div>
+              </form>
+            </div>
+
+            <div id="trn-survey-card" class="pane pane-linen trn-survey-card" hidden>
+              <div class="trn-roster-head">
+                <div>
+                  <span class="trn-badge trn-badge-dark">Survei Akhir Peserta (Opsional)</span>
+                  <h3>Ceritakan Pengalamanmu di Turnamen Ini</h3>
+                  <p id="trn-survey-sub" class="modal-subtitle">
+                    Hanya 3 pertanyaan singkat (semua opsional) lewat tautan sekali pakai.
+                  </p>
+                </div>
+                <button type="button" id="trn-survey-close-btn" class="btn btn-linen-outline btn-compact trn-touch-min">Tutup</button>
+              </div>
+              <form id="trn-survey-form" class="trn-join-form">
+                <div class="field">
+                  <label>1. Rating Pengalaman Keseluruhan (Opsional)</label>
+                  <div class="trn-star-row" id="trn-survey-rating-group" role="radiogroup" aria-label="Rating survei turnamen">
+                    <button type="button" class="trn-star-btn" data-rating="1">1 ★<small>Sangat Buruk</small></button>
+                    <button type="button" class="trn-star-btn" data-rating="2">2 ★<small>Kurang</small></button>
+                    <button type="button" class="trn-star-btn" data-rating="3">3 ★<small>Cukup</small></button>
+                    <button type="button" class="trn-star-btn" data-rating="4">4 ★<small>Bagus</small></button>
+                    <button type="button" class="trn-star-btn" data-rating="5">5 ★<small>Sangat Bagus</small></button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="trn-survey-main">2. Bagian mana yang paling membingungkan? (Opsional)</label>
+                  <textarea id="trn-survey-main" class="feedback-textarea trn-fb-input" rows="3" maxlength="1000" placeholder="Ceritakan alur atau tampilan yang terasa kurang jelas..."></textarea>
+                </div>
+                <div class="field">
+                  <label>3. Apakah kamu mengalami bug atau lag? (Opsional)</label>
+                  <div class="trn-yesno-row" id="trn-survey-bug-group">
+                    <button type="button" class="btn btn-linen-outline trn-touch-min" data-bug="true">Ya, mengalami</button>
+                    <button type="button" class="btn btn-linen-outline trn-touch-min" data-bug="false">Tidak ada</button>
+                  </div>
+                </div>
+                <div class="field" id="trn-survey-bug-detail-wrap" hidden>
+                  <label for="trn-survey-bug-detail">Ceritakan singkat kendalanya (Opsional)</label>
+                  <textarea id="trn-survey-bug-detail" class="feedback-textarea trn-fb-input" rows="2" maxlength="1000" placeholder="Contoh: papan sempat delay saat giliran berpindah..."></textarea>
+                </div>
+                <p class="trn-fb-privacy-note">Masukan ini hanya dibaca penyelenggara, tidak dipublikasikan.</p>
+                <div class="trn-join-actions">
+                  <button type="submit" id="trn-survey-submit-btn" class="btn btn-forest trn-touch-min">Kirim Survei</button>
+                </div>
+              </form>
+              <div id="trn-survey-done-box" class="trn-fb-done-box" hidden>
+                <strong>Terima kasih! Surveimu sudah terkirim.</strong>
+                <p class="modal-subtitle">Masukanmu sangat membantu pengembangan Meja Main berikutnya.</p>
+              </div>
+            </div>
+
             <div id="trn-reg-card" class="trn-reg-grid" hidden>
               <div class="pane pane-linen" id="trn-reg-pane">
                 <h3>Daftar Jadi Peserta (Gratis)</h3>
                 <p class="modal-subtitle">Verifikasi email via kode OTP 6 digit. Slot ditahan 15 menit selama proses verifikasi.</p>
+                <p id="trn-reg-feedback-notice" class="modal-subtitle trn-feedback-disclosure">
+                  Turnamen ini bagian dari uji coba sistem. Pemenang wajib mengisi masukan singkat saat klaim hadiah.
+                </p>
 
                 <form id="trn-otp-step1-form" class="trn-join-form">
                   <div class="field">
@@ -1521,6 +1607,10 @@
                   <label class="trn-checkbox-row" for="trn-reg-rules">
                     <input type="checkbox" id="trn-reg-rules" required />
                     <span>Saya menyetujui aturan turnamen dan pemrosesan data untuk verifikasi &amp; pencairan hadiah.</span>
+                  </label>
+                  <label class="trn-checkbox-row trn-touch-checkbox" id="trn-reg-feedback-row" for="trn-reg-feedback">
+                    <input type="checkbox" id="trn-reg-feedback" required />
+                    <span>Saya paham pemenang wajib mengisi masukan singkat saat klaim hadiah.</span>
                   </label>
                   <div class="trn-join-actions">
                     <button type="submit" id="trn-otp-request-btn" class="btn btn-forest">
@@ -1677,15 +1767,18 @@
             </div>
 
             <div id="trn-claim-card" class="pane pane-linen trn-claim-card" hidden>
-              <h3>Klaim Hadiah Juara</h3>
-              <p class="modal-subtitle">
+              <div class="trn-claim-header">
+                <h3>Klaim Hadiah Juara</h3>
+                <span id="trn-claim-step-badge" class="trn-badge trn-badge-dark">Langkah 1 dari 2</span>
+              </div>
+              <p id="trn-claim-subtitle" class="modal-subtitle">
                 Data e-wallet atau rekening hanya diminta khusus untuk pemenang resmi (batas total 7 hari) dan dienkripsi sebelum disimpan.
               </p>
               <form id="trn-claim-form" class="trn-join-form">
                 <div class="trn-form-grid">
                   <div class="field">
                     <label for="trn-claim-method">Metode Pencairan</label>
-                    <select id="trn-claim-method" class="feedback-select">
+                    <select id="trn-claim-method" class="feedback-select trn-fb-input">
                       <option value="ewallet" selected>E-Wallet (DANA / GoPay / OVO / ShopeePay)</option>
                       <option value="bank">Transfer Bank (BCA / BRI / BNI / Mandiri)</option>
                       <option value="digital_bank">Bank Digital (SeaBank / Jago / Blu / Neo)</option>
@@ -1693,26 +1786,116 @@
                   </div>
                   <div class="field">
                     <label for="trn-claim-provider">Nama Provider / Bank</label>
-                    <select id="trn-claim-provider" class="feedback-select" required></select>
+                    <select id="trn-claim-provider" class="feedback-select trn-fb-input" required></select>
                   </div>
                   <div class="field" id="trn-claim-provider-other-wrap" hidden>
                     <label for="trn-claim-provider-other">Nama Bank Lainnya</label>
-                    <input type="text" id="trn-claim-provider-other" maxlength="32" placeholder="Contoh: Bank Jateng" />
+                    <input type="text" id="trn-claim-provider-other" class="trn-fb-input" maxlength="32" placeholder="Contoh: Bank Jateng" />
                   </div>
                   <div class="field">
                     <label for="trn-claim-account">Nomor Akun / Rekening</label>
-                    <input type="tel" id="trn-claim-account" inputmode="numeric" pattern="[0-9]*" maxlength="16" placeholder="Contoh: 081234567890" required />
-                    <small id="trn-claim-account-hint" class="trn-field-hint">Nomor HP E-Wallet: 10–14 digit angka (diawali 08 atau 628).</small>
+                    <input type="tel" id="trn-claim-account" class="trn-fb-input" inputmode="numeric" pattern="[0-9]*" maxlength="16" placeholder="Contoh: 081234567890" required />
+                    <small id="trn-claim-account-hint" class="trn-field-hint">Nomor HP E-Wallet: 10-14 digit angka (diawali 08 atau 628).</small>
                   </div>
                   <div class="field">
                     <label for="trn-claim-holder">Nama Pemilik Akun / Rekening</label>
-                    <input type="text" id="trn-claim-holder" maxlength="60" placeholder="Nama lengkap penerima..." required />
+                    <input type="text" id="trn-claim-holder" class="trn-fb-input" maxlength="60" placeholder="Nama lengkap penerima..." required />
                   </div>
                 </div>
-                <button type="submit" id="trn-claim-submit-btn" class="btn btn-forest">
-                  Kirim Data Pencairan Terenkripsi
+                <button type="submit" id="trn-claim-submit-btn" class="btn btn-forest trn-touch-min">
+                  Simpan Data Pencairan &amp; Lanjut (Langkah 1/2)
                 </button>
               </form>
+
+              <form id="trn-claim-feedback-form" class="trn-join-form" hidden>
+                <div class="trn-fb-payout-saved-note">
+                  Data pencairan hadiahmu sudah tersimpan aman &amp; terenkripsi. Selesaikan masukan singkat ini untuk menuntaskan klaim.
+                </div>
+
+                <div class="field">
+                  <label>1. Rating Pengalaman Turnamen (1 sampai 5, Wajib)</label>
+                  <div class="trn-star-row" id="trn-claim-fb-rating-group" role="radiogroup" aria-label="Rating pengalaman turnamen">
+                    <button type="button" class="trn-star-btn" data-rating="1">1 ★<small>Sangat Buruk</small></button>
+                    <button type="button" class="trn-star-btn" data-rating="2">2 ★<small>Kurang</small></button>
+                    <button type="button" class="trn-star-btn" data-rating="3">3 ★<small>Cukup</small></button>
+                    <button type="button" class="trn-star-btn" data-rating="4">4 ★<small>Bagus</small></button>
+                    <button type="button" class="trn-star-btn" data-rating="5">5 ★<small>Sangat Bagus</small></button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="trn-claim-fb-topic">2. Topik Utama Masukan (Wajib)</label>
+                  <select id="trn-claim-fb-topic" class="feedback-select trn-fb-input" required>
+                    <option value="">-- Pilih satu topik utama --</option>
+                    <option value="Gameplay & Aturan">Gameplay &amp; Aturan</option>
+                    <option value="Alur Turnamen">Alur Turnamen</option>
+                    <option value="Tampilan HP / Desktop">Tampilan HP / Desktop</option>
+                    <option value="Bug / Delay / Koneksi">Bug / Delay / Koneksi</option>
+                    <option value="Lainnya">Lainnya</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="trn-claim-fb-main">3. Bagian mana yang paling bikin bingung atau perlu diperbaiki selama turnamen tadi? (Wajib, min. 20 karakter)</label>
+                  <textarea id="trn-claim-fb-main" class="feedback-textarea trn-fb-input" rows="4" maxlength="1000" placeholder="Contoh: saat perpindahan ronde sempat bingung tombol mana yang harus diklik, atau ada elemen yang terlalu kecil di HP..."></textarea>
+                  <small id="trn-claim-fb-main-hint" class="trn-field-hint">0 / 1000 karakter (minimal 20 karakter)</small>
+                </div>
+
+                <div class="field">
+                  <label>4. Apakah kamu mengalami bug atau lag? (Wajib)</label>
+                  <div class="trn-yesno-row" id="trn-claim-fb-bug-group">
+                    <button type="button" id="trn-claim-fb-bug-yes" class="btn btn-linen-outline trn-touch-min" data-bug="true">Ya</button>
+                    <button type="button" id="trn-claim-fb-bug-no" class="btn btn-linen-outline trn-touch-min" data-bug="false">Tidak</button>
+                  </div>
+                </div>
+
+                <div class="field" id="trn-claim-fb-bug-detail-wrap" hidden>
+                  <label for="trn-claim-fb-bug-detail">Ceritakan singkat bug atau lag yang terjadi (Opsional)</label>
+                  <textarea id="trn-claim-fb-bug-detail" class="feedback-textarea trn-fb-input" rows="2" maxlength="1000" placeholder="Contoh: layar sempat ngefreeze sebentar saat final ronde 2..."></textarea>
+                </div>
+
+                <div class="field">
+                  <label for="trn-claim-fb-other">5. Saran lain (Opsional)</label>
+                  <textarea id="trn-claim-fb-other" class="feedback-textarea trn-fb-input" rows="2" maxlength="1000" placeholder="Ide fitur atau komentar tambahan (boleh dikosongkan)..."></textarea>
+                </div>
+
+                <div class="field">
+                  <label class="trn-checkbox-row trn-touch-checkbox" for="trn-claim-fb-tech">
+                    <input type="checkbox" id="trn-claim-fb-tech" checked />
+                    <span>Sertakan info teknis otomatis (membantu pemilik melacak bug)</span>
+                  </label>
+                  <small class="trn-field-hint">Disertakan: kode turnamen, ID match, jenis &amp; versi browser, ukuran layar, versi aplikasi, dan waktu. Tidak menyertakan IP, email, token sesi, atau nomor rekening.</small>
+                </div>
+
+                <p class="trn-fb-privacy-note">Masukan ini hanya dibaca penyelenggara, tidak dipublikasikan.</p>
+
+                <div id="trn-claim-quality-nudge" class="trn-fb-nudge-box" hidden>
+                  <p><strong>Boleh ceritakan lebih spesifik?</strong> Masukan yang lebih rinci sangat membantu kami memperbaiki sistem turnamen.</p>
+                  <div class="trn-join-actions">
+                    <button type="button" id="trn-claim-nudge-fix-btn" class="btn btn-linen-outline btn-compact trn-touch-min">Perbaiki</button>
+                    <button type="button" id="trn-claim-nudge-send-btn" class="btn btn-brass btn-compact trn-touch-min">Kirim apa adanya</button>
+                  </div>
+                </div>
+
+                <div id="trn-claim-fb-retry-box" class="trn-fb-retry-box" hidden>
+                  <p id="trn-claim-fb-retry-msg">Masukan belum tersimpan, coba lagi. Data pencairanmu tetap aman tersimpan.</p>
+                  <button type="button" id="trn-claim-fb-retry-btn" class="btn btn-brass btn-compact trn-touch-min">Coba Lagi</button>
+                </div>
+
+                <div class="trn-join-actions">
+                  <button type="submit" id="trn-claim-fb-submit-btn" class="btn btn-forest trn-touch-min">
+                    Kirim Masukan &amp; Selesaikan Klaim
+                  </button>
+                </div>
+              </form>
+
+              <div id="trn-claim-complete-box" class="trn-fb-done-box" hidden>
+                <span class="trn-badge trn-badge-dark">Klaim lengkap</span>
+                <h4>Terima kasih! Data pencairan dan masukanmu sudah diterima.</h4>
+                <p id="trn-claim-complete-msg" class="modal-subtitle">
+                  Panitia akan memproses pencairan hadiahmu secepatnya. Cek status hadiah pada kotak podium di atas.
+                </p>
+              </div>
             </div>
 
             <div id="trn-admin-payout-box" class="pane pane-linen trn-admin-payout-box" hidden>
@@ -1720,6 +1903,10 @@
               <p class="modal-subtitle">
                 Kirim tautan klaim ke email Juara 1 setelah masa sanggah selesai, lalu dekripsi tujuan transfer saat siap membayar.
               </p>
+              <div id="trn-admin-feedback-status-row" class="trn-admin-fb-status-row">
+                <span class="trn-meta-pill">Masukan Pemenang: <strong id="trn-admin-fb-badge">Belum</strong></span>
+                <span id="trn-admin-ready-badge" class="trn-meta-pill">Menunggu Kelengkapan</span>
+              </div>
               <div class="trn-host-btn-row">
                 <button type="button" id="trn-send-claim-btn" class="btn btn-brass btn-compact">
                   Kirim Link Klaim ke Juara
@@ -1732,6 +1919,13 @@
                 </button>
               </div>
               <div id="trn-admin-payout-detail" class="trn-admin-payout-detail" hidden></div>
+              <form id="trn-exempt-feedback-form" class="trn-host-add-form" hidden>
+                <label for="trn-exempt-reason-input">Bebaskan Masukan Pemenang (Kasus Teknis / Wajib Alasan)</label>
+                <div class="trn-host-token-row">
+                  <input type="text" id="trn-exempt-reason-input" class="trn-fb-input" maxlength="160" placeholder="Alasan pembebasan, mis. kendala teknis perangkat..." />
+                  <button type="submit" id="trn-exempt-feedback-btn" class="btn btn-linen-outline btn-compact trn-touch-min">Bebaskan Masukan</button>
+                </div>
+              </form>
               <form id="trn-request-correction-form" class="trn-host-add-form" hidden>
                 <label for="trn-correction-reason-input">Minta Koreksi Data Rekening (Batas 3 Hari)</label>
                 <div class="trn-host-token-row">
@@ -1755,6 +1949,7 @@
                 <li><strong>Verifikasi Email OTP:</strong> Satu email terverifikasi (termasuk normalisasi alias) hanya berlaku untuk satu slot peserta per turnamen.</li>
                 <li><strong>Fair Play Undian:</strong> Bagan disusun menggunakan seed acak dengan hash komitmen (commit-reveal) yang dipublikasikan sebelum laga dan diungkap saat turnamen selesai.</li>
                 <li><strong>Privasi Data:</strong> Hanya nama tampilan yang tampil di publik. Email, WhatsApp, dan data rekening terenkripsi tidak pernah dikirim ke publik.</li>
+                <li id="trn-rules-feedback-bullet"><strong>Uji Coba &amp; Masukan Pemenang:</strong> Turnamen ini bagian dari uji coba sistem. Pemenang wajib mengisi masukan singkat saat klaim hadiah (setelah data pencairan tersimpan).</li>
               </ul>
             </div>
 
@@ -5742,9 +5937,47 @@
 
     <div id="trn-return-banner" class="trn-return-banner" hidden>
       <span id="trn-return-label" class="trn-return-code"></span>
+      <button type="button" id="trn-match-problem-btn" class="btn btn-linen-outline btn-compact" title="Laporkan masalah saat pertandingan">
+        Laporkan
+      </button>
       <button type="button" id="trn-return-btn" class="btn btn-brass btn-compact">
         &lsaquo; Bagan
       </button>
+    </div>
+
+    <!-- TOURNAMENT PROBLEM REPORT MODAL -->
+    <div id="trn-problem-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="trn-problem-heading" hidden>
+      <div class="modal-card rules-modal-card feedback-modal-card">
+        <div class="rules-head">
+          <h2 id="trn-problem-heading">Laporkan Masalah Turnamen</h2>
+          <button type="button" id="trn-problem-close-btn" class="btn btn-linen-outline btn-compact trn-touch-min">Tutup</button>
+        </div>
+        <p id="trn-problem-meta" class="modal-subtitle">Laporan otomatis melampirkan kode turnamen &amp; ID pertandingan jika tersedia.</p>
+        <form id="trn-problem-form" class="trn-join-form">
+          <div class="field">
+            <label for="trn-problem-topic">Topik Masalah (Wajib)</label>
+            <select id="trn-problem-topic" class="feedback-select trn-fb-input" required>
+              <option value="Bug / Delay / Koneksi">Bug / Delay / Koneksi</option>
+              <option value="Gameplay & Aturan">Gameplay &amp; Aturan</option>
+              <option value="Alur Turnamen">Alur Turnamen</option>
+              <option value="Tampilan HP / Desktop">Tampilan HP / Desktop</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="trn-problem-desc">Jelaskan Masalah (Min. 10 karakter)</label>
+            <textarea id="trn-problem-desc" class="feedback-textarea trn-fb-input" rows="4" maxlength="1000" placeholder="Ceritakan kendala yang kamu alami agar penyelenggara bisa memeriksanya..." required></textarea>
+          </div>
+          <label class="trn-checkbox-row trn-touch-checkbox" for="trn-problem-tech">
+            <input type="checkbox" id="trn-problem-tech" checked />
+            <span>Sertakan info teknis otomatis (kode turnamen, matchId, browser, layar, waktu - tanpa IP/email/rekening)</span>
+          </label>
+          <p class="trn-fb-privacy-note">Masukan ini hanya dibaca penyelenggara, tidak dipublikasikan.</p>
+          <div class="modal-actions">
+            <button type="submit" id="trn-problem-submit-btn" class="btn btn-forest trn-touch-min">Kirim Laporan Masalah</button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <!-- FEEDBACK & OWNER INBOX MODAL -->
@@ -5771,13 +6004,69 @@
           <form id="feedback-form" class="feedback-form">
             <div class="feedback-form-row">
               <div class="field">
-                <label for="feedback-category">Kategori</label>
-                <select id="feedback-category" class="feedback-select">
-                  <option value="saran">Saran Fitur</option>
-                  <option value="ui">Tampilan / UI</option>
-                  <option value="bug">Lapor Bug</option>
-                  <option value="lainnya">Lainnya</option>
-                </select>
+                <label id="feedback-category-label" for="feedback-category-btn">Kategori</label>
+                <div class="feedback-dropdown" id="feedback-dropdown">
+                  <select id="feedback-category" class="feedback-select-native" hidden aria-hidden="true" tabindex="-1">
+                    <option value="saran">Saran Fitur</option>
+                    <option value="ui">Tampilan / UI</option>
+                    <option value="bug">Lapor Bug</option>
+                    <option value="lainnya">Lainnya</option>
+                  </select>
+                  <button
+                    type="button"
+                    id="feedback-category-btn"
+                    class="feedback-dropdown-trigger"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                    aria-labelledby="feedback-category-label feedback-category-current"
+                  >
+                    <span class="feedback-opt-dot is-saran" id="feedback-category-dot" aria-hidden="true"></span>
+                    <span class="feedback-dropdown-value" id="feedback-category-current">Saran Fitur</span>
+                    <svg class="feedback-dropdown-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
+                  <div
+                    id="feedback-category-menu"
+                    class="feedback-dropdown-menu"
+                    role="listbox"
+                    aria-labelledby="feedback-category-label"
+                    hidden
+                  >
+                    <button type="button" class="feedback-dropdown-option is-selected" role="option" data-value="saran" aria-selected="true">
+                      <span class="feedback-opt-dot is-saran" aria-hidden="true"></span>
+                      <span class="feedback-opt-text">
+                        <strong>Saran Fitur</strong>
+                        <small>Ide permainan atau fitur baru</small>
+                      </span>
+                      <span class="feedback-opt-check" aria-hidden="true">&#10003;</span>
+                    </button>
+                    <button type="button" class="feedback-dropdown-option" role="option" data-value="ui" aria-selected="false">
+                      <span class="feedback-opt-dot is-ui" aria-hidden="true"></span>
+                      <span class="feedback-opt-text">
+                        <strong>Tampilan / UI</strong>
+                        <small>Tata letak, warna, atau animasi</small>
+                      </span>
+                      <span class="feedback-opt-check" aria-hidden="true">&#10003;</span>
+                    </button>
+                    <button type="button" class="feedback-dropdown-option" role="option" data-value="bug" aria-selected="false">
+                      <span class="feedback-opt-dot is-bug" aria-hidden="true"></span>
+                      <span class="feedback-opt-text">
+                        <strong>Lapor Bug</strong>
+                        <small>Kendala, error, atau gangguan</small>
+                      </span>
+                      <span class="feedback-opt-check" aria-hidden="true">&#10003;</span>
+                    </button>
+                    <button type="button" class="feedback-dropdown-option" role="option" data-value="lainnya" aria-selected="false">
+                      <span class="feedback-opt-dot is-lainnya" aria-hidden="true"></span>
+                      <span class="feedback-opt-text">
+                        <strong>Lainnya</strong>
+                        <small>Masukan atau pertanyaan umum</small>
+                      </span>
+                      <span class="feedback-opt-check" aria-hidden="true">&#10003;</span>
+                    </button>
+                  </div>
+                </div>
               </div>
               <div class="field">
                 <label for="feedback-name">Nama (Opsional)</label>
@@ -5821,6 +6110,42 @@
               Muat Masukan
             </button>
           </form>
+          <div id="feedback-owner-summary" class="feedback-owner-summary" hidden></div>
+          <div id="feedback-owner-filters" class="feedback-owner-filters" hidden>
+            <select id="fb-filter-source" class="feedback-select trn-fb-input" aria-label="Filter sumber masukan">
+              <option value="">Semua Sumber</option>
+              <option value="winner_claim">Klaim Pemenang</option>
+              <option value="participant_post_match">Masukan Cepat Match</option>
+              <option value="participant_survey">Survei Akhir</option>
+              <option value="problem_report">Laporan Masalah</option>
+              <option value="general">Masukan Umum</option>
+            </select>
+            <input type="text" id="fb-filter-code" class="trn-fb-input" maxlength="16" placeholder="Kode turnamen..." aria-label="Filter kode turnamen" />
+            <select id="fb-filter-rating" class="feedback-select trn-fb-input" aria-label="Filter rating">
+              <option value="">Semua Rating</option>
+              <option value="5">5 ★</option>
+              <option value="4">4 ★</option>
+              <option value="3">3 ★</option>
+              <option value="2">2 ★</option>
+              <option value="1">1 ★</option>
+            </select>
+            <select id="fb-filter-bug" class="feedback-select trn-fb-input" aria-label="Filter laporan bug">
+              <option value="">Bug: Semua</option>
+              <option value="true">Ada Bug / Lag</option>
+              <option value="false">Tanpa Bug</option>
+            </select>
+            <label class="trn-checkbox-row trn-touch-checkbox" for="fb-filter-unread">
+              <input type="checkbox" id="fb-filter-unread" />
+              <span>Belum dibaca</span>
+            </label>
+            <label class="trn-checkbox-row trn-touch-checkbox" for="fb-filter-lowq">
+              <input type="checkbox" id="fb-filter-lowq" />
+              <span>Perlu dicek (lowQuality)</span>
+            </label>
+            <button type="button" id="feedback-export-csv-btn" class="btn btn-linen-outline btn-compact trn-touch-min">
+              Ekspor CSV
+            </button>
+          </div>
           <p id="feedback-owner-status" class="feedback-status-msg" hidden></p>
           <div id="feedback-owner-list" class="feedback-owner-list"></div>
           <!-- CATUR KAYU -->
@@ -5867,6 +6192,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=75"></script>
+    <script type="module" src="/js/core/app.js?v=77"></script>
 </body>
 </html>

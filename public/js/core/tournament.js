@@ -1,7 +1,127 @@
+import {
+  APP_VERSION,
+  FEEDBACK_LIMITS,
+  charCount,
+  normalizeFeedbackText,
+  detectLowQuality,
+  validateWinnerClaimFeedback,
+  validatePostMatchFeedback,
+  validateSurveyFeedback,
+  validateProblemReport
+} from './feedbackValidation.js?v=1';
+
 const STORAGE_KEY = 'meja-main-tournaments-v1';
 const ADMIN_KEY_STORAGE = 'meja-main-trn-admin-key';
 const POLL_INTERVAL_MS = 4000;
 const DIRECTORY_POLL_MS = 30000;
+
+function claimTokenStorageKey(code) {
+  return `meja-main-trn-claim-${String(code || '').toUpperCase()}`;
+}
+
+function getSavedClaimToken(code) {
+  try {
+    return sessionStorage.getItem(claimTokenStorageKey(code)) || '';
+  } catch {
+    return '';
+  }
+}
+
+function setSavedClaimToken(code, tok) {
+  try {
+    if (code && tok) sessionStorage.setItem(claimTokenStorageKey(code), tok);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearSavedClaimToken(code) {
+  try {
+    if (code) sessionStorage.removeItem(claimTokenStorageKey(code));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function draftStorageKey(code) {
+  return `meja-main-trn-fb-draft-${String(code || '').toUpperCase()}`;
+}
+
+function readFbDraft(code) {
+  try {
+    const raw = sessionStorage.getItem(draftStorageKey(code));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeFbDraft(code, draft) {
+  try {
+    if (code && draft) sessionStorage.setItem(draftStorageKey(code), JSON.stringify(draft));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function clearFbDraft(code) {
+  try {
+    if (code) sessionStorage.removeItem(draftStorageKey(code));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function postMatchDismissKey(code, pid) {
+  return `meja-main-trn-pm-dismiss-${String(code || '').toUpperCase()}-${String(pid || '')}`;
+}
+
+function isPostMatchDismissed(code, pid) {
+  try {
+    return localStorage.getItem(postMatchDismissKey(code, pid)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setPostMatchDismissed(code, pid) {
+  try {
+    if (code && pid) localStorage.setItem(postMatchDismissKey(code, pid), '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getBrowserFamilyAndVersion() {
+  const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+  const patterns = [
+    ['Edge', /Edg\/(\d+)/],
+    ['Opera', /OPR\/(\d+)/],
+    ['Chrome', /Chrome\/(\d+)/],
+    ['Firefox', /Firefox\/(\d+)/],
+    ['Safari', /Version\/(\d+).*Safari/]
+  ];
+  for (const [name, re] of patterns) {
+    const m = ua.match(re);
+    if (m) return `${name} ${m[1]}`;
+  }
+  return 'Browser Web';
+}
+
+function buildClientTechContext() {
+  const w = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const h = typeof window !== 'undefined' ? window.innerHeight : 0;
+  return {
+    browserFamily: getBrowserFamilyAndVersion(),
+    viewport: `${w}x${h}`,
+    appVersion: APP_VERSION,
+    timestamp: new Date().toISOString()
+  };
+}
+
+function makeClientRequestId(prefix = 'fb') {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function getAdminKey() {
   try {
@@ -57,7 +177,9 @@ const REASON_LABELS = {
 const PAYOUT_STATUS_LABELS = {
   unpaid: 'Belum Diklaim',
   claim_sent: 'Tautan Klaim Terkirim',
+  payout_submitted: 'Rekening Tersimpan (Menunggu Masukan)',
   submitted: 'Data Rekening Diterima',
+  claim_complete: 'Klaim Lengkap',
   correction_requested: 'Perlu Koreksi Data (3 Hari)',
   forfeited: 'Hak Klaim Hangus',
   paid: 'Hadiah Sudah Dibayar'
@@ -279,11 +401,15 @@ function formatDateTime(ts) {
   }
 }
 
-async function apiRequest(url, { method = 'GET', body = null, hostToken = '', playerToken = '', adminKey = '' } = {}) {
+async function apiRequest(
+  url,
+  { method = 'GET', body = null, hostToken = '', playerToken = '', adminKey = '', claimToken = '' } = {}
+) {
   const headers = {};
   if (body !== null) headers['Content-Type'] = 'application/json';
   if (hostToken) headers['X-Host-Token'] = hostToken;
   if (playerToken) headers['X-Player-Token'] = playerToken;
+  if (claimToken) headers['X-Claim-Token'] = claimToken;
   const resolvedAdmin = adminKey || getAdminKey();
   if (resolvedAdmin) headers['X-Admin-Key'] = resolvedAdmin;
 
@@ -371,6 +497,7 @@ export function initTournamentModule(bridge) {
     detailCode: document.getElementById('trn-detail-code'),
     copyLinkBtn: document.getElementById('trn-copy-link-btn'),
     hostKeyBtn: document.getElementById('trn-host-key-btn'),
+    openProblemBtn: document.getElementById('trn-open-problem-btn'),
     detailRefreshBtn: document.getElementById('trn-detail-refresh-btn'),
     detailBackBtn: document.getElementById('trn-detail-back-btn'),
     hostTokenBox: document.getElementById('trn-host-token-box'),
@@ -401,8 +528,29 @@ export function initTournamentModule(bridge) {
     myParticipantCode: document.getElementById('trn-my-participant-code'),
     leaveBtn: document.getElementById('trn-leave-btn'),
 
+    postMatchFbCard: document.getElementById('trn-postmatch-fb-card'),
+    postMatchFbSub: document.getElementById('trn-postmatch-fb-sub'),
+    postMatchCloseBtn: document.getElementById('trn-postmatch-close-btn'),
+    postMatchFbForm: document.getElementById('trn-postmatch-fb-form'),
+    postMatchRatingGroup: document.getElementById('trn-postmatch-rating-group'),
+    postMatchComment: document.getElementById('trn-postmatch-comment'),
+    postMatchSubmitBtn: document.getElementById('trn-postmatch-submit-btn'),
+
+    surveyCard: document.getElementById('trn-survey-card'),
+    surveySub: document.getElementById('trn-survey-sub'),
+    surveyCloseBtn: document.getElementById('trn-survey-close-btn'),
+    surveyForm: document.getElementById('trn-survey-form'),
+    surveyRatingGroup: document.getElementById('trn-survey-rating-group'),
+    surveyMain: document.getElementById('trn-survey-main'),
+    surveyBugGroup: document.getElementById('trn-survey-bug-group'),
+    surveyBugDetailWrap: document.getElementById('trn-survey-bug-detail-wrap'),
+    surveyBugDetail: document.getElementById('trn-survey-bug-detail'),
+    surveySubmitBtn: document.getElementById('trn-survey-submit-btn'),
+    surveyDoneBox: document.getElementById('trn-survey-done-box'),
+
     regCard: document.getElementById('trn-reg-card'),
     regPane: document.getElementById('trn-reg-pane'),
+    regFeedbackNotice: document.getElementById('trn-reg-feedback-notice'),
     otpStep1Form: document.getElementById('trn-otp-step1-form'),
     regFullName: document.getElementById('trn-reg-fullname'),
     regDisplayName: document.getElementById('trn-reg-displayname'),
@@ -410,6 +558,8 @@ export function initTournamentModule(bridge) {
     regWa: document.getElementById('trn-reg-wa'),
     regAge: document.getElementById('trn-reg-age'),
     regRules: document.getElementById('trn-reg-rules'),
+    regFeedbackRow: document.getElementById('trn-reg-feedback-row'),
+    regFeedback: document.getElementById('trn-reg-feedback'),
     otpRequestBtn: document.getElementById('trn-otp-request-btn'),
 
     otpStep2Form: document.getElementById('trn-otp-step2-form'),
@@ -459,6 +609,8 @@ export function initTournamentModule(bridge) {
     copyWinnerBtn: document.getElementById('trn-copy-winner-btn'),
 
     claimCard: document.getElementById('trn-claim-card'),
+    claimStepBadge: document.getElementById('trn-claim-step-badge'),
+    claimSubtitle: document.getElementById('trn-claim-subtitle'),
     claimForm: document.getElementById('trn-claim-form'),
     claimMethod: document.getElementById('trn-claim-method'),
     claimProvider: document.getElementById('trn-claim-provider'),
@@ -469,11 +621,35 @@ export function initTournamentModule(bridge) {
     claimHolder: document.getElementById('trn-claim-holder'),
     claimSubmitBtn: document.getElementById('trn-claim-submit-btn'),
 
+    claimFbForm: document.getElementById('trn-claim-feedback-form'),
+    claimFbRatingGroup: document.getElementById('trn-claim-fb-rating-group'),
+    claimFbTopic: document.getElementById('trn-claim-fb-topic'),
+    claimFbMain: document.getElementById('trn-claim-fb-main'),
+    claimFbMainHint: document.getElementById('trn-claim-fb-main-hint'),
+    claimFbBugGroup: document.getElementById('trn-claim-fb-bug-group'),
+    claimFbBugDetailWrap: document.getElementById('trn-claim-fb-bug-detail-wrap'),
+    claimFbBugDetail: document.getElementById('trn-claim-fb-bug-detail'),
+    claimFbOther: document.getElementById('trn-claim-fb-other'),
+    claimFbTech: document.getElementById('trn-claim-fb-tech'),
+    claimQualityNudge: document.getElementById('trn-claim-quality-nudge'),
+    claimNudgeFixBtn: document.getElementById('trn-claim-nudge-fix-btn'),
+    claimNudgeSendBtn: document.getElementById('trn-claim-nudge-send-btn'),
+    claimFbRetryBox: document.getElementById('trn-claim-fb-retry-box'),
+    claimFbRetryMsg: document.getElementById('trn-claim-fb-retry-msg'),
+    claimFbRetryBtn: document.getElementById('trn-claim-fb-retry-btn'),
+    claimFbSubmitBtn: document.getElementById('trn-claim-fb-submit-btn'),
+    claimCompleteBox: document.getElementById('trn-claim-complete-box'),
+
     adminPayoutBox: document.getElementById('trn-admin-payout-box'),
+    adminFbBadge: document.getElementById('trn-admin-fb-badge'),
+    adminReadyBadge: document.getElementById('trn-admin-ready-badge'),
     sendClaimBtn: document.getElementById('trn-send-claim-btn'),
     viewPayoutBtn: document.getElementById('trn-view-payout-btn'),
     forfeitRunnerupBtn: document.getElementById('trn-forfeit-runnerup-btn'),
     adminPayoutDetail: document.getElementById('trn-admin-payout-detail'),
+    exemptFeedbackForm: document.getElementById('trn-exempt-feedback-form'),
+    exemptReasonInput: document.getElementById('trn-exempt-reason-input'),
+    exemptFeedbackBtn: document.getElementById('trn-exempt-feedback-btn'),
     requestCorrectionForm: document.getElementById('trn-request-correction-form'),
     correctionReasonInput: document.getElementById('trn-correction-reason-input'),
     requestCorrectionBtn: document.getElementById('trn-request-correction-btn'),
@@ -482,12 +658,23 @@ export function initTournamentModule(bridge) {
     markPaidBtn: document.getElementById('trn-mark-paid-btn'),
 
     rulesFullText: document.getElementById('trn-rules-full-text'),
+    rulesFeedbackBullet: document.getElementById('trn-rules-feedback-bullet'),
     adminAuditCard: document.getElementById('trn-admin-audit-card'),
     auditLog: document.getElementById('trn-audit-log'),
 
     returnBanner: document.getElementById('trn-return-banner'),
     returnLabel: document.getElementById('trn-return-label'),
-    returnBtn: document.getElementById('trn-return-btn')
+    matchProblemBtn: document.getElementById('trn-match-problem-btn'),
+    returnBtn: document.getElementById('trn-return-btn'),
+
+    problemModal: document.getElementById('trn-problem-modal'),
+    problemCloseBtn: document.getElementById('trn-problem-close-btn'),
+    problemMeta: document.getElementById('trn-problem-meta'),
+    problemForm: document.getElementById('trn-problem-form'),
+    problemTopic: document.getElementById('trn-problem-topic'),
+    problemDesc: document.getElementById('trn-problem-desc'),
+    problemTech: document.getElementById('trn-problem-tech'),
+    problemSubmitBtn: document.getElementById('trn-problem-submit-btn')
   };
 
   const state = {
@@ -498,12 +685,26 @@ export function initTournamentModule(bridge) {
     tournament: null,
     isHost: false,
     viewerParticipantId: null,
+    claimTokenValid: false,
+    viewerFeedback: null,
     pollTimer: null,
     directoryTimer: null,
     otpCountdownTimer: null,
     pendingOtp: null,
     activeClaimToken: '',
-    activeMatchTournamentCode: null
+    activeMatchTournamentCode: null,
+    activeMatchId: null,
+    activeSurveyToken: '',
+    surveyInfo: null,
+    surveyCompleted: false,
+    claimFbRating: null,
+    claimFbAdaBug: null,
+    claimFeedbackClientReqId: '',
+    lowQualityPromptShown: false,
+    draftRestoredCode: '',
+    postMatchRating: null,
+    surveyRating: null,
+    surveyAdaBug: null
   };
 
   const customSelectRegistry = new Map();
@@ -994,6 +1195,14 @@ export function initTournamentModule(bridge) {
     state.currentCode = null;
     state.tournament = null;
     state.activeClaimToken = '';
+    state.claimTokenValid = false;
+    state.viewerFeedback = null;
+    state.activeSurveyToken = '';
+    state.surveyInfo = null;
+    state.surveyCompleted = false;
+    state.claimFeedbackClientReqId = '';
+    state.lowQualityPromptShown = false;
+    state.draftRestoredCode = '';
     clearOtpState();
     stopPolling();
     if (els.homePanel) {
@@ -1029,14 +1238,25 @@ export function initTournamentModule(bridge) {
       setButtonLoading(els.detailRefreshBtn, true, 'Menyegarkan...');
     }
     try {
+      const claimTok = state.activeClaimToken || getSavedClaimToken(clean);
+      if (claimTok && !state.activeClaimToken) {
+        state.activeClaimToken = claimTok;
+      }
       const data = await apiRequest(`/api/tournaments/${encodeURIComponent(clean)}`, {
         hostToken: saved?.hostToken || '',
-        playerToken: saved?.playerToken || ''
+        playerToken: saved?.playerToken || '',
+        claimToken: claimTok
       });
       state.currentCode = clean;
       state.tournament = data.tournament;
       state.isHost = Boolean(data.isHost);
       state.viewerParticipantId = data.viewerParticipantId || null;
+      state.claimTokenValid = Boolean(data.claimTokenValid);
+      state.viewerFeedback = data.viewerFeedback || null;
+      const pSt = data.tournament?.payout?.status;
+      if (pSt === 'claim_complete' || pSt === 'paid' || pSt === 'forfeited') {
+        clearSavedClaimToken(clean);
+      }
       if (saved) {
         saveEntry(clean, {
           title: data.tournament.title,
@@ -1593,6 +1813,125 @@ export function initTournamentModule(bridge) {
     if (els.hostAddForm) {
       els.hostAddForm.hidden = !isReg || !state.isHost;
     }
+
+    const fbRequired = t.feedbackRequired !== false;
+    if (els.regFeedbackNotice) {
+      els.regFeedbackNotice.textContent = fbRequired
+        ? 'Turnamen ini bagian dari uji coba sistem. Pemenang wajib mengisi masukan singkat saat klaim hadiah.'
+        : 'Turnamen ini bagian dari uji coba sistem. Pemenang sangat diharapkan mengisi masukan singkat saat klaim hadiah.';
+    }
+    if (els.regFeedbackRow) {
+      els.regFeedbackRow.hidden = !fbRequired;
+    }
+    if (els.regFeedback) {
+      els.regFeedback.required = fbRequired;
+      if (!fbRequired) els.regFeedback.checked = true;
+    }
+
+    renderPostMatchAndSurvey(t);
+  }
+
+  function setRatingButtons(groupEl, value) {
+    if (!groupEl) return;
+    groupEl.querySelectorAll('.trn-star-btn').forEach((btn) => {
+      const r = Number(btn.dataset.rating);
+      const selected = Number.isInteger(value) && r === value;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
+  }
+
+  function setYesNoButtons(groupEl, value) {
+    if (!groupEl) return;
+    groupEl.querySelectorAll('[data-bug]').forEach((btn) => {
+      const b = btn.dataset.bug === 'true';
+      const selected = typeof value === 'boolean' && b === value;
+      btn.classList.toggle('is-selected', selected);
+      btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
+  }
+
+  function updateMainCharHint() {
+    if (!els.claimFbMain || !els.claimFbMainHint) return;
+    const len = charCount(normalizeFeedbackText(els.claimFbMain.value));
+    els.claimFbMainHint.textContent = `${len} / ${FEEDBACK_LIMITS.mainAnswerMax} karakter (minimal ${FEEDBACK_LIMITS.mainAnswerMin} karakter)`;
+  }
+
+  function saveCurrentClaimDraft() {
+    if (!state.currentCode) return;
+    writeFbDraft(state.currentCode, {
+      rating: state.claimFbRating,
+      topik: els.claimFbTopic?.value || '',
+      jawabanUtama: els.claimFbMain?.value || '',
+      adaBug: state.claimFbAdaBug,
+      detailBug: els.claimFbBugDetail?.value || '',
+      saranLain: els.claimFbOther?.value || '',
+      includeTech: els.claimFbTech ? Boolean(els.claimFbTech.checked) : true
+    });
+  }
+
+  function restoreClaimDraftIfNeeded(code) {
+    if (!code || state.draftRestoredCode === code) return;
+    state.draftRestoredCode = code;
+    const draft = readFbDraft(code);
+    if (!draft) return;
+    if (Number.isInteger(draft.rating)) {
+      state.claimFbRating = draft.rating;
+      setRatingButtons(els.claimFbRatingGroup, state.claimFbRating);
+    }
+    if (els.claimFbTopic && draft.topik) {
+      els.claimFbTopic.value = draft.topik;
+      customSelectRegistry.get(els.claimFbTopic)?.sync();
+    }
+    if (els.claimFbMain && draft.jawabanUtama) {
+      els.claimFbMain.value = draft.jawabanUtama;
+      updateMainCharHint();
+    }
+    if (typeof draft.adaBug === 'boolean') {
+      state.claimFbAdaBug = draft.adaBug;
+      setYesNoButtons(els.claimFbBugGroup, state.claimFbAdaBug);
+      if (els.claimFbBugDetailWrap) els.claimFbBugDetailWrap.hidden = !state.claimFbAdaBug;
+    }
+    if (els.claimFbBugDetail && draft.detailBug) {
+      els.claimFbBugDetail.value = draft.detailBug;
+    }
+    if (els.claimFbOther && draft.saranLain) {
+      els.claimFbOther.value = draft.saranLain;
+    }
+    if (els.claimFbTech && typeof draft.includeTech === 'boolean') {
+      els.claimFbTech.checked = draft.includeTech;
+    }
+  }
+
+  function renderPostMatchAndSurvey(t) {
+    if (els.postMatchFbCard) {
+      const vf = state.viewerFeedback;
+      const pid = state.viewerParticipantId;
+      const canShowPm = Boolean(
+        pid &&
+          vf?.eligibleForPostMatch &&
+          !vf.postMatchSubmitted &&
+          !isPostMatchDismissed(t.code, pid)
+      );
+      els.postMatchFbCard.hidden = !canShowPm;
+      if (canShowPm && els.postMatchFbSub) {
+        els.postMatchFbSub.textContent = vf.lastCompletedMatchId
+          ? `Match ${vf.lastCompletedMatchId} sudah selesai. Beri rating 1 ketukan untuk membantu sistem Meja Main.`
+          : 'Pertandinganmu sudah selesai. Beri rating 1 ketukan untuk membantu sistem Meja Main.';
+      }
+    }
+
+    if (els.surveyCard) {
+      const showSurvey = Boolean(state.activeSurveyToken && state.surveyInfo);
+      els.surveyCard.hidden = !showSurvey;
+      if (showSurvey) {
+        if (els.surveySub) {
+          els.surveySub.textContent = `Hai ${state.surveyInfo.displayName}, hanya 3 pertanyaan singkat (semua opsional) untuk ${state.surveyInfo.tournamentTitle}.`;
+        }
+        if (els.surveyForm) els.surveyForm.hidden = Boolean(state.surveyCompleted);
+        if (els.surveyDoneBox) els.surveyDoneBox.hidden = !state.surveyCompleted;
+      }
+    }
   }
 
   function renderRoster(t, { animate = false } = {}) {
@@ -1783,6 +2122,7 @@ export function initTournamentModule(bridge) {
       }
 
       state.activeMatchTournamentCode = t.code;
+      state.activeMatchId = match.id || null;
       if (els.returnBanner && els.returnLabel) {
         els.returnLabel.textContent = t.code;
         els.returnBanner.hidden = false;
@@ -2382,24 +2722,114 @@ export function initTournamentModule(bridge) {
     }
 
     if (els.claimCard) {
+      const claimantId = t.payout?.activeClaimantId || t.championId;
+      const isActiveClaimant = Boolean(state.viewerParticipantId && claimantId === state.viewerParticipantId);
       const pStatus = t.payout?.status || 'unpaid';
-      const canShowClaim =
-        Boolean(state.activeClaimToken) &&
-        hasChamp &&
-        !t.noChampion &&
-        (pStatus === 'claim_sent' || pStatus === 'unpaid' || pStatus === 'correction_requested');
-      els.claimCard.hidden = !canShowClaim;
+      const fbStatus = t.payout?.feedbackStatus || 'pending';
+      const fbRequired = t.feedbackRequired !== false;
+      const hasClaimAccess = Boolean(
+        state.activeClaimToken ||
+          state.claimTokenValid ||
+          (isActiveClaimant &&
+            ['payout_submitted', 'submitted', 'correction_requested', 'claim_complete'].includes(pStatus))
+      );
+
+      let activeStep = null;
+      if (hasChamp && !t.noChampion && hasClaimAccess && pStatus !== 'paid' && pStatus !== 'forfeited') {
+        if (pStatus === 'correction_requested') {
+          activeStep = 'step1';
+        } else if (
+          pStatus === 'payout_submitted' ||
+          (pStatus === 'submitted' && fbRequired && fbStatus === 'pending')
+        ) {
+          activeStep = 'step2';
+        } else if (pStatus === 'claim_complete') {
+          activeStep = 'complete';
+        } else if (
+          (pStatus === 'unpaid' || pStatus === 'claim_sent') &&
+          Boolean(state.activeClaimToken || state.claimTokenValid)
+        ) {
+          activeStep = 'step1';
+        }
+      }
+
+      els.claimCard.hidden = !activeStep;
+      if (activeStep === 'step1') {
+        if (els.claimStepBadge) {
+          els.claimStepBadge.textContent =
+            pStatus === 'correction_requested' ? 'Perbaikan Data (Langkah 1/2)' : 'Langkah 1 dari 2';
+        }
+        if (els.claimSubtitle) {
+          els.claimSubtitle.textContent =
+            'Data e-wallet atau rekening hanya diminta khusus untuk pemenang resmi (batas total 7 hari) dan dienkripsi sebelum disimpan.';
+        }
+        if (els.claimForm) els.claimForm.hidden = false;
+        if (els.claimFbForm) els.claimFbForm.hidden = true;
+        if (els.claimCompleteBox) els.claimCompleteBox.hidden = true;
+      } else if (activeStep === 'step2') {
+        restoreClaimDraftIfNeeded(t.code);
+        if (els.claimStepBadge) els.claimStepBadge.textContent = 'Langkah 2 dari 2';
+        if (els.claimSubtitle) {
+          els.claimSubtitle.textContent =
+            'Langkah terakhir: isi masukan singkat tentang pengalaman turnamen agar klaim hadiah berstatus lengkap.';
+        }
+        if (els.claimForm) els.claimForm.hidden = true;
+        if (els.claimFbForm) els.claimFbForm.hidden = false;
+        if (els.claimCompleteBox) els.claimCompleteBox.hidden = true;
+      } else if (activeStep === 'complete') {
+        if (els.claimStepBadge) els.claimStepBadge.textContent = 'Klaim lengkap';
+        if (els.claimSubtitle) {
+          els.claimSubtitle.textContent = 'Seluruh tahapan klaim hadiah sudah selesai.';
+        }
+        if (els.claimForm) els.claimForm.hidden = true;
+        if (els.claimFbForm) els.claimFbForm.hidden = true;
+        if (els.claimCompleteBox) els.claimCompleteBox.hidden = false;
+      }
     }
 
     if (els.adminPayoutBox) {
       els.adminPayoutBox.hidden = !(state.isHost && hasChamp && !t.noChampion);
       if (state.isHost && hasChamp && !t.noChampion) {
         const pStatus = t.payout?.status || 'unpaid';
+        const fbStatus = t.payout?.feedbackStatus || 'pending';
+        const fbRequired = t.feedbackRequired !== false;
+        const readyToPay = Boolean(t.payout?.readyToPay);
+        const canReviewOrPay = ['submitted', 'payout_submitted', 'claim_complete'].includes(pStatus);
+
+        if (els.adminFbBadge) {
+          els.adminFbBadge.textContent =
+            fbStatus === 'submitted'
+              ? 'Sudah'
+              : fbStatus === 'exempted'
+                ? 'Dibebaskan'
+                : fbRequired
+                  ? 'Belum'
+                  : 'Opsional';
+        }
+        if (els.adminReadyBadge) {
+          els.adminReadyBadge.textContent =
+            pStatus === 'paid'
+              ? 'Sudah Dibayar'
+              : readyToPay
+                ? 'Siap Dibayar'
+                : fbRequired && fbStatus === 'pending' && canReviewOrPay
+                  ? 'Menunggu Masukan Pemenang'
+                  : 'Belum Siap Dibayar';
+          els.adminReadyBadge.classList.toggle('is-ready', readyToPay && pStatus !== 'paid');
+        }
+        if (els.exemptFeedbackForm) {
+          els.exemptFeedbackForm.hidden = !(
+            fbRequired &&
+            fbStatus === 'pending' &&
+            pStatus !== 'paid' &&
+            pStatus !== 'forfeited'
+          );
+        }
         if (els.sendClaimBtn) els.sendClaimBtn.disabled = pStatus === 'paid' || pStatus === 'forfeited';
         if (els.viewPayoutBtn) els.viewPayoutBtn.disabled = pStatus === 'unpaid' || pStatus === 'claim_sent';
         if (els.forfeitRunnerupBtn) els.forfeitRunnerupBtn.disabled = pStatus === 'paid' || pStatus === 'forfeited';
-        if (els.requestCorrectionForm) els.requestCorrectionForm.hidden = pStatus !== 'submitted';
-        if (els.markPaidForm) els.markPaidForm.hidden = pStatus !== 'submitted';
+        if (els.requestCorrectionForm) els.requestCorrectionForm.hidden = !canReviewOrPay;
+        if (els.markPaidForm) els.markPaidForm.hidden = !canReviewOrPay;
       }
     }
 
@@ -2407,6 +2837,12 @@ export function initTournamentModule(bridge) {
       const baseRule = t.rules || 'Main sportif, dilarang AFK, dan patuhi jadwal check-in panitia.';
       const sourceText = t.prizeSource ? `Sumber Hadiah: ${t.prizeSource}. ` : '';
       els.rulesFullText.textContent = `${sourceText}${baseRule}`;
+    }
+    if (els.rulesFeedbackBullet) {
+      els.rulesFeedbackBullet.textContent =
+        t.feedbackRequired !== false
+          ? 'Uji Coba & Masukan Pemenang: Turnamen ini bagian dari uji coba sistem. Pemenang wajib mengisi masukan singkat saat klaim hadiah (setelah data pencairan tersimpan).'
+          : 'Uji Coba & Masukan Pemenang: Turnamen ini bagian dari uji coba sistem. Pemenang sangat diharapkan mengisi masukan singkat saat klaim hadiah.';
     }
 
     if (els.adminAuditCard && els.auditLog) {
@@ -2583,6 +3019,8 @@ export function initTournamentModule(bridge) {
     enhanceCustomSelect(els.createChessTime);
     enhanceCustomSelect(els.createVisibility);
     enhanceCustomSelect(els.claimMethod);
+    enhanceCustomSelect(els.claimFbTopic);
+    enhanceCustomSelect(els.problemTopic);
     syncClaimProviderOptions();
 
     document.addEventListener('click', () => closeAllCustomSelects());
@@ -2787,7 +3225,11 @@ export function initTournamentModule(bridge) {
               whatsapp: cleanWa,
               joinWaitlist: Boolean(state.tournament?.isFull),
               ageConfirmed: Boolean(els.regAge?.checked),
-              rulesAccepted: Boolean(els.regRules?.checked)
+              rulesAccepted: Boolean(els.regRules?.checked),
+              feedbackAccepted:
+                state.tournament?.feedbackRequired === false
+                  ? true
+                  : Boolean(els.regFeedback?.checked)
             }
           }
         );
@@ -3063,7 +3505,7 @@ export function initTournamentModule(bridge) {
 
       setButtonLoading(els.claimSubmitBtn, true, 'Menyimpan...');
       try {
-        await apiRequest(
+        const data = await apiRequest(
           `/api/tournaments/${encodeURIComponent(state.currentCode)}/payout/submit`,
           {
             method: 'POST',
@@ -3076,14 +3518,390 @@ export function initTournamentModule(bridge) {
             }
           }
         );
-        state.activeClaimToken = '';
-        if (els.claimCard) els.claimCard.hidden = true;
-        bridge.showAlert?.('Data pencairan berhasil disimpan secara terenkripsi!', 'info', 5000);
+        if (data.nextStep === 'feedback') {
+          setSavedClaimToken(state.currentCode, state.activeClaimToken);
+          bridge.showAlert?.(
+            'Data pencairan berhasil disimpan! Lanjutkan Langkah 2 (masukan singkat) untuk menuntaskan klaim.',
+            'info',
+            5000
+          );
+        } else {
+          state.activeClaimToken = '';
+          clearSavedClaimToken(state.currentCode);
+          bridge.showAlert?.('Data pencairan berhasil disimpan dan klaim lengkap!', 'info', 5000);
+        }
         await loadDetail(state.currentCode, { silent: true });
       } catch (err) {
         bridge.showAlert?.(err.message);
       } finally {
         setButtonLoading(els.claimSubmitBtn, false);
+      }
+    });
+
+    const getClaimFbPayload = () => ({
+      claimToken: state.activeClaimToken || getSavedClaimToken(state.currentCode),
+      rating: state.claimFbRating,
+      topik: els.claimFbTopic?.value || '',
+      jawabanUtama: els.claimFbMain?.value || '',
+      adaBug: state.claimFbAdaBug,
+      detailBug: els.claimFbBugDetail?.value || '',
+      saranLain: els.claimFbOther?.value || '',
+      konteksTeknis: els.claimFbTech?.checked ? buildClientTechContext() : null,
+      clientRequestId: state.claimFeedbackClientReqId
+    });
+
+    const submitClaimFeedbackRequest = async () => {
+      if (!state.currentCode || !els.claimFbSubmitBtn) return;
+      const saved = getSavedEntry(state.currentCode);
+      if (!state.claimFeedbackClientReqId) {
+        state.claimFeedbackClientReqId = makeClientRequestId('winfb');
+      }
+      saveCurrentClaimDraft();
+      if (els.claimFbRetryBox) els.claimFbRetryBox.hidden = true;
+      if (els.claimQualityNudge) els.claimQualityNudge.hidden = true;
+      setButtonLoading(els.claimFbSubmitBtn, true, 'Mengirim Masukan...');
+      if (els.claimFbRetryBtn) els.claimFbRetryBtn.disabled = true;
+      try {
+        const payload = getClaimFbPayload();
+        const data = await apiRequest(
+          `/api/tournaments/${encodeURIComponent(state.currentCode)}/payout/feedback`,
+          {
+            method: 'POST',
+            playerToken: saved?.playerToken || '',
+            claimToken: payload.claimToken,
+            body: payload
+          }
+        );
+        clearFbDraft(state.currentCode);
+        clearSavedClaimToken(state.currentCode);
+        state.activeClaimToken = '';
+        state.claimFeedbackClientReqId = '';
+        state.lowQualityPromptShown = false;
+        state.claimFbRating = null;
+        state.claimFbAdaBug = null;
+        if (els.claimFbForm) els.claimFbForm.reset();
+        setRatingButtons(els.claimFbRatingGroup, null);
+        setYesNoButtons(els.claimFbBugGroup, null);
+        if (els.claimFbBugDetailWrap) els.claimFbBugDetailWrap.hidden = true;
+        updateMainCharHint();
+        if (data.tournament) state.tournament = data.tournament;
+        if (data.viewerFeedback) state.viewerFeedback = data.viewerFeedback;
+        renderPodiumAndPayout(state.tournament, getParticipantMap(state.tournament));
+        bridge.showAlert?.('Terima kasih! Masukan terkirim dan status Klaim lengkap.', 'info', 5000);
+        await loadDetail(state.currentCode, { silent: true });
+      } catch (err) {
+        if (err.status && err.status >= 400 && err.status < 500 && err.code !== 'FEEDBACK_PERSIST_FAILED') {
+          bridge.showAlert?.(err.message);
+        } else {
+          if (els.claimFbRetryMsg) {
+            els.claimFbRetryMsg.textContent =
+              'Masukan belum tersimpan, coba lagi. Data pencairanmu tetap aman tersimpan.';
+          }
+          if (els.claimFbRetryBox) els.claimFbRetryBox.hidden = false;
+        }
+      } finally {
+        setButtonLoading(els.claimFbSubmitBtn, false);
+        if (els.claimFbRetryBtn) els.claimFbRetryBtn.disabled = false;
+      }
+    };
+
+    els.claimFbRatingGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.trn-star-btn');
+      if (!btn) return;
+      bridge.playClickSound?.();
+      state.claimFbRating = Number(btn.dataset.rating);
+      setRatingButtons(els.claimFbRatingGroup, state.claimFbRating);
+      saveCurrentClaimDraft();
+    });
+
+    els.claimFbBugGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-bug]');
+      if (!btn) return;
+      bridge.playClickSound?.();
+      state.claimFbAdaBug = btn.dataset.bug === 'true';
+      setYesNoButtons(els.claimFbBugGroup, state.claimFbAdaBug);
+      if (els.claimFbBugDetailWrap) els.claimFbBugDetailWrap.hidden = !state.claimFbAdaBug;
+      saveCurrentClaimDraft();
+    });
+
+    els.claimFbTopic?.addEventListener('change', saveCurrentClaimDraft);
+    els.claimFbMain?.addEventListener('input', () => {
+      updateMainCharHint();
+      state.lowQualityPromptShown = false;
+      if (els.claimQualityNudge) els.claimQualityNudge.hidden = true;
+      saveCurrentClaimDraft();
+    });
+    els.claimFbBugDetail?.addEventListener('input', saveCurrentClaimDraft);
+    els.claimFbOther?.addEventListener('input', saveCurrentClaimDraft);
+    els.claimFbTech?.addEventListener('change', saveCurrentClaimDraft);
+
+    els.claimFbForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const val = validateWinnerClaimFeedback({
+        rating: state.claimFbRating,
+        topik: els.claimFbTopic?.value || '',
+        jawabanUtama: els.claimFbMain?.value || '',
+        adaBug: state.claimFbAdaBug,
+        detailBug: els.claimFbBugDetail?.value || '',
+        saranLain: els.claimFbOther?.value || ''
+      });
+      if (!val.ok) {
+        bridge.showAlert?.(val.error);
+        if (!state.claimFbRating) els.claimFbRatingGroup?.querySelector('.trn-star-btn')?.focus();
+        else if (!els.claimFbTopic?.value) els.claimFbTopic?.focus();
+        else if (typeof state.claimFbAdaBug !== 'boolean') {
+          els.claimFbBugGroup?.querySelector('[data-bug]')?.focus();
+        }
+        else els.claimFbMain?.focus();
+        return;
+      }
+      if (val.data.lowQuality && !state.lowQualityPromptShown) {
+        state.lowQualityPromptShown = true;
+        if (els.claimQualityNudge) els.claimQualityNudge.hidden = false;
+        els.claimNudgeFixBtn?.focus();
+        return;
+      }
+      await submitClaimFeedbackRequest();
+    });
+
+    els.claimNudgeFixBtn?.addEventListener('click', () => {
+      bridge.playClickSound?.();
+      if (els.claimQualityNudge) els.claimQualityNudge.hidden = true;
+      els.claimFbMain?.focus();
+    });
+
+    els.claimNudgeSendBtn?.addEventListener('click', async () => {
+      bridge.playClickSound?.();
+      await submitClaimFeedbackRequest();
+    });
+
+    els.claimFbRetryBtn?.addEventListener('click', async () => {
+      bridge.playClickSound?.();
+      await submitClaimFeedbackRequest();
+    });
+
+    els.exemptFeedbackForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.currentCode || !els.exemptFeedbackBtn) return;
+      const reason = String(els.exemptReasonInput?.value || '').trim();
+      if (reason.length < 4) {
+        bridge.showAlert?.('Tuliskan alasan pembebasan masukan minimal 4 karakter.');
+        els.exemptReasonInput?.focus();
+        return;
+      }
+      const saved = getSavedEntry(state.currentCode);
+      els.exemptFeedbackBtn.disabled = true;
+      try {
+        await apiRequest(
+          `/api/tournaments/${encodeURIComponent(state.currentCode)}/payout/exempt-feedback`,
+          { method: 'POST', hostToken: saved?.hostToken || '', body: { reason } }
+        );
+        if (els.exemptReasonInput) els.exemptReasonInput.value = '';
+        bridge.showAlert?.('Masukan pemenang ditandai Dibebaskan.', 'info', 4000);
+        await loadDetail(state.currentCode, { silent: true });
+      } catch (err) {
+        bridge.showAlert?.(err.message);
+      } finally {
+        els.exemptFeedbackBtn.disabled = false;
+      }
+    });
+
+    els.postMatchRatingGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.trn-star-btn');
+      if (!btn) return;
+      bridge.playClickSound?.();
+      state.postMatchRating = Number(btn.dataset.rating);
+      setRatingButtons(els.postMatchRatingGroup, state.postMatchRating);
+    });
+
+    els.postMatchCloseBtn?.addEventListener('click', () => {
+      bridge.playClickSound?.();
+      if (state.currentCode && state.viewerParticipantId) {
+        setPostMatchDismissed(state.currentCode, state.viewerParticipantId);
+      }
+      if (els.postMatchFbCard) els.postMatchFbCard.hidden = true;
+    });
+
+    els.postMatchFbForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.currentCode || !els.postMatchSubmitBtn) return;
+      const val = validatePostMatchFeedback({
+        rating: state.postMatchRating,
+        jawabanUtama: els.postMatchComment?.value || ''
+      });
+      if (!val.ok) {
+        bridge.showAlert?.(val.error);
+        return;
+      }
+      const saved = getSavedEntry(state.currentCode);
+      setButtonLoading(els.postMatchSubmitBtn, true, 'Mengirim...');
+      try {
+        await apiRequest(
+          `/api/tournaments/${encodeURIComponent(state.currentCode)}/feedback/post-match`,
+          {
+            method: 'POST',
+            playerToken: saved?.playerToken || '',
+            body: {
+              rating: val.data.rating,
+              jawabanUtama: val.data.jawabanUtama,
+              matchId: state.viewerFeedback?.lastCompletedMatchId || null,
+              konteksTeknis: buildClientTechContext(),
+              clientRequestId: makeClientRequestId('pm')
+            }
+          }
+        );
+        if (els.postMatchFbCard) els.postMatchFbCard.hidden = true;
+        state.postMatchRating = null;
+        if (els.postMatchComment) els.postMatchComment.value = '';
+        setRatingButtons(els.postMatchRatingGroup, null);
+        if (state.viewerParticipantId) {
+          setPostMatchDismissed(state.currentCode, state.viewerParticipantId);
+        }
+        bridge.showAlert?.('Terima kasih atas masukanmu!', 'info', 4000);
+        await loadDetail(state.currentCode, { silent: true });
+      } catch (err) {
+        bridge.showAlert?.(err.message);
+      } finally {
+        setButtonLoading(els.postMatchSubmitBtn, false);
+      }
+    });
+
+    els.surveyRatingGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.trn-star-btn');
+      if (!btn) return;
+      bridge.playClickSound?.();
+      state.surveyRating = Number(btn.dataset.rating);
+      setRatingButtons(els.surveyRatingGroup, state.surveyRating);
+    });
+
+    els.surveyBugGroup?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-bug]');
+      if (!btn) return;
+      bridge.playClickSound?.();
+      state.surveyAdaBug = btn.dataset.bug === 'true';
+      setYesNoButtons(els.surveyBugGroup, state.surveyAdaBug);
+      if (els.surveyBugDetailWrap) els.surveyBugDetailWrap.hidden = !state.surveyAdaBug;
+    });
+
+    els.surveyCloseBtn?.addEventListener('click', () => {
+      bridge.playClickSound?.();
+      state.activeSurveyToken = '';
+      state.surveyInfo = null;
+      if (els.surveyCard) els.surveyCard.hidden = true;
+    });
+
+    els.surveyForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.currentCode || !state.activeSurveyToken || !els.surveySubmitBtn) return;
+      const val = validateSurveyFeedback({
+        rating: state.surveyRating,
+        jawabanUtama: els.surveyMain?.value || '',
+        adaBug: state.surveyAdaBug,
+        detailBug: els.surveyBugDetail?.value || ''
+      });
+      if (!val.ok) {
+        bridge.showAlert?.(val.error);
+        return;
+      }
+      setButtonLoading(els.surveySubmitBtn, true, 'Mengirim...');
+      try {
+        await apiRequest(
+          `/api/tournaments/${encodeURIComponent(state.currentCode)}/feedback/survey`,
+          {
+            method: 'POST',
+            body: {
+              surveyToken: state.activeSurveyToken,
+              rating: val.data.rating,
+              jawabanUtama: val.data.jawabanUtama,
+              adaBug: val.data.adaBug,
+              detailBug: val.data.detailBug,
+              konteksTeknis: buildClientTechContext(),
+              clientRequestId: makeClientRequestId('sv')
+            }
+          }
+        );
+        state.surveyCompleted = true;
+        if (els.surveyForm) els.surveyForm.hidden = true;
+        if (els.surveyDoneBox) els.surveyDoneBox.hidden = false;
+        bridge.showAlert?.('Terima kasih sudah mengisi survei turnamen!', 'info', 4000);
+      } catch (err) {
+        bridge.showAlert?.(err.message);
+      } finally {
+        setButtonLoading(els.surveySubmitBtn, false);
+      }
+    });
+
+    const openProblemReportModal = () => {
+      const targetCode = state.activeMatchTournamentCode || state.currentCode;
+      if (!targetCode || !els.problemModal) return;
+      const resolvedMatchId =
+        state.activeMatchId || state.viewerFeedback?.lastCompletedMatchId || '';
+      if (els.problemMeta) {
+        els.problemMeta.textContent = resolvedMatchId
+          ? `Turnamen ${targetCode} · Match ${resolvedMatchId} terlampir otomatis.`
+          : `Turnamen ${targetCode} terlampir otomatis.`;
+      }
+      els.problemModal.hidden = false;
+      els.problemDesc?.focus();
+    };
+
+    const closeProblemReportModal = () => {
+      if (els.problemModal) els.problemModal.hidden = true;
+    };
+
+    els.openProblemBtn?.addEventListener('click', () => {
+      bridge.playClickSound?.();
+      openProblemReportModal();
+    });
+    els.matchProblemBtn?.addEventListener('click', () => {
+      bridge.playClickSound?.();
+      openProblemReportModal();
+    });
+    els.problemCloseBtn?.addEventListener('click', closeProblemReportModal);
+    els.problemModal?.addEventListener('click', (e) => {
+      if (e.target === els.problemModal) closeProblemReportModal();
+    });
+
+    els.problemForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const targetCode = state.activeMatchTournamentCode || state.currentCode;
+      if (!targetCode || !els.problemSubmitBtn) return;
+      const val = validateProblemReport({
+        topik: els.problemTopic?.value || '',
+        jawabanUtama: els.problemDesc?.value || ''
+      });
+      if (!val.ok) {
+        bridge.showAlert?.(val.error);
+        els.problemDesc?.focus();
+        return;
+      }
+      const saved = getSavedEntry(targetCode);
+      const resolvedMatchId =
+        state.activeMatchId || state.viewerFeedback?.lastCompletedMatchId || null;
+      setButtonLoading(els.problemSubmitBtn, true, 'Mengirim...');
+      try {
+        await apiRequest(
+          `/api/tournaments/${encodeURIComponent(targetCode)}/feedback/problem-report`,
+          {
+            method: 'POST',
+            playerToken: saved?.playerToken || '',
+            hostToken: saved?.hostToken || '',
+            body: {
+              topik: val.data.topik,
+              jawabanUtama: val.data.jawabanUtama,
+              matchId: resolvedMatchId,
+              konteksTeknis: els.problemTech?.checked ? buildClientTechContext() : null,
+              clientRequestId: makeClientRequestId('pr')
+            }
+          }
+        );
+        if (els.problemDesc) els.problemDesc.value = '';
+        closeProblemReportModal();
+        bridge.showAlert?.('Laporan masalah terkirim ke penyelenggara. Terima kasih!', 'info', 4000);
+      } catch (err) {
+        bridge.showAlert?.(err.message);
+      } finally {
+        setButtonLoading(els.problemSubmitBtn, false);
       }
     });
 
@@ -3125,9 +3943,16 @@ export function initTournamentModule(bridge) {
         if (d) {
           els.adminPayoutDetail.hidden = false;
           const matchBadge = d.nameMatches === true ? 'Cocok' : d.nameMatches === false ? 'Beda Nama' : '-';
+          const fbLabel =
+            d.feedbackStatus === 'submitted'
+              ? 'Sudah'
+              : d.feedbackStatus === 'exempted'
+                ? 'Dibebaskan'
+                : 'Belum';
+          const readyLabel = d.readyToPay ? 'Siap Dibayar' : 'Belum Siap';
           const guardianInfo = d.isGuardianAccount ? ` | Wali (<18): ${d.guardianName} (${d.guardianRelation})` : '';
           const dupWarn = d.duplicateAccountFlag ? ' | PERINGATAN: Nomor dipakai turnamen lain!' : '';
-          els.adminPayoutDetail.textContent = `${d.methodType || '-'} | ${d.providerName || '-'} | ${d.accountNumber || '-'} | a.n. ${d.accountName || '-'} (Terdaftar: ${d.registeredFullName || '-'}, Cek Nama: ${matchBadge})${guardianInfo}${dupWarn}`;
+          els.adminPayoutDetail.textContent = `${d.methodType || '-'} | ${d.providerName || '-'} | ${d.accountNumber || '-'} | a.n. ${d.accountName || '-'} (Terdaftar: ${d.registeredFullName || '-'}, Cek Nama: ${matchBadge}, Masukan: ${fbLabel}, ${readyLabel})${guardianInfo}${dupWarn}`;
         }
       } catch (err) {
         bridge.showAlert?.(err.message);
@@ -3271,14 +4096,29 @@ export function initTournamentModule(bridge) {
     await loadDetail(clean, { pushHistory: !fromPopState });
   }
 
-  async function openWithDeepLink({ code, magicToken = '', claimToken = '' } = {}) {
+  async function openWithDeepLink({ code, magicToken = '', claimToken = '', surveyToken = '' } = {}) {
     const clean = normalizeTournamentCode(code);
     if (!clean) {
       openHome({ replaceHistory: true });
       return;
     }
     bridge.setView('tournament', { fromPopState: true });
-    state.activeClaimToken = claimToken || '';
+    state.activeClaimToken = claimToken || getSavedClaimToken(clean) || '';
+    if (claimToken) setSavedClaimToken(clean, claimToken);
+    state.activeSurveyToken = surveyToken || '';
+    state.surveyInfo = null;
+    state.surveyCompleted = false;
+    if (surveyToken) {
+      try {
+        const sv = await apiRequest(
+          `/api/tournaments/${encodeURIComponent(clean)}/feedback/survey?token=${encodeURIComponent(surveyToken)}`
+        );
+        state.surveyInfo = sv;
+      } catch (err) {
+        state.activeSurveyToken = '';
+        bridge.showAlert?.(err.message);
+      }
+    }
     if (magicToken) {
       try {
         const data = await apiRequest(
@@ -3321,6 +4161,7 @@ export function initTournamentModule(bridge) {
 
   function clearActiveMatch() {
     state.activeMatchTournamentCode = null;
+    state.activeMatchId = null;
     if (els.returnBanner) els.returnBanner.hidden = true;
   }
 

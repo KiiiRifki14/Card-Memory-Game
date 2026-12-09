@@ -27,6 +27,11 @@ use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
 use crate::config::AppConfig;
+use crate::feedback::{
+    sanitize_tech_context, validate_post_match_feedback, validate_problem_report,
+    validate_survey_feedback, validate_winner_claim_feedback, FeedbackFilter,
+    StructuredFeedbackInput,
+};
 use crate::protocol::GameId;
 use crate::room::{spawn_tournament_room_actor, RoomCommand, RoomRegistry};
 use crate::tournament::{
@@ -92,6 +97,40 @@ async fn main() {
                     }
                 }
             }
+            for rem in actions.feedback_reminders_to_send {
+                let email_svc = tick_registry.email.clone();
+                tokio::spawn(async move {
+                    if let Err(err) = email_svc
+                        .send_winner_feedback_reminder_email(
+                            &rem.email_to,
+                            &rem.full_name,
+                            &rem.tournament_title,
+                            &rem.tournament_code,
+                            rem.hours_elapsed,
+                        )
+                        .await
+                    {
+                        tracing::warn!(error = %err, "Gagal mengirim email pengingat masukan juara");
+                    }
+                });
+            }
+            for sv in actions.surveys_to_send {
+                let email_svc = tick_registry.email.clone();
+                tokio::spawn(async move {
+                    if let Err(err) = email_svc
+                        .send_tournament_survey_email(
+                            &sv.email_to,
+                            &sv.display_name,
+                            &sv.tournament_title,
+                            &sv.tournament_code,
+                            &sv.survey_token,
+                        )
+                        .await
+                    {
+                        tracing::warn!(error = %err, "Gagal mengirim email survei peserta");
+                    }
+                });
+            }
         }
     });
 
@@ -128,6 +167,10 @@ pub fn build_router(
             post(feedback_submit_handler).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route("/api/feedback/admin", get(feedback_admin_list_handler))
+        .route(
+            "/api/feedback/admin/read",
+            post(feedback_admin_read_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
         .route(
             "/api/feedback/admin/delete",
             post(feedback_admin_delete_handler).layer(DefaultBodyLimit::max(4 * 1024)),
@@ -269,6 +312,28 @@ pub fn build_router(
             "/api/tournaments/{code}/payout/forfeit-to-runnerup",
             post(tournament_payout_forfeit_runner_up_handler)
                 .layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/payout/feedback",
+            post(tournament_payout_feedback_handler).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/payout/exempt-feedback",
+            post(tournament_payout_exempt_feedback_handler).layer(DefaultBodyLimit::max(4 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/feedback/post-match",
+            post(tournament_post_match_feedback_handler).layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/feedback/survey",
+            get(tournament_survey_get_handler)
+                .post(tournament_survey_post_handler)
+                .layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/api/tournaments/{code}/feedback/problem-report",
+            post(tournament_problem_report_handler).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route(
             "/ws",
@@ -442,6 +507,90 @@ struct FeedbackDeletePayload {
     id: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackReadPayload {
+    id: String,
+    dibaca: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackAdminQuery {
+    source_type: Option<String>,
+    tournament_code: Option<String>,
+    rating: Option<u8>,
+    ada_bug: Option<String>,
+    unread_only: Option<String>,
+    low_quality_only: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TechContextPayload {
+    browser_family: Option<String>,
+    viewport: Option<String>,
+    app_version: Option<String>,
+    timestamp: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PayoutFeedbackPayload {
+    claim_token: Option<String>,
+    rating: Option<u8>,
+    topik: Option<String>,
+    jawaban_utama: Option<String>,
+    ada_bug: Option<bool>,
+    detail_bug: Option<String>,
+    saran_lain: Option<String>,
+    konteks_teknis: Option<TechContextPayload>,
+    client_request_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExemptFeedbackPayload {
+    reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PostMatchFeedbackPayload {
+    rating: Option<u8>,
+    jawaban_utama: Option<String>,
+    match_id: Option<String>,
+    konteks_teknis: Option<TechContextPayload>,
+    client_request_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SurveyQuery {
+    token: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SurveyFeedbackPayload {
+    survey_token: Option<String>,
+    rating: Option<u8>,
+    jawaban_utama: Option<String>,
+    ada_bug: Option<bool>,
+    detail_bug: Option<String>,
+    konteks_teknis: Option<TechContextPayload>,
+    client_request_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProblemReportPayload {
+    topik: Option<String>,
+    jawaban_utama: Option<String>,
+    match_id: Option<String>,
+    konteks_teknis: Option<TechContextPayload>,
+    client_request_id: Option<String>,
+}
+
 async fn feedback_submit_handler(
     State(registry): State<Arc<RoomRegistry>>,
     headers: HeaderMap,
@@ -486,6 +635,7 @@ async fn feedback_admin_list_handler(
     State(registry): State<Arc<RoomRegistry>>,
     headers: HeaderMap,
     ws::ClientIp(client_ip): ws::ClientIp,
+    Query(query): Query<FeedbackAdminQuery>,
 ) -> impl IntoResponse {
     if !registry.allow_rate_limit(&format!("feedback_admin:{client_ip}"), 20, 300) {
         return (
@@ -505,13 +655,76 @@ async fn feedback_admin_list_handler(
             Json(json!({ "error": msg })),
         );
     }
-    let items = registry.feedback.list();
+    let parse_opt_bool = |v: Option<&str>| -> Option<bool> {
+        match v {
+            Some("true") => Some(true),
+            Some("false") => Some(false),
+            _ => None,
+        }
+    };
+    let filter = FeedbackFilter {
+        source_type: query.source_type.filter(|s| !s.trim().is_empty()),
+        tournament_code: query.tournament_code.filter(|s| !s.trim().is_empty()),
+        rating: query.rating.filter(|r| (1..=5).contains(r)),
+        ada_bug: parse_opt_bool(query.ada_bug.as_deref()),
+        unread_only: query.unread_only.as_deref() == Some("true"),
+        low_quality_only: query.low_quality_only.as_deref() == Some("true"),
+    };
+    let (items, summary) = registry.feedback.list_filtered(&filter);
     let total = items.len();
     (
         StatusCode::OK,
         [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-        Json(json!({ "ok": true, "total": total, "items": items })),
+        Json(json!({ "ok": true, "total": total, "items": items, "summary": summary })),
     )
+}
+
+async fn feedback_admin_read_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Json(payload): Json<FeedbackReadPayload>,
+) -> impl IntoResponse {
+    if !ws::is_ws_origin_allowed(&headers, registry.config.allowed_origin.as_deref()) {
+        return (
+            StatusCode::FORBIDDEN,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": "Asal permintaan (Origin) tidak diizinkan." })),
+        );
+    }
+    if !registry.allow_rate_limit(&format!("feedback_admin:{client_ip}"), 30, 300) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": "Terlalu banyak percobaan akses masukan. Coba lagi nanti." })),
+        );
+    }
+    let provided = headers
+        .get("x-admin-key")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    if let Err((status, msg)) = registry.feedback.verify_admin_key(provided) {
+        return (
+            status,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": msg })),
+        );
+    }
+    match registry
+        .feedback
+        .mark_read(&payload.id, payload.dibaca.unwrap_or(true))
+    {
+        Ok(entry) => (
+            StatusCode::OK,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "ok": true, "entry": entry })),
+        ),
+        Err((status, msg)) => (
+            status,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": msg })),
+        ),
+    }
 }
 
 async fn feedback_admin_delete_handler(
@@ -719,9 +932,10 @@ async fn tournament_get_handler(
     let host_token = header_str(&headers, "x-host-token");
     let player_token = header_str(&headers, "x-player-token");
     let admin_key = header_str(&headers, "x-admin-key");
+    let claim_token = header_str(&headers, "x-claim-token");
     match registry
         .tournaments
-        .get_tournament(&code, host_token, player_token, admin_key)
+        .get_tournament_with_claim(&code, host_token, player_token, admin_key, claim_token)
     {
         Ok(out) => (
             StatusCode::OK,
@@ -730,6 +944,8 @@ async fn tournament_get_handler(
                 "ok": true,
                 "isHost": out.is_host,
                 "viewerParticipantId": out.viewer_participant_id,
+                "claimTokenValid": out.claim_token_valid,
+                "viewerFeedback": out.viewer_feedback,
                 "tournament": out.tournament
             })),
         )
@@ -1945,6 +2161,166 @@ async fn tournament_payout_submit_handler(
         return resp;
     }
     match registry.tournaments.submit_winner_payout(&code, payload) {
+        Ok(out) => (
+            StatusCode::OK,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({
+                "ok": true,
+                "nextStep": out.next_step,
+                "viewerFeedback": out.viewer_feedback,
+                "tournament": out.tournament
+            })),
+        )
+            .into_response(),
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+fn map_tech_context(
+    payload: Option<&TechContextPayload>,
+    tournament_code: &str,
+    match_id: Option<&str>,
+) -> Option<crate::feedback::TechContext> {
+    payload.map(|tc| {
+        sanitize_tech_context(
+            tc.browser_family.as_deref(),
+            tc.viewport.as_deref(),
+            tc.app_version.as_deref(),
+            tc.timestamp.as_deref(),
+            Some(tournament_code),
+            match_id,
+        )
+    })
+}
+
+async fn tournament_payout_feedback_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Json(payload): Json<PayoutFeedbackPayload>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "feedback_submit",
+        15,
+        600,
+        "Terlalu sering mengirim masukan. Coba lagi nanti.",
+    ) {
+        return resp;
+    }
+    let player_token = header_str(&headers, "x-player-token");
+    let header_claim = header_str(&headers, "x-claim-token");
+    let claim_tok = payload.claim_token.as_deref().unwrap_or(header_claim);
+    let auth = match registry
+        .tournaments
+        .resolve_claim_auth(&code, claim_tok, player_token)
+    {
+        Ok(ctx) => ctx,
+        Err(err) => return tournament_err_response(err),
+    };
+    let valid = match validate_winner_claim_feedback(
+        payload.rating,
+        payload.topik.as_deref(),
+        payload.jawaban_utama.as_deref(),
+        payload.ada_bug,
+        payload.detail_bug.as_deref(),
+        payload.saran_lain.as_deref(),
+    ) {
+        Ok(v) => v,
+        Err(msg) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": msg, "code": "INVALID_FEEDBACK" })),
+            )
+                .into_response();
+        }
+    };
+    let tech = map_tech_context(
+        payload.konteks_teknis.as_ref(),
+        &auth.tournament_code,
+        None,
+    );
+    let (entry, duplicate) = match registry.feedback.submit_structured(StructuredFeedbackInput {
+        source_type: "winner_claim".to_string(),
+        claim_kind: Some(auth.claim_kind.clone()),
+        tournament_code: Some(auth.tournament_code.clone()),
+        game_name: Some(auth.game_name.clone()),
+        match_id: None,
+        participant_id: Some(auth.participant_id.clone()),
+        display_name: auth.display_name.clone(),
+        rating: Some(valid.rating),
+        topik: Some(valid.topik),
+        jawaban_utama: valid.jawaban_utama,
+        ada_bug: Some(valid.ada_bug),
+        detail_bug: valid.detail_bug,
+        saran_lain: valid.saran_lain,
+        low_quality: valid.low_quality,
+        reward_eligible: true,
+        konteks_teknis: tech,
+        client_request_id: payload.client_request_id,
+    }) {
+        Ok(res) => res,
+        Err((status, msg)) => {
+            return (
+                status,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": msg, "code": "FEEDBACK_PERSIST_FAILED" })),
+            )
+                .into_response();
+        }
+    };
+    match registry.tournaments.mark_winner_feedback_submitted(
+        &code,
+        &auth.participant_id,
+        &entry.id,
+        &auth.claim_kind,
+    ) {
+        Ok((vf, tournament)) => (
+            StatusCode::OK,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({
+                "ok": true,
+                "duplicate": duplicate,
+                "entry": entry,
+                "viewerFeedback": vf,
+                "tournament": tournament
+            })),
+        )
+            .into_response(),
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_payout_exempt_feedback_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Json(payload): Json<ExemptFeedbackPayload>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "tournament_admin",
+        20,
+        300,
+        "Terlalu banyak percobaan akses admin. Coba lagi nanti.",
+    ) {
+        return resp;
+    }
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    match registry.tournaments.exempt_winner_feedback(
+        &code,
+        payload.reason.as_deref().unwrap_or(""),
+        host_token,
+        admin_key,
+    ) {
         Ok(tournament) => (
             StatusCode::OK,
             [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
@@ -1953,6 +2329,329 @@ async fn tournament_payout_submit_handler(
             .into_response(),
         Err(err) => tournament_err_response(err),
     }
+}
+
+async fn tournament_post_match_feedback_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Json(payload): Json<PostMatchFeedbackPayload>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "feedback_submit",
+        15,
+        600,
+        "Terlalu sering mengirim masukan. Coba lagi nanti.",
+    ) {
+        return resp;
+    }
+    let player_token = header_str(&headers, "x-player-token");
+    let auth = match registry
+        .tournaments
+        .resolve_participant_auth(&code, player_token, "", "", false)
+    {
+        Ok(ctx) => ctx,
+        Err(err) => return tournament_err_response(err),
+    };
+    let valid = match validate_post_match_feedback(payload.rating, payload.jawaban_utama.as_deref()) {
+        Ok(v) => v,
+        Err(msg) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": msg, "code": "INVALID_FEEDBACK" })),
+            )
+                .into_response();
+        }
+    };
+    let clean_match_id = payload
+        .match_id
+        .as_deref()
+        .map(|s| s.trim().chars().take(32).collect::<String>())
+        .filter(|s| !s.is_empty());
+    let tech = map_tech_context(
+        payload.konteks_teknis.as_ref(),
+        &auth.tournament_code,
+        clean_match_id.as_deref(),
+    );
+    let (entry, duplicate) = match registry.feedback.submit_structured(StructuredFeedbackInput {
+        source_type: "participant_post_match".to_string(),
+        claim_kind: None,
+        tournament_code: Some(auth.tournament_code.clone()),
+        game_name: Some(auth.game_name.clone()),
+        match_id: clean_match_id.clone(),
+        participant_id: Some(auth.participant_id.clone()),
+        display_name: auth.display_name.clone(),
+        rating: Some(valid.rating),
+        topik: None,
+        jawaban_utama: valid.jawaban_utama,
+        ada_bug: None,
+        detail_bug: String::new(),
+        saran_lain: String::new(),
+        low_quality: valid.low_quality,
+        reward_eligible: true,
+        konteks_teknis: tech,
+        client_request_id: payload.client_request_id,
+    }) {
+        Ok(res) => res,
+        Err((status, msg)) => {
+            return (
+                status,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": msg, "code": "FEEDBACK_PERSIST_FAILED" })),
+            )
+                .into_response();
+        }
+    };
+    let vf = registry.tournaments.record_participant_feedback(
+        &code,
+        &auth.participant_id,
+        "participant_post_match",
+        clean_match_id.as_deref(),
+        &entry.id,
+    );
+    (
+        StatusCode::OK,
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(json!({
+            "ok": true,
+            "duplicate": duplicate,
+            "entry": entry,
+            "viewerFeedback": vf
+        })),
+    )
+        .into_response()
+}
+
+async fn tournament_survey_get_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Query(query): Query<SurveyQuery>,
+) -> impl IntoResponse {
+    if !registry.allow_rate_limit(&format!("tournament_read:{client_ip}"), 120, 60) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({ "error": "Terlalu banyak permintaan. Coba lagi sebentar." })),
+        )
+            .into_response();
+    }
+    match registry
+        .tournaments
+        .validate_survey_token(&code, query.token.as_deref().unwrap_or(""))
+    {
+        Ok(info) => (
+            StatusCode::OK,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(json!({
+                "ok": true,
+                "tournamentCode": info.tournament_code,
+                "tournamentTitle": info.tournament_title,
+                "gameName": info.game_name,
+                "displayName": info.display_name
+            })),
+        )
+            .into_response(),
+        Err(err) => tournament_err_response(err),
+    }
+}
+
+async fn tournament_survey_post_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Json(payload): Json<SurveyFeedbackPayload>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "feedback_submit",
+        15,
+        600,
+        "Terlalu sering mengirim masukan. Coba lagi nanti.",
+    ) {
+        return resp;
+    }
+    let sv_tok = payload.survey_token.as_deref().unwrap_or("");
+    let info = match registry.tournaments.validate_survey_token(&code, sv_tok) {
+        Ok(info) => info,
+        Err(err) => return tournament_err_response(err),
+    };
+    let valid = match validate_survey_feedback(
+        payload.rating,
+        payload.jawaban_utama.as_deref(),
+        payload.ada_bug,
+        payload.detail_bug.as_deref(),
+    ) {
+        Ok(v) => v,
+        Err(msg) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": msg, "code": "INVALID_FEEDBACK" })),
+            )
+                .into_response();
+        }
+    };
+    let tech = map_tech_context(
+        payload.konteks_teknis.as_ref(),
+        &info.tournament_code,
+        None,
+    );
+    let (entry, duplicate) = match registry.feedback.submit_structured(StructuredFeedbackInput {
+        source_type: "participant_survey".to_string(),
+        claim_kind: None,
+        tournament_code: Some(info.tournament_code.clone()),
+        game_name: Some(info.game_name.clone()),
+        match_id: None,
+        participant_id: Some(info.participant_id.clone()),
+        display_name: info.display_name.clone(),
+        rating: valid.rating,
+        topik: None,
+        jawaban_utama: valid.jawaban_utama,
+        ada_bug: valid.ada_bug,
+        detail_bug: valid.detail_bug,
+        saran_lain: String::new(),
+        low_quality: valid.low_quality,
+        reward_eligible: true,
+        konteks_teknis: tech,
+        client_request_id: payload.client_request_id,
+    }) {
+        Ok(res) => res,
+        Err((status, msg)) => {
+            return (
+                status,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": msg, "code": "FEEDBACK_PERSIST_FAILED" })),
+            )
+                .into_response();
+        }
+    };
+    if let Err(err) = registry
+        .tournaments
+        .consume_survey_token(&code, sv_tok, &entry.id)
+    {
+        return tournament_err_response(err);
+    }
+    (
+        StatusCode::OK,
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(json!({
+            "ok": true,
+            "duplicate": duplicate,
+            "entry": entry
+        })),
+    )
+        .into_response()
+}
+
+async fn tournament_problem_report_handler(
+    State(registry): State<Arc<RoomRegistry>>,
+    headers: HeaderMap,
+    ws::ClientIp(client_ip): ws::ClientIp,
+    Path(code): Path<String>,
+    Json(payload): Json<ProblemReportPayload>,
+) -> impl IntoResponse {
+    if let Some(resp) = check_tournament_post_guard(
+        &registry,
+        &headers,
+        &client_ip,
+        "feedback_submit",
+        15,
+        600,
+        "Terlalu sering mengirim masukan. Coba lagi nanti.",
+    ) {
+        return resp;
+    }
+    let player_token = header_str(&headers, "x-player-token");
+    let host_token = header_str(&headers, "x-host-token");
+    let admin_key = header_str(&headers, "x-admin-key");
+    let auth = match registry.tournaments.resolve_participant_auth(
+        &code,
+        player_token,
+        host_token,
+        admin_key,
+        true,
+    ) {
+        Ok(ctx) => ctx,
+        Err(err) => return tournament_err_response(err),
+    };
+    let valid = match validate_problem_report(payload.topik.as_deref(), payload.jawaban_utama.as_deref()) {
+        Ok(v) => v,
+        Err(msg) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": msg, "code": "INVALID_FEEDBACK" })),
+            )
+                .into_response();
+        }
+    };
+    let clean_match_id = payload
+        .match_id
+        .as_deref()
+        .map(|s| s.trim().chars().take(32).collect::<String>())
+        .filter(|s| !s.is_empty());
+    let tech = map_tech_context(
+        payload.konteks_teknis.as_ref(),
+        &auth.tournament_code,
+        clean_match_id.as_deref(),
+    );
+    let (entry, duplicate) = match registry.feedback.submit_structured(StructuredFeedbackInput {
+        source_type: "problem_report".to_string(),
+        claim_kind: None,
+        tournament_code: Some(auth.tournament_code.clone()),
+        game_name: Some(auth.game_name.clone()),
+        match_id: clean_match_id.clone(),
+        participant_id: Some(auth.participant_id.clone()),
+        display_name: auth.display_name.clone(),
+        rating: None,
+        topik: Some(valid.topik),
+        jawaban_utama: valid.jawaban_utama,
+        ada_bug: Some(true),
+        detail_bug: String::new(),
+        saran_lain: String::new(),
+        low_quality: valid.low_quality,
+        reward_eligible: true,
+        konteks_teknis: tech,
+        client_request_id: payload.client_request_id,
+    }) {
+        Ok(res) => res,
+        Err((status, msg)) => {
+            return (
+                status,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+                Json(json!({ "error": msg, "code": "FEEDBACK_PERSIST_FAILED" })),
+            )
+                .into_response();
+        }
+    };
+    if auth.participant_id != "host" {
+        let _ = registry.tournaments.record_participant_feedback(
+            &code,
+            &auth.participant_id,
+            "problem_report",
+            clean_match_id.as_deref(),
+            &entry.id,
+        );
+    }
+    (
+        StatusCode::OK,
+        [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(json!({
+            "ok": true,
+            "duplicate": duplicate,
+            "entry": entry
+        })),
+    )
+        .into_response()
 }
 
 async fn tournament_payout_admin_handler(

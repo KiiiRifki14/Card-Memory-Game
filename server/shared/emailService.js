@@ -335,6 +335,49 @@ export function createEmailService({
     return sendEmail({ to, subject, text, html, tag });
   }
 
+  async function sendWinnerFeedbackReminderEmail({ to, fullName, tournamentTitle, tournamentCode, hoursElapsed = 24 }) {
+    const url = buildLink(`tournament=${encodeURIComponent(tournamentCode)}`);
+    const subject = `[Meja Main] Pengingat Masukan Juara (${hoursElapsed} Jam): ${tournamentTitle}`;
+    const text = [
+      `Halo ${fullName},`,
+      '',
+      `Data pencairan hadiahmu untuk turnamen "${tournamentTitle}" (${tournamentCode}) sudah kami terima dan aman.`,
+      'Tinggal 1 langkah lagi: isi masukan singkat pemenang agar klaim hadiahmu berstatus lengkap dan siap dibayarkan panitia.',
+      '',
+      `Buka halaman turnamen: ${url}`
+    ].join('\n');
+    const html = wrapSimpleHtml(
+      'Pengingat Langkah 2: Masukan Juara',
+      `<p>Halo <strong>${escapeHtml(fullName)}</strong>,</p>
+       <p>Data pencairan hadiahmu untuk <strong>${escapeHtml(tournamentTitle)}</strong> (${escapeHtml(tournamentCode)}) sudah tersimpan aman.</p>
+       <p>Tinggal selesaikan <strong>Langkah 2 dari 2</strong> (masukan singkat pemenang) agar klaim hadiahmu berstatus lengkap dan siap diproses panitia.</p>
+       <p style="margin:14px 0;"><a href="${escapeHtml(url)}" style="display:inline-block;background:#1F4D36;color:#FFF9EE;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:8px;">Lanjutkan Masukan Juara</a></p>`
+    );
+    return sendEmail({ to, subject, text, html, tag: 'winner_feedback_reminder' });
+  }
+
+  async function sendTournamentSurveyEmail({ to, displayName, tournamentTitle, tournamentCode, surveyToken }) {
+    const surveyUrl = buildLink(
+      `tournament=${encodeURIComponent(tournamentCode)}&survey=${encodeURIComponent(surveyToken)}`
+    );
+    const subject = `[Meja Main] Survei Singkat Peserta: ${tournamentTitle}`;
+    const text = [
+      `Halo ${displayName},`,
+      '',
+      `Terima kasih sudah berpartisipasi di turnamen "${tournamentTitle}" (${tournamentCode}).`,
+      'Jika berkenan (opsional, 3 pertanyaan singkat), bagikan pengalamanmu lewat tautan sekali pakai berikut agar sistem Meja Main makin baik:',
+      surveyUrl
+    ].join('\n');
+    const html = wrapSimpleHtml(
+      'Bagikan Pengalaman Turnamenmu (Opsional)',
+      `<p>Halo <strong>${escapeHtml(displayName)}</strong>,</p>
+       <p>Terima kasih sudah ikut bertanding di <strong>${escapeHtml(tournamentTitle)}</strong> (${escapeHtml(tournamentCode)}).</p>
+       <p>Punya 1 menit? Isi survei opsional 3 pertanyaan singkat lewat tombol di bawah (tautan khusus peserta, sekali pakai):</p>
+       <p style="margin:14px 0;"><a href="${escapeHtml(surveyUrl)}" style="display:inline-block;background:#F5B83D;color:#2B1A0F;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:8px;">Isi Survei Singkat</a></p>`
+    );
+    return sendEmail({ to, subject, text, html, tag: 'tournament_survey' });
+  }
+
   return {
     provider: resolvedProvider,
     sendEmail,
@@ -345,6 +388,8 @@ export function createEmailService({
     sendPayoutPaidEmail,
     sendResendAccessEmail,
     sendWaitlistConfirmedEmail,
-    sendGenericNoticeEmail
+    sendGenericNoticeEmail,
+    sendWinnerFeedbackReminderEmail,
+    sendTournamentSurveyEmail
   };
 }

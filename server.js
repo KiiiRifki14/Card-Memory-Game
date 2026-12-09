@@ -17,6 +17,12 @@ import { BoardRoomError } from './server/shared/roomBase.js';
 import { createFeedbackStore } from './server/shared/feedbackStore.js';
 import { createEmailService } from './server/shared/emailService.js';
 import { createTournamentStore } from './server/shared/tournamentStore.js';
+import {
+  validateWinnerClaimFeedback,
+  validatePostMatchFeedback,
+  validateSurveyFeedback,
+  validateProblemReport
+} from './public/js/core/feedbackValidation.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -458,8 +464,40 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
           sendJson(res, auth.status, { error: auth.error }, req);
           return;
         }
-        const list = feedbackStore.list();
-        sendJson(res, 200, { ok: true, total: list.length, items: list }, req);
+        const list = feedbackStore.list({
+          sourceType: url.searchParams.get('sourceType') || '',
+          tournamentCode: url.searchParams.get('tournamentCode') || '',
+          rating: url.searchParams.get('rating') || '',
+          adaBug: url.searchParams.get('adaBug') || '',
+          unreadOnly: url.searchParams.get('unreadOnly') || '',
+          lowQualityOnly: url.searchParams.get('lowQualityOnly') || ''
+        });
+        const summary = feedbackStore.getSummary();
+        sendJson(res, 200, { ok: true, total: list.length, items: list, summary }, req);
+        return;
+      }
+
+      if (pathname === '/api/feedback/admin/read' && method === 'POST') {
+        if (!isSameOriginAllowed(req)) {
+          sendJson(res, 403, { error: 'Asal permintaan (Origin) tidak diizinkan.' }, req);
+          return;
+        }
+        if (!disableRateLimit && !rateLimiter.allow(`feedback_admin:${ip}`, 30, 300_000)) {
+          sendJson(res, 429, { error: 'Terlalu banyak percobaan akses masukan. Coba lagi nanti.' }, req);
+          return;
+        }
+        const auth = feedbackStore.verifyAdminKey(req.headers['x-admin-key']);
+        if (!auth.ok) {
+          sendJson(res, auth.status, { error: auth.error }, req);
+          return;
+        }
+        const body = await readJsonBody(req);
+        const result = feedbackStore.markRead(body.id, body.dibaca !== false);
+        if (!result.ok) {
+          sendJson(res, result.status, { error: result.error }, req);
+          return;
+        }
+        sendJson(res, 200, { ok: true, entry: result.entry }, req);
         return;
       }
 
@@ -491,6 +529,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         const hostToken = typeof req.headers['x-host-token'] === 'string' ? req.headers['x-host-token'] : '';
         const playerToken = typeof req.headers['x-player-token'] === 'string' ? req.headers['x-player-token'] : '';
         const adminKey = typeof req.headers['x-admin-key'] === 'string' ? req.headers['x-admin-key'] : '';
+        const claimToken = typeof req.headers['x-claim-token'] === 'string' ? req.headers['x-claim-token'] : '';
 
         if (pathname === '/api/tournaments' && method === 'GET') {
           if (!disableRateLimit && !rateLimiter.allow(`api:${ip}`, 240, 60_000)) {
@@ -553,7 +592,12 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             sendJson(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }, req);
             return;
           }
-          const result = tournamentStore.getTournament(detailMatch[1], { hostToken, playerToken, adminKey });
+          const result = tournamentStore.getTournament(detailMatch[1], {
+            hostToken,
+            playerToken,
+            adminKey,
+            claimToken
+          });
           if (!result.ok) {
             sendJson(res, result.status, { error: result.error, code: result.code }, req);
             return;
@@ -565,7 +609,36 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
               ok: true,
               isHost: result.isHost,
               viewerParticipantId: result.viewerParticipantId,
+              claimTokenValid: Boolean(result.claimTokenValid),
+              viewerFeedback: result.viewerFeedback || null,
               tournament: result.tournament
+            },
+            req
+          );
+          return;
+        }
+
+        const surveyGetMatch = pathname.match(/^\/api\/tournaments\/([A-Za-z0-9]+)\/feedback\/survey$/);
+        if (surveyGetMatch && method === 'GET') {
+          if (!disableRateLimit && !rateLimiter.allow(`api:${ip}`, 120, 60_000)) {
+            sendJson(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }, req);
+            return;
+          }
+          const token = url.searchParams.get('token') || '';
+          const result = tournamentStore.validateSurveyToken(surveyGetMatch[1], token);
+          if (!result.ok) {
+            sendJson(res, result.status, { error: result.error, code: result.code }, req);
+            return;
+          }
+          sendJson(
+            res,
+            200,
+            {
+              ok: true,
+              tournamentCode: result.tournamentCode,
+              tournamentTitle: result.tournamentTitle,
+              gameName: result.gameName,
+              displayName: result.displayName
             },
             req
           );
@@ -636,6 +709,255 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
               return;
             }
             sendJson(res, 200, result, req);
+            return;
+          }
+
+          const payoutFbMatch = pathname.match(
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/payout\/(feedback|exempt-feedback)$/
+          );
+          if (payoutFbMatch) {
+            const [, code, fbAction] = payoutFbMatch;
+            const body = await readJsonBody(req);
+            if (fbAction === 'exempt-feedback') {
+              if (!disableRateLimit && !rateLimiter.allow(`tournament_admin:${ip}`, 20, 300_000)) {
+                sendJson(res, 429, { error: 'Terlalu banyak percobaan akses admin. Coba lagi nanti.' }, req);
+                return;
+              }
+              const result = tournamentStore.exemptWinnerFeedback(code, {
+                reason: body.reason,
+                hostToken,
+                adminKey
+              });
+              if (!result.ok) {
+                sendJson(res, result.status, { error: result.error, code: result.code }, req);
+                return;
+              }
+              sendJson(res, 200, result, req);
+              return;
+            }
+
+            if (!disableRateLimit && !rateLimiter.allow(`feedback_submit:${ip}`, 15, 600_000)) {
+              sendJson(res, 429, { error: 'Terlalu sering mengirim masukan. Coba lagi nanti.' }, req);
+              return;
+            }
+            const auth = tournamentStore.resolveClaimAuth(code, {
+              claimToken: body.claimToken || claimToken,
+              playerToken
+            });
+            if (!auth.ok) {
+              sendJson(res, auth.status, { error: auth.error, code: auth.code }, req);
+              return;
+            }
+            const val = validateWinnerClaimFeedback(body);
+            if (!val.ok) {
+              sendJson(res, 400, { error: val.error, code: 'INVALID_FEEDBACK' }, req);
+              return;
+            }
+            const fbRes = feedbackStore.submitStructured({
+              sourceType: 'winner_claim',
+              claimKind: auth.claimKind,
+              tournamentCode: auth.tournamentCode,
+              gameName: auth.gameName,
+              participantId: auth.participantId,
+              displayName: auth.displayName,
+              rating: val.data.rating,
+              topik: val.data.topik,
+              jawabanUtama: val.data.jawabanUtama,
+              adaBug: val.data.adaBug,
+              detailBug: val.data.detailBug,
+              saranLain: val.data.saranLain,
+              lowQuality: val.data.lowQuality,
+              rewardEligible: true,
+              konteksTeknis: body.konteksTeknis || null,
+              clientRequestId: body.clientRequestId || null
+            });
+            if (!fbRes.ok) {
+              sendJson(res, fbRes.status || 500, { error: fbRes.error, code: fbRes.code }, req);
+              return;
+            }
+            const linked = tournamentStore.markWinnerFeedbackSubmitted(code, {
+              participantId: auth.participantId,
+              feedbackId: fbRes.entry.id,
+              claimKind: auth.claimKind
+            });
+            if (!linked.ok) {
+              sendJson(res, linked.status, { error: linked.error, code: linked.code }, req);
+              return;
+            }
+            sendJson(
+              res,
+              200,
+              {
+                ok: true,
+                duplicate: Boolean(fbRes.duplicate),
+                entry: fbRes.entry,
+                viewerFeedback: linked.viewerFeedback,
+                tournament: linked.tournament
+              },
+              req
+            );
+            return;
+          }
+
+          const trnFbMatch = pathname.match(
+            /^\/api\/tournaments\/([A-Za-z0-9]+)\/feedback\/(post-match|survey|problem-report)$/
+          );
+          if (trnFbMatch) {
+            const [, code, fbKind] = trnFbMatch;
+            if (!disableRateLimit && !rateLimiter.allow(`feedback_submit:${ip}`, 15, 600_000)) {
+              sendJson(res, 429, { error: 'Terlalu sering mengirim masukan. Coba lagi nanti.' }, req);
+              return;
+            }
+            const body = await readJsonBody(req);
+
+            if (fbKind === 'post-match') {
+              const auth = tournamentStore.resolveParticipantAuth(code, { playerToken });
+              if (!auth.ok) {
+                sendJson(res, auth.status, { error: auth.error, code: auth.code }, req);
+                return;
+              }
+              const val = validatePostMatchFeedback(body);
+              if (!val.ok) {
+                sendJson(res, 400, { error: val.error, code: 'INVALID_FEEDBACK' }, req);
+                return;
+              }
+              const cleanMatchId = typeof body.matchId === 'string' ? body.matchId.trim().slice(0, 32) : null;
+              const fbRes = feedbackStore.submitStructured({
+                sourceType: 'participant_post_match',
+                tournamentCode: auth.tournamentCode,
+                gameName: auth.gameName,
+                matchId: cleanMatchId,
+                participantId: auth.participantId,
+                displayName: auth.displayName,
+                rating: val.data.rating,
+                jawabanUtama: val.data.jawabanUtama,
+                lowQuality: val.data.lowQuality,
+                rewardEligible: true,
+                konteksTeknis: body.konteksTeknis || null,
+                clientRequestId: body.clientRequestId || null
+              });
+              if (!fbRes.ok) {
+                sendJson(res, fbRes.status || 500, { error: fbRes.error, code: fbRes.code }, req);
+                return;
+              }
+              const rec = tournamentStore.recordParticipantFeedback(code, {
+                participantId: auth.participantId,
+                sourceType: 'participant_post_match',
+                matchId: cleanMatchId,
+                feedbackId: fbRes.entry.id
+              });
+              sendJson(
+                res,
+                200,
+                {
+                  ok: true,
+                  duplicate: Boolean(fbRes.duplicate),
+                  entry: fbRes.entry,
+                  viewerFeedback: rec.ok ? rec.viewerFeedback : null
+                },
+                req
+              );
+              return;
+            }
+
+            if (fbKind === 'survey') {
+              const sv = tournamentStore.validateSurveyToken(code, body.surveyToken || '');
+              if (!sv.ok) {
+                sendJson(res, sv.status, { error: sv.error, code: sv.code }, req);
+                return;
+              }
+              const val = validateSurveyFeedback(body);
+              if (!val.ok) {
+                sendJson(res, 400, { error: val.error, code: 'INVALID_FEEDBACK' }, req);
+                return;
+              }
+              const fbRes = feedbackStore.submitStructured({
+                sourceType: 'participant_survey',
+                tournamentCode: sv.tournamentCode,
+                gameName: sv.gameName,
+                participantId: sv.participantId,
+                displayName: sv.displayName,
+                rating: val.data.rating,
+                jawabanUtama: val.data.jawabanUtama,
+                adaBug: val.data.adaBug,
+                detailBug: val.data.detailBug,
+                lowQuality: val.data.lowQuality,
+                rewardEligible: true,
+                konteksTeknis: body.konteksTeknis || null,
+                clientRequestId: body.clientRequestId || null
+              });
+              if (!fbRes.ok) {
+                sendJson(res, fbRes.status || 500, { error: fbRes.error, code: fbRes.code }, req);
+                return;
+              }
+              tournamentStore.consumeSurveyToken(code, body.surveyToken || '', fbRes.entry.id);
+              sendJson(
+                res,
+                200,
+                {
+                  ok: true,
+                  duplicate: Boolean(fbRes.duplicate),
+                  entry: fbRes.entry
+                },
+                req
+              );
+              return;
+            }
+
+            // problem-report
+            const auth = tournamentStore.resolveParticipantAuth(code, {
+              playerToken,
+              hostToken,
+              adminKey,
+              allowHost: true
+            });
+            if (!auth.ok) {
+              sendJson(res, auth.status, { error: auth.error, code: auth.code }, req);
+              return;
+            }
+            const val = validateProblemReport(body);
+            if (!val.ok) {
+              sendJson(res, 400, { error: val.error, code: 'INVALID_FEEDBACK' }, req);
+              return;
+            }
+            const cleanMatchId = typeof body.matchId === 'string' ? body.matchId.trim().slice(0, 32) : null;
+            const fbRes = feedbackStore.submitStructured({
+              sourceType: 'problem_report',
+              tournamentCode: auth.tournamentCode,
+              gameName: auth.gameName,
+              matchId: cleanMatchId,
+              participantId: auth.participantId,
+              displayName: auth.displayName,
+              topik: val.data.topik,
+              jawabanUtama: val.data.jawabanUtama,
+              adaBug: true,
+              lowQuality: val.data.lowQuality,
+              rewardEligible: true,
+              konteksTeknis: body.konteksTeknis || null,
+              clientRequestId: body.clientRequestId || null
+            });
+            if (!fbRes.ok) {
+              sendJson(res, fbRes.status || 500, { error: fbRes.error, code: fbRes.code }, req);
+              return;
+            }
+            if (auth.participantId !== 'host') {
+              tournamentStore.recordParticipantFeedback(code, {
+                participantId: auth.participantId,
+                sourceType: 'problem_report',
+                matchId: cleanMatchId,
+                feedbackId: fbRes.entry.id
+              });
+            }
+            sendJson(
+              res,
+              200,
+              {
+                ok: true,
+                duplicate: Boolean(fbRes.duplicate),
+                entry: fbRes.entry
+              },
+              req
+            );
             return;
           }
 
@@ -1038,6 +1360,16 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
       }
     }
     sseConnections.clear();
+  });
+
+  server.feedbackStore = feedbackStore;
+  server.tournamentStore = tournamentStore;
+  const tournamentTickTimer = setInterval(() => {
+    tournamentStore.tickTimers();
+  }, 60_000);
+  tournamentTickTimer.unref();
+  server.on('close', () => {
+    clearInterval(tournamentTickTimer);
   });
 
   return server;

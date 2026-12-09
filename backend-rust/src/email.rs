@@ -472,4 +472,60 @@ impl EmailService {
         let html = Self::wrap_html(heading, &body);
         self.send_email(to, &subject, &text, &html, tag).await
     }
+
+    pub async fn send_winner_feedback_reminder_email(
+        &self,
+        to: &str,
+        full_name: &str,
+        tournament_title: &str,
+        tournament_code: &str,
+        hours_elapsed: u64,
+    ) -> Result<(), String> {
+        let url = self.build_link(&format!("tournament={}", url_encode_component(tournament_code)));
+        let subject = format!(
+            "[Meja Main] Pengingat Masukan Juara ({hours_elapsed} Jam): {tournament_title}"
+        );
+        let text = format!(
+            "Halo {full_name},\n\nData pencairan hadiahmu untuk turnamen \"{tournament_title}\" ({tournament_code}) sudah kami terima dan aman.\nTinggal 1 langkah lagi: isi masukan singkat pemenang agar klaim hadiahmu berstatus lengkap dan siap dibayarkan panitia.\n\nBuka halaman turnamen: {url}"
+        );
+        let body = format!(
+            "<p>Halo <strong>{}</strong>,</p><p>Data pencairan hadiahmu untuk <strong>{}</strong> ({}) sudah tersimpan aman.</p><p>Tinggal selesaikan <strong>Langkah 2 dari 2</strong> (masukan singkat pemenang) agar klaim hadiahmu berstatus lengkap dan siap diproses panitia.</p><p style=\"margin:14px 0;\"><a href=\"{}\" style=\"display:inline-block;background:#1F4D36;color:#FFF9EE;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:8px;\">Lanjutkan Masukan Juara</a></p>",
+            escape_html(full_name),
+            escape_html(tournament_title),
+            escape_html(tournament_code),
+            escape_html(&url)
+        );
+        let html = Self::wrap_html("Pengingat Langkah 2: Masukan Juara", &body);
+        self.send_email(to, &subject, &text, &html, "winner_feedback_reminder")
+            .await
+    }
+
+    pub async fn send_tournament_survey_email(
+        &self,
+        to: &str,
+        display_name: &str,
+        tournament_title: &str,
+        tournament_code: &str,
+        survey_token: &str,
+    ) -> Result<(), String> {
+        let survey_url = self.build_link(&format!(
+            "tournament={}&survey={}",
+            url_encode_component(tournament_code),
+            url_encode_component(survey_token)
+        ));
+        let subject = format!("[Meja Main] Survei Singkat Peserta: {tournament_title}");
+        let text = format!(
+            "Halo {display_name},\n\nTerima kasih sudah berpartisipasi di turnamen \"{tournament_title}\" ({tournament_code}).\nJika berkenan (opsional, 3 pertanyaan singkat), bagikan pengalamanmu lewat tautan sekali pakai berikut agar sistem Meja Main makin baik:\n{survey_url}"
+        );
+        let body = format!(
+            "<p>Halo <strong>{}</strong>,</p><p>Terima kasih sudah ikut bertanding di <strong>{}</strong> ({}).</p><p>Punya 1 menit? Isi survei opsional 3 pertanyaan singkat lewat tombol di bawah (tautan khusus peserta, sekali pakai):</p><p style=\"margin:14px 0;\"><a href=\"{}\" style=\"display:inline-block;background:#F5B83D;color:#2B1A0F;text-decoration:none;font-weight:800;padding:10px 16px;border-radius:8px;\">Isi Survei Singkat</a></p>",
+            escape_html(display_name),
+            escape_html(tournament_title),
+            escape_html(tournament_code),
+            escape_html(&survey_url)
+        );
+        let html = Self::wrap_html("Bagikan Pengalaman Turnamenmu (Opsional)", &body);
+        self.send_email(to, &subject, &text, &html, "tournament_survey")
+            .await
+    }
 }

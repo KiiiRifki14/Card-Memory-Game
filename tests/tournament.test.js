@@ -203,7 +203,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         fullName: 'Tester Satu',
         email: 'user@mailinator.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       assert.equal(disp.ok, false);
       assert.equal(disp.status, 400);
@@ -214,7 +215,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         displayName: 'Admin Resmi',
         email: 'tester1@gmail.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       assert.equal(imp.ok, false);
       assert.equal(imp.status, 400);
@@ -225,7 +227,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         email: 'Budi.Santoso+promo@gmail.com',
         whatsapp: '081234567890',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       assert.equal(req1.ok, true);
       assert.equal(emails.length, 1);
@@ -235,7 +238,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         fullName: 'Budi Duplikat',
         email: 'budisantoso@googlemail.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       assert.equal(dupPending.ok, false);
       assert.equal(dupPending.status, 429);
@@ -269,7 +273,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         fullName: 'Budi Duplikat',
         email: 'budisantoso@googlemail.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       assert.equal(dupGmail.ok, false);
       assert.equal(dupGmail.status, 409);
@@ -296,7 +301,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         fullName: 'Budi 123!',
         email: 'budi.valid@gmail.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       assert.equal(badFullName.ok, false);
       assert.equal(badFullName.status, 400);
@@ -307,7 +313,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         displayName: 'Budi_99',
         email: 'budi.valid@gmail.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       assert.equal(badDisplayName.ok, false);
       assert.equal(badDisplayName.status, 400);
@@ -318,7 +325,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         email: 'budi.valid@gmail.com',
         whatsapp: '0812-abc',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       assert.equal(badWa.ok, false);
       assert.equal(badWa.status, 400);
@@ -366,7 +374,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         fullName: 'Andi Wijaya',
         email: 'andi@example.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       const verA = await store.verifyRegistrationOtp(created.code, {
         pendingId: reqA.pendingId,
@@ -379,7 +388,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         fullName: 'Citra Lestari',
         email: 'citra@example.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       const verB = await store.verifyRegistrationOtp(created.code, {
         pendingId: reqB.pendingId,
@@ -438,7 +448,7 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         accountName: 'Andi Wijaya'
       });
       assert.equal(submitted.ok, true);
-      assert.equal(submitted.tournament.payout.status, 'submitted');
+      assert.equal(submitted.tournament.payout.status, 'payout_submitted');
       assert.equal(submitted.tournament.payout.nameMatches, true);
       assert.ok(submitted.tournament.payout.accountMasked.endsWith('1234'));
       assert.equal(JSON.stringify(submitted.tournament).includes('081299991234'), false);
@@ -526,7 +536,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
           fullName: 'Pemain Satu',
           email: 'p1@example.com',
           ageConfirmed: true,
-          rulesAccepted: true
+          rulesAccepted: true,
+          feedbackAccepted: true
         })
       });
       assert.equal(otpReqRes.status, 201);
@@ -686,7 +697,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         fullName: 'Budi Santoso',
         email: 'b1@example.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       const v1 = await store.verifyRegistrationOtp(created.code, { pendingId: r1.pendingId, otp: extractOtpFromEmail(emails.at(-1)) });
       assert.equal(v1.tournament.participants[0].displayName, 'Budi S.');
@@ -695,7 +707,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         fullName: 'Budi Saputra',
         email: 'b2@example.com',
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       const v2 = await store.verifyRegistrationOtp(created.code, { pendingId: r2.pendingId, otp: extractOtpFromEmail(emails.at(-1)) });
       assert.equal(v2.tournament.participants[1].displayName, 'Budi Sa.');
@@ -706,7 +719,8 @@ describe('Mini Turnamen Phase 1 Store & HTTP API', () => {
         email: 'citra@example.com',
         joinWaitlist: true,
         ageConfirmed: true,
-        rulesAccepted: true
+        rulesAccepted: true,
+        feedbackAccepted: true
       });
       const v3 = await store.verifyRegistrationOtp(created.code, { pendingId: r3.pendingId, otp: extractOtpFromEmail(emails.at(-1)) });
       assert.equal(v3.waitlisted, true);

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { containsDangerousCodePattern, sanitizeChatText } from './roomChat.js';
+import { WINNER_FEEDBACK_REMINDER_HOURS } from '../../public/js/core/feedbackValidation.js';
 
 export const TOURNAMENT_GAMES = Object.freeze({
   catur: 'Catur Kayu',
@@ -729,6 +730,15 @@ export function createTournamentStore({
     if (!Array.isArray(t.payoutAccountHashes)) t.payoutAccountHashes = [];
     if (!t.accessResendLog || typeof t.accessResendLog !== 'object') t.accessResendLog = {};
     if (!t.roundSchedules || typeof t.roundSchedules !== 'object') t.roundSchedules = {};
+    if (typeof t.feedbackRequired !== 'boolean') t.feedbackRequired = false;
+    if (!Array.isArray(t.participantFeedbackLog)) t.participantFeedbackLog = [];
+    if (!Array.isArray(t.surveyTokens)) t.surveyTokens = [];
+    if (!t.surveysDispatchedAt) t.surveysDispatchedAt = null;
+    if (!t.payout || typeof t.payout !== 'object') t.payout = {};
+    if (!t.payout.feedbackStatus) t.payout.feedbackStatus = 'pending';
+    if (typeof t.payout.feedbackExemptReason !== 'string') t.payout.feedbackExemptReason = '';
+    if (!t.payout.feedbackExemptedAt) t.payout.feedbackExemptedAt = null;
+    if (!Array.isArray(t.payout.feedbackRemindersSent)) t.payout.feedbackRemindersSent = [];
     t.participants = (t.participants || []).map((p) => ({
       extraTokens: [],
       ...p,
@@ -836,10 +846,19 @@ export function createTournamentStore({
 
     const hideDraftBracket = !isHost && t.status === 'bracket_draft';
     const revealSeedStatuses = new Set(['bracket_published', 'active', 'paused', 'dispute_window', 'payout_pending', 'finished']);
+    const fbStatus = t.payout?.feedbackStatus || 'pending';
+    const readyToPay = computePayoutReadyToPay(t);
 
     const payoutPublic = t.payout
       ? {
           status: t.payout.status || 'unpaid',
+          feedbackStatus: fbStatus,
+          feedbackExemptReason: t.payout.feedbackExemptReason || '',
+          feedbackExemptedAt: t.payout.feedbackExemptedAt || null,
+          feedbackRemindersSent: Array.isArray(t.payout.feedbackRemindersSent)
+            ? t.payout.feedbackRemindersSent.slice()
+            : [],
+          readyToPay,
           methodType: t.payout.methodType || null,
           providerName: t.payout.providerName || null,
           accountMasked: t.payout.accountMasked || null,
@@ -857,6 +876,11 @@ export function createTournamentStore({
         }
       : {
           status: 'unpaid',
+          feedbackStatus: 'pending',
+          feedbackExemptReason: '',
+          feedbackExemptedAt: null,
+          feedbackRemindersSent: [],
+          readyToPay: false,
           methodType: null,
           providerName: null,
           accountMasked: null,
@@ -908,6 +932,7 @@ export function createTournamentStore({
       disputeWindowEndsAt: t.disputeWindowEndsAt || null,
       tier: t.tier || 1,
       nextTournamentCode: t.nextTournamentCode || null,
+      feedbackRequired: Boolean(t.feedbackRequired),
       rules: t.rules,
       drawCommitHash: hideDraftBracket ? null : t.drawCommitHash || null,
       drawSeedReveal: revealSeedStatuses.has(t.status) ? t.drawSeedReveal || null : null,
@@ -1146,6 +1171,7 @@ export function createTournamentStore({
       disputeWindowEndsAt: null,
       tier: 1,
       nextTournamentCode: null,
+      feedbackRequired: input.feedbackRequired === undefined ? true : Boolean(input.feedbackRequired),
       rules,
       drawCommitHash: null,
       drawSeedReveal: null,
@@ -1154,8 +1180,15 @@ export function createTournamentStore({
       participants: [],
       matches: [],
       reports: [],
+      participantFeedbackLog: [],
+      surveyTokens: [],
+      surveysDispatchedAt: null,
       payout: {
         status: 'unpaid',
+        feedbackStatus: 'pending',
+        feedbackExemptReason: '',
+        feedbackExemptedAt: null,
+        feedbackRemindersSent: [],
         methodType: null,
         providerName: null,
         accountMasked: null,
@@ -1202,6 +1235,128 @@ export function createTournamentStore({
     };
   }
 
+  const pendingEmailPromises = [];
+
+  function queueEmailPromise(p) {
+    if (!p || typeof p.then !== 'function') return;
+    pendingEmailPromises.push(p);
+    p.catch(() => {}).finally(() => {
+      const idx = pendingEmailPromises.indexOf(p);
+      if (idx >= 0) pendingEmailPromises.splice(idx, 1);
+    });
+  }
+
+  async function flushPendingEmails() {
+    while (pendingEmailPromises.length > 0) {
+      await Promise.allSettled(pendingEmailPromises.slice());
+    }
+  }
+
+  function hasWinnerFeedbackForParticipant(t, participantId) {
+    if (!participantId || !Array.isArray(t.participantFeedbackLog)) return false;
+    return t.participantFeedbackLog.some(
+      (entry) => entry.sourceType === 'winner_claim' && entry.participantId === participantId
+    );
+  }
+
+  function computePayoutReadyToPay(t) {
+    const p = t.payout || {};
+    const hasPayoutData =
+      Boolean(p.accountEncrypted) &&
+      ['payout_submitted', 'claim_complete', 'submitted'].includes(p.status);
+    if (!hasPayoutData) return false;
+    if (!t.feedbackRequired) return true;
+    return p.feedbackStatus === 'submitted' || p.feedbackStatus === 'exempted';
+  }
+
+  function isClaimTokenValidForTournament(t, claimToken) {
+    if (!t?.payout?.claimTokenHash || !claimToken) return false;
+    if (!timingSafeMatch(t.payout.claimTokenHash, sha256Hex(String(claimToken).trim()))) return false;
+    const now = Date.now();
+    if (t.payout.status === 'correction_requested') {
+      if (t.payout.correctionDeadlineAt && t.payout.correctionDeadlineAt < now) return false;
+    } else {
+      if (t.payout.claimDeadlineAt && t.payout.claimDeadlineAt < now) return false;
+      if (t.payout.claimExpiresAt && t.payout.claimExpiresAt < now) return false;
+    }
+    return true;
+  }
+
+  function buildViewerFeedback(t, viewerParticipantId, claimTokenValid = false) {
+    const claimantId = t.payout?.activeClaimantId || t.championId || null;
+    const effectiveViewerId = viewerParticipantId || (claimTokenValid ? claimantId : null);
+    if (!effectiveViewerId) return null;
+
+    const logs = Array.isArray(t.participantFeedbackLog) ? t.participantFeedbackLog : [];
+    const postMatchSubmitted = logs.some(
+      (entry) => entry.sourceType === 'participant_post_match' && entry.participantId === effectiveViewerId
+    );
+    const winnerClaimSubmitted = hasWinnerFeedbackForParticipant(t, effectiveViewerId);
+    const winnerClaimExempted =
+      claimantId === effectiveViewerId && t.payout?.feedbackStatus === 'exempted';
+    const surveySubmitted = logs.some(
+      (entry) => entry.sourceType === 'participant_survey' && entry.participantId === effectiveViewerId
+    );
+
+    const participant = t.participants.find((p) => p.id === effectiveViewerId);
+    const completedMatches = (t.matches || []).filter(
+      (m) =>
+        m.status === 'completed' &&
+        Array.isArray(m.playerIds) &&
+        m.playerIds.includes(effectiveViewerId)
+    );
+    const lastCompletedMatch =
+      completedMatches.length > 0 ? completedMatches[completedMatches.length - 1] : null;
+    const isChampionOrClaimant =
+      effectiveViewerId === t.championId || effectiveViewerId === t.payout?.activeClaimantId;
+    const isTournamentEnded = ['dispute_window', 'payout_pending', 'finished'].includes(t.status);
+    const isParticipantDone =
+      participant && ['eliminated', 'wo', 'dq'].includes(participant.status);
+    const eligibleForPostMatch = Boolean(
+      !isChampionOrClaimant &&
+        !postMatchSubmitted &&
+        lastCompletedMatch &&
+        (isParticipantDone || isTournamentEnded)
+    );
+
+    return {
+      postMatchSubmitted,
+      winnerClaimSubmitted,
+      winnerClaimExempted,
+      surveySubmitted,
+      eligibleForPostMatch,
+      lastCompletedMatchId: lastCompletedMatch ? lastCompletedMatch.id : null
+    };
+  }
+
+  function ensureSurveyTokensLocked(t, now = Date.now()) {
+    if (t.surveysDispatchedAt) return;
+    t.surveysDispatchedAt = now;
+    if (!Array.isArray(t.surveyTokens)) t.surveyTokens = [];
+    for (const p of t.participants || []) {
+      if (p.status === 'withdrawn' || p.id === t.championId) continue;
+      const rawToken = crypto.randomBytes(18).toString('hex');
+      t.surveyTokens.push({
+        tokenHash: sha256Hex(rawToken),
+        participantId: p.id,
+        displayName: participantDisplay(p),
+        usedAt: null,
+        createdAt: now
+      });
+      if (emailService?.sendTournamentSurveyEmail && p.email) {
+        queueEmailPromise(
+          emailService.sendTournamentSurveyEmail({
+            to: p.email,
+            displayName: participantDisplay(p),
+            tournamentTitle: t.title,
+            tournamentCode: t.code,
+            surveyToken: rawToken
+          })
+        );
+      }
+    }
+  }
+
   function getTournament(rawCode, tokens = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
@@ -1209,16 +1364,24 @@ export function createTournamentStore({
       return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
     }
     const viewer = resolveViewer(t, tokens);
+    const claimTokenValid = isClaimTokenValidForTournament(t, tokens.claimToken || '');
+    const viewerFeedback = buildViewerFeedback(t, viewer.viewerParticipantId, claimTokenValid);
     return {
       ok: true,
       status: 200,
       isHost: viewer.isHost,
       viewerParticipantId: viewer.viewerParticipantId,
+      claimTokenValid,
+      viewerFeedback,
       tournament: serializeTournament(t, viewer)
     };
   }
 
-  function validateRegistrationProfile({ fullName, displayName, email, whatsapp, ageConfirmed, rulesAccepted }, existingNames = []) {
+  function validateRegistrationProfile(
+    { fullName, displayName, email, whatsapp, ageConfirmed, rulesAccepted, feedbackAccepted },
+    existingNames = [],
+    { feedbackRequired = true } = {}
+  ) {
     if (
       [fullName, displayName, email, whatsapp].some(
         (v) => typeof v === 'string' && containsDangerousCodePattern(v)
@@ -1231,6 +1394,9 @@ export function createTournamentStore({
     }
     if (!rulesAccepted) {
       return makeError(400, 'RULES_REQUIRED', 'Persetujuan aturan turnamen dan kebijakan privasi wajib dicentang.');
+    }
+    if (feedbackRequired && !feedbackAccepted) {
+      return makeError(400, 'FEEDBACK_ACK_REQUIRED', 'Konfirmasi kewajiban masukan pemenang wajib dicentang sebelum mendaftar.');
     }
 
     const rawFullName = stripControlChars(typeof fullName === 'string' ? fullName : '')
@@ -1289,7 +1455,9 @@ export function createTournamentStore({
     const existingNames = t.participants
       .filter((p) => p.status !== 'withdrawn')
       .map((p) => participantDisplay(p));
-    const profile = validateRegistrationProfile(input, existingNames);
+    const profile = validateRegistrationProfile(input, existingNames, {
+      feedbackRequired: Boolean(t.feedbackRequired)
+    });
     if (!profile.ok) return profile;
 
     prunePending(t);
@@ -2532,12 +2700,14 @@ export function createTournamentStore({
             t.status = 'payout_pending';
             t.disputeWindowEndsAt = now;
           }
+          ensureSurveyTokensLocked(t, now);
         } else {
           t.championId = null;
           t.runnerUpId = null;
           t.noChampion = true;
           t.status = 'finished';
           t.finishedAt = now;
+          ensureSurveyTokensLocked(t, now);
           appendAudit(t, 'TOURNAMENT_NO_CHAMPION', 'Final selesai tanpa pemenang');
         }
       } else if (m.nextMatchId && Number.isInteger(m.nextSlot)) {
@@ -2588,6 +2758,7 @@ export function createTournamentStore({
           t.status = 'payout_pending';
           t.disputeWindowEndsAt = now;
         }
+        ensureSurveyTokensLocked(t, now);
       }
       appendAudit(t, 'FINALIZE_MATCH', `${matchId} (${normReason})`);
     }
@@ -3051,10 +3222,21 @@ export function createTournamentStore({
     const accHash = sha256Hex(cleanAccountNum);
     if (!t.payoutAccountHashes.includes(accHash)) t.payoutAccountHashes.push(accHash);
 
+    const alreadyHasFeedback = hasWinnerFeedbackForParticipant(t, claimantId);
+    const isExempted = t.payout.feedbackStatus === 'exempted';
+    const nextFeedbackStatus = alreadyHasFeedback
+      ? 'submitted'
+      : isExempted
+        ? 'exempted'
+        : 'pending';
+    const needsFeedback = Boolean(t.feedbackRequired) && !alreadyHasFeedback && !isExempted;
+    const nextStatus = needsFeedback ? 'payout_submitted' : 'claim_complete';
+
     t.payout = {
       ...t.payout,
       ...guardianFields,
-      status: 'submitted',
+      status: nextStatus,
+      feedbackStatus: nextFeedbackStatus,
       methodType: cleanMethod,
       providerName: cleanProvider,
       accountMasked: maskAccountNumber(cleanAccountNum),
@@ -3073,6 +3255,8 @@ export function createTournamentStore({
     return {
       ok: true,
       status: 200,
+      nextStep: needsFeedback ? 'feedback' : 'complete',
+      viewerFeedback: buildViewerFeedback(t, claimantId, true),
       tournament: serializeTournament(t, { isHost: false, viewerParticipantId: claimantId })
     };
   }
@@ -3120,11 +3304,16 @@ export function createTournamentStore({
     }
 
     if (!t.payout.transferredToRunnerUp && t.runnerUpId) {
+      const ruHasFb = hasWinnerFeedbackForParticipant(t, t.runnerUpId);
       t.payout = {
         ...t.payout,
         transferredToRunnerUp: true,
         activeClaimantId: t.runnerUpId,
         status: 'unpaid',
+        feedbackStatus: ruHasFb ? 'submitted' : 'pending',
+        feedbackExemptReason: '',
+        feedbackExemptedAt: null,
+        feedbackRemindersSent: [],
         claimTokenHash: null,
         claimExpiresAt: null,
         claimDeadlineAt: null,
@@ -3176,6 +3365,10 @@ export function createTournamentStore({
       status: 200,
       payoutDetail: {
         status: t.payout?.status || 'unpaid',
+        feedbackRequired: Boolean(t.feedbackRequired),
+        feedbackStatus: t.payout?.feedbackStatus || 'pending',
+        feedbackExemptReason: t.payout?.feedbackExemptReason || '',
+        readyToPay: computePayoutReadyToPay(t),
         methodType: t.payout?.methodType || null,
         providerName: t.payout?.providerName || null,
         accountNumber: decrypted,
@@ -3238,6 +3431,248 @@ export function createTournamentStore({
     return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
   }
 
+  function resolveClaimAuth(rawCode, { claimToken = '', playerToken = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (t.noChampion) {
+      return makeError(409, 'NO_CHAMPION', 'Turnamen selesai tanpa juara.');
+    }
+    const claimantId = t.payout?.activeClaimantId || t.championId;
+    if (!claimantId) {
+      return makeError(409, 'NO_CHAMPION', 'Belum ada pemenang yang ditetapkan.');
+    }
+    const claimant = t.participants.find((p) => p.id === claimantId);
+    if (!claimant) {
+      return makeError(404, 'CHAMPION_NOT_FOUND', 'Data pemenang tidak ditemukan.');
+    }
+
+    const viewer = resolveViewer(t, { playerToken });
+    const hasValidClaim = Boolean(
+      claimToken && t.payout?.claimTokenHash && timingSafeMatch(t.payout.claimTokenHash, sha256Hex(String(claimToken).trim()))
+    );
+    const isClaimantPlayer = Boolean(viewer.viewerParticipantId && viewer.viewerParticipantId === claimantId);
+
+    if (!hasValidClaim && !isClaimantPlayer) {
+      return makeError(
+        403,
+        'FORBIDDEN_CLAIM_FEEDBACK',
+        'Hanya pemenang sah turnamen ini yang dapat mengirim masukan klaim hadiah.'
+      );
+    }
+
+    if (hasValidClaim) {
+      const now = Date.now();
+      if (t.payout.status === 'correction_requested') {
+        if (t.payout.correctionDeadlineAt && t.payout.correctionDeadlineAt < now) {
+          return makeError(410, 'CORRECTION_EXPIRED', 'Batas waktu koreksi data 3 hari sudah berakhir.');
+        }
+      } else {
+        if (t.payout.claimDeadlineAt && t.payout.claimDeadlineAt < now) {
+          return makeError(410, 'CLAIM_DEADLINE_PASSED', 'Batas klaim hadiah 7 hari sudah berakhir.');
+        }
+        if (t.payout.claimExpiresAt && t.payout.claimExpiresAt < now && !t.payout.submittedAt) {
+          return makeError(410, 'CLAIM_EXPIRED', 'Tautan klaim hadiah sudah kedaluwarsa.');
+        }
+      }
+    } else if (!t.payout?.submittedAt) {
+      return makeError(409, 'PAYOUT_NOT_SUBMITTED', 'Simpan data pencairan hadiah (Langkah 1) terlebih dahulu.');
+    }
+
+    return {
+      ok: true,
+      tournamentCode: t.code,
+      gameName: TOURNAMENT_GAMES[t.gameId] || t.gameId,
+      participantId: claimantId,
+      displayName: participantDisplay(claimant),
+      claimKind: t.payout?.transferredToRunnerUp ? 'runner_up_transfer' : 'winner_original',
+      alreadySubmitted: hasWinnerFeedbackForParticipant(t, claimantId)
+    };
+  }
+
+  function markWinnerFeedbackSubmitted(rawCode, { participantId, feedbackId, claimKind = 'winner_original' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!Array.isArray(t.participantFeedbackLog)) t.participantFeedbackLog = [];
+    if (!t.participantFeedbackLog.some((x) => x.feedbackId === feedbackId)) {
+      t.participantFeedbackLog.push({
+        feedbackId,
+        participantId,
+        sourceType: 'winner_claim',
+        claimKind,
+        matchId: null,
+        createdAt: Date.now()
+      });
+    }
+    const claimantId = t.payout?.activeClaimantId || t.championId;
+    if (claimantId === participantId) {
+      t.payout.feedbackStatus = 'submitted';
+      if (['payout_submitted', 'submitted', 'claim_sent'].includes(t.payout.status) && t.payout.accountEncrypted) {
+        t.payout.status = 'claim_complete';
+      }
+    }
+    appendAudit(t, 'WINNER_SUBMITTED_FEEDBACK', `Masukan pemenang (${claimKind})`);
+    bumpVersion(t);
+    persistToDisk();
+    return {
+      ok: true,
+      status: 200,
+      viewerFeedback: buildViewerFeedback(t, participantId, true),
+      tournament: serializeTournament(t, { isHost: false, viewerParticipantId: participantId })
+    };
+  }
+
+  function exemptWinnerFeedback(rawCode, { reason = '', hostToken = '', adminKey: providedAdmin = '' } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!isAuthorizedHost(t, hostToken, providedAdmin)) {
+      return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia yang dapat membebaskan masukan pemenang.');
+    }
+    const cleanReason = sanitizeField(reason, '', 200);
+    if (cleanReason.length < 4) {
+      return makeError(400, 'INVALID_REASON', 'Tuliskan alasan pembebasan masukan minimal 4 karakter.');
+    }
+    const now = Date.now();
+    t.payout.feedbackStatus = 'exempted';
+    t.payout.feedbackExemptReason = cleanReason;
+    t.payout.feedbackExemptedAt = now;
+    if (['payout_submitted', 'submitted'].includes(t.payout.status) && t.payout.accountEncrypted) {
+      t.payout.status = 'claim_complete';
+    }
+    appendAudit(t, 'PAYOUT_FEEDBACK_EXEMPTED', cleanReason);
+    bumpVersion(t);
+    persistToDisk();
+    return { ok: true, status: 200, tournament: serializeTournament(t, { isHost: true }) };
+  }
+
+  function resolveParticipantAuth(rawCode, { playerToken = '', hostToken = '', adminKey: providedAdmin = '', allowHost = false } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    const viewer = resolveViewer(t, { hostToken, playerToken, adminKey: providedAdmin });
+    if (viewer.viewerParticipantId) {
+      const p = t.participants.find((item) => item.id === viewer.viewerParticipantId);
+      if (p) {
+        return {
+          ok: true,
+          tournamentCode: t.code,
+          gameName: TOURNAMENT_GAMES[t.gameId] || t.gameId,
+          participantId: p.id,
+          displayName: participantDisplay(p),
+          isHost: viewer.isHost,
+          isChampionOrClaimant: p.id === t.championId || p.id === t.payout?.activeClaimantId
+        };
+      }
+    }
+    if (allowHost && viewer.isHost) {
+      return {
+        ok: true,
+        tournamentCode: t.code,
+        gameName: TOURNAMENT_GAMES[t.gameId] || t.gameId,
+        participantId: 'host',
+        displayName: t.hostName || 'Panitia',
+        isHost: true,
+        isChampionOrClaimant: false
+      };
+    }
+    return makeError(
+      403,
+      'PARTICIPANT_AUTH_REQUIRED',
+      'Hanya peserta terverifikasi turnamen ini yang dapat mengirim masukan.'
+    );
+  }
+
+  function recordParticipantFeedback(rawCode, { participantId, sourceType, matchId = null, feedbackId } = {}) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    if (!Array.isArray(t.participantFeedbackLog)) t.participantFeedbackLog = [];
+    if (!t.participantFeedbackLog.some((x) => x.feedbackId === feedbackId)) {
+      t.participantFeedbackLog.push({
+        feedbackId,
+        participantId,
+        sourceType,
+        claimKind: null,
+        matchId: matchId || null,
+        createdAt: Date.now()
+      });
+    }
+    t.updatedAt = Date.now();
+    persistToDisk();
+    return {
+      ok: true,
+      viewerFeedback: buildViewerFeedback(t, participantId, false)
+    };
+  }
+
+  function validateSurveyToken(rawCode, rawToken) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    const token = String(rawToken || '').trim();
+    if (!token) {
+      return makeError(400, 'INVALID_SURVEY_TOKEN', 'Token survei tidak valid.');
+    }
+    const tokenHash = sha256Hex(token);
+    const found = (t.surveyTokens || []).find((entry) => timingSafeMatch(entry.tokenHash, tokenHash));
+    if (!found) {
+      return makeError(404, 'INVALID_SURVEY_TOKEN', 'Tautan survei tidak ditemukan atau tidak valid.');
+    }
+    if (found.usedAt) {
+      return makeError(409, 'SURVEY_ALREADY_USED', 'Survei untuk tautan ini sudah pernah diisi. Terima kasih!');
+    }
+    return {
+      ok: true,
+      status: 200,
+      tournamentCode: t.code,
+      tournamentTitle: t.title,
+      gameName: TOURNAMENT_GAMES[t.gameId] || t.gameId,
+      participantId: found.participantId,
+      displayName: found.displayName
+    };
+  }
+
+  function consumeSurveyToken(rawCode, rawToken, feedbackId) {
+    const code = normalizeCode(rawCode);
+    const t = tournaments.get(code);
+    if (!t) return makeError(404, 'TOURNAMENT_NOT_FOUND', 'Turnamen tidak ditemukan.');
+    const tokenHash = sha256Hex(String(rawToken || '').trim());
+    const found = (t.surveyTokens || []).find((entry) => timingSafeMatch(entry.tokenHash, tokenHash));
+    if (!found) return makeError(404, 'INVALID_SURVEY_TOKEN', 'Tautan survei tidak valid.');
+    if (!found.usedAt) found.usedAt = Date.now();
+    if (!Array.isArray(t.participantFeedbackLog)) t.participantFeedbackLog = [];
+    if (!t.participantFeedbackLog.some((x) => x.feedbackId === feedbackId)) {
+      t.participantFeedbackLog.push({
+        feedbackId,
+        participantId: found.participantId,
+        sourceType: 'participant_survey',
+        claimKind: null,
+        matchId: null,
+        createdAt: Date.now()
+      });
+    }
+    t.updatedAt = Date.now();
+    persistToDisk();
+    return { ok: true, status: 200 };
+  }
+
+  function anonymizeParticipantData(rawCode, participantId, feedbackStore) {
+    const code = normalizeCode(rawCode);
+    const res = feedbackStore ? feedbackStore.anonymizeParticipant(participantId, code) : { ok: true, anonymizedCount: 0 };
+    const t = tournaments.get(code);
+    if (t && Array.isArray(t.surveyTokens)) {
+      for (const st of t.surveyTokens) {
+        if (st.participantId === participantId) {
+          st.displayName = 'Peserta Dihapus';
+        }
+      }
+      persistToDisk();
+    }
+    return res;
+  }
+
   function deleteTournament(rawCode, { hostToken = '', adminKey: providedAdmin = '' } = {}) {
     const code = normalizeCode(rawCode);
     const t = tournaments.get(code);
@@ -3265,6 +3700,40 @@ export function createTournamentStore({
         appendAudit(t, 'DISPUTE_WINDOW_CLOSED', 'Masa sanggahan selesai tanpa sengketa terbuka');
         bumpVersion(t);
         changed = true;
+      }
+
+      // Kirim pengingat masukan pemenang (mis. 24 jam & 72 jam), tidak pernah menghanguskan hadiah otomatis
+      if (
+        t.feedbackRequired &&
+        t.payout &&
+        ['payout_submitted', 'submitted'].includes(t.payout.status) &&
+        t.payout.feedbackStatus === 'pending' &&
+        t.payout.submittedAt
+      ) {
+        if (!Array.isArray(t.payout.feedbackRemindersSent)) t.payout.feedbackRemindersSent = [];
+        const claimantId = t.payout.activeClaimantId || t.championId;
+        const champ = claimantId ? t.participants.find((p) => p.id === claimantId) : null;
+        for (const hrs of WINNER_FEEDBACK_REMINDER_HOURS) {
+          if (
+            now - t.payout.submittedAt >= hrs * 60 * 60 * 1000 &&
+            !t.payout.feedbackRemindersSent.includes(hrs)
+          ) {
+            t.payout.feedbackRemindersSent.push(hrs);
+            appendAudit(t, 'WINNER_FEEDBACK_REMINDER', `Pengingat masukan juara (${hrs} jam)`);
+            changed = true;
+            if (emailService?.sendWinnerFeedbackReminderEmail && champ?.email) {
+              queueEmailPromise(
+                emailService.sendWinnerFeedbackReminderEmail({
+                  to: champ.email,
+                  fullName: champ.fullName || participantDisplay(champ),
+                  tournamentTitle: t.title,
+                  tournamentCode: t.code,
+                  hoursElapsed: hrs
+                })
+              );
+            }
+          }
+        }
       }
 
       if (t.status !== 'active') continue;
@@ -3358,6 +3827,15 @@ export function createTournamentStore({
     forfeitPayoutToRunnerUp,
     getAdminPayout,
     markPayoutPaid,
+    resolveClaimAuth,
+    markWinnerFeedbackSubmitted,
+    exemptWinnerFeedback,
+    resolveParticipantAuth,
+    recordParticipantFeedback,
+    validateSurveyToken,
+    consumeSurveyToken,
+    anonymizeParticipantData,
+    flushPendingEmails,
     deleteTournament,
     tickTimers
   };
