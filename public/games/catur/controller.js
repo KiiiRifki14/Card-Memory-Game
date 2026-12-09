@@ -452,7 +452,15 @@ export function initCaturModule(ctx) {
 
     if (canJump) {
       const activeCell = els.moveHistory.querySelector('.catur-san-ply.is-active');
-      activeCell?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (activeCell) {
+        const listRect = els.moveHistory.getBoundingClientRect();
+        const cellRect = activeCell.getBoundingClientRect();
+        if (cellRect.top < listRect.top) {
+          els.moveHistory.scrollTop += cellRect.top - listRect.top - 6;
+        } else if (cellRect.bottom > listRect.bottom) {
+          els.moveHistory.scrollTop += cellRect.bottom - listRect.bottom + 6;
+        }
+      }
     } else {
       els.moveHistory.scrollTop = els.moveHistory.scrollHeight;
     }
@@ -550,6 +558,7 @@ export function initCaturModule(ctx) {
     if (els.analysisPanel) els.analysisPanel.hidden = false;
     if (els.sideTitle) els.sideTitle.textContent = 'Langkah & Analisis';
     setHistoryOpen(true);
+    if (els.arenaLayout) els.arenaLayout.scrollTop = 0;
 
     const targetPly = startPly !== null ? startPly : report.totalPlies;
     renderAnalysisFrame(targetPly, { playSound: false });
@@ -1123,7 +1132,13 @@ export function initCaturModule(ctx) {
     const list = state.capturedPieces?.[enemyColor] || [];
     const order = { q: 0, r: 1, b: 2, n: 3, p: 4 };
     const sorted = [...list].sort((a, b) => (order[a] ?? 9) - (order[b] ?? 9));
-    container.textContent = sorted.map((t) => PIECE_UNICODE[enemyColor][t] || '').join('');
+    const pieceNodes = sorted.map((t) => {
+      const span = document.createElement('span');
+      span.className = `catur-cap-piece is-${enemyColor}`;
+      span.textContent = PIECE_UNICODE[enemyColor][t] || '';
+      return span;
+    });
+    container.replaceChildren(...pieceNodes);
     container.classList.toggle('is-empty', sorted.length === 0);
 
     const myLost = (state.capturedPieces?.[myColor] || []).reduce((acc, t) => acc + (PIECE_MAT[t] || 0), 0);
@@ -1266,6 +1281,7 @@ export function initCaturModule(ctx) {
     }
     if ((incomingDraw || can3Fold || can50Move) && !localState.historyOpen) {
       setHistoryOpen(true);
+    if (els.arenaLayout) els.arenaLayout.scrollTop = 0;
     }
 
     els.offerDrawBtn.disabled =

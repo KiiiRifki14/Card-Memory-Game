@@ -11547,7 +11547,7 @@ html.js-reveal-ready [data-reveal].is-visible {
   min-height: 0;
 }
 .catur-captured-dock {
-  flex: 0 0 92px;
+  flex: 0 0 104px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -11591,13 +11591,33 @@ html.js-reveal-ready [data-reveal].is-visible {
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
-  gap: 2px 3px;
-  font-size: 1.04rem;
+  gap: 3px 4px;
+  font-size: 1.08rem;
   line-height: 1.15;
   letter-spacing: 0;
   color: #FBF1DE;
   overflow-y: auto;
-  scrollbar-width: thin;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.catur-captured-strip::-webkit-scrollbar {
+  display: none;
+}
+.catur-cap-piece {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15em;
+  height: 1.15em;
+  line-height: 1;
+  flex: 0 0 auto;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+.catur-cap-piece.is-w {
+  color: #FFF8EA;
+}
+.catur-cap-piece.is-b {
+  color: #E7D5BA;
 }
 .catur-captured-strip.is-empty::after {
   content: '—';
@@ -11631,26 +11651,39 @@ html.js-reveal-ready [data-reveal].is-visible {
   .catur-captured-dock {
     flex: 0 0 auto;
     flex-direction: row;
-    align-items: center;
+    align-items: stretch;
     width: 100%;
-    padding: 5px 10px;
-    gap: 8px;
+    padding: 6px 10px;
+    gap: 10px;
     border-radius: 11px;
   }
   .catur-captured-box {
+    flex: 1 1 0;
+    min-width: 0;
     flex-direction: row;
     align-items: center;
     gap: 6px;
   }
   .catur-captured-strip {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    white-space: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 1px 2px;
+    max-height: 60px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
     font-size: 0.92rem;
+  }
+  .catur-captured-strip::-webkit-scrollbar {
+    display: none;
   }
   .catur-captured-divider {
     width: 1px;
-    height: 18px;
+    align-self: stretch;
+    height: auto;
+    min-height: 18px;
   }
 }
 
@@ -12299,11 +12332,34 @@ html.js-reveal-ready [data-reveal].is-visible {
 @media (max-width: 960px) {
   .boardgame-arena-layout {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
     overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .boardgame-arena-layout:not(.is-history-collapsed) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-bottom: 16px;
+  }
+  .boardgame-arena-layout:not(.is-history-collapsed) .boardgame-canvas-col {
+    flex: 0 0 auto;
+  }
+  .boardgame-arena-layout:not(.is-history-collapsed) .catur-board-row .boardgame-canvas-frame {
+    flex: 0 0 auto;
+    height: min(50dvh, 92vw);
+    max-height: 440px;
   }
   .boardgame-side-panel {
-    max-height: 250px;
+    flex: 0 0 auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .catur-san-list {
+    max-height: 240px;
   }
 }
 
