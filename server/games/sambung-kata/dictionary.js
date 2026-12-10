@@ -1,16 +1,20 @@
-import fs from 'node:fs';
-import { createDictionaryFromText } from '../../../public/games/sambung-kata/dictionary.js';
+import { createSambungKataDictionaryDb } from './dictionaryDb.js';
 
-let cachedDictionary = null;
+let sharedDb = null;
 
 /**
- * Memuat kamus kanonik Sambung Kata dari public/games/sambung-kata/words.txt (sekali per proses).
+ * Mengembalikan instance singleton SQLite Dictionary DB Sambung Kata.
+ */
+export function getServerDictionaryDb() {
+  if (!sharedDb) {
+    sharedDb = createSambungKataDictionaryDb();
+  }
+  return sharedDb;
+}
+
+/**
+ * Mengembalikan kamus aktif terindeks di memori (VERIFIED entries) yang tersinkron dengan SQLite.
  */
 export function getServerDictionary() {
-  if (!cachedDictionary) {
-    const wordsUrl = new URL('../../../public/games/sambung-kata/words.txt', import.meta.url);
-    const rawText = fs.readFileSync(wordsUrl, 'utf8');
-    cachedDictionary = createDictionaryFromText(rawText);
-  }
-  return cachedDictionary;
+  return getServerDictionaryDb().dictionary;
 }

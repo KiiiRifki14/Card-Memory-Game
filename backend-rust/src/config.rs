@@ -26,6 +26,9 @@ pub struct AppConfig {
     pub email_from: String,
     pub public_base_url: String,
     pub payout_encryption_key: Option<String>,
+    pub enable_meja_properti: bool,
+    pub database_url: Option<String>,
+    pub property_allow_memory_store: bool,
 }
 
 impl AppConfig {
@@ -160,6 +163,19 @@ impl AppConfig {
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty());
 
+        let enable_meja_properti = env::var("ENABLE_MEJA_PROPERTI")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+
+        let database_url = env::var("DATABASE_URL")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
+        let property_allow_memory_store = env::var("PROPERTY_ALLOW_MEMORY_STORE")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+
         Self {
             port,
             max_rooms,
@@ -184,6 +200,9 @@ impl AppConfig {
             email_from,
             public_base_url,
             payout_encryption_key,
+            enable_meja_properti,
+            database_url,
+            property_allow_memory_store,
         }
     }
 }

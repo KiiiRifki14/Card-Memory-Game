@@ -1,6 +1,207 @@
 import { getAuthFromRequest, handleCommonRoomRoutes } from '../../shared/routeHelper.js';
+import { AVAILABLE_CATEGORIES } from '../../../public/games/sambung-kata/dictionary.js';
+import { normalizeStreakConfig } from '../../../public/games/sambung-kata/engine.js';
 
-export async function handleSambungKataRoutes({ sambungKataRoomManager: manager, ...context }) {
+export async function handleSambungKataRoutes({
+  sambungKataRoomManager: manager,
+  sambungKataDictionaryDb: dictDbOption,
+  sambungKataWordValidator: validatorOption,
+  verifyAdminKey,
+  ...context
+}) {
+  const dictDb = dictDbOption || manager?.dictionaryDb || null;
+  const validator = validatorOption || manager?.wordValidator || null;
+  const { pathname, method, url, req, res, sendJson, readJsonBody } = context;
+
+  // 1. Snapshot kamus VERIFIED terkompresi untuk Solo & Lokal
+  if (pathname === '/api/sambung-kata/dictionary/snapshot' && method === 'GET') {
+    if (!dictDb) {
+      sendJson(res, 200, { version: 2, entries: [] });
+      return true;
+    }
+    sendJson(res, 200, dictDb.getSnapshotPayload());
+    return true;
+  }
+
+  // 2. Smart Word Validation untuk Solo / Lokal 1 Layar
+  if (pathname === '/api/sambung-kata/validate-word' && method === 'POST') {
+    if (!validator) {
+      sendJson(res, 503, { ok: false, temporary: true, code: 'VALIDATION_UNAVAILABLE', message: 'Layanan validasi tidak tersedia.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const result = await validator.validateCandidateWord(body?.word, {
+      config: body?.config || null,
+      actorId: body?.playerId || body?.playerName || 'solo-player'
+    });
+    const statusCode = result.ok ? 200 : (result.temporary ? 503 : 400);
+    sendJson(res, statusCode, result);
+    return true;
+  }
+
+  // 3. Statistik & Achievement Profil Pemain
+  if (pathname === '/api/sambung-kata/stats' && method === 'GET') {
+    if (!dictDb) {
+      sendJson(res, 503, { error: 'Database statistik belum aktif.' });
+      return true;
+    }
+    const playerKey = url.searchParams.get('playerKey') || 'pemain';
+    sendJson(res, 200, { ok: true, stats: dictDb.getPlayerStats(playerKey) });
+    return true;
+  }
+
+  if (pathname === '/api/sambung-kata/stats/record' && method === 'POST') {
+    if (!dictDb) {
+      sendJson(res, 503, { error: 'Database statistik belum aktif.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const stats = dictDb.recordMatchStats(
+      body?.playerKey || body?.displayName || 'pemain',
+      body?.displayName || 'Pemain 1',
+      body?.summary || {}
+    );
+    sendJson(res, 200, { ok: true, stats });
+    return true;
+  }
+
+  // 4. Admin Dictionary Management (RBAC via x-admin-key)
+  if (pathname.startsWith('/api/sambung-kata/admin/')) {
+    const auth = typeof verifyAdminKey === 'function'
+      ? verifyAdminKey(req.headers['x-admin-key'])
+      : { ok: false, status: 503, error: 'Autentikasi admin belum dikonfigurasi.' };
+    if (!auth.ok) {
+      sendJson(res, auth.status || 403, { error: auth.error || 'Akses admin ditolak.' });
+      return true;
+    }
+    if (!dictDb) {
+      sendJson(res, 503, { error: 'Database kamus tidak aktif.' });
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/stats' && method === 'GET') {
+      sendJson(res, 200, {
+        ok: true,
+        growth: dictDb.getGrowthStats(),
+        auditLogs: dictDb.getAuditLogs(40),
+        streakConfig: dictDb.getConfig('streakConfig', null),
+        availableCategories: dictDb.getConfig('availableCategories', AVAILABLE_CATEGORIES)
+      });
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/words' && method === 'GET') {
+      const result = dictDb.searchWords({
+        q: url.searchParams.get('q') || '',
+        status: url.searchParams.get('status') || '',
+        category: url.searchParams.get('category') || '',
+        language: url.searchParams.get('language') || '',
+        firstLetter: url.searchParams.get('firstLetter') || '',
+        limit: Number(url.searchParams.get('limit') || 40),
+        offset: Number(url.searchParams.get('offset') || 0)
+      });
+      sendJson(res, 200, { ok: true, ...result });
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/words' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const resAdd = dictDb.addWordAdmin(body || {}, 'admin');
+      if (!resAdd.ok) {
+        sendJson(res, 400, { ok: false, error: resAdd.error });
+        return true;
+      }
+      sendJson(res, 201, resAdd);
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/words/update' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const target = body?.id || body?.normalizedWord;
+      if (!target) {
+        sendJson(res, 400, { ok: false, error: 'ID atau kata target wajib diisi.' });
+        return true;
+      }
+      const resUpdate = dictDb.updateWordAdmin(target, body?.patch || body, 'admin');
+      if (!resUpdate.ok) {
+        sendJson(res, 404, { ok: false, error: resUpdate.error });
+        return true;
+      }
+      sendJson(res, 200, resUpdate);
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/words/revalidate' && method === 'POST') {
+      const body = await readJsonBody(req);
+      if (!validator || !body?.word) {
+        sendJson(res, 400, { ok: false, error: 'Kata target wajib diisi.' });
+        return true;
+      }
+      const result = await validator.revalidateWord(String(body.word), 'admin');
+      sendJson(res, result.temporary ? 503 : 200, { ok: result.ok, result });
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/words/bulk-moderate' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const ids = Array.isArray(body?.ids) ? body.ids : [];
+      const resBulk = dictDb.bulkModerate(ids, body?.status, 'admin');
+      if (!resBulk.ok) {
+        sendJson(res, 400, { ok: false, error: resBulk.error });
+        return true;
+      }
+      sendJson(res, 200, resBulk);
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/words/bulk-import' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const entries = Array.isArray(body?.entries) ? body.entries : [];
+      if (!entries.length) {
+        sendJson(res, 400, { ok: false, error: 'Daftar entri kosong.' });
+        return true;
+      }
+      const resImport = dictDb.batchImportEntries(
+        entries,
+        {
+          datasetId: body?.datasetId || `admin_import_${Date.now()}`,
+          name: body?.name || 'Admin Bulk Import',
+          source: body?.source || 'admin-bulk-import',
+          license: body?.license || 'Admin Verified',
+          version: '1.0.0'
+        },
+        'admin'
+      );
+      sendJson(res, 200, { ok: true, ...resImport });
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/config' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const out = {};
+      if (body?.streakConfig) {
+        out.streakConfig = dictDb.setConfig(
+          'streakConfig',
+          normalizeStreakConfig(body.streakConfig),
+          'admin'
+        );
+      }
+      if (Array.isArray(body?.availableCategories)) {
+        out.availableCategories = dictDb.setConfig(
+          'availableCategories',
+          body.availableCategories,
+          'admin'
+        );
+      }
+      sendJson(res, 200, { ok: true, config: out });
+      return true;
+    }
+
+    sendJson(res, 404, { error: 'Endpoint admin kamus tidak ditemukan.' });
+    return true;
+  }
+
+  // 5. Room routes standar + submitWord (async + idempotency key)
   const common = await handleCommonRoomRoutes({
     ...context,
     prefix: '/api/sambung-kata/rooms',
@@ -8,16 +209,17 @@ export async function handleSambungKataRoutes({ sambungKataRoomManager: manager,
     manager
   });
   if (common.handled) return true;
-  if (!common.code || common.action !== 'word' || context.method !== 'POST') return false;
+  if (!common.code || common.action !== 'word' || method !== 'POST') return false;
 
-  const body = await context.readJsonBody(context.req);
-  const auth = getAuthFromRequest(context.req, body);
-  const room = manager.submitWord({
+  const body = await readJsonBody(req);
+  const auth = getAuthFromRequest(req, body);
+  const room = await manager.submitWord({
     code: common.code,
     playerId: auth.playerId,
     playerToken: auth.playerToken,
-    word: body?.word
+    word: body?.word,
+    actionId: body?.actionId
   });
-  context.sendJson(context.res, 200, { room });
+  sendJson(res, 200, { room });
   return true;
 }

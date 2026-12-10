@@ -73,6 +73,9 @@ async fn main() {
     let allowed_origin = config.allowed_origin.clone();
 
     let registry = Arc::new(RoomRegistry::new(config));
+    if let Err(err) = registry.property_store.migrate() {
+        tracing::warn!(code = %err.code, "Migrasi Meja Properti dilewati / gagal: {}", err.message);
+    }
 
     let tick_registry = registry.clone();
     tokio::spawn(async move {

@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=96" />
+  <link rel="preload" as="style" href="/styles.min.css?v=98" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=96" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=98" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=96" />
+    <link rel="stylesheet" href="/styles.min.css?v=99" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -5241,9 +5241,13 @@
 
         <div class="game-lobby-header">
           <div class="game-lobby-title">
-            <span class="game-badge-pill">18.000+ Kata Indonesia</span>
+            <span class="game-badge-pill">18.800+ Kata &amp; Kamus Dinamis</span>
             <h2 id="sambung-setup-heading">Sambung Kata</h2>
-            <p>Adu cepat menyambung kata Bahasa Indonesia sebelum waktu meja habis. Bisa Solo vs Bot, 1 Layar, atau Room Online 2–6 pemain!</p>
+            <p>Adu cepat menyambung kosakata Indonesia, gaul, daerah, flora-fauna &amp; geografi dengan sistem Streak dan Smart Validation!</p>
+            <div class="sambung-setup-actions">
+              <button type="button" id="sambung-open-stats-btn" class="btn btn-linen-outline btn-compact">Statistik &amp; Prestasi</button>
+              <button type="button" id="sambung-open-admin-btn" class="btn btn-linen-outline btn-compact">Admin Kamus</button>
+            </div>
           </div>
           <div class="mode-tabs is-five" role="tablist" aria-label="Pilih mode Sambung Kata">
             <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-mode="solo"><strong>Solo vs Bot</strong><span>2-4 Kursi</span></button>
@@ -5306,13 +5310,38 @@
           <div class="pane pane-linen">
             <div class="pane-card-head">
               <h3>Aturan Meja Sambung Kata</h3>
-              <p>Atur cara menyambung awalan, batas detik berpikir, dan nyawa meja.</p>
+              <p>Atur mode kosakata, awalan, batas detik berpikir, dan nyawa meja.</p>
+            </div>
+            <div class="config-block">
+              <span class="block-label">Mode Kosakata</span>
+              <div id="sambung-gamemode-grid" class="preset-grid cols-5">
+                <button type="button" class="count-pill is-selected" data-sambung-gamemode="bebas">Bebas</button>
+                <button type="button" class="count-pill" data-sambung-gamemode="klasik">Klasik</button>
+                <button type="button" class="count-pill" data-sambung-gamemode="santai">Santai</button>
+                <button type="button" class="count-pill" data-sambung-gamemode="kategori">Kategori</button>
+                <button type="button" class="count-pill" data-sambung-gamemode="custom">Custom</button>
+              </div>
+            </div>
+            <div id="sambung-category-wrap" class="config-block" hidden>
+              <span class="block-label">Pilih Kategori (bisa lebih dari satu)</span>
+              <div id="sambung-category-chips" class="sambung-chip-grid"></div>
+            </div>
+            <div id="sambung-custom-wrap" class="config-block" hidden>
+              <span class="block-label">Filter Aturan Custom</span>
+              <div class="boardgame-toggles-grid">
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-slang-toggle" checked /><span>Izinkan bahasa gaul &amp; slang</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-regional-toggle" checked /><span>Izinkan bahasa daerah Nusantara</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-geo-toggle" checked /><span>Izinkan nama kota, negara &amp; geografi</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-proper-toggle" checked /><span>Izinkan nama diri</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-compound-toggle" /><span>Izinkan kata majemuk &amp; tanda hubung</span></label>
+              </div>
             </div>
             <div class="config-block">
               <span class="block-label">Aturan Awalan Kata</span>
-              <div id="sambung-prefix-grid" class="preset-grid cols-2">
-                <button type="button" class="count-pill is-selected" data-sambung-prefix="1">1 Huruf Akhir (Santai)</button>
-                <button type="button" class="count-pill" data-sambung-prefix="2">2 Huruf Akhir (Tantangan)</button>
+              <div id="sambung-prefix-grid" class="preset-grid cols-3">
+                <button type="button" class="count-pill is-selected" data-sambung-prefix="smart">Otomatis (1–2)</button>
+                <button type="button" class="count-pill" data-sambung-prefix="1">1 Huruf Akhir</button>
+                <button type="button" class="count-pill" data-sambung-prefix="2">2 Huruf Akhir</button>
               </div>
             </div>
             <div class="config-block">
@@ -5333,14 +5362,17 @@
             </div>
             <div id="sambung-bot-diff-wrap" class="config-block">
               <span class="block-label">Kecerdasan Bot</span>
-              <div id="sambung-bot-diff-grid" class="preset-grid cols-3">
+              <div id="sambung-bot-diff-grid" class="preset-grid cols-4">
                 <button type="button" class="count-pill" data-sambung-bot-diff="santai">Santai</button>
                 <button type="button" class="count-pill is-selected" data-sambung-bot-diff="normal">Normal</button>
                 <button type="button" class="count-pill" data-sambung-bot-diff="cerdas">Cerdas</button>
+                <button type="button" class="count-pill" data-sambung-bot-diff="master">Master</button>
               </div>
             </div>
             <div class="boardgame-toggles-grid">
               <label class="boardgame-toggle"><input type="checkbox" id="sambung-accel-toggle" checked /><span>Akselerasi Timer (-1 detik tiap 5 kata, min 6 dtk)</span></label>
+              <label class="boardgame-toggle"><input type="checkbox" id="sambung-streak-toggle" checked /><span>Aktifkan Bonus Streak berjenjang (maks +50 poin)</span></label>
+              <label class="boardgame-toggle"><input type="checkbox" id="sambung-new-word-toggle" checked /><span>Smart Validation kata baru (+5 bonus penemu)</span></label>
             </div>
           </div>
         </div>
@@ -5427,8 +5459,19 @@
             <p id="sambung-lobby-rules-summary" class="lobby-rules-pill"></p>
             <div id="sambung-lobby-config-wrap" class="snakes-lobby-config-wrap">
               <div class="config-block">
+                <span class="block-label">Mode Kosakata</span>
+                <div id="sambung-lobby-gamemode-grid" class="preset-grid cols-5">
+                  <button type="button" class="count-pill" data-sambung-lobby-gamemode="bebas">Bebas</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-gamemode="klasik">Klasik</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-gamemode="santai">Santai</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-gamemode="kategori">Kategori</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-gamemode="custom">Custom</button>
+                </div>
+              </div>
+              <div class="config-block">
                 <span class="block-label">Aturan Awalan Kata</span>
-                <div id="sambung-lobby-prefix-grid" class="preset-grid cols-2">
+                <div id="sambung-lobby-prefix-grid" class="preset-grid cols-3">
+                  <button type="button" class="count-pill" data-sambung-lobby-prefix="smart">Otomatis (1–2)</button>
                   <button type="button" class="count-pill" data-sambung-lobby-prefix="1">1 Huruf Akhir</button>
                   <button type="button" class="count-pill" data-sambung-lobby-prefix="2">2 Huruf Akhir</button>
                 </div>
@@ -5468,14 +5511,17 @@
               </div>
               <div class="config-block">
                 <span class="block-label">Kecerdasan Bot</span>
-                <div id="sambung-lobby-bot-diff-grid" class="preset-grid cols-3">
+                <div id="sambung-lobby-bot-diff-grid" class="preset-grid cols-4">
                   <button type="button" class="count-pill" data-sambung-lobby-bot-diff="santai">Santai</button>
                   <button type="button" class="count-pill" data-sambung-lobby-bot-diff="normal">Normal</button>
                   <button type="button" class="count-pill" data-sambung-lobby-bot-diff="cerdas">Cerdas</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-bot-diff="master">Master</button>
                 </div>
               </div>
               <div class="boardgame-toggles-grid">
                 <label class="boardgame-toggle"><input type="checkbox" id="sambung-lobby-accel-toggle" /><span>Akselerasi Timer (-1 dtk tiap 5 kata)</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-lobby-streak-toggle" /><span>Bonus Streak Aktif</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-lobby-new-word-toggle" /><span>Validasi Kata Baru Aktif</span></label>
                 <label class="boardgame-toggle"><input type="checkbox" id="sambung-lobby-fill-bots-toggle" /><span>Isi kursi kosong dengan Bot Kayu</span></label>
               </div>
             </div>
@@ -5492,7 +5538,7 @@
         <div class="play-topbar">
           <div class="play-brand">
             <strong class="play-title">Sambung Kata</strong>
-            <span id="sambung-play-meta" class="play-subtitle">Solo · 1 Huruf Akhir</span>
+            <span id="sambung-play-meta" class="play-subtitle">Solo · Otomatis (1–2 Huruf)</span>
             <span id="sambung-spectator-badge" class="catur-color-tag" hidden>Penonton</span>
             <span id="sambung-conn-badge" class="conn-pill" hidden></span>
           </div>
@@ -5536,6 +5582,10 @@
               </div>
 
               <div id="sambung-word-tiles" class="sambung-word-tiles" aria-live="polite"></div>
+              <div id="sambung-word-meta" class="sambung-word-meta" hidden></div>
+              <div id="sambung-combo-banner" class="sambung-combo-banner" hidden></div>
+              <div id="sambung-float-bonus" class="sambung-float-bonus" hidden></div>
+              <div id="sambung-validating-pill" class="sambung-validating-pill" hidden>Memeriksa kata baru ke referensi kamus…</div>
               <div id="sambung-callout" class="sambung-callout" hidden></div>
 
               <form id="sambung-word-form" class="sambung-word-form" autocomplete="off">
@@ -5545,7 +5595,9 @@
                     type="text"
                     id="sambung-word-input"
                     class="sambung-word-input"
-                    maxlength="24"
+                    maxlength="32"
+                    inputmode="text"
+                    enterkeyhint="send"
                     autocapitalize="none"
                     autocorrect="off"
                     spellcheck="false"
@@ -6465,6 +6517,82 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=87"></script>
+    <!-- SAMBUNG KATA STATS & ACHIEVEMENTS MODAL -->
+    <div id="sambung-stats-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sambung-stats-heading" hidden>
+      <div class="modal-card sambung-modal-card">
+        <div class="rules-head">
+          <div>
+            <h2 id="sambung-stats-heading">Statistik &amp; Prestasi Sambung Kata</h2>
+            <p class="modal-subtitle">Pantau rekor streak, akurasi jawaban, dan kontribusi kosakata baru Anda.</p>
+          </div>
+          <button type="button" id="sambung-stats-close-btn" class="btn btn-linen-outline btn-compact">Tutup</button>
+        </div>
+        <div class="sambung-stats-filter">
+          <input type="text" id="sambung-stats-name-input" maxlength="24" placeholder="Nama profil pemain..." aria-label="Nama profil pemain" />
+          <button type="button" id="sambung-stats-load-btn" class="btn btn-brass btn-compact">Muat Profil</button>
+        </div>
+        <div id="sambung-stats-body" class="sambung-stats-body"></div>
+      </div>
+    </div>
+
+    <!-- SAMBUNG KATA ADMIN DICTIONARY MODAL -->
+    <div id="sambung-admin-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sambung-admin-heading" hidden>
+      <div class="modal-card sambung-admin-modal-card">
+        <div class="rules-head">
+          <div>
+            <h2 id="sambung-admin-heading">Admin Kamus Sambung Kata</h2>
+            <p class="modal-subtitle">Kelola kosakata, moderasi kata PENDING/BLOCKED, bulk import, dan konfigurasi streak.</p>
+          </div>
+          <button type="button" id="sambung-admin-close-btn" class="btn btn-linen-outline btn-compact">Tutup</button>
+        </div>
+        <form id="sambung-admin-auth-form" class="feedback-admin-bar">
+          <input type="password" id="sambung-admin-key-input" placeholder="Masukkan kunci admin..." autocomplete="current-password" aria-label="Kunci admin kamus" />
+          <button type="submit" id="sambung-admin-login-btn" class="btn btn-brass btn-compact">Buka Panel</button>
+        </form>
+        <p id="sambung-admin-status" class="feedback-status-msg" hidden></p>
+        <div id="sambung-admin-workspace" class="sambung-admin-workspace" hidden>
+          <div id="sambung-admin-summary" class="sambung-admin-summary"></div>
+          <div class="sambung-admin-controls">
+            <input type="text" id="sambung-admin-search" placeholder="Cari kata / arti..." aria-label="Cari kata kamus" />
+            <select id="sambung-admin-filter-status" aria-label="Filter status kata">
+              <option value="">Semua Status</option>
+              <option value="PENDING">PENDING</option>
+              <option value="VERIFIED">VERIFIED</option>
+              <option value="REJECTED">REJECTED</option>
+              <option value="BLOCKED">BLOCKED</option>
+            </select>
+            <select id="sambung-admin-filter-cat" aria-label="Filter kategori kata">
+              <option value="">Semua Kategori</option>
+            </select>
+            <button type="button" id="sambung-admin-refresh-btn" class="btn btn-linen-outline btn-compact">Muat Ulang</button>
+          </div>
+          <form id="sambung-admin-add-form" class="sambung-admin-add-form">
+            <input type="text" id="sambung-admin-add-word" maxlength="32" placeholder="Kata baru..." required />
+            <input type="text" id="sambung-admin-add-cat" placeholder="Kategori (mis. SLANG,FOOD)" value="DAILY_LANGUAGE" />
+            <input type="text" id="sambung-admin-add-lang" maxlength="8" placeholder="Bahasa (id/jv/su)" value="id" />
+            <input type="text" id="sambung-admin-add-meaning" maxlength="160" placeholder="Arti singkat..." />
+            <button type="submit" class="btn btn-forest btn-compact">+ Tambah Kata</button>
+          </form>
+          <div id="sambung-admin-list" class="sambung-admin-list"></div>
+          <details class="sambung-admin-bulk">
+            <summary>Bulk Import JSON &amp; Pengaturan Bonus Streak</summary>
+            <div class="sambung-admin-bulk-grid">
+              <div>
+                <label for="sambung-admin-bulk-json">Bulk Import JSON (array entri kata)</label>
+                <textarea id="sambung-admin-bulk-json" rows="4" placeholder='[{"word":"ngulik","categories":["SLANG","TECH"],"language":"id","meaning":"Mempelajari secara mendalam"}]'></textarea>
+                <button type="button" id="sambung-admin-bulk-btn" class="btn btn-brass btn-compact">Impor Batch</button>
+              </div>
+              <div>
+                <label for="sambung-admin-streak-max">Maks. Bonus Streak per Jawaban</label>
+                <input type="number" id="sambung-admin-streak-max" min="0" max="200" value="50" />
+                <button type="button" id="sambung-admin-save-cfg-btn" class="btn btn-forest btn-compact">Simpan Config Streak</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/js/core/app.js?v=91"></script>
 </body>
 </html>

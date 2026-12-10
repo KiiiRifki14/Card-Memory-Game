@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
 use axum::http::header::{HOST, ORIGIN};
 use axum::http::request::Parts;
@@ -13,7 +13,10 @@ use axum::response::{IntoResponse, Response};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::protocol::{ClientMessage, ServerMessage, Visibility};
+use crate::games::property::guard::{
+    validate_property_frame, PropertyLimitKind, PropertyOutboundGate, ViolationTracker,
+};
+use crate::protocol::{ClientMessage, GameId, ServerMessage, Visibility};
 use crate::room::actor::{spawn_room_actor, RoomCommand};
 use crate::room::registry::{RoomRegistry, WsConnectionGuard};
 
@@ -174,22 +177,49 @@ async fn handle_socket(
     _ws_guard: WsConnectionGuard,
 ) {
     let conn_id = NEXT_CONN_ID.fetch_add(1, Ordering::Relaxed);
+    let conn_gate = PropertyOutboundGate::new();
+    registry.register_conn_gate(conn_id, conn_gate.clone());
+
     let (mut ws_sender, mut ws_receiver) = socket.split();
     let (out_tx, mut out_rx) = mpsc::channel::<ServerMessage>(128);
+    let (close_tx, mut close_rx) = oneshot::channel::<(u16, String)>();
 
+    let write_gate = conn_gate.clone();
     let write_task = tokio::spawn(async move {
-        while let Some(msg) = out_rx.recv().await {
-            let Ok(text) = serde_json::to_string(&msg) else {
-                continue;
-            };
-            match tokio::time::timeout(
-                Duration::from_secs(15),
-                ws_sender.send(Message::Text(text.into())),
-            )
-            .await
-            {
-                Ok(Ok(())) => {}
-                _ => break,
+        loop {
+            tokio::select! {
+                biased;
+                res = &mut close_rx => {
+                    if let Ok((code, reason)) = res {
+                        let _ = ws_sender
+                            .send(Message::Close(Some(CloseFrame {
+                                code,
+                                reason: reason.into(),
+                            })))
+                            .await;
+                    }
+                    break;
+                }
+                maybe_msg = out_rx.recv() => {
+                    let Some(msg) = maybe_msg else {
+                        break;
+                    };
+                    if write_gate.is_active() {
+                        write_gate.on_dequeued_msg(&msg);
+                    }
+                    let Ok(text) = serde_json::to_string(&msg) else {
+                        continue;
+                    };
+                    match tokio::time::timeout(
+                        Duration::from_secs(15),
+                        ws_sender.send(Message::Text(text.into())),
+                    )
+                    .await
+                    {
+                        Ok(Ok(())) => {}
+                        _ => break,
+                    }
+                }
             }
         }
         let _ = ws_sender.close().await;
@@ -199,6 +229,8 @@ async fn handle_socket(
     let mut socket_window_start = Instant::now();
     let mut socket_frames_in_window: u32 = 0;
     let mut socket_abuse_strikes: u32 = 0;
+    let mut property_violations = ViolationTracker::new();
+    let mut property_close_frame: Option<(u16, String)> = None;
     let idle_timeout = Duration::from_secs(registry.config.ws_idle_timeout_secs);
 
     while let Ok(Some(Ok(frame))) = tokio::time::timeout(idle_timeout, ws_receiver.next()).await {
@@ -224,12 +256,35 @@ async fn handle_socket(
                     continue;
                 }
 
-                if text.len() > registry.config.max_ws_message_bytes {
+                let is_property_bound = active_session
+                    .as_ref()
+                    .and_then(|(code, _)| registry.get_room_game_id(code))
+                    == Some(GameId::MejaProperti);
+                let is_property_msg = is_property_bound || text.contains("\"property.");
+
+                if is_property_msg {
+                    if let Err(g_err) = validate_property_frame(&text) {
+                        send_err(&out_tx, g_err.code, &g_err.message, g_err.status);
+                        if g_err.close_code == Some(1009) {
+                            property_close_frame = Some((1009, g_err.message));
+                            break;
+                        }
+                        if g_err.counts_as_abuse && property_violations.record_violation(now) {
+                            property_close_frame = Some((
+                                1008,
+                                "Pelanggaran berulang pada frame Meja Properti.".to_string(),
+                            ));
+                            break;
+                        }
+                        continue;
+                    }
+                } else if text.len() > registry.config.max_ws_message_bytes {
                     socket_abuse_strikes = socket_abuse_strikes.saturating_add(1);
                     let _ = out_tx.try_send(ServerMessage::Error {
                         code: "PAYLOAD_TOO_LARGE".to_string(),
                         message: "Ukuran pesan melebihi batas maksimum.".to_string(),
                         status: Some(413),
+                        retry_after_ms: None,
                     });
                     if socket_abuse_strikes >= 5 {
                         break;
@@ -245,7 +300,15 @@ async fn handle_socket(
                             code: "INVALID_JSON".to_string(),
                             message: "Format pesan WebSocket tidak valid.".to_string(),
                             status: Some(400),
+                            retry_after_ms: None,
                         });
+                        if is_property_msg && property_violations.record_violation(now) {
+                            property_close_frame = Some((
+                                1008,
+                                "Format pesan Meja Properti berulang kali tidak valid.".to_string(),
+                            ));
+                            break;
+                        }
                         if socket_abuse_strikes >= 5 {
                             break;
                         }
@@ -285,6 +348,12 @@ async fn handle_socket(
         }
     }
 
+    if let Some(frame) = property_close_frame {
+        let _ = close_tx.send(frame);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    registry.remove_conn_gate(conn_id);
     drop(out_tx);
     write_task.abort();
 }
@@ -347,6 +416,28 @@ async fn process_client_message(
             max_players,
             config,
         } => {
+            if game == GameId::MejaProperti {
+                if !registry.config.enable_meja_properti {
+                    send_err(
+                        out_tx,
+                        "FEATURE_DISABLED",
+                        "Fitur Meja Properti saat ini sedang dinonaktifkan.",
+                        403,
+                    );
+                    return;
+                }
+                if !registry.property_store.is_durable()
+                    && !registry.config.property_allow_memory_store
+                {
+                    send_err(
+                        out_tx,
+                        "DURABLE_STORE_REQUIRED",
+                        "Meja Properti memerlukan database PostgreSQL durable (DATABASE_URL).",
+                        503,
+                    );
+                    return;
+                }
+            }
             if !registry.allow_rate_limit(&format!("create:{client_ip}"), 15, 60) {
                 send_err(
                     out_tx,
@@ -361,7 +452,8 @@ async fn process_client_message(
                 crate::protocol::GameId::UnoKlasik
                 | crate::protocol::GameId::LudoKayu
                 | crate::protocol::GameId::UlarTangga
-                | crate::protocol::GameId::SambungKata => 4,
+                | crate::protocol::GameId::SambungKata
+                | crate::protocol::GameId::MejaProperti => 4,
                 _ => 2,
             };
             let resolved_max = max_players.unwrap_or(default_max);
@@ -377,6 +469,11 @@ async fn process_client_message(
                 client_ip,
             ) {
                 Ok(launched) => {
+                    if game == GameId::MejaProperti {
+                        if let Some(gate) = registry.get_conn_gate(conn_id) {
+                            gate.activate();
+                        }
+                    }
                     *active_session = Some((launched.code.clone(), launched.player_id.clone()));
                     let _ = out_tx.try_send(ServerMessage::RoomJoined {
                         code: launched.code,
@@ -446,6 +543,12 @@ async fn process_client_message(
                         .get("gameId")
                         .and_then(|v| serde_json::from_value(v.clone()).ok())
                         .unwrap_or(game_id);
+
+                    if resolved_game == GameId::MejaProperti {
+                        if let Some(gate) = registry.get_conn_gate(conn_id) {
+                            gate.activate();
+                        }
+                    }
 
                     *active_session = Some((normalized.clone(), pid.clone()));
                     let _ = out_tx.try_send(ServerMessage::RoomJoined {
@@ -703,6 +806,92 @@ async fn process_client_message(
                 );
                 return;
             };
+            if matches!(
+                other,
+                ClientMessage::PropertyAction(_) | ClientMessage::PropertySync(_)
+            ) {
+                if registry.get_room_game_id(&room_code) != Some(GameId::MejaProperti) {
+                    send_err(
+                        out_tx,
+                        "WRONG_GAME",
+                        "Pesan property.* hanya berlaku di room Meja Properti.",
+                        400,
+                    );
+                    return;
+                }
+                let is_spectator = player_id == "__spectator__";
+                let kind = match &other {
+                    ClientMessage::PropertySync(_) => PropertyLimitKind::Sync,
+                    _ => PropertyLimitKind::Action,
+                };
+                if is_spectator && matches!(kind, PropertyLimitKind::Action) {
+                    send_err(
+                        out_tx,
+                        "SPECTATOR_READ_ONLY",
+                        "Mode penonton hanya dapat melihat pertandingan.",
+                        403,
+                    );
+                    return;
+                }
+                if let Err(retry_ms) = registry.property_rate_limiter.check_and_consume(
+                    conn_id,
+                    &player_id,
+                    &room_code,
+                    kind,
+                    Instant::now(),
+                ) {
+                    let _ = out_tx.try_send(ServerMessage::Error {
+                        code: "RATE_LIMITED".to_string(),
+                        message: "Terlalu cepat mengirim aksi Meja Properti.".to_string(),
+                        status: Some(429),
+                        retry_after_ms: Some(retry_ms),
+                    });
+                    return;
+                }
+                let Some(sender) = registry.get_sender(&room_code) else {
+                    *active_session = None;
+                    send_err(out_tx, "ROOM_NOT_FOUND", "Room sudah ditutup.", 404);
+                    return;
+                };
+                let (tx, rx) = oneshot::channel();
+                let cmd = match other {
+                    ClientMessage::PropertyAction(wire) => RoomCommand::PropertyAction {
+                        player_id,
+                        wire,
+                        reply: tx,
+                    },
+                    ClientMessage::PropertySync(sync) => RoomCommand::PropertySync {
+                        viewer_id: (!is_spectator).then_some(player_id),
+                        room_id: sync.room_id,
+                        match_id: sync.match_id,
+                        last_revision: sync.last_revision,
+                        outbound: out_tx.clone(),
+                        reply: tx,
+                    },
+                    _ => unreachable!(),
+                };
+                match sender.try_send(cmd) {
+                    Ok(()) => {}
+                    Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => {
+                        let _ = out_tx.try_send(ServerMessage::Error {
+                            code: "SERVER_BUSY".to_string(),
+                            message: "Antrean room sedang penuh, coba lagi sebentar.".to_string(),
+                            status: Some(503),
+                            retry_after_ms: Some(200),
+                        });
+                        return;
+                    }
+                    Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {
+                        *active_session = None;
+                        send_err(out_tx, "ROOM_CLOSED", "Room sudah ditutup.", 404);
+                        return;
+                    }
+                }
+                if let Ok(Err((err_code, message, status))) = rx.await {
+                    send_err(out_tx, err_code, &message, status);
+                }
+                return;
+            }
             let is_leave = matches!(other, ClientMessage::LeaveRoom);
             if player_id == "__spectator__" {
                 if is_leave {
@@ -776,6 +965,7 @@ fn send_err(
         code: code.to_string(),
         message: message.to_string(),
         status: Some(status),
+        retry_after_ms: None,
     });
 }
 

@@ -3,11 +3,14 @@ import {
   createInitialState,
   handleSurrender,
   handleTimeout,
+  minWordLengthForState,
   normalizeConfig,
+  recordWrongAttempt,
   serializePublicState,
   submitWord,
   validateConfigStrict
 } from '../../../public/games/sambung-kata/engine.js';
+import { normalizeWordInput } from '../../../public/games/sambung-kata/normalizer.js';
 import { chooseBotWord, getBotThinkDelayMs } from '../../../public/games/sambung-kata/bot.js';
 import {
   BoardRoomError,
@@ -18,7 +21,8 @@ import {
   sanitizeName
 } from '../../shared/roomBase.js';
 import { ensureRoomChatState, markPlayerChatJoined } from '../../shared/roomChat.js';
-import { getServerDictionary } from './dictionary.js';
+import { getServerDictionaryDb } from './dictionary.js';
+import { createWordValidator } from './wordValidator.js';
 
 export { BoardRoomError as SambungKataRoomError };
 
@@ -34,12 +38,26 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
       disconnectGraceMs: options.disconnectGraceMs || 45_000,
       ...options
     });
-    this.dictionary = options.dictionary || getServerDictionary();
+    if (options.dictionary) {
+      this.dictionaryDb = options.dictionaryDb || null;
+      this.dictionary = options.dictionary;
+    } else {
+      this.dictionaryDb = options.dictionaryDb || getServerDictionaryDb();
+      this.dictionary = this.dictionaryDb.dictionary;
+    }
+    this.wordValidator = options.wordValidator || (
+      this.dictionaryDb ? createWordValidator({ db: this.dictionaryDb }) : null
+    );
   }
 
   _validateOrThrowConfig(rawConfig) {
     try {
-      return validateConfigStrict(rawConfig);
+      const merged = { ...rawConfig };
+      if (this.dictionaryDb && !merged.streakConfig) {
+        const dbStreak = this.dictionaryDb.getConfig('streakConfig', null);
+        if (dbStreak) merged.streakConfig = dbStreak;
+      }
+      return validateConfigStrict(merged);
     } catch (err) {
       throw new BoardRoomError(
         err.message || 'Konfigurasi Sambung Kata tidak valid.',
@@ -81,6 +99,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
       joinRequests: new Map(),
       disconnectTimers: new Map(),
       idempotencyCache: new Map(),
+      validatingTurn: false,
       config: validatedConfig,
       matchState: null,
       turnTimer: null,
@@ -117,6 +136,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
         ? {
             ...item,
             prefixMode: room.config.prefixMode,
+            gameMode: room.config.gameMode,
             turnTimerSeconds: room.config.turnTimerSeconds,
             initialLives: room.config.initialLives
           }
@@ -186,6 +206,27 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
     }
   }
 
+  _recordFinishedMatchStats(room) {
+    if (!this.dictionaryDb || !room?.matchState || room.matchState.phase !== 'finished') return;
+    if (room.matchState._statsRecorded) return;
+    room.matchState._statsRecorded = true;
+    const winnerId = room.matchState.winnerId;
+    for (const p of room.matchState.players) {
+      if (p.isBot) continue;
+      this.dictionaryDb.recordMatchStats(p.name || p.id, p.name, {
+        totalCorrectAnswers: p.totalCorrectAnswers || p.wordsAccepted || 0,
+        totalWrongAnswers: p.totalWrongAnswers || 0,
+        highestStreak: p.highestStreak || 0,
+        totalStreakBonus: p.totalStreakBonus || 0,
+        newWordsFound: p.newWordsFound || 0,
+        score: p.score || 0,
+        won: p.id === winnerId,
+        categoriesUsed: p.categoriesUsed || {},
+        languagesUsed: p.languagesUsed || {}
+      });
+    }
+  }
+
   _scheduleNextTurnOrBot(room) {
     this._clearMatchTimers(room);
     const state = room.matchState;
@@ -198,13 +239,14 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
 
     room.turnTimer = this._trackTimeout(() => {
       if (!this.rooms.has(room.code) || room.status !== 'playing' || !room.matchState) return;
-      if (room.clocksPaused) return;
+      if (room.clocksPaused || room.validatingTurn) return;
       const res = handleTimeout(room.matchState, { now: Date.now() }, this.dictionary, this.rng);
       if (!res.changed) return;
       room.matchState = res.state;
       if (room.matchState.phase === 'finished') {
         room.status = 'finished';
         this._clearMatchTimers(room);
+        this._recordFinishedMatchStats(room);
       } else {
         this._scheduleNextTurnOrBot(room);
       }
@@ -223,7 +265,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
         const cur = room.matchState.players[room.matchState.currentTurn];
         if (!cur || !cur.isBot) return;
         const word = chooseBotWord(room.matchState, this.dictionary, room.config.botDifficulty, this.rng);
-        if (!word) return; // biarkan timeout alami berjalan jika bot kehabisan ide
+        if (!word) return;
         const res = submitWord(
           room.matchState,
           { playerId: cur.id, word, now: Date.now() },
@@ -232,9 +274,11 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
         );
         if (!res.ok) return;
         room.matchState = res.state;
+        this.dictionaryDb?.incrementUsage(res.word);
         if (room.matchState.phase === 'finished') {
           room.status = 'finished';
           this._clearMatchTimers(room);
+          this._recordFinishedMatchStats(room);
         } else {
           this._scheduleNextTurnOrBot(room);
         }
@@ -280,11 +324,13 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
       }
     }
 
+    const activeCfg = this._validateOrThrowConfig(room.config);
+    room.config = activeCfg;
     const matchPlayers = this._buildMatchPlayers(room);
     room.matchState = createInitialState({
       mode: 'online',
       players: matchPlayers,
-      config: room.config,
+      config: activeCfg,
       dictionary: this.dictionary,
       rng: this.rng,
       now: Date.now()
@@ -292,6 +338,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
     room.status = 'playing';
     room.clocksPaused = false;
     room.pauseStartedAt = null;
+    room.validatingTurn = false;
     room.idempotencyCache.clear();
     this._scheduleNextTurnOrBot(room);
     this._touch(room);
@@ -315,26 +362,147 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
     return this.serializeForViewer(room, playerId);
   }
 
-  submitWord({ code, playerId, playerToken, word } = {}) {
+  async submitWord({ code, playerId, playerToken, word, actionId } = {}) {
     const room = this._getRoom(code);
     this._requireAuth(room, playerId, playerToken);
+
+    const cleanActionId = typeof actionId === 'string' && actionId.trim()
+      ? `${playerId}:${actionId.trim().slice(0, 64)}`
+      : null;
+
+    if (cleanActionId && room.idempotencyCache.has(cleanActionId)) {
+      const cached = room.idempotencyCache.get(cleanActionId);
+      if (cached.error) {
+        throw new BoardRoomError(cached.error.message, cached.error.status, cached.error.code);
+      }
+      return this.serializeForViewer(room, playerId);
+    }
+
     if (!room.matchState || room.status !== 'playing') {
       throw new BoardRoomError('Pertandingan tidak sedang aktif.', 409, 'INVALID_PHASE');
     }
+
+    const activePlayer = room.matchState.players[room.matchState.currentTurn];
+    if (!activePlayer || activePlayer.id !== playerId) {
+      throw new BoardRoomError('Bukan giliranmu menjawab.', 403, 'NOT_YOUR_TURN');
+    }
+
+    const now = Date.now();
+    if (room.matchState.turnDeadlineAt && now > room.matchState.turnDeadlineAt + 250) {
+      throw new BoardRoomError('Waktu giliran sudah habis.', 409, 'TURN_EXPIRED');
+    }
+
+    if (room.validatingTurn) {
+      throw new BoardRoomError('Jawaban sebelumnya sedang diverifikasi. Tunggu sebentar.', 409, 'VALIDATION_IN_PROGRESS');
+    }
+
+    const activeCfg = room.matchState.rulesSnapshot || room.matchState.config;
+    const norm = normalizeWordInput(word, {
+      allowMultiWord: Boolean(activeCfg?.allowMultiWord),
+      allowHyphen: Boolean(activeCfg?.allowHyphen),
+      maxLength: 24
+    });
+    if (!norm.ok) {
+      throw new BoardRoomError(norm.message, 400, norm.code);
+    }
+
+    const minLen = minWordLengthForState(room.matchState);
+    if (norm.length < minLen) {
+      throw new BoardRoomError(`Kata minimal ${minLen} huruf.`, 400, 'WORD_TOO_SHORT');
+    }
+    if (!norm.alphaOnly.startsWith(room.matchState.requiredPrefix)) {
+      throw new BoardRoomError(
+        `Kata harus diawali '${String(room.matchState.requiredPrefix || '').toUpperCase()}'.`,
+        400,
+        'WRONG_PREFIX'
+      );
+    }
+    if ((room.matchState.usedWords || []).includes(norm.normalizedWord)) {
+      throw new BoardRoomError('Kata sudah dipakai di ronde ini.', 400, 'WORD_ALREADY_USED');
+    }
+
+    let preValidatedEntry = null;
+    let isNewWord = false;
+    let isFirstDiscoverer = false;
+
+    const fastHit = this.dictionary.has(norm.normalizedWord, activeCfg);
+    if (!fastHit && this.wordValidator) {
+      const snapshotRound = room.matchState.roundNumber;
+      const checkStartedAt = Date.now();
+      room.validatingTurn = true;
+      try {
+        const validation = await this.wordValidator.validateCandidateWord(word, {
+          config: activeCfg,
+          actorId: activePlayer.name || playerId
+        });
+
+        // Jaga agar waktu verifikasi eksternal tidak merugikan timer pemain
+        const checkElapsed = Math.max(0, Date.now() - checkStartedAt);
+        if (room.matchState?.turnDeadlineAt) {
+          room.matchState.turnDeadlineAt += checkElapsed;
+        }
+
+        if (
+          !this.rooms.has(room.code) ||
+          room.status !== 'playing' ||
+          !room.matchState ||
+          room.matchState.roundNumber !== snapshotRound ||
+          room.matchState.currentTurnPlayerId !== playerId
+        ) {
+          throw new BoardRoomError('Kondisi giliran sudah berubah.', 409, 'TURN_CHANGED');
+        }
+
+        if (!validation.ok) {
+          if (validation.temporary) {
+            throw new BoardRoomError(validation.message, 503, validation.code);
+          }
+          room.matchState = recordWrongAttempt(room.matchState, { playerId });
+          throw new BoardRoomError(validation.message, 400, validation.code);
+        }
+
+        preValidatedEntry = validation.entry || null;
+        isNewWord = Boolean(validation.isNewWord);
+        isFirstDiscoverer = Boolean(validation.isFirstDiscoverer);
+      } finally {
+        room.validatingTurn = false;
+      }
+    }
+
     const res = submitWord(
       room.matchState,
-      { playerId, word, now: Date.now() },
+      {
+        playerId,
+        word,
+        now: Date.now(),
+        preValidatedEntry,
+        isNewWord,
+        isFirstDiscoverer
+      },
       this.dictionary,
       this.rng
     );
+
     if (!res.ok) {
       const status = res.code === 'NOT_YOUR_TURN' ? 403 : (res.code === 'GAME_NOT_ACTIVE' ? 409 : 400);
+      room.matchState = recordWrongAttempt(room.matchState, { playerId });
       throw new BoardRoomError(res.message, status, res.code);
     }
+
     room.matchState = res.state;
+    this.dictionaryDb?.incrementUsage(res.word);
+
+    if (cleanActionId) {
+      if (room.idempotencyCache.size >= 120) {
+        const firstKey = room.idempotencyCache.keys().next().value;
+        room.idempotencyCache.delete(firstKey);
+      }
+      room.idempotencyCache.set(cleanActionId, { ok: true, revision: room.matchState.revision });
+    }
+
     if (room.matchState.phase === 'finished') {
       room.status = 'finished';
       this._clearMatchTimers(room);
+      this._recordFinishedMatchStats(room);
     } else {
       this._scheduleNextTurnOrBot(room);
     }
@@ -355,6 +523,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
       if (room.matchState.phase === 'finished') {
         room.status = 'finished';
         this._clearMatchTimers(room);
+        this._recordFinishedMatchStats(room);
       } else {
         this._scheduleNextTurnOrBot(room);
       }
@@ -380,6 +549,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
         if (room.matchState.phase === 'finished') {
           room.status = 'finished';
           this._clearMatchTimers(room);
+          this._recordFinishedMatchStats(room);
         } else {
           this._scheduleNextTurnOrBot(room);
         }
@@ -408,6 +578,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
     this._requireHost(room, args.playerId, args.playerToken);
     room.clocksPaused = false;
     room.pauseStartedAt = null;
+    room.validatingTurn = false;
     room.players = room.players.filter((player) => room.tokens.has(player.id));
     return super.returnToLobby(args);
   }

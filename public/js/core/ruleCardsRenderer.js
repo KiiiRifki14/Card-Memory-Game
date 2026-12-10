@@ -770,11 +770,32 @@ function drawSnakesFanVisual(ctx, cssW, cssH) {
 
 function drawSambungKataFanVisual(ctx, w, h) {
   ctx.save();
-  drawWoodFeltStage(ctx, w, h, 'rgba(30, 92, 58, 0.42)');
+  // Wooden tray backdrop with subtle drop shadow, wood frame, gold trim, and green felt
+  const stageX = 10;
+  const stageY = 8;
+  const stageW = w - 20;
+  const stageH = h - 16;
+  const stageR = 10;
 
-  const tileW = 24;
-  const tileH = 28;
-  const gap = 5;
+  ctx.fillStyle = 'rgba(18, 9, 4, 0.48)';
+  drawRoundedRect(ctx, stageX - 2, stageY + 1, stageW + 4, stageH + 4, stageR + 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#4B2D19';
+  drawRoundedRect(ctx, stageX - 2, stageY - 2, stageW + 4, stageH + 4, stageR + 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(245, 184, 61, 0.5)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#1E5C3A';
+  drawRoundedRect(ctx, stageX, stageY, stageW, stageH, stageR);
+  ctx.fill();
+
+  const gap = Math.max(3, Math.min(5, Math.floor(stageW * 0.03)));
+  const tileW = Math.min(24, Math.floor((stageW - 22) / 4));
+  const tileH = Math.min(28, Math.floor(stageH * 0.34));
+  const fontSize = Math.max(11, Math.min(14, Math.floor(tileW * 0.6)));
   const row1 = ['M', 'E', 'J', 'A'];
   const row2 = ['A', 'P', 'E', 'L'];
 
@@ -787,13 +808,13 @@ function drawSambungKataFanVisual(ctx, w, h) {
       ctx.rotate((idx - 1.5) * 0.03);
       ctx.fillStyle = isHighlight ? '#F5C452' : '#FBF1DE';
       ctx.strokeStyle = isHighlight ? '#1E5C3A' : '#6E492B';
-      ctx.lineWidth = isHighlight ? 2.2 : 1.5;
-      roundedRectPath(ctx, -tileW / 2, -tileH / 2, tileW, tileH, 6);
+      ctx.lineWidth = isHighlight ? 2 : 1.4;
+      drawRoundedRect(ctx, -tileW / 2, -tileH / 2, tileW, tileH, Math.max(4, Math.floor(tileW * 0.25)));
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = isHighlight ? '#1B3A24' : '#2E2013';
-      ctx.font = '800 14px Georgia, serif';
+      ctx.font = `800 ${fontSize}px Georgia, serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(ch, 0, 1);
@@ -802,15 +823,24 @@ function drawSambungKataFanVisual(ctx, w, h) {
   };
 
   const totalW = 4 * tileW + 3 * gap;
-  drawRow(row1, h * 0.2, 3, (w - totalW) * 0.42);
-  drawRow(row2, h * 0.56, 0, (w - totalW) * 0.58);
+  const row1X = stageX + (stageW - totalW) * 0.38;
+  const row2X = stageX + (stageW - totalW) * 0.62;
+  const row1Y = stageY + stageH * 0.14;
+  const row2Y = stageY + stageH * 0.56;
 
-  // Connecting arrow between A -> A
+  drawRow(row1, row1Y, 3, row1X);
+  drawRow(row2, row2Y, 0, row2X);
+
+  // Connecting curve between A -> A
+  const startX = row1X + 3 * (tileW + gap) + tileW * 0.48;
+  const startY = row1Y + tileH + 1;
+  const endX = row2X + tileW * 0.52;
+  const endY = row2Y - 1;
   ctx.strokeStyle = '#F5C452';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(w * 0.64, h * 0.43);
-  ctx.quadraticCurveTo(w * 0.52, h * 0.52, w * 0.38, h * 0.6);
+  ctx.moveTo(startX, startY);
+  ctx.quadraticCurveTo((startX + endX) / 2, (startY + endY) / 2 + 2, endX, endY);
   ctx.stroke();
 
   ctx.restore();

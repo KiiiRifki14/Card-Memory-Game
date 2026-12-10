@@ -1,3 +1,6 @@
+use crate::games::property::dto::PublicMatchDto;
+use crate::games::property::guard::{PropertyActionWire, PropertySyncWire};
+use crate::games::property::store::PersistedEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -11,6 +14,7 @@ pub enum GameId {
     LudoKayu,
     UlarTangga,
     SambungKata,
+    MejaProperti,
 }
 
 impl GameId {
@@ -23,6 +27,7 @@ impl GameId {
             Self::LudoKayu => "ludo-kayu",
             Self::UlarTangga => "ular-tangga",
             Self::SambungKata => "sambung-kata",
+            Self::MejaProperti => "meja-properti",
         }
     }
 
@@ -35,6 +40,7 @@ impl GameId {
             Self::LudoKayu => "Ludo Kayu",
             Self::UlarTangga => "Ular Tangga Klasik",
             Self::SambungKata => "Sambung Kata",
+            Self::MejaProperti => "Meja Properti",
         }
     }
 }
@@ -264,6 +270,12 @@ pub enum ClientMessage {
         word: String,
     },
     SambungKataRematch,
+
+    // --- Meja Properti (Logical Wire Namespace property.*) ---
+    #[serde(rename = "property.action")]
+    PropertyAction(PropertyActionWire),
+    #[serde(rename = "property.sync")]
+    PropertySync(PropertySyncWire),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -341,6 +353,48 @@ pub enum ServerMessage {
         message: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         status: Option<u16>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        retry_after_ms: Option<u64>,
+    },
+
+    // --- Meja Properti (Logical Wire Namespace property.*) ---
+    #[serde(rename = "property.receipt", rename_all = "camelCase")]
+    PropertyReceipt {
+        action_id: String,
+        accepted: bool,
+        revision: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error_code: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        decision_id: Option<u64>,
+    },
+    #[serde(rename = "property.event", rename_all = "camelCase")]
+    PropertyEvent {
+        match_id: String,
+        revision: u64,
+        event_type: String,
+        public_delta: Value,
+        server_time: u64,
+    },
+    #[serde(rename = "property.private", rename_all = "camelCase")]
+    PropertyPrivate {
+        match_id: String,
+        revision: u64,
+        private_delta: Value,
+        controller_epoch: u64,
+    },
+    #[serde(rename = "property.snapshot", rename_all = "camelCase")]
+    PropertySnapshot {
+        match_id: String,
+        revision: u64,
+        public_state: PublicMatchDto,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        private_state: Option<Value>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        missed_events: Vec<PersistedEvent>,
+        server_time: u64,
     },
 }
 

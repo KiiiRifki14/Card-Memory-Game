@@ -22,7 +22,7 @@ import {
 } from '../shared/rules.js?v=39';
 import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
 import { sound } from './sound.js?v=42';
-import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=40';
+import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=42';
 import { VoiceChatManager } from './voiceChat.js?v=4';
 import { detectBackendTransport } from './wsClient.js';
 
@@ -115,7 +115,7 @@ async function ensureSnakesModule() {
 async function ensureSambungKataModule() {
   if (sambungKataModule) return sambungKataModule;
   if (!sambungKataLoadPromise) {
-    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=1')
+    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=4')
       .then((mod) => {
         if (!sambungKataModule && boardCtxRef) {
           sambungKataModule = mod.initSambungKataModule(boardCtxRef);
@@ -1321,21 +1321,24 @@ function navigateWithTransition(titleText, actionFn, durationMs = 280) {
   const postHold = Math.max(40, durationMs - swapDelay);
   appState.loadingSwapTimer = setTimeout(() => {
     appState.loadingSwapTimer = null;
-    actionFn();
-    appState.loadingRafA = requestAnimationFrame(() => {
-      appState.loadingRafA = null;
-      appState.loadingRafB = requestAnimationFrame(() => {
-        appState.loadingRafB = null;
-        appState.loadingFadeTimer = setTimeout(() => {
-          appState.loadingFadeTimer = null;
-          el.loadingOverlay.classList.remove('is-visible');
-          appState.loadingHideTimer = setTimeout(() => {
-            appState.loadingHideTimer = null;
-            el.loadingOverlay.hidden = true;
-          }, 210);
-        }, postHold);
+    try {
+      actionFn();
+    } finally {
+      appState.loadingRafA = requestAnimationFrame(() => {
+        appState.loadingRafA = null;
+        appState.loadingRafB = requestAnimationFrame(() => {
+          appState.loadingRafB = null;
+          appState.loadingFadeTimer = setTimeout(() => {
+            appState.loadingFadeTimer = null;
+            el.loadingOverlay.classList.remove('is-visible');
+            appState.loadingHideTimer = setTimeout(() => {
+              appState.loadingHideTimer = null;
+              el.loadingOverlay.hidden = true;
+            }, 210);
+          }, postHold);
+        });
       });
-    });
+    }
   }, swapDelay);
 }
 

@@ -9,6 +9,8 @@ use tokio::sync::mpsc;
 use crate::config::AppConfig;
 use crate::email::EmailService;
 use crate::feedback::FeedbackStore;
+use crate::games::property::guard::{PropertyOutboundGate, PropertyRateLimiter};
+use crate::games::property::store::{InMemoryPropertyStore, PostgresPropertyStore, PropertyStore};
 use crate::protocol::{GameId, RoomSummary, Visibility};
 use crate::room::actor::RoomCommand;
 use crate::tournament::TournamentStore;
@@ -37,11 +39,27 @@ pub struct RoomRegistry {
     pub feedback: Arc<FeedbackStore>,
     pub tournaments: Arc<TournamentStore>,
     pub email: Arc<EmailService>,
+    pub property_store: Arc<dyn PropertyStore>,
+    pub property_rate_limiter: Arc<PropertyRateLimiter>,
+    pub property_conn_gates: DashMap<u64, PropertyOutboundGate>,
     pub config: AppConfig,
 }
 
 impl RoomRegistry {
     pub fn new(config: AppConfig) -> Self {
+        let property_store: Arc<dyn PropertyStore> = config
+            .database_url
+            .as_deref()
+            .and_then(|url| PostgresPropertyStore::new(url).ok())
+            .map(|s| Arc::new(s) as Arc<dyn PropertyStore>)
+            .unwrap_or_else(|| Arc::new(InMemoryPropertyStore::new()));
+        Self::new_with_property_store(config, property_store)
+    }
+
+    pub fn new_with_property_store(
+        config: AppConfig,
+        property_store: Arc<dyn PropertyStore>,
+    ) -> Self {
         let feedback = Arc::new(FeedbackStore::new(
             config.feedback_store_path.clone(),
             config.feedback_admin_key.clone(),
@@ -69,8 +87,29 @@ impl RoomRegistry {
             feedback,
             tournaments,
             email,
+            property_store,
+            property_rate_limiter: Arc::new(PropertyRateLimiter::new()),
+            property_conn_gates: DashMap::new(),
             config,
         }
+    }
+
+    pub fn get_room_game_id(&self, code: &str) -> Option<GameId> {
+        let normalized = Self::normalize_code(code);
+        self.summaries.get(&normalized).map(|s| s.game_id)
+    }
+
+    pub fn register_conn_gate(&self, conn_id: u64, gate: PropertyOutboundGate) {
+        self.property_conn_gates.insert(conn_id, gate);
+    }
+
+    pub fn get_conn_gate(&self, conn_id: u64) -> Option<PropertyOutboundGate> {
+        self.property_conn_gates.get(&conn_id).map(|g| g.value().clone())
+    }
+
+    pub fn remove_conn_gate(&self, conn_id: u64) {
+        self.property_conn_gates.remove(&conn_id);
+        self.property_rate_limiter.cleanup_connection(conn_id);
     }
 
     pub fn try_acquire_ws(
@@ -231,6 +270,7 @@ impl RoomRegistry {
                 s.visibility == Visibility::Public
                     && !s.extra.get("isTournament").and_then(|v| v.as_bool()).unwrap_or(false)
                     && s.player_count > 0
+                    && (self.config.enable_meja_properti || s.game_id != GameId::MejaProperti)
                     && game_filter.is_none_or(|g| s.game_id == g)
             })
             .map(|entry| entry.value().clone())

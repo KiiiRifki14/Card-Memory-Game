@@ -9,6 +9,7 @@ COPY package.json ./
 COPY server.js ./
 COPY server ./server
 COPY public ./public
+COPY data ./data
 
 RUN chown -R node:node /app
 USER node

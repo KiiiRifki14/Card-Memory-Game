@@ -6,6 +6,7 @@ import {
   createInitialState,
   handleSurrender,
   handleTimeout,
+  resolveNextPrefix,
   submitWord,
   validateWord
 } from '../public/games/sambung-kata/engine.js';
@@ -21,9 +22,9 @@ function twoPlayers() {
   ];
 }
 
-test('Kamus words.txt memuat 18.279 kata dan starterWords valid di mode 1 & 2 huruf', () => {
+test('Kamus diperluas memuat >= 18.279 kata dan starterWords valid di mode 1 & 2 huruf', () => {
   const dict = getServerDictionary();
-  assert.equal(dict.size, 18279);
+  assert.ok(dict.size >= 18279);
   assert.ok(dict.starterWords.length >= 100);
   for (const starter of dict.starterWords.slice(0, 60)) {
     assert.ok(dict.hasContinuation(starter.slice(-1), new Set([starter]), 3));
@@ -250,4 +251,61 @@ test('SambungKataRoomManager & routes menangani room privat, submit word, rematc
   const returned = await request('POST', `${roomPath}/return-to-lobby`, host);
   assert.equal(returned.room.status, 'lobby');
   assert.equal(returned.room.players.length, 2);
+});
+
+test('Mode awalan smart memilih 2 huruf saat akhiran umum (>= 20 kata) dan turun ke 1 huruf saat langka', () => {
+  const dict = getServerDictionary();
+  const used = new Set();
+  assert.equal(resolveNextPrefix('toge', { prefixMode: 'smart' }, dict, used), 'ge');
+  assert.equal(resolveNextPrefix('kelasi', { prefixMode: 'smart' }, dict, used), 'si');
+  assert.equal(resolveNextPrefix('rumah', { prefixMode: 'smart' }, dict, used), 'h');
+  assert.equal(resolveNextPrefix('nyanyi', { prefixMode: 'smart' }, dict, used), 'i');
+
+  const state = createInitialState({
+    mode: 'solo',
+    players: twoPlayers(),
+    config: { prefixMode: 'smart' },
+    dictionary: dict,
+    rng: () => 0.1,
+    now: 1000
+  });
+  assert.equal(state.config.prefixMode, 'smart');
+  const nextRes = submitWord(
+    { ...state, currentWord: 'toge', requiredPrefix: 'ge', usedWords: ['toge'] },
+    { playerId: 'p1', word: 'gelas', now: 2000 },
+    dict
+  );
+  // 'gelas' berakhiran 'as' -> cek apakah di kamus >= 20 kata berawalan 'as'
+  const expectedTail = resolveNextPrefix('gelas', { prefixMode: 'smart' }, dict, new Set(['toge', 'gelas']));
+  assert.equal(nextRes.ok, true);
+  assert.equal(nextRes.state.requiredPrefix, expectedTail);
+});
+
+test('Keamanan input Sambung Kata menolak payload XSS, SQL, non-string, dan kata > 24 huruf tanpa mengurangi nyawa', () => {
+  const dict = getServerDictionary();
+  const baseState = createInitialState({
+    mode: 'solo',
+    players: twoPlayers(),
+    config: { prefixMode: '1', initialLives: 3 },
+    dictionary: dict,
+    rng: () => 0.1,
+    now: 1000
+  });
+
+  for (const xssOrSql of ['<script>alert(1)</script>', "' OR 1=1--", 'meja;DROP']) {
+    const res = submitWord(baseState, { playerId: 'p1', word: xssOrSql, now: 1500 }, dict);
+    assert.equal(res.ok, false);
+    assert.ok(['INVALID_WORD_CHARS', 'WORD_TOO_LONG'].includes(res.code));
+    assert.equal(res.state.players[0].lives, 3);
+    assert.equal(res.state.currentTurn, 0);
+  }
+
+  const tooLong = submitWord(baseState, { playerId: 'p1', word: 'a'.repeat(30), now: 1500 }, dict);
+  assert.equal(tooLong.ok, false);
+  assert.equal(tooLong.code, 'WORD_TOO_LONG');
+  assert.equal(tooLong.state.players[0].lives, 3);
+
+  const nonString = validateWord(baseState, { evil: true }, dict);
+  assert.equal(nonString.ok, false);
+  assert.equal(nonString.code, 'WORD_TOO_LONG');
 });

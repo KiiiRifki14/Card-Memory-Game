@@ -1,6 +1,7 @@
 pub mod chess;
 pub mod ludo;
 pub mod memory;
+pub mod property;
 pub mod sambung_kata;
 pub mod sequence;
 pub mod snakes;
@@ -113,6 +114,14 @@ pub trait GameEngine: Send {
         self.start_game(players, config)
     }
     fn game_outcome(&self, _players: &[RoomPlayerMeta]) -> Option<GameOutcome> {
+        None
+    }
+    fn as_property_engine(&self) -> Option<&crate::games::property::adapter::PropertyRoomEngine> {
+        None
+    }
+    fn as_property_engine_mut(
+        &mut self,
+    ) -> Option<&mut crate::games::property::adapter::PropertyRoomEngine> {
         None
     }
 }

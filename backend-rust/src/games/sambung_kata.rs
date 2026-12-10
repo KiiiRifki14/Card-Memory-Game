@@ -11,6 +11,8 @@ use crate::protocol::{ClientMessage, GameId};
 
 const RAW_WORDS: &str = include_str!(concat!(env!("OUT_DIR"), "/sambung_kata_words.txt"));
 const PLAYER_COLORS: [&str; 6] = ["#C89B3C", "#2D7D46", "#B9382C", "#2B6CB0", "#8B5CF6", "#D97706"];
+const SMART_TWO_LETTER_MIN_WORDS: usize = 20;
+const MAX_WORD_LENGTH: usize = 24;
 
 fn now_epoch_ms() -> u64 {
     SystemTime::now()
@@ -107,6 +109,15 @@ impl WordDictionary {
             .collect()
     }
 
+    pub fn count_continuations(&self, prefix: &str, used: &HashSet<String>, min_len: usize) -> usize {
+        let eff_min = min_len.max(3);
+        self.bucket(prefix)
+            .iter()
+            .copied()
+            .filter(|w| w.len() >= eff_min && w.starts_with(prefix) && !used.contains(*w))
+            .count()
+    }
+
     pub fn has_continuation(&self, prefix: &str, used: &HashSet<String>, min_len: usize) -> bool {
         let eff_min = min_len.max(3);
         self.bucket(prefix)
@@ -160,9 +171,50 @@ impl WordDictionary {
     }
 }
 
+fn resolve_next_prefix(
+    word: &str,
+    prefix_mode: &str,
+    dict: &WordDictionary,
+    used: &HashSet<String>,
+) -> String {
+    if word.is_empty() {
+        return String::new();
+    }
+    match prefix_mode {
+        "1" => word[word.len().saturating_sub(1)..].to_string(),
+        "2" => word[word.len().saturating_sub(2)..].to_string(),
+        _ => {
+            if word.len() >= 2 {
+                let p2 = &word[word.len() - 2..];
+                if dict.count_continuations(p2, used, 3) >= SMART_TWO_LETTER_MIN_WORDS {
+                    return p2.to_string();
+                }
+            }
+            word[word.len().saturating_sub(1)..].to_string()
+        }
+    }
+}
+
+fn compute_streak_bonus(streak: u32, enabled: bool) -> (u32, &'static str, bool) {
+    if !enabled || streak == 0 {
+        return (0, "Normal", false);
+    }
+    let (bonus, label, milestone) = match streak {
+        0..=2 => (0, "Normal", false),
+        3..=4 => (5, "Nice Streak", streak == 3),
+        5..=9 => (10, "On Fire", streak == 5),
+        10..=14 => (20, "Unstoppable", streak == 10),
+        15..=19 => (30, "Legendary", streak == 15),
+        _ => (50, "Godlike", streak == 20),
+    };
+    (bonus.min(50), label, milestone)
+}
+
 #[derive(Debug, Clone)]
 pub struct SambungKataConfig {
     pub prefix_mode: String,
+    pub game_mode: String,
+    pub streak_enabled: bool,
     pub turn_timer_seconds: u64,
     pub initial_lives: u32,
     pub accelerate_timer: bool,
@@ -173,7 +225,9 @@ pub struct SambungKataConfig {
 impl Default for SambungKataConfig {
     fn default() -> Self {
         Self {
-            prefix_mode: "1".to_string(),
+            prefix_mode: "smart".to_string(),
+            game_mode: "bebas".to_string(),
+            streak_enabled: true,
             turn_timer_seconds: 15,
             initial_lives: 3,
             accelerate_timer: true,
@@ -197,6 +251,10 @@ pub struct SambungKataPlayer {
     pub score: u32,
     pub words_accepted: u32,
     pub streak: u32,
+    pub current_streak: u32,
+    pub highest_streak: u32,
+    pub total_streak_bonus: u32,
+    pub streak_label: String,
     pub last_word: String,
     pub alive: bool,
 }
@@ -216,7 +274,21 @@ pub struct SambungKataEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_points: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub length_bonus: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed_bonus_value: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub speed_bonus: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub streak: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub streak_bonus: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub streak_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub streak_milestone: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lives_left: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -368,13 +440,18 @@ impl SambungKataEngine {
 
         if ms.players.get(ms.current_turn).is_some_and(|p| p.is_bot && p.alive) {
             let mut rng = rand::rng();
-            let (min_ms, max_ms) = match self.config.bot_difficulty.as_str() {
-                "santai" => (2200u64, 3800u64),
-                "cerdas" => (900u64, 1800u64),
-                _ => (1400u64, 2600u64),
+            let (base_min_ms, base_max_ms) = match self.config.bot_difficulty.as_str() {
+                "santai" => (4200.0f64, 7200.0f64),
+                "cerdas" => (2400.0f64, 4400.0f64),
+                "master" => (1700.0f64, 3200.0f64),
+                _ => (3200.0f64, 5800.0f64),
             };
+            let duration_f = (ms.turn_duration_ms.max(4000)) as f64;
+            let scale = (duration_f / 15000.0).clamp(0.52, 1.0);
+            let min_ms = (base_min_ms * scale).round() as u64;
+            let max_ms = ((base_max_ms * scale).round() as u64).max(min_ms + 1);
             let raw_delay = rng.random_range(min_ms..max_ms);
-            let safe_max = ms.turn_duration_ms.saturating_sub(1200).max(450);
+            let safe_max = ms.turn_duration_ms.saturating_sub(950).max(600);
             let think_ms = raw_delay.min(safe_max);
             self.bot_deadline = Some((now + Duration::from_millis(think_ms)).min(turn_dl));
         }
@@ -382,10 +459,12 @@ impl SambungKataEngine {
 
     fn spawn_match(&mut self, players: &[RoomPlayerMeta]) {
         let dict = dictionary();
-        let prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
-        let used = HashSet::new();
-        let starter = dict.pick_starter(&used, prefix_len).to_string();
-        let required_prefix = starter[starter.len().saturating_sub(prefix_len)..].to_string();
+        let starter_prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
+        let mut used_words = HashSet::new();
+        let starter = dict.pick_starter(&used_words, starter_prefix_len).to_string();
+        used_words.insert(starter.clone());
+        let required_prefix =
+            resolve_next_prefix(&starter, &self.config.prefix_mode, dict, &used_words);
 
         let mut list: Vec<(String, String, bool, bool)> = players
             .iter()
@@ -420,13 +499,14 @@ impl SambungKataEngine {
                 score: 0,
                 words_accepted: 0,
                 streak: 0,
+                current_streak: 0,
+                highest_streak: 0,
+                total_streak_bonus: 0,
+                streak_label: "Normal".to_string(),
                 last_word: String::new(),
                 alive: true,
             })
             .collect();
-
-        let mut used_words = HashSet::new();
-        used_words.insert(starter.clone());
 
         let turn_duration_ms = Self::compute_turn_duration_ms(&self.config, 0);
         let starter_event = SambungKataEvent {
@@ -436,7 +516,14 @@ impl SambungKataEngine {
             player_id: None,
             player_name: None,
             points: None,
+            base_points: None,
+            length_bonus: None,
+            speed_bonus_value: None,
             speed_bonus: None,
+            streak: None,
+            streak_bonus: None,
+            streak_label: None,
+            streak_milestone: None,
             lives_left: None,
             eliminated: None,
             message: format!("Kata pemantik awal: \"{}\"", starter.to_uppercase()),
@@ -497,6 +584,13 @@ impl SambungKataEngine {
         }
 
         let word = raw_word.trim().to_ascii_lowercase();
+        if word.len() > MAX_WORD_LENGTH {
+            return Err(GameError::new(
+                "WORD_TOO_LONG",
+                "Kata terlalu panjang (maks. 24 huruf).",
+                400,
+            ));
+        }
         if word.is_empty() || !word.bytes().all(|b| b.is_ascii_lowercase()) {
             return Err(GameError::new(
                 "INVALID_WORD_CHARS",
@@ -505,8 +599,7 @@ impl SambungKataEngine {
             ));
         }
 
-        let prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
-        let min_len = (prefix_len + 1).max(3);
+        let min_len = (ms.required_prefix.len() + 1).max(3);
         if word.len() < min_len {
             return Err(GameError::new(
                 "WORD_TOO_SHORT",
@@ -542,15 +635,31 @@ impl SambungKataEngine {
         let base_points = 10u32;
         let length_bonus = ((word.len().saturating_sub(4)) * 2).min(10) as u32;
         let speed_bonus = if elapsed_ms < 4000 { 5 } else { 0 };
-        let points = base_points + length_bonus + speed_bonus;
+        let streak_enabled = self.config.streak_enabled;
 
-        let (p_id, p_name) = {
+        let (p_id, p_name, points, new_streak, streak_bonus, streak_label, streak_milestone) = {
             let p = &mut ms.players[ms.current_turn];
-            p.score += points;
-            p.words_accepted += 1;
             p.streak += 1;
+            p.current_streak = p.streak;
+            if p.current_streak > p.highest_streak {
+                p.highest_streak = p.current_streak;
+            }
+            let (s_bonus, s_label, s_milestone) = compute_streak_bonus(p.current_streak, streak_enabled);
+            let total_pts = base_points + length_bonus + speed_bonus + s_bonus;
+            p.score += total_pts;
+            p.words_accepted += 1;
+            p.total_streak_bonus += s_bonus;
+            p.streak_label = s_label.to_string();
             p.last_word = word.clone();
-            (p.id.clone(), p.name.clone())
+            (
+                p.id.clone(),
+                p.name.clone(),
+                total_pts,
+                p.current_streak,
+                s_bonus,
+                s_label.to_string(),
+                s_milestone,
+            )
         };
 
         ms.used_words.insert(word.clone());
@@ -564,18 +673,27 @@ impl SambungKataEngine {
             player_id: Some(p_id),
             player_name: Some(p_name.clone()),
             points: Some(points),
+            base_points: Some(base_points),
+            length_bonus: Some(length_bonus),
+            speed_bonus_value: Some(speed_bonus),
             speed_bonus: Some(speed_bonus > 0),
+            streak: Some(new_streak),
+            streak_bonus: Some(streak_bonus),
+            streak_label: Some(streak_label),
+            streak_milestone: Some(streak_milestone),
             lives_left: None,
             eliminated: None,
             message: format!("{}: \"{}\" (+{})", p_name, word.to_uppercase(), points),
         };
         Self::push_event(ms, word_event);
 
-        let next_prefix = word[word.len().saturating_sub(prefix_len)..].to_string();
-        if !dict.has_continuation(&next_prefix, &ms.used_words, min_len) {
-            let new_starter = dict.pick_starter(&ms.used_words, prefix_len).to_string();
-            let new_prefix = new_starter[new_starter.len().saturating_sub(prefix_len)..].to_string();
+        let next_prefix = resolve_next_prefix(&word, &self.config.prefix_mode, dict, &ms.used_words);
+        let min_next_len = (next_prefix.len() + 1).max(3);
+        if !dict.has_continuation(&next_prefix, &ms.used_words, min_next_len) {
+            let starter_prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
+            let new_starter = dict.pick_starter(&ms.used_words, starter_prefix_len).to_string();
             ms.used_words.insert(new_starter.clone());
+            let new_prefix = resolve_next_prefix(&new_starter, &self.config.prefix_mode, dict, &ms.used_words);
             ms.current_word = new_starter.clone();
             ms.required_prefix = new_prefix.clone();
             Self::push_event(
@@ -587,7 +705,14 @@ impl SambungKataEngine {
                     player_id: None,
                     player_name: None,
                     points: None,
+                    base_points: None,
+                    length_bonus: None,
+                    speed_bonus_value: None,
                     speed_bonus: None,
+                    streak: None,
+                    streak_bonus: None,
+                    streak_label: None,
+                    streak_milestone: None,
                     lives_left: None,
                     eliminated: None,
                     message: format!(
@@ -625,6 +750,8 @@ impl SambungKataEngine {
 
         p.lives = p.lives.saturating_sub(1);
         p.streak = 0;
+        p.current_streak = 0;
+        p.streak_label = "Normal".to_string();
         let eliminated = p.lives == 0;
         if eliminated {
             p.alive = false;
@@ -649,7 +776,14 @@ impl SambungKataEngine {
                 player_id: Some(p_id),
                 player_name: Some(p_name),
                 points: None,
+                base_points: None,
+                length_bonus: None,
+                speed_bonus_value: None,
                 speed_bonus: None,
+                streak: None,
+                streak_bonus: None,
+                streak_label: None,
+                streak_milestone: None,
                 lives_left: Some(lives_left),
                 eliminated: Some(eliminated),
                 message: msg,
@@ -663,11 +797,11 @@ impl SambungKataEngine {
         }
 
         if ms.consecutive_timeouts >= 2 {
-            let prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
+            let starter_prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
             let dict = dictionary();
-            let new_starter = dict.pick_starter(&ms.used_words, prefix_len).to_string();
-            let new_prefix = new_starter[new_starter.len().saturating_sub(prefix_len)..].to_string();
+            let new_starter = dict.pick_starter(&ms.used_words, starter_prefix_len).to_string();
             ms.used_words.insert(new_starter.clone());
+            let new_prefix = resolve_next_prefix(&new_starter, &self.config.prefix_mode, dict, &ms.used_words);
             ms.current_word = new_starter.clone();
             ms.required_prefix = new_prefix.clone();
             ms.consecutive_timeouts = 0;
@@ -680,7 +814,14 @@ impl SambungKataEngine {
                     player_id: None,
                     player_name: None,
                     points: None,
+                    base_points: None,
+                    length_bonus: None,
+                    speed_bonus_value: None,
                     speed_bonus: None,
+                    streak: None,
+                    streak_bonus: None,
+                    streak_label: None,
+                    streak_milestone: None,
                     lives_left: None,
                     eliminated: None,
                     message: format!(
@@ -705,20 +846,21 @@ impl SambungKataEngine {
         if ms.phase != "playing" {
             return None;
         }
-        let prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
-        let min_len = (prefix_len + 1).max(3);
+        let min_len = (ms.required_prefix.len() + 1).max(3);
         let dict = dictionary();
         let candidates = dict.get_candidates(&ms.required_prefix, &ms.used_words, min_len);
         if candidates.is_empty() {
             return None;
         }
         let mut rng = rand::rng();
+        let round_fatigue = ((ms.round_number / 10) as f64 * 0.015).min(0.12);
+        let is_blitz = ms.turn_duration_ms <= 8000;
         let blank_chance: f64 = match self.config.bot_difficulty.as_str() {
-            "santai" => {
-                if ms.turn_duration_ms <= 8000 { 0.18 } else { 0.08 }
-            }
-            "normal" => 0.04,
-            _ => 0.0,
+            "santai" => ((if is_blitz { 0.24 } else { 0.18 }) + round_fatigue).min(0.32),
+            "normal" => ((if is_blitz { 0.14 } else { 0.10 }) + round_fatigue * 0.7).min(0.22),
+            "cerdas" => if is_blitz { 0.08 } else { 0.05 },
+            "master" => if ms.round_number >= 12 { 0.03 } else { 0.015 },
+            _ => 0.10,
         };
         if blank_chance > 0.0 && rng.random::<f64>() < blank_chance {
             return None;
@@ -745,8 +887,9 @@ impl SambungKataEngine {
                     .iter()
                     .step_by(sample_step)
                     .map(|&w| {
-                        let tail = &w[w.len().saturating_sub(prefix_len)..];
-                        let cont = dict.get_candidates(tail, &ms.used_words, min_len).len() as i32;
+                        let tail = resolve_next_prefix(w, &self.config.prefix_mode, dict, &ms.used_words);
+                        let tail_min_len = (tail.len() + 1).max(3);
+                        let cont = dict.get_candidates(&tail, &ms.used_words, tail_min_len).len() as i32;
                         let tactic = if cont == 0 { -50 } else { (40 - cont).max(0) };
                         let len_score = (w.len() as i32 * 2).min(20);
                         (w, tactic + len_score)
@@ -816,6 +959,8 @@ impl GameEngine for SambungKataEngine {
         ms.players[idx].lives = 0;
         ms.players[idx].alive = false;
         ms.players[idx].streak = 0;
+        ms.players[idx].current_streak = 0;
+        ms.players[idx].streak_label = "Normal".to_string();
         ms.eliminated_order.push(player_id.to_string());
 
         Self::push_event(
@@ -827,7 +972,14 @@ impl GameEngine for SambungKataEngine {
                 player_id: Some(player_id.to_string()),
                 player_name: Some(p_name.clone()),
                 points: None,
+                base_points: None,
+                length_bonus: None,
+                speed_bonus_value: None,
                 speed_bonus: None,
+                streak: None,
+                streak_bonus: None,
+                streak_label: None,
+                streak_milestone: None,
                 lives_left: Some(0),
                 eliminated: Some(true),
                 message: format!("{p_name} menyerah."),
@@ -881,13 +1033,13 @@ impl GameEngine for SambungKataEngine {
         if let Some(v) = cfg.get("prefixMode") {
             let mode = v
                 .as_str()
-                .map(str::to_string)
+                .map(|s| s.trim().to_ascii_lowercase())
                 .or_else(|| v.as_u64().map(|n| n.to_string()))
                 .unwrap_or_default();
-            if !matches!(mode.as_str(), "1" | "2") {
+            if !matches!(mode.as_str(), "smart" | "1" | "2") {
                 return Err(GameError::new(
                     "INVALID_PREFIX_MODE",
-                    "Mode awalan harus 1 atau 2 huruf terakhir.",
+                    "Mode awalan harus smart (otomatis 1-2), 1, atau 2 huruf terakhir.",
                     400,
                 ));
             }
@@ -916,12 +1068,21 @@ impl GameEngine for SambungKataEngine {
         if let Some(v) = cfg.get("accelerateTimer").and_then(Value::as_bool) {
             self.config.accelerate_timer = v;
         }
+        if let Some(v) = cfg.get("gameMode").and_then(Value::as_str) {
+            let gm = v.trim().to_ascii_lowercase();
+            if matches!(gm.as_str(), "bebas" | "klasik" | "santai" | "kategori" | "custom") {
+                self.config.game_mode = gm;
+            }
+        }
+        if let Some(v) = cfg.get("streakEnabled").and_then(Value::as_bool) {
+            self.config.streak_enabled = v;
+        }
         if let Some(v) = cfg.get("botDifficulty").and_then(Value::as_str) {
             let diff = v.trim().to_ascii_lowercase();
-            if !matches!(diff.as_str(), "santai" | "normal" | "cerdas") {
+            if !matches!(diff.as_str(), "santai" | "normal" | "cerdas" | "master") {
                 return Err(GameError::new(
                     "INVALID_BOT_DIFFICULTY",
-                    "Kesulitan bot harus santai, normal, atau cerdas.",
+                    "Kesulitan bot harus santai, normal, cerdas, atau master.",
                     400,
                 ));
             }
@@ -1147,6 +1308,8 @@ impl GameEngine for SambungKataEngine {
 
         let cfg_json = json!({
             "prefixMode": self.config.prefix_mode,
+            "gameMode": self.config.game_mode,
+            "streakEnabled": self.config.streak_enabled,
             "turnTimerSeconds": self.config.turn_timer_seconds,
             "initialLives": self.config.initial_lives,
             "accelerateTimer": self.config.accelerate_timer,
@@ -1167,8 +1330,7 @@ impl GameEngine for SambungKataEngine {
             } else {
                 0
             };
-            let prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
-            let min_word_len = (prefix_len + 1).max(3);
+            let min_word_len = (ms.required_prefix.len() + 1).max(3);
             let current_turn_player_id = if ms.phase == "playing" {
                 ms.players.get(ms.current_turn).map(|p| p.id.clone())
             } else {
@@ -1259,7 +1421,7 @@ mod tests {
         let starter = engine.match_state.as_ref().unwrap().current_word.clone();
 
         // Wrong prefix fails without deducting life
-        let wrong_prefix_char = if prefix == "a" { "b" } else { "a" };
+        let wrong_prefix_char = if prefix.starts_with('a') { "b" } else { "a" };
         let err = match engine.handle_action(
             "p1",
             &ClientMessage::SambungKataSubmitWord {
@@ -1350,5 +1512,15 @@ mod tests {
         let outcome = engine.game_outcome(&players).unwrap();
         assert_eq!(outcome.winner_id.as_deref(), Some("p2"));
         assert_eq!(outcome.reason, "LAWAN_MENYERAH");
+    }
+
+    #[test]
+    fn smart_prefix_mode_uses_two_letters_when_common_and_falls_back_to_one() {
+        let dict = dictionary();
+        let used = HashSet::new();
+        assert_eq!(resolve_next_prefix("toge", "smart", dict, &used), "ge");
+        assert_eq!(resolve_next_prefix("kelasi", "smart", dict, &used), "si");
+        assert_eq!(resolve_next_prefix("rumah", "smart", dict, &used), "h");
+        assert_eq!(resolve_next_prefix("nyanyi", "smart", dict, &used), "i");
     }
 }

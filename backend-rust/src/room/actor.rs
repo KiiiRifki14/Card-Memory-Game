@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -10,6 +10,10 @@ use crate::chat::{now_ms, RoomChatState};
 use crate::games::chess::CaturEngine;
 use crate::games::ludo::LudoEngine;
 use crate::games::memory::MejaMemoriEngine;
+use crate::games::property::adapter::{
+    hash_verifier_token, PropertyDispatchOutcome, PropertyRoomEngine, PROPERTY_GRACE_PERIOD_MS,
+};
+use crate::games::property::guard::PropertyActionWire;
 use crate::games::sambung_kata::SambungKataEngine;
 use crate::games::sequence::UrutKilatEngine;
 use crate::games::snakes::UlarTanggaEngine;
@@ -132,6 +136,19 @@ pub enum RoomCommand {
         msg: ClientMessage,
         reply: oneshot::Sender<Result<(), (&'static str, String, u16)>>,
     },
+    PropertyAction {
+        player_id: String,
+        wire: PropertyActionWire,
+        reply: oneshot::Sender<Result<(), (&'static str, String, u16)>>,
+    },
+    PropertySync {
+        viewer_id: Option<String>,
+        room_id: String,
+        match_id: String,
+        last_revision: u64,
+        outbound: mpsc::Sender<ServerMessage>,
+        reply: oneshot::Sender<Result<(), (&'static str, String, u16)>>,
+    },
     Disconnect {
         player_id: String,
         conn_id: u64,
@@ -141,7 +158,9 @@ pub enum RoomCommand {
 
 pub fn clamp_max_players(game_id: GameId, raw: usize) -> usize {
     match game_id {
-        GameId::UnoKlasik | GameId::UlarTangga | GameId::SambungKata => raw.clamp(2, 6),
+        GameId::UnoKlasik | GameId::UlarTangga | GameId::SambungKata | GameId::MejaProperti => {
+            raw.clamp(2, 6)
+        }
         GameId::Catur => 2,
         GameId::MejaMemori | GameId::UrutKilat | GameId::LudoKayu => raw.clamp(2, 4),
     }
@@ -161,6 +180,7 @@ pub fn create_engine(
         GameId::LudoKayu => Ok(Box::new(LudoEngine::new(clamped, config)?)),
         GameId::UlarTangga => Ok(Box::new(UlarTanggaEngine::new(clamped, config)?)),
         GameId::SambungKata => Ok(Box::new(SambungKataEngine::new(clamped, config)?)),
+        GameId::MejaProperti => Ok(Box::new(PropertyRoomEngine::new(clamped, config)?)),
     }
 }
 
@@ -205,8 +225,20 @@ pub fn spawn_room_actor(
         500,
     ))?;
 
-    let mut engine = create_engine(game_id, max_players, &config)
-        .map_err(|e| (e.code, e.message, e.status))?;
+    let mut engine: Box<dyn GameEngine> = if game_id == GameId::MejaProperti {
+        Box::new(
+            PropertyRoomEngine::new_with_store(
+                max_players,
+                &config,
+                code.clone(),
+                registry.property_store.clone(),
+            )
+            .map_err(|e| (e.code, e.message, e.status))?,
+        )
+    } else {
+        create_engine(game_id, max_players, &config)
+            .map_err(|e| (e.code, e.message, e.status))?
+    };
 
     let host_id = format!("p_{}", Uuid::new_v4().simple());
     let host_token = Uuid::new_v4().simple().to_string();
@@ -238,6 +270,7 @@ pub fn spawn_room_actor(
         engine,
         emote_seq: 0,
         tournament_ctx: None,
+        property_spectators: HashMap::new(),
         created_at_ms: now_epoch,
         updated_at_ms: now_epoch,
         last_activity: now_instant,
@@ -281,6 +314,7 @@ pub fn parse_game_id_str(raw: &str) -> Option<GameId> {
         "ludo-kayu" => Some(GameId::LudoKayu),
         "ular-tangga" => Some(GameId::UlarTangga),
         "sambung-kata" => Some(GameId::SambungKata),
+        "meja-properti" => Some(GameId::MejaProperti),
         _ => None,
     }
 }
@@ -374,6 +408,7 @@ pub fn spawn_tournament_room_actor(
             finalized: false,
             spectators: HashMap::new(),
         }),
+        property_spectators: HashMap::new(),
         created_at_ms: now_epoch,
         updated_at_ms: now_epoch,
         last_activity: now_instant,
@@ -401,6 +436,7 @@ struct RoomActor {
     engine: Box<dyn GameEngine>,
     emote_seq: u64,
     tournament_ctx: Option<TournamentRoomContext>,
+    property_spectators: HashMap<u64, mpsc::Sender<ServerMessage>>,
     created_at_ms: u64,
     updated_at_ms: u64,
     last_activity: Instant,
@@ -603,12 +639,25 @@ impl RoomActor {
         }
 
         // 2. Engine timer tick
-        let step = self.engine.on_timer(&mut self.players);
-        if step.state_changed {
-            self.reassign_host_if_needed();
-            self.touch();
-            self.broadcast_state();
-            self.registry.update_summary(self.build_summary());
+        if self.engine.game_id() == GameId::MejaProperti {
+            let tick_res = self
+                .engine
+                .as_property_engine_mut()
+                .and_then(|pe| pe.on_timer_at(now_ms()).ok().flatten());
+            if let Some(outcome) = tick_res {
+                self.publish_property_outcome(None, outcome);
+                self.touch();
+                self.broadcast_state();
+                self.registry.update_summary(self.build_summary());
+            }
+        } else {
+            let step = self.engine.on_timer(&mut self.players);
+            if step.state_changed {
+                self.reassign_host_if_needed();
+                self.touch();
+                self.broadcast_state();
+                self.registry.update_summary(self.build_summary());
+            }
         }
 
         // 3. Idle room TTL check when no socket is currently attached
@@ -759,16 +808,108 @@ impl RoomActor {
         obj
     }
 
+    fn try_send_guarded(&mut self, pid: &str, msg: ServerMessage) {
+        let is_prop = self.engine.game_id() == GameId::MejaProperti;
+        let Some(seat) = self.seats.get(pid) else {
+            return;
+        };
+        let Some(tx) = seat.outbound.clone() else {
+            return;
+        };
+        let conn_opt = seat.active_conn_id;
+        if is_prop {
+            if let Some(cid) = conn_opt {
+                if let Some(gate) = self.registry.get_conn_gate(cid) {
+                    if gate.is_active() {
+                        let byte_len = serde_json::to_vec(&msg).map(|v| v.len()).unwrap_or(512);
+                        if gate.try_reserve(byte_len).is_err() {
+                            self.handle_disconnect(pid, cid);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        let _ = tx.try_send(msg);
+    }
+
+    fn publish_property_outcome(
+        &mut self,
+        actor_id: Option<&str>,
+        outcome: PropertyDispatchOutcome,
+    ) {
+        if let (Some(aid), Some(rec)) = (actor_id, outcome.receipt) {
+            self.try_send_guarded(
+                aid,
+                ServerMessage::PropertyReceipt {
+                    action_id: rec.action_id,
+                    accepted: rec.accepted,
+                    revision: rec.revision,
+                    error_code: rec.error_code,
+                    message: rec.message,
+                    decision_id: rec.decision_id,
+                },
+            );
+        }
+
+        if let Some(ev) = outcome.event {
+            let ev_msg = ServerMessage::PropertyEvent {
+                match_id: ev.match_id.clone(),
+                revision: ev.revision,
+                event_type: ev.event_type,
+                public_delta: ev.public_delta,
+                server_time: ev.server_time,
+            };
+            let pids: Vec<String> = self
+                .seats
+                .iter()
+                .filter(|(_, s)| s.outbound.is_some())
+                .map(|(pid, _)| pid.clone())
+                .collect();
+            for pid in &pids {
+                self.try_send_guarded(pid, ev_msg.clone());
+                if let Some(priv_val) = outcome.private_states.get(pid) {
+                    let epoch = outcome
+                        .public_state
+                        .players
+                        .iter()
+                        .find(|p| p.player_id == *pid)
+                        .map(|p| p.controller_epoch)
+                        .unwrap_or(1);
+                    self.try_send_guarded(
+                        pid,
+                        ServerMessage::PropertyPrivate {
+                            match_id: ev.match_id.clone(),
+                            revision: ev.revision,
+                            private_delta: priv_val.clone(),
+                            controller_epoch: epoch,
+                        },
+                    );
+                }
+            }
+            for tx in self.property_spectators.values() {
+                let _ = tx.try_send(ev_msg.clone());
+            }
+        }
+    }
+
     fn broadcast_state(&mut self) {
-        let targets: Vec<(String, mpsc::Sender<ServerMessage>)> = self
+        let targets: Vec<String> = self
             .seats
             .iter()
-            .filter_map(|(pid, seat)| seat.outbound.as_ref().map(|tx| (pid.clone(), tx.clone())))
+            .filter_map(|(pid, seat)| seat.outbound.as_ref().map(|_| pid.clone()))
             .collect();
 
-        for (pid, tx) in targets {
+        for pid in targets {
             let snapshot = self.serialize_for_viewer(Some(&pid));
-            let _ = tx.try_send(ServerMessage::RoomState(snapshot));
+            self.try_send_guarded(&pid, ServerMessage::RoomState(snapshot));
+        }
+
+        if !self.property_spectators.is_empty() {
+            let spec_snap = self.serialize_for_viewer(None);
+            for tx in self.property_spectators.values() {
+                let _ = tx.try_send(ServerMessage::RoomState(spec_snap.clone()));
+            }
         }
 
         if let Some(specs) = self.tournament_ctx.as_ref().map(|c| {
@@ -874,6 +1015,19 @@ impl RoomActor {
             if was_host {
                 self.reassign_host_if_needed();
             }
+        } else if self.engine.game_id() == GameId::MejaProperti {
+            // Keputusan D1: Meja Properti tidak pernah auto-surrender karena disconnect;
+            // grace 60 detik memicu bot takeover opsional dengan pemilik kursi tetap terjaga.
+            if let Some(seat) = self.seats.get_mut(player_id) {
+                seat.grace_deadline = None;
+            }
+            let outcome_opt = self
+                .engine
+                .as_property_engine_mut()
+                .and_then(|pe| pe.on_timer_at(now_ms()).ok().flatten());
+            if let Some(outcome) = outcome_opt {
+                self.publish_property_outcome(None, outcome);
+            }
         } else {
             if let Some(p) = self.players.iter_mut().find(|p| p.id == player_id) {
                 p.surrendered = true;
@@ -950,6 +1104,31 @@ impl RoomActor {
                 if !keep_running {
                     return false;
                 }
+            }
+            RoomCommand::PropertyAction {
+                player_id,
+                wire,
+                reply,
+            } => {
+                let res = self.handle_property_action_cmd(&player_id, wire);
+                let _ = reply.send(res);
+            }
+            RoomCommand::PropertySync {
+                viewer_id,
+                room_id,
+                match_id,
+                last_revision,
+                outbound,
+                reply,
+            } => {
+                let res = self.handle_property_sync_cmd(
+                    viewer_id.as_deref(),
+                    &room_id,
+                    &match_id,
+                    last_revision,
+                    &outbound,
+                );
+                let _ = reply.send(res);
             }
             RoomCommand::Disconnect { player_id, conn_id } => {
                 self.handle_disconnect(&player_id, conn_id);
@@ -1047,12 +1226,25 @@ impl RoomActor {
                 .ok_or(("UNAUTHORIZED", "Sesi pemain tidak valid.".to_string(), 401))?;
 
             let provided_token = player_token.as_deref().unwrap_or("");
-            if !timing_safe_eq(&seat.token, provided_token) {
+            let extra_verified = self
+                .engine
+                .as_property_engine()
+                .is_none_or(|pe| pe.verify_seat_token(pid, provided_token));
+            if !timing_safe_eq(&seat.token, provided_token) || !extra_verified {
                 return Err((
                     "UNAUTHORIZED",
                     "Token sesi pemain tidak valid atau kedaluwarsa.".to_string(),
                     401,
                 ));
+            }
+
+            if self.engine.game_id() == GameId::MejaProperti && seat.active_conn_id.is_some() {
+                if let Some(old_tx) = &seat.outbound {
+                    let _ = old_tx.try_send(ServerMessage::SessionTakenOver {
+                        code: self.code.clone(),
+                        message: "Sesi Meja Properti diambil alih oleh koneksi reconnect terbaru.".to_string(),
+                    });
+                }
             }
 
             // Replace old connection & cancel grace period; dropping old `outbound` cleanly closes stale WS
@@ -1066,6 +1258,36 @@ impl RoomActor {
                 let clean = sanitize_name(Some(raw_name), &self.players[idx].name);
                 self.players[idx].name = clean.clone();
                 self.engine.on_player_renamed(pid, &clean);
+            }
+
+            if self.engine.game_id() == GameId::MejaProperti {
+                let reclaim_res = self
+                    .engine
+                    .as_property_engine_mut()
+                    .and_then(|pe| pe.on_human_reclaim_at(pid, now_ms()).ok().flatten());
+                if let Some(outcome) = reclaim_res {
+                    self.publish_property_outcome(None, outcome);
+                }
+                let snap_res = self.engine.as_property_engine().and_then(|pe| {
+                    pe.build_sync_snapshot(Some(pid), 0, now_ms())
+                        .ok()
+                        .map(|(pub_dto, priv_dto, missed)| {
+                            (pe.match_id().to_string(), pub_dto, priv_dto, missed)
+                        })
+                });
+                if let Some((mid, pub_dto, priv_dto, missed)) = snap_res {
+                    self.try_send_guarded(
+                        pid,
+                        ServerMessage::PropertySnapshot {
+                            match_id: mid,
+                            revision: pub_dto.revision,
+                            public_state: pub_dto,
+                            private_state: priv_dto,
+                            missed_events: missed,
+                            server_time: now_ms(),
+                        },
+                    );
+                }
             }
 
             self.touch();
@@ -1170,6 +1392,23 @@ impl RoomActor {
             }
             self.touch();
             self.broadcast_state();
+            return;
+        }
+
+        if self.engine.game_id() == GameId::MejaProperti {
+            seat.grace_deadline =
+                Some(Instant::now() + Duration::from_millis(PROPERTY_GRACE_PERIOD_MS));
+            if let Some(p) = self.players.iter_mut().find(|p| p.id == player_id) {
+                p.connected = false;
+            }
+            if let Some(pe) = self.engine.as_property_engine_mut() {
+                if let Ok(Some(outcome)) = pe.on_player_disconnected_at(player_id, now_ms()) {
+                    self.publish_property_outcome(None, outcome);
+                }
+            }
+            self.touch();
+            self.broadcast_state();
+            self.registry.update_summary(self.build_summary());
             return;
         }
 
@@ -1607,6 +1846,61 @@ impl RoomActor {
                 if let Err(e) = self.require_host(player_id) {
                     return (Err(e), true);
                 }
+                if self.engine.game_id() == GameId::MejaProperti {
+                    let token_hashes: BTreeMap<String, String> = self
+                        .seats
+                        .iter()
+                        .map(|(pid, s)| (pid.clone(), hash_verifier_token(&s.token)))
+                        .collect();
+                    let players_snap = self.players.clone();
+                    let seed: [u8; 32] = rand::random();
+                    let now = now_ms();
+                    let res = {
+                        let Some(pe) = self.engine.as_property_engine_mut() else {
+                            return (Err(("INTERNAL_ERROR", "Engine properti tidak ditemukan.".to_string(), 500)), true);
+                        };
+                        if !config.is_null() {
+                            if let Err(e) = pe.update_config(&config, self.max_players) {
+                                return (Err((e.code, e.message, e.status)), true);
+                            }
+                        }
+                        pe.start_match_with_tokens(&players_snap, &token_hashes, seed, now)
+                    };
+                    match res {
+                        Ok(outcome) => {
+                            if self.players.len() >= self.max_players {
+                                self.reject_all_pending("Kursi room sudah penuh.");
+                            }
+                            let connected_pids: Vec<String> = self
+                                .seats
+                                .iter()
+                                .filter(|(_, s)| s.outbound.is_some())
+                                .map(|(pid, _)| pid.clone())
+                                .collect();
+                            for pid in connected_pids {
+                                let pub_s = outcome.public_state.clone();
+                                let priv_s = outcome.private_states.get(&pid).cloned();
+                                self.try_send_guarded(
+                                    &pid,
+                                    ServerMessage::PropertySnapshot {
+                                        match_id: pub_s.match_id.clone(),
+                                        revision: pub_s.revision,
+                                        public_state: pub_s,
+                                        private_state: priv_s,
+                                        missed_events: Vec::new(),
+                                        server_time: now,
+                                    },
+                                );
+                            }
+                            self.publish_property_outcome(None, outcome);
+                            self.touch();
+                            self.broadcast_state();
+                            self.registry.update_summary(self.build_summary());
+                            return (Ok(()), true);
+                        }
+                        Err(e) => return (Err((e.code, e.message, e.status)), true),
+                    }
+                }
                 if let Err(e) = self.engine.start_game(&mut self.players, &config) {
                     return (Err((e.code, e.message, e.status)), true);
                 }
@@ -2028,11 +2322,123 @@ impl RoomActor {
         Ok((participant_id, token_copy, idx, snapshot))
     }
 
+    fn handle_property_action_cmd(
+        &mut self,
+        player_id: &str,
+        wire: PropertyActionWire,
+    ) -> Result<(), (&'static str, String, u16)> {
+        if self.engine.game_id() != GameId::MejaProperti {
+            return Err((
+                "WRONG_GAME",
+                "Aksi property.action hanya valid untuk Meja Properti.".to_string(),
+                400,
+            ));
+        }
+        self.require_player(player_id)?;
+        let now = now_ms();
+        let aid = wire.action_id.clone();
+        let (cur_rev, cur_dec_id, res) = {
+            let Some(pe) = self.engine.as_property_engine_mut() else {
+                return Err(("INTERNAL_ERROR", "Engine properti hilang.".to_string(), 500));
+            };
+            let rev = pe.domain.as_ref().map(|d| d.revision).unwrap_or(0);
+            let dec = pe.domain.as_ref().and_then(|d| d.pending_id());
+            (rev, dec, pe.handle_property_action_at(player_id, &wire, now))
+        };
+
+        match res {
+            Ok(outcome) => {
+                let has_event = outcome.event.is_some();
+                self.publish_property_outcome(Some(player_id), outcome);
+                if has_event {
+                    self.touch();
+                    self.broadcast_state();
+                    self.registry.update_summary(self.build_summary());
+                }
+                Ok(())
+            }
+            Err((code, message, _status)) => {
+                self.try_send_guarded(
+                    player_id,
+                    ServerMessage::PropertyReceipt {
+                        action_id: aid,
+                        accepted: false,
+                        revision: cur_rev,
+                        error_code: Some(code.to_string()),
+                        message: Some(message),
+                        decision_id: cur_dec_id,
+                    },
+                );
+                Ok(())
+            }
+        }
+    }
+
+    fn handle_property_sync_cmd(
+        &mut self,
+        viewer_id: Option<&str>,
+        room_id: &str,
+        match_id: &str,
+        last_revision: u64,
+        outbound: &mpsc::Sender<ServerMessage>,
+    ) -> Result<(), (&'static str, String, u16)> {
+        if self.engine.game_id() != GameId::MejaProperti {
+            return Err((
+                "WRONG_GAME",
+                "property.sync hanya valid untuk Meja Properti.".to_string(),
+                400,
+            ));
+        }
+        if room_id != self.code {
+            return Err(("ROOM_MISMATCH", "roomId tidak cocok dengan room ini.".to_string(), 400));
+        }
+        let now = now_ms();
+        let (pub_dto, priv_dto, missed, resolved_mid) = {
+            let Some(pe) = self.engine.as_property_engine() else {
+                return Err(("INTERNAL_ERROR", "Engine properti hilang.".to_string(), 500));
+            };
+            if !match_id.is_empty() && match_id != pe.match_id() {
+                return Err(("MATCH_MISMATCH", "matchId tidak cocok dengan room aktif.".to_string(), 400));
+            }
+            let (p, pr, evs) = pe.build_sync_snapshot(viewer_id, last_revision, now)?;
+            (p, pr, evs, pe.match_id().to_string())
+        };
+        let snap = ServerMessage::PropertySnapshot {
+            match_id: resolved_mid,
+            revision: pub_dto.revision,
+            public_state: pub_dto,
+            private_state: priv_dto,
+            missed_events: missed,
+            server_time: now,
+        };
+        if let Some(vid) = viewer_id {
+            self.try_send_guarded(vid, snap);
+        } else {
+            let _ = outbound.try_send(snap);
+        }
+        Ok(())
+    }
+
     fn handle_spectate(
         &mut self,
         conn_id: u64,
         outbound: mpsc::Sender<ServerMessage>,
     ) -> Result<(GameId, Value), (&'static str, String, u16)> {
+        if self.engine.game_id() == GameId::MejaProperti && self.tournament_ctx.is_none() {
+            let connected_total =
+                self.seats.values().filter(|s| s.outbound.is_some()).count()
+                    + self.property_spectators.len();
+            if connected_total >= self.registry.config.max_listeners_per_room {
+                return Err((
+                    "LISTENER_LIMIT",
+                    "Batas penonton live untuk meja ini sudah penuh.".to_string(),
+                    429,
+                ));
+            }
+            self.property_spectators.insert(conn_id, outbound);
+            let snapshot = self.serialize_for_viewer(None);
+            return Ok((GameId::MejaProperti, snapshot));
+        }
         let Some(ctx) = self.tournament_ctx.as_mut() else {
             return Err((
                 "FORBIDDEN",
@@ -2056,6 +2462,7 @@ impl RoomActor {
     }
 
     fn handle_spectator_disconnect(&mut self, conn_id: u64) {
+        self.property_spectators.remove(&conn_id);
         if let Some(ctx) = self.tournament_ctx.as_mut() {
             ctx.spectators.remove(&conn_id);
         }
