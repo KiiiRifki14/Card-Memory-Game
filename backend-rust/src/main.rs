@@ -479,6 +479,7 @@ async fn health_handler(State(registry): State<Arc<RoomRegistry>>) -> impl IntoR
     let catur_rooms = registry.room_count_for_game(GameId::Catur);
     let ludo_rooms = registry.room_count_for_game(GameId::LudoKayu);
     let snakes_rooms = registry.room_count_for_game(GameId::UlarTangga);
+    let sambung_kata_rooms = registry.room_count_for_game(GameId::SambungKata);
     (
         StatusCode::OK,
         [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
@@ -493,6 +494,7 @@ async fn health_handler(State(registry): State<Arc<RoomRegistry>>) -> impl IntoR
             "caturRooms": catur_rooms,
             "ludoRooms": ludo_rooms,
             "snakesRooms": snakes_rooms,
+            "sambungKataRooms": sambung_kata_rooms,
         })),
     )
 }

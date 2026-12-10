@@ -10,7 +10,8 @@ export const TOURNAMENT_GAMES = Object.freeze({
   'urut-kilat': 'Urut Kilat',
   'uno-klasik': 'UNO Klasik',
   'ludo-kayu': 'Ludo Kayu',
-  'ular-tangga': 'Ular Tangga Klasik'
+  'ular-tangga': 'Ular Tangga Klasik',
+  'sambung-kata': 'Sambung Kata'
 });
 
 const ALLOWED_GAME_IDS = new Set(Object.keys(TOURNAMENT_GAMES));

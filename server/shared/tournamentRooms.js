@@ -9,7 +9,8 @@ const PREFIXES = {
   'urut-kilat': '/api/urut-kilat/rooms',
   catur: '/api/catur/rooms',
   'ludo-kayu': '/api/ludo/rooms',
-  'ular-tangga': '/api/ular-tangga/rooms'
+  'ular-tangga': '/api/ular-tangga/rooms',
+  'sambung-kata': '/api/sambung-kata/rooms'
 };
 const LOBBY_ACTIONS = new Set(['config', 'ready', 'start', 'kick', 'rematch', 'next-round', 'return-to-lobby', 'request-join', 'respond-request']);
 
@@ -20,6 +21,7 @@ function lockedRules(spec) {
     case 'uno-klasik': return { variant: 'classic', gameMode: 'quick', turnSeconds: 45 };
     case 'urut-kilat': return { tileCount: 6, speedMode: 'normal' };
     case 'ludo-kayu': return { quickMode: true, endOnFirstWinner: spec.format !== 'points' };
+    case 'sambung-kata': return { prefixMode: '1', turnTimerSeconds: 15, initialLives: 3, accelerateTimer: true, fillWithBots: false };
     default: return { endOnFirstWinner: spec.format !== 'points' };
   }
 }
@@ -44,7 +46,7 @@ function readResult(match) {
   } else if (spec.gameId === 'meja-memori' || spec.gameId === 'urut-kilat') {
     winner = Number.isInteger(game.winner) ? players[game.winner]?.id : null;
   }
-  const ranking = game.rankings?.length ? game.rankings : (game.finishOrder || []);
+  const ranking = game.rankings?.length ? game.rankings : (game.placements?.length ? game.placements : (game.finishOrder || []));
   const fallback = [...(game.players || players)].sort((a, b) => {
     if (spec.gameId === 'uno-klasik') return Number(a.surrendered) - Number(b.surrendered) || a.hand.length - b.hand.length;
     return (b.score || 0) - (a.score || 0);
@@ -53,7 +55,7 @@ function readResult(match) {
     .map((id) => seats.find((seat) => seat.playerId === id)?.participantId).filter(Boolean);
   const winnerId = seats.find((seat) => seat.playerId === winner)?.participantId || null;
   const reason = game.resultReason === 'TIMEOUT' ? 'LAWAN_WAKTU_HABIS'
-    : ['RESIGNATION', 'FORFEIT_WIN'].includes(game.resultReason) || room.endedBySurrender
+    : ['RESIGNATION', 'FORFEIT_WIN'].includes(game.resultReason) || game.endedBySurrender || room.endedBySurrender
       ? 'LAWAN_MENYERAH' : winnerId ? 'SELESAI_NORMAL' : 'TANPA_PEMENANG';
   return { winnerId, placements, reason };
 }

@@ -1,6 +1,7 @@
 pub mod chess;
 pub mod ludo;
 pub mod memory;
+pub mod sambung_kata;
 pub mod sequence;
 pub mod snakes;
 pub mod uno;

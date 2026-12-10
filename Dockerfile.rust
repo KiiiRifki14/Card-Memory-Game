@@ -7,8 +7,9 @@ WORKDIR /app
 
 # --- STAGE 2: Compute dependency recipe ---
 FROM chef AS planner
-COPY backend-rust/Cargo.toml backend-rust/Cargo.lock ./
+COPY backend-rust/Cargo.toml backend-rust/Cargo.lock backend-rust/build.rs ./
 COPY backend-rust/src ./src
+COPY public/games/sambung-kata/words.txt ./public/games/sambung-kata/words.txt
 RUN cargo chef prepare --recipe-path recipe.json
 
 # --- STAGE 3: Cook cached dependencies + build release binary ---
@@ -16,8 +17,9 @@ FROM chef AS builder
 COPY --from=planner /app/recipe.json recipe.json
 RUN cargo chef cook --release --recipe-path recipe.json
 
-COPY backend-rust/Cargo.toml backend-rust/Cargo.lock ./
+COPY backend-rust/Cargo.toml backend-rust/Cargo.lock backend-rust/build.rs ./
 COPY backend-rust/src ./src
+COPY public/games/sambung-kata/words.txt ./public/games/sambung-kata/words.txt
 RUN cargo build --release --bin meja-main-server
 
 # --- STAGE 4: Minimal runtime image ---

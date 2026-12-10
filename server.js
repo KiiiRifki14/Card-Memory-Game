@@ -16,6 +16,8 @@ import { SnakesRoomError, UlarTanggaRoomManager } from './server/games/ular-tang
 import { handleUlarTanggaRoutes } from './server/games/ular-tangga/routes.js';
 import { SequenceRoomManager } from './server/games/urut-kilat/roomManager.js';
 import { handleSequenceRoutes } from './server/games/urut-kilat/routes.js';
+import { SambungKataRoomManager } from './server/games/sambung-kata/roomManager.js';
+import { handleSambungKataRoutes } from './server/games/sambung-kata/routes.js';
 import { BoardRoomError } from './server/shared/roomBase.js';
 import { createFeedbackStore } from './server/shared/feedbackStore.js';
 import { createEmailService } from './server/shared/emailService.js';
@@ -214,7 +216,8 @@ const OG_GAME_NAMES = {
   'meja-memori': 'Meja Memori',
   'ludo-kayu': 'Ludo Kayu',
   'ular-tangga': 'Ular Tangga Klasik',
-  'urut-kilat': 'Urut Kilat'
+  'urut-kilat': 'Urut Kilat',
+  'sambung-kata': 'Sambung Kata'
 };
 
 const OG_TRN_STATUS_LABELS = {
@@ -358,6 +361,8 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
   const ownsUlarTanggaManager = !options.ularTanggaRoomManager;
   const sequenceRoomManager = options.sequenceRoomManager || new SequenceRoomManager();
   const ownsSequenceManager = !options.sequenceRoomManager;
+  const sambungKataRoomManager = options.sambungKataRoomManager || new SambungKataRoomManager();
+  const ownsSambungKataManager = !options.sambungKataRoomManager;
   const sseConnections = new Set();
   const sseByIp = new Map();
   const rateLimiter = createRateLimiter();
@@ -393,7 +398,8 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
     'urut-kilat': sequenceRoomManager,
     catur: caturRoomManager,
     'ludo-kayu': ludoRoomManager,
-    'ular-tangga': ularTanggaRoomManager
+    'ular-tangga': ularTanggaRoomManager,
+    'sambung-kata': sambungKataRoomManager
   });
 
   const acquireSseSlot = (ip) => {
@@ -441,7 +447,8 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
             caturRooms: caturRoomManager.rooms.size,
             ludoRooms: ludoRoomManager.rooms.size,
             snakesRooms: ularTanggaRoomManager.rooms.size,
-            sequenceRooms: sequenceRoomManager.rooms.size
+            sequenceRooms: sequenceRoomManager.rooms.size,
+            sambungKataRooms: sambungKataRoomManager.rooms.size
           },
           req
         );
@@ -1218,13 +1225,14 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
               pathname === '/api/catur/rooms' ||
               pathname === '/api/ludo/rooms' ||
               pathname === '/api/ular-tangga/rooms' ||
-              pathname === '/api/urut-kilat/rooms');
+              pathname === '/api/urut-kilat/rooms' ||
+              pathname === '/api/sambung-kata/rooms');
           const isLookupOrJoin =
-            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga|urut-kilat)\/)?rooms\/[A-Za-z0-9]+\/(?:info|join)$/.test(pathname) &&
+            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga|urut-kilat|sambung-kata)\/)?rooms\/[A-Za-z0-9]+\/(?:info|join)$/.test(pathname) &&
             (method === 'GET' || method === 'POST');
           const isGameplayAction =
             method === 'POST' &&
-            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga|urut-kilat)\/)?rooms\/[A-Za-z0-9]+\/[a-z-]+$/.test(pathname) &&
+            /^\/api\/(?:(?:uno|catur|ludo|ular-tangga|urut-kilat|sambung-kata)\/)?rooms\/[A-Za-z0-9]+\/[a-z-]+$/.test(pathname) &&
             !isLookupOrJoin;
 
           if (isCreateRoom) {
@@ -1304,7 +1312,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         return;
       }
 
-      const otherManagers = [roomManager, unoRoomManager, caturRoomManager, ludoRoomManager, ularTanggaRoomManager, sequenceRoomManager];
+      const otherManagers = [roomManager, unoRoomManager, caturRoomManager, ludoRoomManager, ularTanggaRoomManager, sequenceRoomManager, sambungKataRoomManager];
 
       const handledCatur = await handleCaturRoutes({
         req,
@@ -1382,6 +1390,25 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         return;
       }
 
+      const handledSambungKata = await handleSambungKataRoutes({
+        req,
+        res,
+        url,
+        pathname,
+        method,
+        sambungKataRoomManager,
+        otherManagers: otherManagers.filter((manager) => manager !== sambungKataRoomManager),
+        sseConnections,
+        maxSseConnections: maxSse,
+        acquireSseSlot: () => acquireSseSlot(ip),
+        securityHeaders: getSecurityHeaders(req),
+        sendJson: (targetRes, status, payload) => sendJson(targetRes, status, payload, req),
+        readJsonBody
+      });
+      if (handledSambungKata) {
+        return;
+      }
+
       if (pathname.startsWith('/api/')) {
         sendJson(res, 404, { error: 'Endpoint tidak ditemukan.' }, req);
         return;
@@ -1433,6 +1460,9 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
     if (ownsSequenceManager) {
       sequenceRoomManager.dispose();
     }
+    if (ownsSambungKataManager) {
+      sambungKataRoomManager.dispose();
+    }
     for (const conn of sseConnections) {
       clearInterval(conn.heartbeat);
       if (!conn.res.writableEnded) {
@@ -1481,6 +1511,7 @@ if (isMainModule) {
   const ludoRoomManager = new LudoRoomManager();
   const ularTanggaRoomManager = new UlarTanggaRoomManager();
   const sequenceRoomManager = new SequenceRoomManager();
+  const sambungKataRoomManager = new SambungKataRoomManager();
   const cleanupInterval = setInterval(() => {
     roomManager.cleanupStaleRooms();
     unoRoomManager.cleanupStaleRooms();
@@ -1488,6 +1519,7 @@ if (isMainModule) {
     ludoRoomManager.cleanupStaleRooms();
     ularTanggaRoomManager.cleanupStaleRooms();
     sequenceRoomManager.cleanupStaleRooms();
+    sambungKataRoomManager.cleanupStaleRooms();
   }, 15 * 60 * 1000);
   cleanupInterval.unref();
 
@@ -1496,7 +1528,8 @@ if (isMainModule) {
     caturRoomManager,
     ludoRoomManager,
     ularTanggaRoomManager,
-    sequenceRoomManager
+    sequenceRoomManager,
+    sambungKataRoomManager
   });
   server.listen(port, '0.0.0.0', () => {
     console.log(`Meja Main berjalan di http://localhost:${port}`);
@@ -1516,6 +1549,7 @@ if (isMainModule) {
     ludoRoomManager.dispose();
     ularTanggaRoomManager.dispose();
     sequenceRoomManager.dispose();
+    sambungKataRoomManager.dispose();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   };

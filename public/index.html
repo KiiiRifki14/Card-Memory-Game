@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=93" />
+  <link rel="preload" as="style" href="/styles.min.css?v=96" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=93" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=96" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=93" />
+    <link rel="stylesheet" href="/styles.min.css?v=96" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -258,6 +258,13 @@
                 <span class="ndi-text">
                   <strong>Ular Tangga Klasik</strong>
                   <small>Masukkan kode room Ular Tangga</small>
+                </span>
+              </button>
+              <button type="button" class="nav-dropdown-item" role="menuitem" id="join-menu-sambung-btn">
+                <span class="ndi-icon is-sambung" aria-hidden="true">Aa</span>
+                <span class="ndi-text">
+                  <strong>Sambung Kata</strong>
+                  <small>Masukkan kode room Sambung Kata</small>
                 </span>
               </button>
               <button type="button" class="nav-dropdown-item" role="menuitem" disabled>
@@ -661,6 +668,31 @@
                     </button>
                   </div>
                 </article>
+
+                <!-- Card 7: Sambung Kata -->
+                <article class="pop-game-card">
+                  <div class="pop-thumb is-sambung" aria-hidden="true">
+                    <span class="pop-seat-pill">2-6 Orang</span>
+                    <canvas
+                      class="landing-card-canvas is-pop-thumb"
+                      data-landing-visual="sambung-kata-fan"
+                      width="176"
+                      height="96"
+                    ></canvas>
+                  </div>
+                  <div class="pop-card-body">
+                    <div class="pop-card-meta">
+                      <strong>Sambung Kata</strong>
+                      <span>Adu Kosakata · Timer · Bot &amp; Online</span>
+                      <button type="button" id="catalog-join-sambung-btn" class="pop-sub-link">
+                        Gabung Kode Room
+                      </button>
+                    </div>
+                    <button type="button" id="catalog-play-sambung-btn" class="pop-go-btn" aria-label="Buka Sambung Kata">
+                      &rarr;
+                    </button>
+                  </div>
+                </article>
               </div>
 
               <div id="popular-carousel-dots" class="popular-carousel-dots" role="group" aria-label="Navigasi kartu permainan">
@@ -670,6 +702,7 @@
                 <button type="button" class="pop-dot" data-slide="3" aria-label="Kartu 4"></button>
                 <button type="button" class="pop-dot" data-slide="4" aria-label="Kartu 5"></button>
                 <button type="button" class="pop-dot" data-slide="5" aria-label="Kartu 6"></button>
+                <button type="button" class="pop-dot" data-slide="6" aria-label="Kartu 7"></button>
               </div>
             </div>
           </div>
@@ -855,8 +888,8 @@
             &lsaquo; Kembali
           </button>
           <div id="hub-filter-bar" class="hub-filter-bar" role="group" aria-label="Filter kategori permainan">
-            <button type="button" class="filter-pill is-active" data-filter="all">Semua (6)</button>
-            <button type="button" class="filter-pill" data-filter="live">Siap Main (6)</button>
+            <button type="button" class="filter-pill is-active" data-filter="all">Semua (7)</button>
+            <button type="button" class="filter-pill" data-filter="live">Siap Main (7)</button>
             <button type="button" class="filter-pill" data-filter="online">Online Room</button>
           </div>
         </div>
@@ -1128,6 +1161,32 @@
                   </div>
                 </div>
               </article>
+
+              <!-- Game 7: Sambung Kata -->
+              <article class="hub-game-card" data-game-id="sambung-kata">
+                <div class="hub-card-inner">
+                  <span class="hub-card-badge is-live">Siap Main</span>
+                  <div class="hub-card-art" aria-hidden="true">
+                    <canvas class="landing-card-canvas is-hub-canvas" data-landing-visual="sambung-kata-fan" width="132" height="108"></canvas>
+                  </div>
+                  <div class="hub-card-info">
+                    <h3>Sambung Kata</h3>
+                    <p>Adu Kata KBBI &middot; 2-6 Orang</p>
+                  </div>
+                  <div class="hub-card-actions">
+                    <button type="button" id="hub-play-sambung-btn" class="hub-play-pill" aria-label="Buka Lobi Sambung Kata">
+                      <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                        <path d="M3 2L12 7L3 12V2Z" fill="currentColor" />
+                      </svg>
+                    </button>
+                    <div class="hub-room-links">
+                      <button type="button" id="hub-create-sambung-btn" class="hub-mini-link">Buat Room</button>
+                      <span aria-hidden="true">&middot;</span>
+                      <button type="button" id="hub-join-sambung-btn" class="hub-mini-link">Masuk Kode</button>
+                    </div>
+                  </div>
+                </div>
+              </article>
                 </div>
                 <button type="button" id="hub-carousel-next" class="hub-carousel-nav is-next" aria-label="Geser daftar permainan ke kanan" hidden>
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1232,6 +1291,7 @@
                     <option value="urut-kilat">Urut Kilat (1v1)</option>
                     <option value="ludo-kayu">Ludo Kayu (2-4 Orang)</option>
                     <option value="ular-tangga">Ular Tangga Klasik (2-4 Orang)</option>
+                    <option value="sambung-kata">Sambung Kata (2-4 Orang)</option>
                   </select>
                 </div>
                 <div class="field">
@@ -2737,12 +2797,12 @@
                 </div>
               </div>
 
-              <div class="field" id="seq-visibility-field" hidden>
-                <label for="seq-visibility">Akses Room</label>
-                <select id="seq-visibility">
-                  <option value="public">Publik</option>
-                  <option value="private">Privat · Persetujuan Host</option>
-                </select>
+              <div class="player-count-row" id="seq-visibility-field" hidden>
+                <span class="field-inline-label">Akses Room</span>
+                <div id="seq-visibility-grid" class="mini-pill-group is-two" role="group" aria-label="Akses room Urut Kilat">
+                  <button type="button" class="count-pill is-selected" data-visibility="public">Publik (Bebas Masuk)</button>
+                  <button type="button" class="count-pill" data-visibility="private">Privat (Butuh ACC)</button>
+                </div>
               </div>
 
               <div class="form-actions">
@@ -2751,31 +2811,6 @@
                 </button>
               </div>
             </form>
-
-            <section id="seq-online-entry" hidden aria-labelledby="seq-join-heading">
-              <hr class="pane-divider" />
-              <h3 id="seq-join-heading">Gabung Room</h3>
-              <form id="seq-join-form" class="setup-form">
-                <div class="field">
-                  <label for="seq-join-code">Kode Room</label>
-                  <input id="seq-join-code" type="text" autocomplete="off" maxlength="12" required />
-                </div>
-                <button type="submit" id="seq-join-btn" class="btn btn-forest">Gabung</button>
-              </form>
-              <div id="seq-join-wait" class="match-ticket" hidden>
-                <p id="seq-join-wait-detail" role="status"></p>
-                <button type="button" id="seq-join-cancel" class="btn btn-wood-quiet btn-compact">Batalkan</button>
-              </div>
-              <div class="block-head">
-                <h3>Room Aktif</h3>
-                <button type="button" id="seq-refresh-rooms" class="btn btn-wood-quiet btn-compact">Segarkan</button>
-              </div>
-              <div id="seq-room-list" class="server-list"></div>
-              <div id="seq-list-wait" class="match-ticket" hidden>
-                <p id="seq-list-wait-detail" role="status"></p>
-                <button type="button" id="seq-list-cancel" class="btn btn-wood-quiet btn-compact">Batalkan</button>
-              </div>
-            </section>
           </div>
 
           <div class="pane pane-config">
@@ -2814,6 +2849,38 @@
               </div>
               <div id="seq-mini-board-preview" class="seq-mini-preview cols-3" aria-hidden="true"></div>
             </div>
+
+            <section id="seq-online-entry" class="seq-online-section" hidden aria-labelledby="seq-join-heading">
+              <hr class="pane-divider" />
+              <div class="config-section">
+                <div class="block-head">
+                  <h3 id="seq-join-heading" class="block-label">Gabung Room</h3>
+                  <span class="block-hint">Masukkan kode 6 karakter dari teman</span>
+                </div>
+                <form id="seq-join-form" class="seq-join-row">
+                  <div class="field">
+                    <input id="seq-join-code" type="text" autocomplete="off" maxlength="12" placeholder="Contoh: AB12CD" aria-label="Kode Room" required />
+                  </div>
+                  <button type="submit" id="seq-join-btn" class="btn btn-forest">Gabung</button>
+                </form>
+                <div id="seq-join-wait" class="request-wait-banner" hidden>
+                  <p id="seq-join-wait-detail" role="status"></p>
+                  <button type="button" id="seq-join-cancel" class="btn btn-linen-outline btn-compact">Batalkan</button>
+                </div>
+              </div>
+
+              <div class="config-section">
+                <div class="block-head">
+                  <h3 class="block-label">Room Aktif</h3>
+                  <button type="button" id="seq-refresh-rooms" class="btn btn-linen-outline btn-compact">Segarkan</button>
+                </div>
+                <div id="seq-room-list" class="server-browser-list"></div>
+                <div id="seq-list-wait" class="request-wait-banner" hidden>
+                  <p id="seq-list-wait-detail" role="status"></p>
+                  <button type="button" id="seq-list-cancel" class="btn btn-linen-outline btn-compact">Batalkan</button>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </section>
@@ -2833,9 +2900,12 @@
           <div class="pane pane-wood">
             <h3>Pemain</h3>
             <div id="seq-room-seats" class="lobby-players"></div>
-            <div id="seq-room-requests" hidden>
-              <h3>Permintaan Masuk</h3>
-              <div id="seq-room-request-list"></div>
+            <div id="seq-room-requests" class="lobby-requests-box" hidden>
+              <div class="lobby-requests-head">
+                <strong>Permintaan Masuk</strong>
+                <span>Setujui agar pemain masuk ke lobi</span>
+              </div>
+              <div id="seq-room-request-list" class="lobby-requests-list"></div>
             </div>
           </div>
           <div class="pane pane-config">
@@ -4198,7 +4268,7 @@
                 </div>
                 <div class="config-subcard is-dark-inset">
                   <span class="block-label">Privasi Room</span>
-                  <div id="catur-visibility-grid" class="mini-pill-group" role="group">
+                  <div id="catur-visibility-grid" class="mini-pill-group is-two" role="group">
                     <button type="button" class="count-pill is-selected" data-catur-vis="public">Publik</button>
                     <button type="button" class="count-pill" data-catur-vis="private">Privat</button>
                   </div>
@@ -4394,7 +4464,7 @@
             </div>
             <div class="config-block">
               <span class="block-label">Privasi Room</span>
-              <div id="catur-lobby-visibility-grid" class="mini-pill-group">
+              <div id="catur-lobby-visibility-grid" class="mini-pill-group is-two">
                 <button type="button" class="count-pill" data-catur-lobby-vis="public">Publik</button>
                 <button type="button" class="count-pill" data-catur-lobby-vis="private">Privat</button>
               </div>
@@ -4616,7 +4686,7 @@
                 <div class="field"><label for="ludo-host-name">Nama Anda (Host)</label><input type="text" id="ludo-host-name" maxlength="14" value="Host Ludo" required /></div>
                 <div class="config-subcard is-dark-inset">
                   <span class="block-label">Privasi Room</span>
-                  <div id="ludo-visibility-grid" class="mini-pill-group">
+                  <div id="ludo-visibility-grid" class="mini-pill-group is-two">
                     <button type="button" class="count-pill is-selected" data-ludo-vis="public">Publik</button>
                     <button type="button" class="count-pill" data-ludo-vis="private">Privat</button>
                   </div>
@@ -4798,7 +4868,7 @@
               </div>
               <div class="config-block">
                 <span class="block-label">Privasi Room</span>
-                <div id="ludo-lobby-visibility-grid" class="mini-pill-group">
+                <div id="ludo-lobby-visibility-grid" class="mini-pill-group is-two">
                   <button type="button" class="count-pill" data-ludo-lobby-vis="public">Publik</button>
                   <button type="button" class="count-pill" data-ludo-lobby-vis="private">Privat</button>
                 </div>
@@ -4915,7 +4985,7 @@
                 <div class="field"><label for="snakes-host-name">Nama Anda (Host)</label><input type="text" id="snakes-host-name" maxlength="14" value="Host Tangga" required /></div>
                 <div class="config-subcard is-dark-inset">
                   <span class="block-label">Privasi Room</span>
-                  <div id="snakes-visibility-grid" class="mini-pill-group">
+                  <div id="snakes-visibility-grid" class="mini-pill-group is-two">
                     <button type="button" class="count-pill is-selected" data-snakes-vis="public">Publik</button>
                     <button type="button" class="count-pill" data-snakes-vis="private">Privat</button>
                   </div>
@@ -5089,7 +5159,7 @@
               </div>
               <div class="config-block">
                 <span class="block-label">Privasi Room</span>
-                <div id="snakes-lobby-visibility-grid" class="mini-pill-group">
+                <div id="snakes-lobby-visibility-grid" class="mini-pill-group is-two">
                   <button type="button" class="count-pill" data-snakes-lobby-vis="public">Publik</button>
                   <button type="button" class="count-pill" data-snakes-lobby-vis="private">Privat</button>
                 </div>
@@ -5161,6 +5231,342 @@
           <div id="snakes-pods-right" class="dice-pods-col is-right"></div>
         </div>
       </section>
+
+      <!-- SAMBUNG KATA -->
+      <section id="view-sambung-setup" class="desk-shell" aria-labelledby="sambung-setup-heading" hidden>
+        <div class="desk-subbar">
+          <button type="button" id="sambung-back-hub-btn" class="btn btn-linen-outline btn-compact">&lsaquo; Pilih Game Lain</button>
+          <span class="desk-crumb">Arena Pilih Game / <strong>Sambung Kata</strong></span>
+        </div>
+
+        <div class="game-lobby-header">
+          <div class="game-lobby-title">
+            <span class="game-badge-pill">18.000+ Kata Indonesia</span>
+            <h2 id="sambung-setup-heading">Sambung Kata</h2>
+            <p>Adu cepat menyambung kata Bahasa Indonesia sebelum waktu meja habis. Bisa Solo vs Bot, 1 Layar, atau Room Online 2–6 pemain!</p>
+          </div>
+          <div class="mode-tabs is-five" role="tablist" aria-label="Pilih mode Sambung Kata">
+            <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-mode="solo"><strong>Solo vs Bot</strong><span>2-4 Kursi</span></button>
+            <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="local_multi"><strong>1 Layar</strong><span>2-6 Pemain</span></button>
+            <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="online_create"><strong>Buat Room</strong><span>Host Online</span></button>
+            <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="online_join"><strong>Masuk Room</strong><span>Kode Teman</span></button>
+            <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="online_browse"><strong>Cari Server</strong><span>Lobi Publik</span></button>
+          </div>
+        </div>
+
+        <div id="sambung-setup-grid" class="workspace-grid">
+          <div class="pane pane-wood">
+            <form id="sambung-local-form" class="setup-form">
+              <div class="pane-card-head">
+                <h3 id="sambung-local-title">Main Solo vs Bot</h3>
+                <p id="sambung-local-desc">Adu cepat menyambung kata Bahasa Indonesia melawan 1–3 Bot.</p>
+              </div>
+              <div class="player-count-row">
+                <span class="field-inline-label">Jumlah Pemain</span>
+                <div id="sambung-player-count-grid" class="mini-pill-group">
+                  <button type="button" class="count-pill is-selected" data-sambung-players="2">2</button>
+                  <button type="button" class="count-pill" data-sambung-players="3">3</button>
+                  <button type="button" class="count-pill" data-sambung-players="4">4</button>
+                  <button type="button" class="count-pill" data-sambung-players="5">5</button>
+                  <button type="button" class="count-pill" data-sambung-players="6">6</button>
+                </div>
+              </div>
+              <div id="sambung-player-inputs" class="fields-grid-players"></div>
+              <div class="form-actions">
+                <button type="submit" id="sambung-local-start-btn" class="btn btn-brass btn-lg">Mulai Sambung Kata &rarr;</button>
+              </div>
+            </form>
+
+            <div id="sambung-online-create-wrap" hidden>
+              <form id="sambung-create-form" class="setup-form">
+                <div class="pane-card-head">
+                  <h3>Buat Room Sambung Kata</h3>
+                  <p>Host menentukan aturan awalan, timer giliran, dan jumlah nyawa pemain.</p>
+                </div>
+                <div class="field">
+                  <label for="sambung-host-name">Nama Anda (Host)</label>
+                  <input type="text" id="sambung-host-name" maxlength="14" value="Host Kata" required />
+                </div>
+                <div class="config-subcard is-dark-inset">
+                  <span class="block-label">Privasi Room</span>
+                  <div id="sambung-visibility-grid" class="mini-pill-group is-two">
+                    <button type="button" class="count-pill is-selected" data-sambung-vis="public">Publik</button>
+                    <button type="button" class="count-pill" data-sambung-vis="private">Privat</button>
+                  </div>
+                </div>
+                <label class="boardgame-toggle is-dark"><input type="checkbox" id="sambung-fill-bots-toggle" /><span>Isi kursi kosong dengan Bot Kayu</span></label>
+                <div class="form-actions-col">
+                  <button type="submit" class="btn btn-brass btn-lg">Buat Room Sambung Kata &rarr;</button>
+                  <button type="button" id="sambung-switch-join-btn" class="btn btn-wood-outline btn-compact">Masuk Pakai Kode Room</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="pane pane-linen">
+            <div class="pane-card-head">
+              <h3>Aturan Meja Sambung Kata</h3>
+              <p>Atur cara menyambung awalan, batas detik berpikir, dan nyawa meja.</p>
+            </div>
+            <div class="config-block">
+              <span class="block-label">Aturan Awalan Kata</span>
+              <div id="sambung-prefix-grid" class="preset-grid cols-2">
+                <button type="button" class="count-pill is-selected" data-sambung-prefix="1">1 Huruf Akhir (Santai)</button>
+                <button type="button" class="count-pill" data-sambung-prefix="2">2 Huruf Akhir (Tantangan)</button>
+              </div>
+            </div>
+            <div class="config-block">
+              <span class="block-label">Timer per Giliran</span>
+              <div id="sambung-timer-grid" class="preset-grid cols-3">
+                <button type="button" class="count-pill" data-sambung-timer="10">10 dtk (Kilat)</button>
+                <button type="button" class="count-pill is-selected" data-sambung-timer="15">15 dtk (Normal)</button>
+                <button type="button" class="count-pill" data-sambung-timer="25">25 dtk (Santai)</button>
+              </div>
+            </div>
+            <div class="config-block">
+              <span class="block-label">Nyawa Awal Pemain</span>
+              <div id="sambung-lives-grid" class="preset-grid cols-3">
+                <button type="button" class="count-pill" data-sambung-lives="2">2 Nyawa</button>
+                <button type="button" class="count-pill is-selected" data-sambung-lives="3">3 Nyawa</button>
+                <button type="button" class="count-pill" data-sambung-lives="5">5 Nyawa</button>
+              </div>
+            </div>
+            <div id="sambung-bot-diff-wrap" class="config-block">
+              <span class="block-label">Kecerdasan Bot</span>
+              <div id="sambung-bot-diff-grid" class="preset-grid cols-3">
+                <button type="button" class="count-pill" data-sambung-bot-diff="santai">Santai</button>
+                <button type="button" class="count-pill is-selected" data-sambung-bot-diff="normal">Normal</button>
+                <button type="button" class="count-pill" data-sambung-bot-diff="cerdas">Cerdas</button>
+              </div>
+            </div>
+            <div class="boardgame-toggles-grid">
+              <label class="boardgame-toggle"><input type="checkbox" id="sambung-accel-toggle" checked /><span>Akselerasi Timer (-1 detik tiap 5 kata, min 6 dtk)</span></label>
+            </div>
+          </div>
+        </div>
+
+        <div id="sambung-join-stage" class="join-room-stage" hidden>
+          <div class="join-room-card">
+            <div class="join-room-banner">
+              <span class="room-lock-chip">Khusus Kode Room: Sambung Kata</span>
+              <h3>Masuk ke Room Sambung Kata Teman</h3>
+              <p>Masukkan kode 6 karakter yang dibagikan oleh Host <strong>Sambung Kata</strong>.</p>
+            </div>
+            <form id="sambung-join-form" class="join-room-form-body">
+              <div class="field">
+                <label for="sambung-guest-name">Nama Tampilan Anda</label>
+                <input type="text" id="sambung-guest-name" maxlength="14" placeholder="Contoh: Raka" value="Pemain 2" autocomplete="off" required />
+              </div>
+              <div class="field">
+                <label for="sambung-room-code-input">Kode Room Sambung Kata (6 Karakter)</label>
+                <input type="text" id="sambung-room-code-input" maxlength="8" placeholder="K7M4PQ" class="input-code is-hero-code" autocomplete="off" required />
+              </div>
+              <button type="submit" class="btn btn-forest btn-wide btn-lg">Masuk ke Room Sambung Kata</button>
+            </form>
+            <div class="join-room-foot">
+              <span>Belum punya kode room?</span>
+              <button type="button" id="sambung-switch-create-btn" class="btn-link">Buat Room Sambung Kata Baru</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="sambung-browse-stage" class="join-room-stage browse-stage" hidden>
+          <div class="join-room-card browse-server-card">
+            <div class="join-room-banner">
+              <div class="browse-head-row">
+                <span class="room-lock-chip">Daftar Server Live: Sambung Kata</span>
+                <button type="button" id="sambung-browse-refresh-btn" class="btn btn-wood-quiet btn-compact">Segarkan</button>
+              </div>
+              <h3>Server Aktif Sambung Kata</h3>
+              <p>Room <strong>Publik</strong> di lobi langsung masuk otomatis. Room <strong>Privat</strong> memerlukan persetujuan (ACC) Host sebelum masuk lobi.</p>
+            </div>
+            <div class="field browse-name-field">
+              <label for="sambung-browse-guest-name">Nama Tampilan Anda</label>
+              <input type="text" id="sambung-browse-guest-name" maxlength="14" placeholder="Contoh: Raka" value="Penantang" autocomplete="off" />
+            </div>
+            <div id="sambung-request-wait-card" class="request-wait-banner" hidden>
+              <div>
+                <strong>Menunggu ACC dari Host</strong>
+                <p id="sambung-request-wait-detail">Permintaan masuk telah dikirim...</p>
+              </div>
+              <button type="button" id="sambung-request-cancel-btn" class="btn btn-wood-quiet btn-compact">Batalkan</button>
+            </div>
+            <div id="sambung-server-list" class="server-browser-list" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-sambung-lobby" class="desk-shell" aria-labelledby="sambung-lobby-heading" hidden>
+        <div class="workspace-grid">
+          <div class="pane pane-wood">
+            <div class="lobby-top">
+              <div>
+                <h3 class="uno-lobby-subhead">Daftar Pemain &amp; Kode</h3>
+                <span class="online-card-note">Bagikan kode atau link undangan ke teman Anda.</span>
+              </div>
+              <div class="lobby-code-box">
+                <span class="code-label">Kode Room Sambung Kata</span>
+                <strong id="sambung-lobby-code" class="code-value">------</strong>
+                <div class="code-buttons">
+                  <button type="button" id="sambung-copy-code-btn" class="btn btn-wood-quiet btn-compact">Salin Kode</button>
+                  <button type="button" id="sambung-copy-link-btn" class="btn btn-brass btn-compact">Salin Link</button>
+                </div>
+              </div>
+            </div>
+            <div id="sambung-lobby-players" class="lobby-players"></div>
+            <div id="sambung-lobby-requests-wrap" class="lobby-requests-box" hidden>
+              <div class="lobby-requests-head">
+                <strong>Permintaan Masuk (<span id="sambung-lobby-requests-count">0</span>)</strong>
+                <span>Setujui agar pemain masuk ke lobi</span>
+              </div>
+              <div id="sambung-lobby-requests-list" class="lobby-requests-list"></div>
+            </div>
+          </div>
+          <div class="pane pane-linen">
+            <h2 id="sambung-lobby-heading">Ruang Tunggu Sambung Kata</h2>
+            <p id="sambung-lobby-rules-summary" class="lobby-rules-pill"></p>
+            <div id="sambung-lobby-config-wrap" class="snakes-lobby-config-wrap">
+              <div class="config-block">
+                <span class="block-label">Aturan Awalan Kata</span>
+                <div id="sambung-lobby-prefix-grid" class="preset-grid cols-2">
+                  <button type="button" class="count-pill" data-sambung-lobby-prefix="1">1 Huruf Akhir</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-prefix="2">2 Huruf Akhir</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Maksimum Pemain</span>
+                <div id="sambung-lobby-max-players-grid" class="mini-pill-group">
+                  <button type="button" class="count-pill" data-sambung-lobby-max="2">2</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-max="3">3</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-max="4">4</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-max="5">5</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-max="6">6</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Timer per Giliran</span>
+                <div id="sambung-lobby-timer-grid" class="preset-grid cols-3">
+                  <button type="button" class="count-pill" data-sambung-lobby-timer="10">10d</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-timer="15">15d</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-timer="25">25d</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Nyawa Awal</span>
+                <div id="sambung-lobby-lives-grid" class="preset-grid cols-3">
+                  <button type="button" class="count-pill" data-sambung-lobby-lives="2">2 Nyawa</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-lives="3">3 Nyawa</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-lives="5">5 Nyawa</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Privasi Room</span>
+                <div id="sambung-lobby-visibility-grid" class="mini-pill-group is-two">
+                  <button type="button" class="count-pill" data-sambung-lobby-vis="public">Publik</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-vis="private">Privat</button>
+                </div>
+              </div>
+              <div class="config-block">
+                <span class="block-label">Kecerdasan Bot</span>
+                <div id="sambung-lobby-bot-diff-grid" class="preset-grid cols-3">
+                  <button type="button" class="count-pill" data-sambung-lobby-bot-diff="santai">Santai</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-bot-diff="normal">Normal</button>
+                  <button type="button" class="count-pill" data-sambung-lobby-bot-diff="cerdas">Cerdas</button>
+                </div>
+              </div>
+              <div class="boardgame-toggles-grid">
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-lobby-accel-toggle" /><span>Akselerasi Timer (-1 dtk tiap 5 kata)</span></label>
+                <label class="boardgame-toggle"><input type="checkbox" id="sambung-lobby-fill-bots-toggle" /><span>Isi kursi kosong dengan Bot Kayu</span></label>
+              </div>
+            </div>
+            <p id="sambung-lobby-wait-note" class="modal-subtitle"></p>
+            <div class="lobby-footer-actions">
+              <button type="button" id="sambung-lobby-leave-btn" class="btn btn-linen-outline">Keluar Room</button>
+              <button type="button" id="sambung-lobby-start-btn" class="btn btn-brass">Mulai Sambung Kata</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-sambung-play" class="play-stage sambung-play-stage" aria-label="Meja permainan Sambung Kata" hidden>
+        <div class="play-topbar">
+          <div class="play-brand">
+            <strong class="play-title">Sambung Kata</strong>
+            <span id="sambung-play-meta" class="play-subtitle">Solo · 1 Huruf Akhir</span>
+            <span id="sambung-spectator-badge" class="catur-color-tag" hidden>Penonton</span>
+            <span id="sambung-conn-badge" class="conn-pill" hidden></span>
+          </div>
+          <div class="play-actions" id="sambung-play-actions">
+            <button
+              type="button"
+              id="sambung-play-menu-toggle"
+              class="btn btn-wood-quiet btn-compact play-hamburger-btn"
+              aria-expanded="false"
+              aria-controls="sambung-play-menu-list"
+              aria-label="Menu permainan Sambung Kata"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <path d="M4 7H20M4 12H20M4 17H20" />
+              </svg>
+              <span class="play-hamburger-label">Menu</span>
+            </button>
+            <div id="sambung-play-menu-list" class="play-actions-list">
+              <button type="button" id="sambung-resign-btn" class="btn btn-danger-quiet btn-compact">Menyerah</button>
+              <button type="button" id="sambung-play-chat-btn" class="btn btn-wood-quiet btn-compact" data-room-chat-trigger hidden>Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span></button>
+              <button type="button" id="sambung-play-rules-btn" class="btn btn-wood-quiet btn-compact">Aturan</button>
+              <button type="button" id="sambung-play-sound-btn" class="btn btn-wood-quiet btn-compact" data-board-sound>Suara</button>
+              <button type="button" id="sambung-play-exit-btn" class="btn btn-wood-quiet btn-compact">Keluar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sambung-table-layout">
+          <div id="sambung-seats-grid" class="sambung-seats-grid" aria-live="polite"></div>
+
+          <div class="sambung-center-grid">
+            <div class="sambung-word-board">
+              <div class="sambung-board-top">
+                <span id="sambung-turn-banner" class="sambung-turn-banner">Giliran Pemain 1</span>
+                <span id="sambung-used-count" class="sambung-used-count">1 kata terpakai</span>
+              </div>
+
+              <div class="sambung-timer-row">
+                <div class="sambung-timer-track"><div id="sambung-timer-bar" class="sambung-timer-bar"></div></div>
+                <strong id="sambung-timer-text" class="sambung-timer-text">15 dtk</strong>
+              </div>
+
+              <div id="sambung-word-tiles" class="sambung-word-tiles" aria-live="polite"></div>
+              <div id="sambung-callout" class="sambung-callout" hidden></div>
+
+              <form id="sambung-word-form" class="sambung-word-form" autocomplete="off">
+                <div id="sambung-input-wrap" class="sambung-input-wrap">
+                  <span id="sambung-prefix-badge" class="sambung-prefix-badge">A</span>
+                  <input
+                    type="text"
+                    id="sambung-word-input"
+                    class="sambung-word-input"
+                    maxlength="24"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
+                    placeholder="Ketik kata sambungan…"
+                  />
+                  <button type="submit" id="sambung-word-submit-btn" class="btn btn-brass btn-compact">Kirim</button>
+                </div>
+                <div class="sambung-input-foot">
+                  <span id="sambung-prefix-hint" class="sambung-prefix-hint">Sambung awalan "A"</span>
+                  <span id="sambung-input-error" class="sambung-input-error" hidden></span>
+                </div>
+              </form>
+            </div>
+
+            <aside class="sambung-chain-card" aria-label="Riwayat rantai kata">
+              <div class="sambung-chain-head">Rantai Kata Meja</div>
+              <div id="sambung-chain-list" class="sambung-chain-list"></div>
+            </aside>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- RULES MODAL -->
@@ -5179,6 +5585,7 @@
           <button type="button" class="rules-tab" role="tab" aria-selected="false" data-rules-tab="catur">Catur</button>
           <button type="button" class="rules-tab" role="tab" aria-selected="false" data-rules-tab="ludo">Ludo Kayu</button>
           <button type="button" class="rules-tab" role="tab" aria-selected="false" data-rules-tab="snakes">Ular Tangga</button>
+          <button type="button" class="rules-tab" role="tab" aria-selected="false" data-rules-tab="sambung-kata">Sambung Kata</button>
         </div>
         <div class="rules-prefs-bar">
           <label class="rules-pref-item">
@@ -5371,6 +5778,20 @@
               </ol>
             </section>
           </div>
+
+          <!-- SAMBUNG KATA -->
+          <div class="rules-panel" data-rules-panel="sambung-kata" hidden>
+            <section class="rules-section">
+              <div class="rules-section-head"><h3>Aturan Sambung Kata</h3><span class="rules-tag">2-6 Pemain · Kamus Indonesia Lokal</span></div>
+              <ol class="rules-steps">
+                <li>Pemain bergiliran mengetik kata Bahasa Indonesia yang diawali <strong>1 atau 2 huruf terakhir</strong> dari kata aktif di meja (minimal 3–4 huruf).</li>
+                <li>Kata yang sudah pernah dipakai pada ronde berjalan tidak boleh diulang kembali.</li>
+                <li>Jika kata salah ketik atau belum terdaftar di kamus, nyawa <strong>tidak langsung berkurang</strong> — Anda masih bisa mencoba ulang selama waktu giliran tersisa!</li>
+                <li>Jika timer habis, nyawa berkurang 1. Pemain yang bertahan paling akhir menjadi pemenang meja.</li>
+                <li>Jawab dalam waktu kurang dari 4 detik untuk bonus skor <strong>Kilat (+5)</strong>!</li>
+              </ol>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -5447,6 +5868,25 @@
         <div class="modal-actions">
           <button type="button" id="snakes-result-menu-btn" class="btn btn-linen-outline">Kembali ke Lobi</button>
           <button type="button" id="snakes-result-rematch-btn" class="btn btn-brass">Main Lagi</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAMBUNG KATA RESULT MODAL -->
+    <div id="sambung-result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sambung-result-title" hidden>
+      <div class="modal-card modal-sm result-modal-card">
+        <div class="result-hero-banner">
+          <div class="result-trophy-badge" aria-hidden="true"><img src="assets/Bocah%20Chibi/hub-icon-trophy.webp?v=2" alt="" class="result-trophy-img" width="64" height="64" loading="lazy" decoding="async" /></div>
+          <div class="result-hero-copy">
+            <span id="sambung-result-badge" class="result-mode-badge">Sambung Kata</span>
+            <h2 id="sambung-result-title">Permainan Selesai</h2>
+            <p id="sambung-result-subtitle" class="modal-subtitle"></p>
+          </div>
+        </div>
+        <div id="sambung-result-summary" class="result-summary"></div>
+        <div class="modal-actions">
+          <button type="button" id="sambung-result-menu-btn" class="btn btn-linen-outline">Kembali ke Lobi</button>
+          <button type="button" id="sambung-result-rematch-btn" class="btn btn-brass">Main Lagi</button>
         </div>
       </div>
     </div>
@@ -6025,6 +6465,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=85"></script>
+    <script type="module" src="/js/core/app.js?v=87"></script>
 </body>
 </html>

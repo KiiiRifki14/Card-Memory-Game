@@ -79,6 +79,7 @@ pub fn game_display_name(game_id: &str) -> Option<&'static str> {
         "uno-klasik" => Some("UNO Klasik"),
         "ludo-kayu" => Some("Ludo Kayu"),
         "ular-tangga" => Some("Ular Tangga Klasik"),
+        "sambung-kata" => Some("Sambung Kata"),
         _ => None,
     }
 }
@@ -2366,6 +2367,13 @@ impl TournamentStore {
             }),
             "ular-tangga" => json!({
                 "boardId": "classic",
+            }),
+            "sambung-kata" => json!({
+                "prefixMode": "1",
+                "turnTimerSeconds": 15,
+                "initialLives": 3,
+                "accelerateTimer": true,
+                "fillWithBots": false,
             }),
             _ => json!({}),
         };

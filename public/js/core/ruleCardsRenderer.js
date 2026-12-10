@@ -768,6 +768,54 @@ function drawSnakesFanVisual(ctx, cssW, cssH) {
   ctx.restore();
 }
 
+function drawSambungKataFanVisual(ctx, w, h) {
+  ctx.save();
+  drawWoodFeltStage(ctx, w, h, 'rgba(30, 92, 58, 0.42)');
+
+  const tileW = 24;
+  const tileH = 28;
+  const gap = 5;
+  const row1 = ['M', 'E', 'J', 'A'];
+  const row2 = ['A', 'P', 'E', 'L'];
+
+  const drawRow = (letters, y, highlightIdx, baseX) => {
+    letters.forEach((ch, idx) => {
+      const x = baseX + idx * (tileW + gap);
+      const isHighlight = idx === highlightIdx;
+      ctx.save();
+      ctx.translate(x + tileW / 2, y + tileH / 2);
+      ctx.rotate((idx - 1.5) * 0.03);
+      ctx.fillStyle = isHighlight ? '#F5C452' : '#FBF1DE';
+      ctx.strokeStyle = isHighlight ? '#1E5C3A' : '#6E492B';
+      ctx.lineWidth = isHighlight ? 2.2 : 1.5;
+      roundedRectPath(ctx, -tileW / 2, -tileH / 2, tileW, tileH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isHighlight ? '#1B3A24' : '#2E2013';
+      ctx.font = '800 14px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ch, 0, 1);
+      ctx.restore();
+    });
+  };
+
+  const totalW = 4 * tileW + 3 * gap;
+  drawRow(row1, h * 0.2, 3, (w - totalW) * 0.42);
+  drawRow(row2, h * 0.56, 0, (w - totalW) * 0.58);
+
+  // Connecting arrow between A -> A
+  ctx.strokeStyle = '#F5C452';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.64, h * 0.43);
+  ctx.quadraticCurveTo(w * 0.52, h * 0.52, w * 0.38, h * 0.6);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 export function renderLandingCardVisuals(containerEl = typeof document !== 'undefined' ? document : null) {
   if (!containerEl || typeof containerEl.querySelectorAll !== 'function') return;
   const canvases = containerEl.querySelectorAll('canvas[data-landing-visual]');
@@ -802,6 +850,8 @@ export function renderLandingCardVisuals(containerEl = typeof document !== 'unde
       drawLudoFanVisual(ctx, cssW, cssH);
     } else if (kind === 'snakes-fan') {
       drawSnakesFanVisual(ctx, cssW, cssH);
+    } else if (kind === 'sambung-kata-fan') {
+      drawSambungKataFanVisual(ctx, cssW, cssH);
     }
   });
 }

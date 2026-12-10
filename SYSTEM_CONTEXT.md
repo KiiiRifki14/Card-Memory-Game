@@ -63,13 +63,14 @@
 ## 2. Ringkasan Eksekutif & Arsitektur Sistem
 
 ### 2.1 Gambaran Umum Platform
-Meja Main menggabungkan **6 permainan meja & kartu/pola** dalam satu SPA ringan bertema **"Petualangan Kartu Kayu"**:
+Meja Main menggabungkan **7 permainan meja & kartu/pola** dalam satu SPA ringan bertema **"Petualangan Kartu Kayu"**:
 1. **Meja Memori** (`meja-memori`) — Memory card matching 4–200 kartu dengan 12 skill taktis acak.
 2. **UNO Klasik / No Mercy / Kustom** (`uno-klasik`) — Permainan kartu 2–6 pemain (Classic 108, Extreme 227, No Mercy 174, atau Custom) dengan Bot AI.
 3. **Urut Kilat** (`urut-kilat`) — Adu ingatan pola ubin dan nada pentatonik. Solo, lokal, online Rust/Node.js, dan Mini Turnamen bracket 1v1.
 4. **Catur Kayu** (`catur`) — Catur aturan FIDE lengkap, 4 level Bot AI berbasis Web Worker, dan Post-Game Analyzer.
 5. **Ludo Kayu** (`ludo-kayu`) — Ludo papan kayu 2–4 pemain, opsi Quick Mode, Wajib Makan, dan Bot AI taktis.
 6. **Ular Tangga Klasik** (`ular-tangga`) — 2–6 pemain, 7 preset peta (termasuk Random prosedural & Mini 64), Petak Kejutan, dan Bot AI.
+7. **Sambung Kata** (`sambung-kata`) — Adu cepat menyambung kata Bahasa Indonesia (kamus lokal 18.279 kata), mode awalan 1/2 huruf, timer akselerasi, Bot AI, 1 Layar, Online 2–6 pemain, dan Mini Turnamen.
 
 ### 2.2 Diagram Arsitektur Sistem
 

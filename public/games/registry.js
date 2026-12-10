@@ -40,5 +40,12 @@ export const GAME_CATALOG = [
     status: 'live',
     modes: ['solo', 'local_multi', 'online'],
     summary: 'Strategi 4 markas warna klasik, Mode Cepat, Wajib Makan, Tumpukan Aman, dan Online Room.'
+  },
+  {
+    id: 'sambung-kata',
+    name: 'Sambung Kata',
+    status: 'live',
+    modes: ['solo', 'local_multi', 'online'],
+    summary: 'Adu cepat menyambung kata Bahasa Indonesia sebelum waktu meja habis, solo vs bot, 1 layar, atau online hingga 6 pemain.'
   }
 ];

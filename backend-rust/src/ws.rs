@@ -360,7 +360,8 @@ async fn process_client_message(
             let default_max = match game {
                 crate::protocol::GameId::UnoKlasik
                 | crate::protocol::GameId::LudoKayu
-                | crate::protocol::GameId::UlarTangga => 4,
+                | crate::protocol::GameId::UlarTangga
+                | crate::protocol::GameId::SambungKata => 4,
                 _ => 2,
             };
             let resolved_max = max_players.unwrap_or(default_max);

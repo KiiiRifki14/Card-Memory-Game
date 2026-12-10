@@ -10,6 +10,7 @@ use crate::chat::{now_ms, RoomChatState};
 use crate::games::chess::CaturEngine;
 use crate::games::ludo::LudoEngine;
 use crate::games::memory::MejaMemoriEngine;
+use crate::games::sambung_kata::SambungKataEngine;
 use crate::games::sequence::UrutKilatEngine;
 use crate::games::snakes::UlarTanggaEngine;
 use crate::games::uno::UnoEngine;
@@ -140,7 +141,7 @@ pub enum RoomCommand {
 
 pub fn clamp_max_players(game_id: GameId, raw: usize) -> usize {
     match game_id {
-        GameId::UnoKlasik | GameId::UlarTangga => raw.clamp(2, 6),
+        GameId::UnoKlasik | GameId::UlarTangga | GameId::SambungKata => raw.clamp(2, 6),
         GameId::Catur => 2,
         GameId::MejaMemori | GameId::UrutKilat | GameId::LudoKayu => raw.clamp(2, 4),
     }
@@ -159,6 +160,7 @@ pub fn create_engine(
         GameId::Catur => Ok(Box::new(CaturEngine::new(clamped, config)?)),
         GameId::LudoKayu => Ok(Box::new(LudoEngine::new(clamped, config)?)),
         GameId::UlarTangga => Ok(Box::new(UlarTanggaEngine::new(clamped, config)?)),
+        GameId::SambungKata => Ok(Box::new(SambungKataEngine::new(clamped, config)?)),
     }
 }
 
@@ -278,6 +280,7 @@ pub fn parse_game_id_str(raw: &str) -> Option<GameId> {
         "catur" => Some(GameId::Catur),
         "ludo-kayu" => Some(GameId::LudoKayu),
         "ular-tangga" => Some(GameId::UlarTangga),
+        "sambung-kata" => Some(GameId::SambungKata),
         _ => None,
     }
 }
@@ -1396,6 +1399,7 @@ impl RoomActor {
                     | ClientMessage::ChessRematch
                     | ClientMessage::LudoRematch
                     | ClientMessage::SnakesRematch
+                    | ClientMessage::SambungKataRematch
             );
             if blocked_in_tournament {
                 return (

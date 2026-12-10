@@ -82,7 +82,7 @@ describe('Shared Room Chat System (All Games: Lobby & In-Game)', () => {
       return { status: res.status, payload: await res.json() };
     };
     try {
-      for (const game of ['', 'uno', 'catur', 'ludo', 'ular-tangga', 'urut-kilat']) {
+      for (const game of ['', 'uno', 'catur', 'ludo', 'ular-tangga', 'urut-kilat', 'sambung-kata']) {
         const prefix = game ? `/api/${game}/rooms` : '/api/rooms';
         const { status, payload: host } = await post(prefix, { hostName: 'Raka', maxPlayers: 2 });
         assert.equal(status, 201, prefix);

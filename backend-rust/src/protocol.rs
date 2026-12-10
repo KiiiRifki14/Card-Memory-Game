@@ -10,6 +10,7 @@ pub enum GameId {
     Catur,
     LudoKayu,
     UlarTangga,
+    SambungKata,
 }
 
 impl GameId {
@@ -21,6 +22,7 @@ impl GameId {
             Self::Catur => "catur",
             Self::LudoKayu => "ludo-kayu",
             Self::UlarTangga => "ular-tangga",
+            Self::SambungKata => "sambung-kata",
         }
     }
 
@@ -32,6 +34,7 @@ impl GameId {
             Self::Catur => "Catur Kayu",
             Self::LudoKayu => "Ludo Kayu",
             Self::UlarTangga => "Ular Tangga Klasik",
+            Self::SambungKata => "Sambung Kata",
         }
     }
 }
@@ -254,6 +257,13 @@ pub enum ClientMessage {
         action_id: Option<String>,
     },
     SnakesRematch,
+
+    // --- Sambung Kata ---
+    #[serde(rename_all = "camelCase")]
+    SambungKataSubmitWord {
+        word: String,
+    },
+    SambungKataRematch,
 }
 
 #[derive(Debug, Clone, Serialize)]

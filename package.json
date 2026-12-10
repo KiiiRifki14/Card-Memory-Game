@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server.js",
     "build:css": "node scripts/minify-css.mjs",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:prepush": "npm test && node scripts/prepush.mjs"
   },
   "engines": {
     "node": ">=20.0.0"
