@@ -216,7 +216,7 @@ async function ensureSnakesModule() {
 async function ensureSambungKataModule() {
   if (sambungKataModule) return sambungKataModule;
   if (!sambungKataLoadPromise) {
-    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=5')
+    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=6')
       .then((mod) => {
         if (!sambungKataModule && boardCtxRef) {
           sambungKataModule = mod.initSambungKataModule(boardCtxRef);

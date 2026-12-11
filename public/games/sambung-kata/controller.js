@@ -663,8 +663,8 @@ export function initSambungKataModule(ctx) {
       room,
       viewerPlayerId: onlineClient.playerId,
       maxSlots: room.maxPlayers || 4,
-      emptyTitle: 'Kursi Kosong',
-      emptySubtitle: cfg.fillWithBots ? 'Akan diisi Bot Kayu' : 'Menunggu pemain…',
+      emptyTitle: () => 'Kursi Kosong',
+      emptySubtitle: () => (cfg.fillWithBots ? 'Akan diisi Bot Kayu' : 'Menunggu pemain…'),
       onKick: (targetId) => {
         onlineClient.kickPlayer(targetId).catch((err) => showAlert(err.message));
       }
