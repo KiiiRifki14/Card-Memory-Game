@@ -189,9 +189,18 @@ body.is-viewport-locked .google-auto-placed {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
+}
+
+/* Shared typography for every game, setup, lobby and global page. */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1.2;
 }
 
 a[href],
@@ -273,6 +282,13 @@ input:disabled {
   box-shadow: 0 4px 0 rgba(20, 10, 4, 0.25);
   flex-shrink: 0;
   transition: box-shadow 0.22s ease;
+}
+
+/* Keep the global navigation available while browsing the long landing page.
+   The main stage reserves the same space so the hero is never covered. */
+@media (min-width: 701px) {
+  .app-shell:not(.is-playing) .site-header { position: fixed; inset: 0 0 auto; }
+  .app-shell:not(.is-playing) .main-stage { padding-top: 66px; }
 }
 
 .site-header.is-scrolled {
@@ -4325,6 +4341,104 @@ html.js-reveal-ready [data-reveal].is-visible {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.desk-shell .online-lobby-banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 20px;
+  min-width: 0;
+}
+
+.online-lobby-heading,
+.online-lobby-banner .uno-lobby-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.online-lobby-icon,
+.online-lobby-banner .uno-lobby-fan-icon {
+  width: 52px;
+  height: 38px;
+  flex: 0 0 auto;
+  color: var(--brass-light);
+}
+
+.online-lobby-banner .game-lobby-title {
+  flex: 1 1 auto;
+}
+
+.online-lobby-banner .eyebrow {
+  display: block;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  color: var(--ink-on-dark-muted);
+}
+
+.desk-shell .online-lobby-banner .game-lobby-title h2 {
+  font-size: 1.48rem;
+  line-height: 1.2;
+  margin: 2px 0 0;
+}
+
+.online-lobby-meta,
+.online-lobby-banner .uno-lobby-banner-pills {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(48vw, 620px);
+}
+
+.online-lobby-banner .uno-lobby-pill {
+  margin: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .desk-shell .online-lobby-banner {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .online-lobby-heading,
+  .online-lobby-banner .uno-lobby-banner-left {
+    gap: 10px;
+  }
+
+  .online-lobby-icon,
+  .online-lobby-banner .uno-lobby-fan-icon {
+    width: 36px;
+    height: 32px;
+  }
+
+  .online-lobby-banner .eyebrow {
+    font-size: 0.7rem;
+  }
+
+  .desk-shell .online-lobby-banner .game-lobby-title h2 {
+    font-size: 1.08rem;
+  }
+
+  .online-lobby-meta,
+  .online-lobby-banner .uno-lobby-banner-pills {
+    justify-content: flex-start;
+    max-width: 100%;
+    gap: 6px;
+  }
+
+  .online-lobby-banner .uno-lobby-pill {
+    font-size: 0.68rem;
+    padding: 4px 8px;
+  }
 }
 
 .uno-lobby-pill {
@@ -12941,6 +13055,39 @@ html.js-reveal-ready [data-reveal].is-visible {
   flex-shrink: 0;
 }
 
+.room-chat-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 232, 185, 0.28);
+  border-radius: 12px;
+  background: rgba(255, 248, 234, 0.08);
+  color: #F7E8CC;
+  cursor: pointer;
+}
+
+.room-chat-audio-btn[aria-pressed="true"] {
+  background: #20513b;
+  border-color: #76be92;
+  color: #e7ffed;
+}
+
+.room-chat-audio-btn:hover { filter: brightness(1.2); }
+.room-chat-audio-btn:focus-visible { outline: 2px solid #ffcc59; outline-offset: 2px; }
+.room-chat-audio-btn:disabled { opacity: 0.5; cursor: wait; }
+.room-chat-audio-btn[aria-pressed="true"] .audio-off-slash { display: none; }
+
+@media (max-width: 480px) {
+  .room-chat-head { flex-wrap: wrap; }
+  .room-chat-head-copy { flex: 1 1 100%; }
+  .room-chat-head-actions { width: 100%; }
+  .room-chat-head-actions .room-chat-close-btn { margin-left: auto; }
+}
+
 .room-chat-voice-btn {
   display: inline-flex;
   align-items: center;
@@ -16732,9 +16879,84 @@ html.js-reveal-ready [data-reveal].is-visible {
 
   .sambung-admin-controls,
   .sambung-admin-add-form,
-  .sambung-admin-bulk-grid,
-  .sambung-ach-grid {
+  .sambung-admin-bulk-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  #sambung-stats-modal .sambung-modal-card {
+    padding: 12px;
+    gap: 10px;
+    max-height: 86dvh;
+  }
+
+  #sambung-stats-modal .rules-head {
+    gap: 8px;
+  }
+
+  #sambung-stats-modal h2 {
+    font-size: 1.05rem;
+    line-height: 1.2;
+  }
+
+  #sambung-stats-modal .modal-subtitle {
+    font-size: 0.74rem;
+    line-height: 1.4;
+    margin-top: 4px;
+  }
+
+  .sambung-stats-body {
+    gap: 10px;
+  }
+
+  .sambung-stats-profile {
+    gap: 4px 8px;
+    padding-bottom: 8px;
+  }
+
+  .sambung-stats-profile strong {
+    font-size: 0.95rem;
+  }
+
+  .sambung-stats-profile span,
+  .sambung-stats-empty,
+  .sambung-stats-fav,
+  .sambung-ach-count {
+    font-size: 0.72rem;
+  }
+
+  .sambung-stats-grid,
+  .sambung-ach-grid {
+    gap: 6px;
+  }
+
+  .sambung-stat-box {
+    padding: 8px;
+    gap: 3px;
+    border-radius: 8px;
+  }
+
+  .sambung-stat-box span {
+    font-size: 0.68rem;
+    line-height: 1.25;
+  }
+
+  .sambung-stat-box strong {
+    font-size: 1.05rem;
+    line-height: 1.2;
+  }
+
+  .sambung-stats-body h4 {
+    font-size: 0.88rem;
+  }
+
+  .sambung-ach-card {
+    min-width: 0;
+    padding: 8px;
+    gap: 4px;
+    border-radius: 8px;
+    font-size: 0.7rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
 
   .sambung-admin-pagination span {
@@ -17782,4 +18004,67 @@ html.js-reveal-ready [data-reveal].is-visible {
   .property-module.is-property-lobby .lobby-footer-actions > .btn {
     flex: 1 1 120px;
   }
+}
+/* Direktori room lintas game */
+#view-servers .desk-subbar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.global-server-pane { display: grid; gap: 16px; padding: clamp(16px, 3vw, 32px); }
+.global-server-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 12px; }
+.global-server-filters .field { display: grid; gap: 6px; min-width: 0; }
+.global-server-filters input, .global-server-filters select { width: 100%; min-width: 0; min-height: 44px; }
+#view-servers .server-room-card { flex-wrap: wrap; gap: 14px; }
+#view-servers .server-room-main { min-width: 0; overflow-wrap: anywhere; }
+#view-servers .server-room-main h2 { font-size: 1.2rem; margin: 0; }
+#view-servers .server-room-main p { margin: 6px 0; }
+#view-servers .btn { min-height: 44px; }
+[data-open-servers] { cursor: pointer; font-family: var(--font-body); background: transparent; border: 0; text-align: left; }
+#view-servers .global-server-heading {
+  justify-content: flex-start; align-items: center; padding: clamp(18px, 3vw, 30px);
+  border: 1px solid var(--wood-rim); border-radius: var(--radius-panel);
+  background: var(--wood-plank); color: var(--ink-on-dark); margin-bottom: 18px;
+}
+#view-servers .global-server-heading > [data-back] {
+  flex: 0 0 auto; min-height: 40px; padding: 8px 14px; border-radius: 10px;
+  font-size: .84rem; line-height: 1.1; white-space: nowrap;
+}
+.global-server-heading h1 { margin: 2px 0 4px; font-size: clamp(1.4rem, 2.5vw, 1.8rem); color: var(--linen-ground); }
+.global-server-heading p { margin: 0; color: var(--ink-on-dark-muted); }
+.global-server-eyebrow { color: var(--brass); font-size: .75rem; font-weight: 800; letter-spacing: .1em; }
+.global-server-intro h2 { margin: 0 0 6px; font-size: 1.5rem; }
+.global-server-intro p { margin: 0; }
+.global-server-filters .field { font-size: .84rem; font-weight: 800; }
+.ui-select { position: relative; font-family: var(--font-body); font-size: .9rem; font-weight: 700; min-width: 0; }
+.ui-select summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 44px; padding: 9px 12px; border-radius: var(--radius-control);
+  background: var(--linen-surface); border: 1.5px solid var(--linen-border-strong); cursor: pointer; list-style: none;
+}
+.ui-select summary::after { content: '⌄'; margin-left: auto; padding-left: 12px; }
+.ui-select summary::-webkit-details-marker { display: none; }
+.ui-select[open] summary { border-color: var(--wood-oak); }
+.ui-select summary[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.ui-select-options {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 45;
+  padding: 6px; max-height: 320px; overflow-y: auto; border-radius: var(--radius-control);
+  border: 1px solid var(--linen-border-strong); background: var(--linen-ground); box-shadow: 0 8px 24px #24130833;
+}
+.ui-select-options button {
+  display: block; width: 100%; text-align: left; min-height: 44px; padding: 9px 12px;
+  border: 0; border-radius: 7px; background: transparent; font-weight: 700;
+}
+.ui-select-options button:hover { background: var(--linen-alt); }
+.ui-select-options button[aria-pressed="true"] { background: var(--felt-deep); color: var(--linen-ground); }
+.ui-page-nav { gap: 12px; align-items: center; }
+.desk-shell .ui-page-nav .ui-back-button { min-height: 40px; padding: 8px 14px; border-radius: var(--radius-control); font: 700 .84rem/1.2 var(--font-body); }
+.ui-page-header h2 { font: 800 clamp(1.4rem, 2.5vw, 1.8rem)/1.2 var(--font-display); }
+.desk-shell .pane > h2 { font: 800 1.5rem/1.2 var(--font-display); }
+.ui-setting { display: grid; gap: 8px; min-width: 0; }
+.ui-setting .block-label { font: 800 .84rem/1.4 var(--font-body); }
+.ui-setting :is(.count-pill, .preset-btn) { min-height: 40px; font-family: var(--font-body); }
+.ui-setting + .ui-setting { margin-top: 14px; }
+.pane-wood .ui-select summary { background: var(--wood-deep); color: var(--ink-on-dark); border-color: var(--wood-rim); }
+.ui-select-options { color: var(--ink-primary); }
+#view-sambung-setup h2, #view-sambung-setup h3, #view-sambung-lobby h2, #view-sambung-lobby h3 { font-family: var(--font-display); font-weight: 800; }
+@media (max-width: 700px) {
+  .global-server-filters { grid-template-columns: minmax(0, 1fr); }
+  #view-servers .server-room-card > .btn { width: 100%; }
 }

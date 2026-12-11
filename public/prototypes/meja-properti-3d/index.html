@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#302217">
+  <title>Meja Properti · Studio 3D</title>
+  <link rel="icon" href="/assets/logo-meja-main.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.min.css?v=119">
+  <link rel="stylesheet" href="./studio.css?v=12">
+  <script type="module" src="./studio.js?v=9"></script>
+  <script type="module" src="./live.js?v=9"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a href="/" class="brand"><img src="/assets/logo-meja-main.svg" alt="" width="36" height="36"><span>Meja Main<small>STUDIO PERMAINAN</small></span></a>
+    <div class="edition"><span class="status-dot"></span> Meja Properti · 3D</div>
+    <a class="back" href="/">Kembali ke beranda <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="workspace" aria-label="Pratinjau papan 3D">
+      <div class="scene-heading"><p class="eyebrow">SEBUAH KOTA DI ATAS MEJA</p><h1>Meja Properti</h1><p>Putar papannya. Temukan sudut favoritmu.</p></div>
+      <div id="viewport" tabindex="0" role="region" aria-label="Papan 3D. Seret untuk memutar, cubit atau gulir untuk zoom. Tombol panah memutar, tambah dan kurang untuk zoom."></div>
+      <p id="loading" role="status">Menyiapkan kota mini…</p>
+      <div class="view-tools" aria-label="Kontrol kamera">
+        <button id="zoom-in" aria-label="Perbesar papan">＋</button><button id="zoom-out" aria-label="Perkecil papan">−</button>
+        <span class="divider"></span><button id="reset" title="Kembalikan sudut kamera">Sudut awal</button><button id="top" title="Lihat papan dari atas">Atas</button>
+      </div>
+      <div class="scene-footer"><span class="gesture">↔ Seret untuk putar <span>·</span> Gulir / cubit untuk zoom</span><span id="quality-label">Bayangan lembut</span></div>
+    </section>
+    <aside class="inspector">
+      <div class="inspector-title"><span class="eyebrow">JELAJAHI PAPAN</span><span class="tile-count">40 petak</span></div>
+      <label class="tile-label" for="tile-picker">Pilih petak</label><select id="tile-picker"></select>
+      <article class="deed" aria-live="polite"><div id="deed-color"></div><div class="deed-body"><p class="eyebrow" id="tile-kind">TITIK AWAL</p><h2 id="tile-name">START</h2><p id="tile-description">Perjalanan mengelilingi kota dimulai di sini.</p><div class="deed-price"><span id="price-label">Nilai pembelian</span><strong id="tile-price">—</strong></div></div></article>
+      <section class="pawn-section"><div class="section-line"><h3>Pion penjelajah</h3><span>Pratinjau</span></div><div class="pawn-choices" aria-label="Warna pion"><button data-pawn="#d46b4f" class="pawn-choice coral" aria-label="Pion terakota" aria-pressed="true"><span></span></button><button data-pawn="#3c8274" class="pawn-choice jade" aria-label="Pion giok" aria-pressed="false"><span></span></button><button data-pawn="#deb756" class="pawn-choice gold" aria-label="Pion kuningan" aria-pressed="false"><span></span></button><button data-pawn="#687fa6" class="pawn-choice blue" aria-label="Pion biru" aria-pressed="false"><span></span></button></div><button class="primary" id="move-pawn">Jelajahi petak ini <span aria-hidden="true">→</span></button><p class="pawn-note" id="pawn-status" role="status">Pion berada di START.</p></section>
+      <section class="atmosphere"><h3>Suasana meja</h3><div class="segmented" aria-label="Pencahayaan"><button id="day" aria-pressed="true">☀ Siang</button><button id="sunset" aria-pressed="false">◒ Senja</button></div><label class="quality"><input type="checkbox" id="light-mode"> Mode ringan <span>Tanpa bayangan</span></label></section>
+      <section class="character-panel"><h3>Karakter saya</h3><div id="character-choices" class="character-choices"></div><p class="pawn-note">Pilihan disimpan di perangkat ini.</p></section>
+      <section class="play-entry"><button class="primary" id="open-game" disabled>Buka meja bermain →</button><p id="server-status" role="status" class="pawn-note">Memeriksa kesiapan meja…</p><details><summary>Cara bermain</summary><p>Di giliranmu, klik Lempar Dadu di bawah papan. Setelah mendarat, pilih Beli atau Lelang. Buka Aset untuk rumah, hotel, dan gadai. Klik avatar pemain untuk melihat uang dan propertinya. Tombol Tukar membuka perdagangan privat.</p></details></section>
+      <p class="prototype-note">Mode jelajah hanya untuk melihat papan. Pertandingan memakai aturan dan hasil dadu dari server.</p>
+    </aside>
+  </main>
+  <section id="live-shell" class="studio-live" hidden><button id="back-studio" class="btn btn-linen-outline">← Kembali ke studio</button><div id="live-root"></div></section>
+  <noscript>Aktifkan JavaScript untuk membuka papan 3D.</noscript>
+</body>
+</html>

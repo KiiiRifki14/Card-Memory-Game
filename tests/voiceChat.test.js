@@ -64,3 +64,26 @@ test('muting the room speakers preserves the local mic and remote stream', () =>
   voice.setPeerAudioEnabled(true);
   assert.equal(audioEl.muted, false);
 });
+
+test('mic can be toggled directly while incoming audio stays muted', async (t) => {
+  const stream = createStream();
+  let permissionRequests = 0;
+  simulateMicrophone(t, async () => {
+    permissionRequests += 1;
+    return stream;
+  });
+  const voice = new VoiceChatManager();
+  t.after(() => voice.reset());
+  voice.setRoomContext('sambung-kata:ROOM', async () => ({ ok: true }));
+  voice.setPeerAudioEnabled(false);
+
+  await voice.toggleMic();
+  assert.equal(permissionRequests, 1);
+  assert.equal(voice.getState().micEnabled, true);
+  assert.equal(voice.getState().peerAudioEnabled, false);
+
+  await voice.toggleMic();
+  assert.equal(voice.getState().micEnabled, false);
+  assert.equal(stream.track.readyState, 'ended');
+  assert.equal(voice.getState().peerAudioEnabled, false);
+});

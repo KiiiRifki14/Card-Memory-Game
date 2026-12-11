@@ -4,6 +4,7 @@ import { SnakesCanvasBoard } from './canvasBoard.js?v=44';
 import { SnakesOnlineClient } from './onlineClient.js?v=53';
 import { drawDiceCanvas } from '../ludo-kayu/canvasBoard.js?v=40';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
+import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 const PRESET_CARDS = [
   { id: 'CLASSIC_MEJA', name: 'Klasik Meja Main', diff: 'Seimbang', counts: '8 Tangga · 8 Ular', swatch: ['#FBF1DE', '#8A5A30'] },
@@ -447,6 +448,7 @@ export function initUlarTanggaModule(ctx) {
   }
 
   function renderOnlineLobby(room) {
+    renderOnlineLobbyBanner(document.getElementById('view-snakes-lobby'), room, { gameId: 'ular-tangga' });
     els.lobbyCode.textContent = room.code;
     const isHost = Boolean(room.isHost);
     renderBoardLobbySeats(els.lobbyPlayersGrid, {

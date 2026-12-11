@@ -17,6 +17,7 @@ import { ChessCanvasBoard } from './canvasBoard.js?v=42';
 import { createPremove, generatePremoveCandidates, resolvePremove } from './premove.js?v=1';
 import { CaturOnlineClient } from './onlineClient.js?v=54';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
+import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 const RESULT_LABELS = {
   CHECKMATE: 'Skakmat!',
@@ -855,6 +856,7 @@ export function initCaturModule(ctx) {
   }
 
   function renderOnlineLobby(room) {
+    renderOnlineLobbyBanner(document.getElementById('view-catur-lobby'), room, { gameId: CATUR_GAME_ID });
     els.lobbyCode.textContent = room.code;
     const isHost = Boolean(room.isHost);
     renderBoardLobbySeats(els.lobbyPlayersGrid, {

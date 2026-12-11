@@ -18,6 +18,7 @@ import { SambungKataRenderer } from './renderer.js?v=5';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=54';
 import { bindAdminCsv } from './adminCsvUi.js?v=2';
+import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 const LOCAL_SNAPSHOT_KEY = 'sambung-kata-local-snapshot';
 
@@ -681,6 +682,7 @@ export function initSambungKataModule(ctx) {
 
   function renderOnlineLobby(room) {
     if (!room) return;
+    renderOnlineLobbyBanner(rootLobby, room, { gameId: SAMBUNG_KATA_GAME_ID });
     els.lobbyCode.textContent = room.code || '------';
 
     const cfg = normalizeConfig(room.config || {});
@@ -1219,8 +1221,19 @@ export function initSambungKataModule(ctx) {
       loadStatsModal();
     }
   });
-  els.statsCloseBtn?.addEventListener('click', () => {
+  function closeStatsModal() {
     if (els.statsModal) els.statsModal.hidden = true;
+    els.openStatsBtn?.focus({ preventScroll: true });
+  }
+  els.statsCloseBtn?.addEventListener('click', closeStatsModal);
+  els.statsModal?.addEventListener('click', (event) => {
+    if (event.target === els.statsModal) closeStatsModal();
+  });
+  els.statsModal?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeStatsModal();
+    }
   });
   els.statsLoadBtn?.addEventListener('click', () => loadStatsModal());
 

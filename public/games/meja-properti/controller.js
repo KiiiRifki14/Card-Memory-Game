@@ -1,4 +1,5 @@
 import { PropertyOnlineClient } from './online.js?v=3';
+import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 import { BOARD, SEAT_COLORS, money, PropertyBoard, drawMiniDicePair, cardDescription, tradeTitleDescription } from './board.js?v=4';
 
 const text = (tag, content, className = '') => {
@@ -63,7 +64,7 @@ function select(labelText, options, value) {
   return { wrap, input: e };
 }
 
-export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange = () => {}, boardCtx = null, socket, storage, initialTab = 'create', initialCode = '' } = {}) {
+export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange = () => {}, boardCtx = null, socket, storage, initialTab = 'create', initialCode = '', boardFactory = null, avatarRenderer = null, presentation = 'classic' } = {}) {
   if (!root) throw new Error('Wadah Meja Properti tidak ditemukan.');
   root.classList.add('property-module');
   root.replaceChildren();
@@ -630,6 +631,7 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
 
   function renderLobby() {
     const room = client.room;
+    renderOnlineLobbyBanner(root, room, { gameId: 'meja-properti' });
     const code = client.code || '------';
     if (lobbyCodeEl) lobbyCodeEl.textContent = code;
 
@@ -754,7 +756,8 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
   // IN-GAME VIEW (Full-Screen Ular Tangga Layout + Chat/Mic)
   // =====================================================
   let turnBadgeEl, connBadgeEl, roomChipBtn, btnAssets, btnTrade, btnCards, btnChat, btnSound, btnSurrender,
-    podsLeftEl, podsRightEl, canvas, deedPopoverEl, toastEl, modalBackdropEl, modalCardEl, modalBodyEl, modalTitleEl;
+    podsLeftEl, podsRightEl, canvas, deedPopoverEl, toastEl, modalBackdropEl, modalCardEl, modalBodyEl, modalTitleEl, studioHudEl, btnLobby;
+  let rosterExpanded = false;
 
   function openSideModal(which) {
     openModal = openModal === which ? null : which;
@@ -812,9 +815,12 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
     btnChat.className = 'btn btn-wood-quiet btn-compact';
     btnChat.innerHTML = 'Chat <span class="chat-unread-badge" data-room-chat-badge hidden>0</span>';
     btnChat.addEventListener('click', () => boardCtx?.toggleRoomChat?.());
+    btnChat.hidden = !boardCtx?.toggleRoomChat;
 
     btnSound = button('Suara / Mic', () => boardCtx?.toggleSound?.(), 'btn btn-wood-quiet btn-compact');
+    btnSound.hidden = !boardCtx?.toggleSound;
     const btnRules = button('Aturan', () => boardCtx?.openRulesModal?.('meja-properti'), 'btn btn-wood-quiet btn-compact');
+    btnRules.hidden = !boardCtx?.openRulesModal;
 
     btnSurrender = button('Menyerah', () => {
       if (!confirm('Menyerah akan mengakhiri kepemilikan Anda sesuai aturan bangkrut. Lanjutkan?')) return;
@@ -822,6 +828,13 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
     }, 'btn btn-danger-quiet btn-compact');
     const btnLeave = button('Keluar', () => exit(), 'btn btn-wood-quiet btn-compact');
 
+    if (presentation === 'studio') {
+      btnLobby = button('Kembali ke lobi', safe(() => client.command('ReturnToLobby')), 'btn btn-wood-quiet btn-compact');
+      btnLobby.hidden = true;
+      actionsList.append(btnLobby);
+    }
+    if (presentation === 'studio' && boardCtx?.backToStudio) actionsList.append(button('Kembali ke studio', () => boardCtx.backToStudio(), 'btn btn-wood-quiet btn-compact'));
+    if (presentation === 'studio' && boardCtx?.toggleFullscreen) actionsList.append(button('Layar penuh', safe(() => boardCtx.toggleFullscreen()), 'btn btn-wood-quiet btn-compact'));
     actionsList.append(btnAssets, btnTrade, btnCards, roomChipBtn, btnChat, btnSound, btnRules, btnSurrender, btnLeave);
     topActions.append(menuToggle, actionsList);
     topbar.append(brand, topActions);
@@ -844,16 +857,22 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
     toastEl = text('div', '', 'table-callout property-toast');
     toastEl.hidden = true;
 
-    board = new PropertyBoard(canvas, (id) => {
+    const selectBoardTile = (id) => {
       selectedTile = id;
       renderTilePopover();
-    });
+    };
+    board = boardFactory ? boardFactory(canvas, selectBoardTile) : new PropertyBoard(canvas, selectBoardTile);
 
     canvasFrame.append(canvas, deedPopoverEl, toastEl);
     boardWrap.append(canvasFrame);
 
     podsRightEl = text('div', '', 'dice-pods-col is-right property-pods-col');
     arena.append(podsLeftEl, boardWrap, podsRightEl);
+    if (presentation === 'studio') {
+      arena.classList.add('property-studio-arena');
+      studioHudEl = text('div', '', 'property-studio-hud');
+      arena.append(studioHudEl);
+    }
 
     modalBackdropEl = text('div', '', 'property-modal-backdrop');
     modalBackdropEl.hidden = true;
@@ -919,7 +938,12 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
     if (compact) pod.classList.add('is-compact');
     pod.style.setProperty('--pod-color', SEAT_COLORS[player.seat]);
 
-    const avatar = text('div', player.controller === 'BOT' ? '🤖' : `P${player.seat + 1}`, 'pod-avatar');
+    const avatar = text('button', player.controller === 'BOT' ? '🤖' : `P${player.seat + 1}`, 'pod-avatar');
+    avatar.type = 'button';
+    avatar.setAttribute('aria-label', `Lihat uang dan properti ${player.name}`);
+    avatar.addEventListener('click', () => openSideModal(`player:${player.seat}`));
+    const portrait = avatarRenderer?.(player, player.seat === p?.seat);
+    if (portrait) avatar.replaceChildren(portrait);
     if (player.jailed || !player.connected) {
       avatar.append(text('span', !player.connected ? '!' : '🔒', 'pod-badge-mini'));
     }
@@ -1085,6 +1109,95 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
     return dock;
   }
 
+  // Optional studio presentation. Every action still goes through the existing
+  // legal-action/idempotency path; fixed seats never determine gameplay order.
+  function renderStudioHud(s, p, canRollNow) {
+    const me = s.players.find((player) => player.seat === p?.seat);
+    const order = s.turnOrder || [];
+    const turn = text('section', '', 'city-turn-panel');
+    turn.setAttribute('aria-label', 'Urutan giliran');
+    const active = s.players.find((player) => player.seat === s.activeSeat);
+    turn.append(text('small', s.result ? 'PERTANDINGAN SELESAI' : s.pause ? 'MEJA DIJEDA' : 'GILIRAN BERMAIN', 'city-kicker'));
+    turn.append(text('h2', s.pause ? 'Menunggu koneksi' : active?.name || 'Menunggu pemain'));
+    const lineup = text('div', '', 'city-turn-order');
+    for (const seat of order) {
+      const player = s.players.find((v) => v.seat === seat);
+      if (!player) continue;
+      const item = button(`P${seat + 1}`, () => openSideModal(`player:${seat}`), `city-seat${seat === s.activeSeat ? ' is-current' : ''}${player.status === 'BANKRUPT' ? ' is-out' : ''}`);
+      item.style.setProperty('--seat-color', SEAT_COLORS[seat]);
+      item.title = `${player.name} · M ${money(player.cash)}`;
+      item.setAttribute('aria-label', `Lihat ${player.name}, uang M ${money(player.cash)}${seat === s.activeSeat ? ', giliran aktif' : ''}`);
+      if (seat === s.activeSeat) item.setAttribute('aria-current', 'true');
+      lineup.append(item);
+    }
+    turn.append(lineup);
+
+    const roster = text('section', '', 'city-player-roster');
+    roster.setAttribute('aria-label', 'Pemain dan saldo');
+    const opponents = text('details', '', 'city-opponents');
+    opponents.open = rosterExpanded;
+    opponents.addEventListener('toggle', () => { if (opponents.isConnected) rosterExpanded = opponents.open; });
+    opponents.append(text('summary', `Pemain (${s.players.length})`));
+    // Visual seat identity is stable; the separate lineup above uses turnOrder.
+    for (const player of [...s.players].sort((a, b) => a.seat - b.seat)) {
+      const self = player.seat === p?.seat;
+      const card = button('', () => openSideModal(`player:${player.seat}`), `city-player-card${self ? ' is-self' : ''}${player.seat === s.activeSeat ? ' is-active' : ''}`);
+      card.style.setProperty('--seat-color', SEAT_COLORS[player.seat]);
+      card.setAttribute('aria-label', `Lihat uang dan properti ${player.name}`);
+      const avatar = text('span', `P${player.seat + 1}`, 'city-avatar');
+      const portrait = avatarRenderer?.(player, self);
+      if (portrait) avatar.replaceChildren(portrait);
+      const info = text('span', '', 'city-player-info');
+      info.append(text('strong', `${player.name}${self ? ' · Anda' : ''}`), text('b', `M ${money(player.cash)}`, 'city-cash'));
+      info.append(text('small', player.status === 'BANKRUPT' ? 'Bangkrut' : `${player.controller === 'BOT' ? 'Bot · ' : ''}${player.jailed ? 'Penjara' : BOARD[player.position]?.name || ''}${player.graceDeadlineAt ? ' · Tenggang' : ''}`));
+      const count = s.titles.filter((title) => title.ownerSeat === player.seat).length;
+      info.append(text('small', `${count} properti · ${player.heldCardCount || 0} kartu penjara`));
+      card.append(avatar, info);
+      if (self) roster.append(card);
+      else opponents.append(card);
+    }
+    roster.append(opponents);
+
+    const assets = button('', () => openSideModal('assets'), 'city-assets-panel');
+    assets.hidden = owned().length === 0;
+    assets.append(text('small', 'SERTIFIKAT SAYA', 'city-kicker'), text('strong', `${owned().length} properti`));
+    const swatches = text('span', '', 'city-asset-swatches');
+    for (const title of owned()) {
+      const chip = text('span', '', 'city-asset-swatch');
+      chip.style.backgroundColor = title.color || '#a5ecff'; chip.title = title.name;
+      swatches.append(chip);
+    }
+    assets.append(swatches, text('small', 'Bangun · jual · gadai →'));
+
+    const dock = text('section', '', 'city-bottom-dock');
+    const dice = text('div', '', 'city-dice-result');
+    dice.setAttribute('aria-label', s.dice ? `Hasil dadu ${s.dice.join(' dan ')}` : 'Belum ada hasil dadu');
+    if (s.dice?.length >= 2) {
+      for (const value of s.dice.slice(0, 2)) {
+        const die = text('span', '', 'city-die');
+        die.setAttribute('aria-hidden', 'true');
+        const face = text('span', '', `city-die-face die-${value}`);
+        const cells = {1:[5],2:[1,9],3:[1,5,9],4:[1,3,7,9],5:[1,3,5,7,9],6:[1,3,4,6,7,9]}[value] || [];
+        for (let i = 1; i <= 9; i++) face.append(text('i', '', cells.includes(i) ? 'pip' : ''));
+        die.append(face); dice.append(die);
+      }
+    } else dice.append(text('span', 'Dadu siap', 'city-dice-empty'));
+    const roll = button('', () => {
+      document.dispatchEvent(new CustomEvent('property.roll'));
+      action((p?.legalActions || []).includes('JAIL_ROLL') ? 'JAIL_ROLL' : 'ROLL')();
+    }, 'city-roll-button');
+    roll.disabled = !canRollNow || !me || s.activeSeat !== me.seat;
+    roll.append(text('strong', 'LEMPAR'), text('small', client.pending.size ? 'Mengirim…' : canRollNow ? 'DADU' : s.result ? 'SELESAI' : s.pause ? 'DIJEDA' : 'TUNGGU GILIRAN'));
+    roll.setAttribute('aria-label', 'Lempar dadu');
+    const decisions = text('div', '', 'city-decision-area');
+    const contextual = renderActionDock(s, p);
+    if (contextual) decisions.append(contextual);
+    else decisions.append(text('strong', s.result ? 'Pertandingan selesai' : canRollNow ? 'Giliranmu. Jelajahi kota!' : `${active?.name || 'Pemain'} sedang bermain`), text('small', canRollNow ? 'Lempar dadu, lalu tentukan langkahmu.' : 'Klik panel pemain untuk melihat asetnya.'));
+    roll.hidden = !canRollNow;
+    dock.append(dice, decisions, roll);
+    studioHudEl.replaceChildren(turn, roster, assets, dock);
+  }
+
   function renderTilePopover() {
     if (!deedPopoverEl) return;
     if (selectedTile == null || !client.publicState) {
@@ -1178,11 +1291,13 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
       btnTrade.textContent = p?.pendingTrade ? 'Tukar • 1' : 'Tukar';
       btnTrade.hidden = !p;
     }
+    if (btnLobby) btnLobby.hidden = !s.result || !client.room?.isHost;
     if (btnSurrender) {
       btnSurrender.disabled = !legal.includes('SURRENDER') || Boolean(s.result);
     }
 
-    if (podsLeftEl && podsRightEl) {
+    if (studioHudEl && presentation === 'studio') renderStudioHud(s, p, canRollNow);
+    if (presentation !== 'studio' && podsLeftEl && podsRightEl) {
       podsLeftEl.replaceChildren();
       podsRightEl.replaceChildren();
 
@@ -1292,7 +1407,26 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
     }
 
     modalBackdropEl.hidden = false;
-    if (openModal === 'assets') {
+    if (openModal.startsWith('player:')) {
+      const seat = Number(openModal.split(':')[1]);
+      const player = s.players.find((item) => item.seat === seat);
+      modalTitleEl.textContent = player?.name || 'Pemain';
+      modalBodyEl.replaceChildren();
+      if (player) {
+        modalBodyEl.append(text('p', `Uang: M ${money(player.cash)} · Kartu bebas penjara: ${player.heldCardCount || 0}`));
+        modalBodyEl.append(text('p', `${player.status === 'BANKRUPT' ? 'Bangkrut' : player.jailed ? 'Di penjara' : BOARD[player.position]?.name || ''} · ${player.controller === 'BOT' ? 'Bot' : player.connected ? 'Terhubung' : 'Terputus'}`));
+        const titles = (s.titles || []).filter((title) => title.ownerSeat === seat);
+        if (!titles.length) modalBodyEl.append(text('p', 'Belum memiliki properti.', 'property-muted'));
+        for (const title of titles) {
+          const tile = BOARD[title.tileId];
+          const row = button(`${tile.name} · ${title.mortgaged ? 'Digadaikan' : title.level === 5 ? 'Hotel' : tile.kind === 'property' ? `${title.level || 0} rumah` : tile.kind === 'station' ? 'Stasiun' : 'Utilitas'} · M ${money(tile.price)}`, () => {
+            selectedTile = title.tileId; board?.setSelected(title.tileId); openModal = null; renderModalState(); renderTilePopover();
+          }, 'property-asset-chip');
+          row.style.borderLeftColor = tile.color;
+          modalBodyEl.append(row);
+        }
+      }
+    } else if (openModal === 'assets') {
       modalTitleEl.textContent = 'Kelola Aset Anda';
       renderAssetsInto(modalBodyEl);
     } else if (openModal === 'trade') {

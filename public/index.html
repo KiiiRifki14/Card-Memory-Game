@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=110" />
+  <link rel="preload" as="style" href="/styles.min.css?v=119" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=110" media="print" />
+    <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=119" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=110" />
+    <link rel="stylesheet" href="/styles.min.css?v=119" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -152,6 +152,7 @@
             Beranda
           </a>
           <a href="#katalog-game" class="nav-link" data-nav="catalog">Pilihan Game</a>
+          <button type="button" class="nav-link" data-open-servers>Cari Server</button>
           <a href="#sorotan-meja" class="nav-link" data-nav="highlights">Keunggulan</a>
           <a href="#alur-main" class="nav-link" data-nav="how">Cara Main</a>
         </nav>
@@ -334,6 +335,7 @@
       <nav class="mobile-nav-links" aria-label="Navigasi seluler">
         <a href="#beranda-hero" class="mobile-nav-link is-active" data-nav="home">Beranda</a>
         <a href="#katalog-game" class="mobile-nav-link" data-nav="catalog">Pilihan Game</a>
+        <button type="button" class="mobile-nav-link" data-open-servers>Cari Server</button>
         <a href="#sorotan-meja" class="mobile-nav-link" data-nav="highlights">Keunggulan</a>
         <a href="#alur-main" class="mobile-nav-link" data-nav="how">Cara Main</a>
       </nav>
@@ -889,6 +891,7 @@
       <!-- ============================================================
            VIEW 0.5: ARENA PILIH GAME (Cozy Tavern Tabletop Menu)
            ============================================================ -->
+      <section id="view-servers" class="desk-shell" aria-label="Cari Server Semua Game" hidden></section>
       <section id="view-hub" class="hub-shell" aria-labelledby="hub-heading" hidden>
         <div class="hub-topbar">
           <button type="button" id="hub-back-home-btn" class="btn btn-wood-outline btn-compact">
@@ -3646,7 +3649,7 @@
            VIEW 7: UNO ONLINE LOBBY
            ============================================================ -->
       <section id="view-uno-lobby" class="desk-shell is-uno-desk" aria-labelledby="uno-lobby-heading" hidden>
-        <div class="game-lobby-header uno-lobby-banner">
+        <div class="game-lobby-header uno-lobby-banner online-lobby-banner">
           <div class="uno-lobby-banner-left">
             <svg class="uno-lobby-fan-icon" width="52" height="38" viewBox="0 0 52 38" fill="none" aria-hidden="true">
               <g transform="rotate(-14 17 22)">
@@ -6260,8 +6263,14 @@
           <span id="room-chat-subtitle">Ruang Tunggu Online</span>
         </div>
         <div class="room-chat-head-actions">
-          <button type="button" id="room-chat-sound-btn" class="btn btn-wood-quiet btn-compact"
-            aria-haspopup="dialog" aria-controls="sound-settings">Suara</button>
+          <button type="button" id="room-chat-voice-btn" class="room-chat-audio-btn" aria-label="Nyalakan mic" title="Nyalakan mic" aria-pressed="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/><path class="audio-off-slash" d="m3 3 18 18"/></svg>
+          </button>
+          <button type="button" id="room-chat-speaker-btn" class="room-chat-audio-btn" aria-label="Matikan suara teman" title="Matikan suara teman" aria-pressed="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 5-6 4H2v6h3l6 4zM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="audio-off-slash" d="m3 3 18 18"/></svg>
+          </button>
+          <button type="button" id="room-chat-sound-btn" class="room-chat-audio-btn" aria-label="Pengaturan musik dan efek suara" title="Pengaturan suara"
+            aria-haspopup="dialog" aria-controls="sound-settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="8" cy="7" r="3" fill="currentColor"/><circle cx="16" cy="17" r="3" fill="currentColor"/></svg></button>
           <button type="button" id="room-chat-close-btn" class="room-chat-close-btn" aria-label="Tutup panel chat">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -6630,6 +6639,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=104"></script>
+    <script type="module" src="/js/core/app.js?v=110"></script>
 </body>
 </html>

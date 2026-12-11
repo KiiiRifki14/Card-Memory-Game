@@ -7,6 +7,7 @@ import { chooseLudoBotToken } from './bot.js?v=40';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
 import { LudoOnlineClient } from './onlineClient.js?v=53';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
+import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 export function initLudoModule(ctx) {
   const { sound, setView, navigateWithTransition, showAlert, sanitizeName, syncRoomChatUI, openRulesModal } = ctx;
@@ -416,6 +417,7 @@ export function initLudoModule(ctx) {
   }
 
   function renderOnlineLobby(room) {
+    renderOnlineLobbyBanner(document.getElementById('view-ludo-lobby'), room, { gameId: 'ludo-kayu' });
     els.lobbyCode.textContent = room.code;
     const isHost = Boolean(room.isHost);
     renderBoardLobbySeats(els.lobbyPlayersGrid, {

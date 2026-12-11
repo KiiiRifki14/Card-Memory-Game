@@ -21,6 +21,17 @@ Baloo 2 dipakai untuk judul dan angka. Nunito dipakai untuk teks dan kontrol. Fo
 
 ## Sumber implementasi
 
+## Komponen UI bersama
+
+`public/js/core/uiComponents.js` mengaktifkan pola bersama pada halaman persiapan, lobi, dan Cari Server melalui `initializeSharedUi()`. Elemen dinamis juga diproses saat masuk DOM. Gunakan markup berikut untuk halaman baru:
+
+- `.desk-subbar` untuk navigasi halaman; tombol di dalamnya menerima `.ui-back-button`.
+- `.game-lobby-header` untuk judul halaman; heading memakai Baloo 2 dengan skala 1.4–1.8rem.
+- `.config-block` dengan `.block-label` untuk satu pengaturan; tata letak dan jarak memakai `.ui-setting`.
+- `.field select` di dalam `.desk-shell` untuk dropdown bertema; di luar shell gunakan `data-ui-select`. Komponen mempertahankan select asli, nilai, status disabled, dan event input/change. Multiple select tetap native. Opsi baru otomatis disinkronkan; setelah mengubah `.value` melalui JavaScript kirim event change agar label ikut diperbarui.
+
+Dropdown memakai Tab/Enter untuk membuka dan memilih, panah atas/bawah serta Home/End untuk berpindah opsi, dan Escape untuk menutup. Untuk markup dinamis yang harus segera siap panggil `applySharedUi(root)`. Aturan visual berada di `public/styles.css`; hindari menambahkan salinan dropdown atau ukuran heading khusus per game.
+
 [public/index.html](public/index.html) memuat layar, dialog, dan CSS kritis. [public/styles.css](public/styles.css) adalah sumber CSS. `node scripts/minify-css.mjs` membentuk stylesheet yang dipakai browser. [ruleCardsRenderer.js](public/js/core/ruleCardsRenderer.js) menggambar ilustrasi kartu katalog dan buku aturan.
 
 [heroPreview.js](public/js/core/heroPreview.js) menyimpan implementasi pratinjau kanvas lama. Hero aktif menggunakan ilustrasi WebP dan markup di `index.html`. [registry.js](public/games/registry.js) menyediakan metadata yang dipakai filter Arena.
