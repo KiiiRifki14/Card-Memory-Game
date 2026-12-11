@@ -1,4 +1,4 @@
-import { loadBrowserDictionary } from './dictionary.js?v=5';
+import { loadBrowserDictionary, resetBrowserDictionaryCache } from './dictionary.js?v=5';
 import {
   AVAILABLE_CATEGORIES,
   SAMBUNG_KATA_GAME_ID,
@@ -13,10 +13,11 @@ import {
   validateWord
 } from './engine.js?v=5';
 import { chooseBotWord, getBotThinkDelayMs } from './bot.js?v=5';
-import { SambungKataOnlineClient } from './onlineClient.js?v=3';
+import { SambungKataOnlineClient } from './onlineClient.js?v=4';
 import { SambungKataRenderer } from './renderer.js?v=5';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=54';
+import { bindAdminCsv } from './adminCsvUi.js?v=2';
 
 const LOCAL_SNAPSHOT_KEY = 'sambung-kata-local-snapshot';
 
@@ -206,8 +207,29 @@ export function initSambungKataModule(ctx) {
     calloutTimer: null,
     reqPollTimer: null,
     submitting: false,
-    adminKey: ''
+    resultPending: false,
+    adminKey: '',
+    categories: [...AVAILABLE_CATEGORIES],
+    adminOffset: 0,
+    adminTotal: 0
   };
+
+  function setCategoryCatalog(categories) {
+    const catalog = new Map(AVAILABLE_CATEGORIES.map((c) => [c.id, c]));
+    for (const c of categories || []) {
+      if (c && /^[A-Z][A-Z0-9_]{0,47}$/.test(c.id)) catalog.set(c.id, { id: c.id, label: c.label || c.id });
+    }
+    localState.categories = [...catalog.values()];
+    const selected = els.adminFilterCat?.value || '';
+    if (els.adminFilterCat) {
+      els.adminFilterCat.replaceChildren(new Option('Semua Kategori', ''), ...localState.categories.map((c) => new Option(`${c.label} (${c.id})`, c.id)));
+      els.adminFilterCat.value = selected;
+    }
+    renderCategoryChips();
+  }
+
+  fetch('/api/sambung-kata/dictionary/categories').then((res) => res.ok ? res.json() : null)
+    .then((data) => { if (data?.categories) setCategoryCatalog(data.categories); }).catch(() => {});
 
   loadBrowserDictionary().then((dict) => {
     localState.dictionary = dict;
@@ -220,10 +242,16 @@ export function initSambungKataModule(ctx) {
     return dict;
   }
 
+  async function refreshImportedDictionary() {
+    resetBrowserDictionaryCache();
+    localState.dictionary = null;
+    await Promise.all([ensureDictionary(), refreshAdminDashboard()]);
+  }
+
   function renderCategoryChips() {
     const selected = new Set(localState.config.allowedCategories || []);
     const selectedCount = selected.size;
-    const totalCount = AVAILABLE_CATEGORIES.length;
+    const totalCount = localState.categories.length;
 
     if (els.categoryCount) {
       els.categoryCount.textContent = `${selectedCount} / ${totalCount} dipilih`;
@@ -235,13 +263,13 @@ export function initSambungKataModule(ctx) {
       els.catResetBtn.disabled = selectedCount === 0;
     }
     if (els.categoryChips) {
-      els.categoryChips.innerHTML = AVAILABLE_CATEGORIES.map((cat) => {
+      els.categoryChips.innerHTML = localState.categories.map((cat) => {
         const isOn = selected.has(cat.id);
         return `<button type="button" class="count-pill${isOn ? ' is-selected' : ''}" data-sambung-cat="${escapeHtml(cat.id)}" aria-pressed="${isOn}">${escapeHtml(cat.label)}</button>`;
       }).join('');
     }
     if (els.adminFilterCat && els.adminFilterCat.options.length <= 1) {
-      for (const cat of AVAILABLE_CATEGORIES) {
+      for (const cat of localState.categories) {
         const opt = document.createElement('option');
         opt.value = cat.id;
         opt.textContent = `${cat.label} (${cat.id})`;
@@ -457,6 +485,8 @@ export function initSambungKataModule(ctx) {
   function syncPlayControls(state) {
     const canType = isMyTurnControl(state) && !localState.submitting;
     const active = state?.players?.[state.currentTurn];
+    const sharingNote = document.getElementById('sambung-typing-sharing-note');
+    if (sharingNote) sharingNote.hidden = localState.activeMode !== 'online';
     if (els.wordInput) {
       els.wordInput.disabled = !canType;
       els.wordInput.placeholder = canType
@@ -611,6 +641,7 @@ export function initSambungKataModule(ctx) {
   }
 
   function openResultModal(state) {
+    localState.resultPending = true;
     const winner = state.players?.find((p) => p.id === state.winnerId);
     const myId = localState.activeMode === 'online'
       ? onlineClient.playerId
@@ -726,7 +757,25 @@ export function initSambungKataModule(ctx) {
     }
   }
 
+  let typingSendTimer = null;
+  let typingExpiryTimer = null;
+  function clearTypingPreview() {
+    clearTimeout(typingExpiryTimer);
+    const preview = document.getElementById('sambung-typing-preview');
+    if (preview) { preview.hidden = true; preview.textContent = ''; }
+  }
+
   const onlineClient = new SambungKataOnlineClient({
+    onTyping(draft) {
+      const game = localState.game;
+      if (!game || game.phase !== 'playing' || draft.roundNumber !== game.roundNumber || draft.playerId !== game.players?.[game.currentTurn]?.id || draft.playerId === onlineClient.playerId) return;
+      clearTypingPreview();
+      const preview = document.getElementById('sambung-typing-preview');
+      if (!preview || !draft.word) return;
+      preview.textContent = `${draft.playerName} sedang mengetik: ${draft.word}`;
+      preview.hidden = false;
+      typingExpiryTimer = setTimeout(clearTypingPreview, 3000);
+    },
     onConnectionChange(status) {
       if (!els.connBadge) return;
       const connected = status === 'connected' || status === 'open' || status === 'ws';
@@ -756,6 +805,11 @@ export function initSambungKataModule(ctx) {
     },
     onRoomState(room) {
       if (!room) return;
+      if (room.game?.roundNumber !== localState.game?.roundNumber || room.status !== 'playing') {
+        clearTimeout(typingSendTimer);
+        typingSendTimer = null;
+        clearTypingPreview();
+      }
       localState.room = room;
       localState.activeMode = 'online';
       if (room.config) {
@@ -766,14 +820,20 @@ export function initSambungKataModule(ctx) {
 
       if (room.status === 'lobby' || !room.game) {
         stopTimers();
-        els.resultModal.hidden = true;
+        const showingResult = localState.resultPending && !els.resultModal.hidden;
+        if (!showingResult) els.resultModal.hidden = true;
         localState.game = null;
         setView('sambung_lobby');
         renderOnlineLobby(room);
+        if (showingResult) {
+          els.resultMenuBtn.textContent = 'Kembali ke Lobi';
+          els.resultRematchBtn.hidden = true;
+        }
         return;
       }
 
       if (room.status === 'playing') {
+        localState.resultPending = false;
         els.resultModal.hidden = true;
       }
       setView('sambung_play');
@@ -1032,6 +1092,8 @@ export function initSambungKataModule(ctx) {
         `;
       }).join('');
       els.statsBody.innerHTML = `
+        <div class="sambung-stats-profile"><strong>${escapeHtml(st.displayName || inputName)}</strong><span>${Number(st.gamesPlayed || 0)} pertandingan · ${Number(st.gamesWon || 0)} kemenangan</span></div>
+        ${!Number(st.gamesPlayed || 0) ? '<p class="sambung-stats-empty">Belum ada pertandingan tercatat untuk nama ini. Selesaikan permainan untuk mengisi statistik.</p>' : ''}
         <div class="sambung-stats-grid">
           <div class="sambung-stat-box"><span>Total Benar</span><strong>${Number(st.totalCorrect || 0)}</strong></div>
           <div class="sambung-stat-box"><span>Akurasi</span><strong>${Number(st.accuracy || 0)}%</strong></div>
@@ -1042,8 +1104,8 @@ export function initSambungKataModule(ctx) {
           <div class="sambung-stat-box"><span>Total Poin</span><strong>${Number(st.totalPoints || 0)}</strong></div>
           <div class="sambung-stat-box"><span>Menang / Main</span><strong>${Number(st.gamesWon || 0)} / ${Number(st.gamesPlayed || 0)}</strong></div>
         </div>
-        <p class="sambung-stats-fav">Kategori Favorit: <strong>${escapeHtml(st.topCategory || 'Belum ada')}</strong></p>
-        <h4>Daftar Prestasi (Achievements)</h4>
+        <p class="sambung-stats-fav">Kategori Favorit: <strong>${escapeHtml(localState.categories.find((c) => c.id === st.topCategory)?.label || st.topCategory || 'Belum ada')}</strong></p>
+        <h4>Prestasi <span class="sambung-ach-count">${unlocked.size} / ${(st.achievementCatalog || []).length} terbuka</span></h4>
         <div class="sambung-ach-grid">${achievementsHtml}</div>
       `;
     } catch (err) {
@@ -1068,8 +1130,9 @@ export function initSambungKataModule(ctx) {
     return data;
   }
 
-  async function refreshAdminDashboard() {
+  async function refreshAdminDashboard({ keepPage = false } = {}) {
     if (!localState.adminKey) return;
+    if (!keepPage) localState.adminOffset = 0;
     try {
       if (els.adminStatus) {
         els.adminStatus.textContent = 'Memuat data kamus…';
@@ -1078,11 +1141,18 @@ export function initSambungKataModule(ctx) {
       const [statsRes, wordsRes] = await Promise.all([
         adminFetch('/api/sambung-kata/admin/stats'),
         adminFetch(
-          `/api/sambung-kata/admin/words?q=${encodeURIComponent(els.adminSearch?.value || '')}&status=${encodeURIComponent(els.adminFilterStatus?.value || '')}&category=${encodeURIComponent(els.adminFilterCat?.value || '')}&limit=40`
+          `/api/sambung-kata/admin/words?q=${encodeURIComponent(els.adminSearch?.value || '')}&status=${encodeURIComponent(els.adminFilterStatus?.value || '')}&category=${encodeURIComponent(els.adminFilterCat?.value || '')}&limit=40&offset=${localState.adminOffset}`
         )
       ]);
       if (els.adminWorkspace) els.adminWorkspace.hidden = false;
       if (els.adminStatus) els.adminStatus.hidden = true;
+      setCategoryCatalog(statsRes.availableCategories);
+      localState.adminTotal = wordsRes.total || 0;
+      document.getElementById('sambung-admin-prev').disabled = localState.adminOffset === 0;
+      document.getElementById('sambung-admin-next').disabled = localState.adminOffset + 40 >= localState.adminTotal;
+      document.getElementById('sambung-admin-page-info').textContent = localState.adminTotal
+        ? `${localState.adminOffset + 1}–${Math.min(localState.adminOffset + 40, localState.adminTotal)} dari ${localState.adminTotal.toLocaleString('id-ID')} kata`
+        : '0 kata';
 
       const g = statsRes.growth || {};
       const bySt = g.byStatus || {};
@@ -1127,6 +1197,21 @@ export function initSambungKataModule(ctx) {
   }
 
   // --- Wire Event Listeners ---
+  bindAdminCsv({
+    getKey: () => localState.adminKey,
+    importBatch: (body) => adminFetch('/api/sambung-kata/admin/words/bulk-import', { method: 'POST', body: JSON.stringify(body) }),
+    refresh: refreshImportedDictionary,
+    report: (message) => showAlert(message)
+  });
+  document.getElementById('sambung-admin-prev')?.addEventListener('click', () => {
+    localState.adminOffset = Math.max(0, localState.adminOffset - 40);
+    refreshAdminDashboard({ keepPage: true });
+  });
+  document.getElementById('sambung-admin-next')?.addEventListener('click', () => {
+    if (localState.adminOffset + 40 >= localState.adminTotal) return;
+    localState.adminOffset += 40;
+    refreshAdminDashboard({ keepPage: true });
+  });
   els.backBtn?.addEventListener('click', () => setView('hub'));
   els.openStatsBtn?.addEventListener('click', () => {
     if (els.statsModal) {
@@ -1219,14 +1304,16 @@ export function initSambungKataModule(ctx) {
       if (!Array.isArray(parsed) || !parsed.length) {
         return showAlert('Masukkan JSON array kata terlebih dahulu.');
       }
+      const totals = { inserted: 0, updated: 0, skipped: 0 };
       for (let i = 0; i < parsed.length; i += 40) {
-        await adminFetch('/api/sambung-kata/admin/words/bulk-import', {
+        const result = await adminFetch('/api/sambung-kata/admin/words/bulk-import', {
           method: 'POST',
           body: JSON.stringify({ entries: parsed.slice(i, i + 40) })
         });
+        for (const key of Object.keys(totals)) totals[key] += result[key] || 0;
       }
-      showAlert(`Berhasil mengimpor ${parsed.length} entri kata!`, 'info', 2500);
-      await refreshAdminDashboard();
+      showAlert(`Impor JSON: ${totals.inserted} baru, ${totals.updated} diperbarui, ${totals.skipped} dilewati.`, 'info', 5000);
+      await refreshImportedDictionary();
     } catch (err) {
       showAlert(`Gagal impor batch: ${err.message}`);
     }
@@ -1282,7 +1369,7 @@ export function initSambungKataModule(ctx) {
 
   els.catSelectAllBtn?.addEventListener('click', () => {
     sound.playWoodClick?.();
-    localState.config.allowedCategories = AVAILABLE_CATEGORIES.map((cat) => cat.id);
+    localState.config.allowedCategories = localState.categories.map((cat) => cat.id);
     renderCategoryChips();
   });
 
@@ -1523,6 +1610,15 @@ export function initSambungKataModule(ctx) {
       }
     }
     clearInputError();
+    if (localState.activeMode === 'online' && isMyTurnControl(localState.game) && !typingSendTimer) {
+      const roundNumber = localState.game.roundNumber;
+      typingSendTimer = setTimeout(() => {
+        typingSendTimer = null;
+        if (localState.game?.roundNumber === roundNumber && isMyTurnControl(localState.game)) {
+          onlineClient.sendTyping(els.wordInput.value, roundNumber).catch(() => {});
+        }
+      }, 250);
+    }
   });
   els.wordInput?.addEventListener('focus', () => {
     if (kbBlurTimer) {
@@ -1553,9 +1649,14 @@ export function initSambungKataModule(ctx) {
   els.exitBtn?.addEventListener('click', () => ctx.openSurrenderModal?.('sambung_exit'));
 
   els.resultMenuBtn?.addEventListener('click', async () => {
+    localState.resultPending = false;
     els.resultModal.hidden = true;
     if (localState.room?.isTournamentRoom) {
       document.getElementById('trn-return-btn')?.click();
+      return;
+    }
+    if (localState.activeMode === 'online' && localState.room?.status === 'lobby') {
+      setView('sambung_lobby');
       return;
     }
     if (localState.activeMode === 'online' && localState.room?.isHost) {
@@ -1574,6 +1675,7 @@ export function initSambungKataModule(ctx) {
   });
 
   els.resultRematchBtn?.addEventListener('click', async () => {
+    localState.resultPending = false;
     els.resultModal.hidden = true;
     if (localState.activeMode === 'online') {
       await onlineClient.rematch().catch((err) => showAlert(err.message));
@@ -1682,6 +1784,10 @@ export function initSambungKataModule(ctx) {
       els.guestName?.focus();
     },
     async cleanup() {
+      localState.resultPending = false;
+      clearTimeout(typingSendTimer);
+      typingSendTimer = null;
+      clearTypingPreview();
       stopTimers();
       clearLocalSnapshot();
       localState.game = null;

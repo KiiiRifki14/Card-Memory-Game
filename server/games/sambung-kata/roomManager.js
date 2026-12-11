@@ -40,14 +40,18 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
     });
     if (options.dictionary) {
       this.dictionaryDb = options.dictionaryDb || null;
-      this.dictionary = options.dictionary;
+      this._dictionary = options.dictionary;
     } else {
       this.dictionaryDb = options.dictionaryDb || getServerDictionaryDb();
-      this.dictionary = this.dictionaryDb.dictionary;
+      this._dictionary = null;
     }
     this.wordValidator = options.wordValidator || (
       this.dictionaryDb ? createWordValidator({ db: this.dictionaryDb }) : null
     );
+  }
+
+  get dictionary() {
+    return this._dictionary || this.dictionaryDb.dictionary;
   }
 
   _validateOrThrowConfig(rawConfig) {
@@ -147,6 +151,23 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
   sanitizeGameState(matchState, viewerId) {
     if (!matchState) return null;
     return serializePublicState(matchState, { viewerId, now: Date.now() });
+  }
+
+  setTyping({ code, playerId, playerToken, word, roundNumber } = {}) {
+    const room = this._getRoom(code);
+    this._requireAuth(room, playerId, playerToken);
+    const game = room.matchState;
+    if (room.status !== 'playing' || !game || game.players[game.currentTurn]?.id !== playerId) {
+      throw new BoardRoomError('Bukan giliranmu mengetik.', 403, 'NOT_YOUR_TURN');
+    }
+    if (roundNumber !== game.roundNumber) return { ok: true };
+    const now = Date.now();
+    if (room.typingDraft?.roundNumber === roundNumber && now - room.typingDraft.at < 100) return { ok: true };
+    if (typeof word !== 'string' || word.length > 32) throw new BoardRoomError('Draf kata tidak valid.', 400, 'INVALID_DRAFT');
+    const clean = word.replace(/[^a-zA-Z -]/g, '').slice(0, 32);
+    room.typingDraft = { code: room.code, playerId, playerName: game.players[game.currentTurn].name, word: clean, roundNumber, at: now, expiresAt: now + 3000 };
+    this._broadcastEvent(room, 'typing', room.typingDraft);
+    return { ok: true };
   }
 
   updateConfig({ code, playerId, playerToken, maxPlayers, visibility, config = {}, ...rest }) {
@@ -566,6 +587,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
   }
 
   onDisconnectGraceExpired(room, playerId) {
+    if (room.status === 'finished') return;
     if (room.status === 'lobby') {
       this._removePlayerFromLobby(room, playerId);
       return;

@@ -174,6 +174,7 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
     toastEl = null;
     const isPlaying = next === 'play';
     root.classList.toggle('is-play-mode', isPlaying);
+    root.classList.toggle('is-property-lobby', next === 'lobby');
     onPlayStateChange(isPlaying);
     root.replaceChildren();
   }
@@ -617,7 +618,7 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
     const linenPane = text('div', '', 'pane pane-linen');
     linenPane.append(text('h2', 'Ruang Tunggu Meja Properti'));
     lobbySummaryEl = text('p', '', 'lobby-rules-pill');
-    lobbyConfigWrapEl = text('div', '', 'snakes-lobby-config-wrap');
+    lobbyConfigWrapEl = text('div', '', 'property-lobby-config');
     lobbyWaitNoteEl = text('p', '', 'modal-subtitle');
     lobbyFooterEl = text('div', '', 'lobby-footer-actions');
 
@@ -708,15 +709,14 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
       }
       botBlock.append(botGrid);
 
-      const togglesGrid = text('div', '', 'boardgame-toggles-grid property-toggles-stack');
+      const togglesGrid = text('div', '', 'boardgame-toggles-grid');
       const addLobbyToggle = (labelStr, propName) => {
-        const lbl = text('label', '', 'boardgame-toggle property-switch-toggle');
+        const lbl = text('label', '', 'boardgame-toggle');
         const cb = document.createElement('input');
         cb.type = 'checkbox';
-        cb.className = 'property-switch-input';
         cb.checked = Boolean(config[propName]);
         cb.addEventListener('change', safe(() => client.command('UpdateConfig', { config: { ...config, [propName]: cb.checked } })));
-        lbl.append(cb, text('span', '', 'property-switch-track'), text('span', labelStr, 'property-switch-label'));
+        lbl.append(cb, text('span', labelStr));
         togglesGrid.append(lbl);
       };
       addLobbyToggle('Isi kursi kosong dengan Bot', 'fillWithBots');
@@ -734,10 +734,10 @@ export function mountPropertyModule({ root, onExit = () => {}, onPlayStateChange
       : 'Menunggu Host memulai permainan…';
 
     lobbyFooterEl.replaceChildren();
-    lobbyFooterEl.append(
-      button('Keluar Room', () => exit(), 'btn btn-linen-outline'),
-      button('Chat & Mic', () => boardCtx?.toggleRoomChat?.(), 'btn btn-linen-outline')
-    );
+    lobbyFooterEl.append(button('Keluar Room', () => exit(), 'btn btn-linen-outline'));
+    if (boardCtx?.toggleRoomChat) {
+      lobbyFooterEl.append(button('Chat & Mic', () => boardCtx.toggleRoomChat(), 'btn btn-linen-outline'));
+    }
     if (!room.isHost) {
       lobbyFooterEl.append(
         button(myPlayer?.ready ? 'Batalkan Siap' : 'Saya Siap', safe(() => client.command('SetReady', { ready: !myPlayer?.ready })), myPlayer?.ready ? 'btn btn-linen-outline' : 'btn btn-forest')

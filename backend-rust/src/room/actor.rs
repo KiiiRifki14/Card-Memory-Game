@@ -1008,6 +1008,12 @@ impl RoomActor {
     }
 
     fn evict_after_grace(&mut self, player_id: &str) {
+        if self.engine.game_id() == GameId::SambungKata && self.engine.status_str() == "finished" {
+            if let Some(seat) = self.seats.get_mut(player_id) {
+                seat.grace_deadline = None;
+            }
+            return;
+        }
         let was_host = self.host_player_id == player_id;
         if self.engine.is_lobby() {
             self.remove_player_seat(player_id);
@@ -1926,6 +1932,33 @@ impl RoomActor {
                     }
                     Err((code, msg, status)) => (Err((code, msg.to_string(), status)), true),
                 }
+            }
+            ClientMessage::SambungKataTyping { word, round_number } => {
+                let idx = match self.require_player(player_id) {
+                    Ok(i) => i,
+                    Err(e) => return (Err(e), true),
+                };
+                if self.engine.game_id() != GameId::SambungKata || self.engine.status_str() != "playing" {
+                    return (Err(("INVALID_PHASE", "Pertandingan tidak aktif.".to_string(), 409)), true);
+                }
+                let snapshot = self.engine.serialize_for_viewer(Some(player_id), &self.players);
+                let game = &snapshot["game"];
+                if game["currentTurnPlayerId"].as_str() != Some(player_id) {
+                    return (Err(("NOT_YOUR_TURN", "Bukan giliranmu mengetik.".to_string(), 403)), true);
+                }
+                if game["roundNumber"].as_u64() != Some(u64::from(round_number)) || word.len() > 32 {
+                    return (Ok(()), true);
+                }
+                if !self.registry.allow_rate_limit(&format!("typing:{}:{player_id}", self.code), 10, 1) {
+                    return (Ok(()), true);
+                }
+                let clean: String = word.chars().filter(|c| c.is_ascii_alphabetic() || *c == ' ' || *c == '-').take(32).collect();
+                let now = now_ms();
+                self.broadcast_msg(&ServerMessage::SambungKataTyping(json!({
+                    "code": self.code, "playerId": player_id, "playerName": self.players[idx].name,
+                    "word": clean, "roundNumber": round_number, "at": now, "expiresAt": now + 3000
+                })));
+                (Ok(()), true)
             }
             ClientMessage::SendEmote { emote_id } => {
                 let idx = match self.require_player(player_id) {

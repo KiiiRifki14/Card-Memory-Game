@@ -1,0 +1,3 @@
+word,categories,language,region,meaning,status,categoryLabels,source,isSlang,isProperNoun,isOffensive
+anyaman,KERAJINAN,id,,Hasil menganyam,VERIFIED,Kerajinan Tangan,admin-csv,false,false,false
+rajutan,KERAJINAN,id,,Hasil merajut,VERIFIED,Kerajinan Tangan,admin-csv,false,false,false

@@ -16296,6 +16296,7 @@ html.js-reveal-ready [data-reveal].is-visible {
 .sambung-modal-card,
 .sambung-admin-modal-card {
   width: min(94vw, 760px);
+  max-width: 760px;
   max-height: 88dvh;
   overflow-y: auto;
   display: flex;
@@ -16471,6 +16472,277 @@ html.js-reveal-ready [data-reveal].is-visible {
   gap: 6px;
 }
 
+.sambung-admin-modal-card {
+  width: min(96vw, 1080px);
+  max-width: 1080px;
+  padding: 24px;
+  gap: 18px;
+}
+
+.sambung-admin-modal-card .rules-head,
+.sambung-modal-card .rules-head {
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.sambung-admin-modal-card .rules-head > div,
+.sambung-modal-card .rules-head > div {
+  min-width: 0;
+}
+
+.sambung-admin-modal-card .rules-head .btn,
+.sambung-modal-card .rules-head .btn {
+  flex-shrink: 0;
+}
+
+.sambung-admin-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.3fr);
+  gap: 20px;
+  min-width: 0;
+}
+
+.sambung-admin-summary,
+.sambung-admin-bulk {
+  grid-column: 1 / -1;
+}
+
+.sambung-admin-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px 16px;
+  line-height: 1.5;
+}
+
+.sambung-admin-summary strong {
+  display: block;
+  font-size: 1.15rem;
+}
+
+.sambung-admin-section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sambung-admin-section h3,
+.sambung-stats-body h4 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.sambung-admin-section .modal-subtitle {
+  font-size: 0.83rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.sambung-csv-downloads,
+.sambung-admin-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.sambung-admin-pagination {
+  justify-content: space-between;
+  font-size: 0.78rem;
+}
+
+.sambung-csv-preview {
+  margin: 0;
+  padding: 12px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  background: var(--linen-alt);
+  border-radius: var(--radius-control);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.sambung-admin-controls,
+.sambung-admin-add-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.sambung-admin-add-form {
+  padding: 14px 0;
+  border-block: 1px solid var(--linen-border);
+}
+
+.sambung-admin-add-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.sambung-admin-controls > *,
+.sambung-admin-add-form input,
+.sambung-admin-bulk input,
+.sambung-admin-bulk textarea,
+#sambung-admin-csv-file {
+  width: 100%;
+  min-width: 0;
+}
+
+.sambung-admin-add-form > .btn {
+  justify-self: start;
+  grid-column: 1 / -1;
+}
+
+.sambung-admin-list {
+  max-height: 400px;
+  min-height: 120px;
+  padding-right: 6px;
+}
+
+.sambung-admin-row {
+  padding: 12px;
+  gap: 12px;
+}
+
+.sambung-admin-word-info {
+  overflow-wrap: anywhere;
+}
+
+.sambung-admin-bulk {
+  border-top: 1px solid var(--linen-border);
+  padding-top: 14px;
+}
+
+.sambung-admin-bulk summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.sambung-stats-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.sambung-stats-filter input {
+  min-width: 0;
+}
+
+.sambung-stats-body {
+  display: grid;
+  gap: 18px;
+}
+
+.sambung-stats-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  border-bottom: 1px solid var(--linen-border);
+  padding-bottom: 12px;
+}
+
+.sambung-stats-profile strong {
+  font-size: 1.2rem;
+}
+
+.sambung-stats-profile span,
+.sambung-ach-count,
+.sambung-stats-empty {
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+}
+
+.sambung-stats-empty {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.sambung-stats-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sambung-stat-box {
+  padding: 14px 12px;
+  gap: 6px;
+}
+
+.sambung-stat-box strong {
+  font-size: 1.35rem;
+}
+
+.sambung-stats-fav {
+  margin: 0;
+}
+
+.sambung-ach-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sambung-ach-card {
+  padding: 14px;
+  gap: 6px;
+  line-height: 1.5;
+  opacity: 1;
+}
+
+.sambung-typing-preview {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--wood-rim);
+  border-radius: var(--radius-control);
+  background: var(--wood-mid);
+  color: var(--ink-on-dark);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 820px) {
+  .sambung-admin-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sambung-admin-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .sambung-modal-card,
+  .sambung-admin-modal-card {
+    width: 100%;
+    padding: 16px;
+  }
+
+  .sambung-modal-card h2,
+  .sambung-admin-modal-card h2 {
+    font-size: 1.2rem;
+  }
+
+  .sambung-stats-grid,
+  .sambung-admin-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sambung-admin-controls,
+  .sambung-admin-add-form,
+  .sambung-admin-bulk-grid,
+  .sambung-ach-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sambung-admin-pagination span {
+    order: -1;
+    width: 100%;
+  }
+}
+
 @media (max-width: 820px) {
   .preset-grid.cols-4,
   .preset-grid.cols-5 {
@@ -16484,6 +16756,49 @@ html.js-reveal-ready [data-reveal].is-visible {
   }
   .sambung-play-stage.is-keyboard-open .sambung-word-meta {
     display: none;
+  }
+}
+
+#view-sambung-lobby .snakes-lobby-config-wrap {
+  display: grid;
+  gap: 18px;
+}
+
+#view-sambung-lobby .config-block {
+  gap: 8px;
+  line-height: 1.3;
+}
+
+#sambung-lobby-max-players-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+#view-sambung-lobby .boardgame-toggles-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+
+#view-sambung-lobby .boardgame-toggle {
+  min-height: 54px;
+}
+
+@media (max-width: 600px) {
+  #view-sambung-lobby .snakes-lobby-config-wrap {
+    gap: 16px;
+  }
+
+  #view-sambung-lobby .boardgame-toggles-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #sambung-lobby-gamemode-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #sambung-lobby-gamemode-grid > :last-child {
+    grid-column: 1 / -1;
   }
 }
 
@@ -17416,5 +17731,55 @@ html.js-reveal-ready [data-reveal].is-visible {
   .property-modal-card {
     animation: none;
     transition: none;
+  }
+}
+
+
+.property-module.is-property-lobby .property-lobby-config {
+  display: grid;
+  gap: 18px;
+}
+
+.property-module.is-property-lobby .config-block {
+  gap: 8px;
+  line-height: 1.3;
+}
+
+.property-module.is-property-lobby .boardgame-toggles-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.property-module.is-property-lobby .boardgame-toggle {
+  min-height: 54px;
+}
+
+.property-module.is-property-lobby .lobby-top > div,
+.property-module.is-property-lobby .pane {
+  min-width: 0;
+}
+
+.property-module.is-property-lobby .seat-meta > span {
+  flex-wrap: wrap;
+}
+
+.property-module.is-property-lobby .lobby-footer-actions .btn {
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .property-module.is-property-lobby .boardgame-toggles-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .property-module.is-property-lobby .lobby-code-box {
+    width: 100%;
+  }
+
+  .property-module.is-property-lobby .code-buttons > .btn,
+  .property-module.is-property-lobby .lobby-footer-actions > .btn {
+    flex: 1 1 120px;
   }
 }

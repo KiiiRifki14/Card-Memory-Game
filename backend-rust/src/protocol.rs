@@ -270,6 +270,11 @@ pub enum ClientMessage {
         word: String,
     },
     SambungKataRematch,
+    #[serde(rename_all = "camelCase")]
+    SambungKataTyping {
+        word: String,
+        round_number: u32,
+    },
 
     // --- Meja Properti (Logical Wire Namespace property.*) ---
     #[serde(rename = "property.action")]
@@ -327,6 +332,7 @@ pub enum ServerMessage {
     RoomState(Value),
     ChatMessage(ChatMessageDto),
     EmoteCast(EmotePayload),
+    SambungKataTyping(Value),
     VoiceSignal(VoiceSignalPayload),
     #[serde(rename_all = "camelCase")]
     Kicked {

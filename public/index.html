@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=107" />
+  <link rel="preload" as="style" href="/styles.min.css?v=110" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=107" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=110" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=107" />
+    <link rel="stylesheet" href="/styles.min.css?v=110" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -5602,6 +5602,7 @@
               <div id="sambung-validating-pill" class="sambung-validating-pill" hidden>Memeriksa kata baru ke referensi kamus…</div>
               <div id="sambung-callout" class="sambung-callout" hidden></div>
 
+              <p id="sambung-typing-preview" class="sambung-typing-preview" hidden></p>
               <form id="sambung-word-form" class="sambung-word-form" autocomplete="off">
                 <div id="sambung-input-wrap" class="sambung-input-wrap">
                   <span id="sambung-prefix-badge" class="sambung-prefix-badge">A</span>
@@ -5621,6 +5622,7 @@
                 </div>
                 <div class="sambung-input-foot">
                   <span id="sambung-prefix-hint" class="sambung-prefix-hint">Sambung awalan "A"</span>
+                  <span id="sambung-typing-sharing-note" class="sambung-prefix-hint" hidden>Ketikan terlihat oleh pemain lain.</span>
                   <span id="sambung-input-error" class="sambung-input-error" hidden></span>
                 </div>
               </form>
@@ -6555,7 +6557,7 @@
         <div class="rules-head">
           <div>
             <h2 id="sambung-admin-heading">Admin Kamus Sambung Kata</h2>
-            <p class="modal-subtitle">Kelola kosakata, moderasi kata PENDING/BLOCKED, bulk import, dan konfigurasi streak.</p>
+            <p class="modal-subtitle">Kelola kata dan kategori, impor CSV, serta tinjau kosakata yang menunggu verifikasi.</p>
           </div>
           <button type="button" id="sambung-admin-close-btn" class="btn btn-linen-outline btn-compact">Tutup</button>
         </div>
@@ -6566,6 +6568,21 @@
         <p id="sambung-admin-status" class="feedback-status-msg" hidden></p>
         <div id="sambung-admin-workspace" class="sambung-admin-workspace" hidden>
           <div id="sambung-admin-summary" class="sambung-admin-summary"></div>
+          <section class="sambung-admin-section" aria-labelledby="sambung-csv-heading">
+            <h3 id="sambung-csv-heading">Impor &amp; unduh CSV</h3>
+            <p class="modal-subtitle">Unduh kamus lengkap atau daftar kategori sebagai acuan menambah kata. Pisahkan beberapa ID kategori dengan <code>|</code>, misalnya <code>SLANG|TECH</code>. ID kategori baru seperti <code>KERAJINAN</code> akan ditambahkan; isi <code>categoryLabels</code> untuk nama tampilannya.</p>
+            <div class="sambung-csv-downloads">
+              <button type="button" class="btn btn-linen-outline btn-compact" data-sambung-csv-download="words">Unduh Semua Kata</button>
+              <button type="button" class="btn btn-linen-outline btn-compact" data-sambung-csv-download="categories">Unduh Kategori</button>
+              <button type="button" class="btn btn-linen-outline btn-compact" data-sambung-csv-download="template">Template CSV</button>
+            </div>
+            <label class="field" for="sambung-admin-csv-file">Berkas CSV (maks. 15 MB, 50.000 kata)</label>
+            <input type="file" id="sambung-admin-csv-file" accept=".csv,text/csv" />
+            <p id="sambung-admin-csv-preview" class="sambung-csv-preview" role="status" aria-live="polite">Pilih berkas CSV untuk memeriksa isi sebelum impor.</p>
+            <button type="button" id="sambung-admin-csv-import" class="btn btn-brass btn-compact" disabled>Impor CSV</button>
+          </section>
+          <section class="sambung-admin-section" aria-labelledby="sambung-admin-words-heading">
+          <h3 id="sambung-admin-words-heading">Daftar kata</h3>
           <div class="sambung-admin-controls">
             <input type="text" id="sambung-admin-search" placeholder="Cari kata / arti..." aria-label="Cari kata kamus" />
             <select id="sambung-admin-filter-status" aria-label="Filter status kata">
@@ -6581,13 +6598,19 @@
             <button type="button" id="sambung-admin-refresh-btn" class="btn btn-linen-outline btn-compact">Muat Ulang</button>
           </div>
           <form id="sambung-admin-add-form" class="sambung-admin-add-form">
-            <input type="text" id="sambung-admin-add-word" maxlength="32" placeholder="Kata baru..." required />
-            <input type="text" id="sambung-admin-add-cat" placeholder="Kategori (mis. SLANG,FOOD)" value="DAILY_LANGUAGE" />
-            <input type="text" id="sambung-admin-add-lang" maxlength="8" placeholder="Bahasa (id/jv/su)" value="id" />
-            <input type="text" id="sambung-admin-add-meaning" maxlength="160" placeholder="Arti singkat..." />
+            <label>Kata baru<input type="text" id="sambung-admin-add-word" maxlength="32" placeholder="Contoh: ngulik" required /></label>
+            <label>ID kategori<input type="text" id="sambung-admin-add-cat" placeholder="SLANG,TECH" value="DAILY_LANGUAGE" /></label>
+            <label>Bahasa<input type="text" id="sambung-admin-add-lang" maxlength="8" placeholder="id / jv / su" value="id" /></label>
+            <label>Arti singkat<input type="text" id="sambung-admin-add-meaning" maxlength="160" placeholder="Makna kata" /></label>
             <button type="submit" class="btn btn-forest btn-compact">+ Tambah Kata</button>
           </form>
           <div id="sambung-admin-list" class="sambung-admin-list"></div>
+          <div class="sambung-admin-pagination">
+            <button type="button" id="sambung-admin-prev" class="btn btn-linen-outline btn-compact">Sebelumnya</button>
+            <span id="sambung-admin-page-info" role="status"></span>
+            <button type="button" id="sambung-admin-next" class="btn btn-linen-outline btn-compact">Berikutnya</button>
+          </div>
+          </section>
           <details class="sambung-admin-bulk">
             <summary>Bulk Import JSON &amp; Pengaturan Bonus Streak</summary>
             <div class="sambung-admin-bulk-grid">
@@ -6607,6 +6630,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=101"></script>
+    <script type="module" src="/js/core/app.js?v=104"></script>
 </body>
 </html>

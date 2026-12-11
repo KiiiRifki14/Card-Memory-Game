@@ -67,7 +67,7 @@ async function openPropertyTable(optionsOrCode = '') {
     setView('property');
     if (!propertyModule) {
       propertyRoot.textContent = 'Menyiapkan Meja Properti…';
-      const { mountPropertyModule } = await import('../../games/meja-properti/controller.js?v=9');
+      const { mountPropertyModule } = await import('../../games/meja-properti/controller.js?v=10');
       propertyModule = await mountPropertyModule({
         root: propertyRoot,
         initialTab: opts.tab,
@@ -216,7 +216,7 @@ async function ensureSnakesModule() {
 async function ensureSambungKataModule() {
   if (sambungKataModule) return sambungKataModule;
   if (!sambungKataLoadPromise) {
-    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=6')
+    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=8')
       .then((mod) => {
         if (!sambungKataModule && boardCtxRef) {
           sambungKataModule = mod.initSambungKataModule(boardCtxRef);
@@ -10602,6 +10602,11 @@ function init() {
     }
 
     const cur = appState.view;
+    const sambungResultOpen = document.getElementById('sambung-result-modal');
+    if ((cur === 'sambung_play' || cur === 'sambung_lobby') && sambungResultOpen && !sambungResultOpen.hidden) {
+      keepCurrentHistoryGuard();
+      return;
+    }
     if (cur === 'property' || cur === 'property_play') {
       if (propertyModule?.isGamePlaying?.() && !window.confirm('Tinggalkan Meja Properti? Kursi Anda akan mengikuti masa tenggang meja.')) {
         keepCurrentHistoryGuard();
@@ -10711,12 +10716,7 @@ function init() {
     if (cur === 'sambung_play') {
       const sambungModal = document.getElementById('sambung-result-modal');
       if (sambungModal && !sambungModal.hidden) {
-        if (isOnlineHostExit('sambung_exit')) {
-          keepCurrentHistoryGuard();
-          await sambungKataModule?.returnToLobby?.().catch((err) => showAlert(err.message));
-        } else {
-          await sambungKataModule?.exitToMenu();
-        }
+        keepCurrentHistoryGuard();
       } else {
         keepCurrentHistoryGuard();
         openSurrenderModal('sambung_exit');

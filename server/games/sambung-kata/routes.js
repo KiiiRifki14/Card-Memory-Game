@@ -1,6 +1,7 @@
 import { getAuthFromRequest, handleCommonRoomRoutes } from '../../shared/routeHelper.js';
 import { AVAILABLE_CATEGORIES } from '../../../public/games/sambung-kata/dictionary.js';
 import { normalizeStreakConfig } from '../../../public/games/sambung-kata/engine.js';
+import { WORD_CSV_COLUMNS, writeCsv } from '../../../public/games/sambung-kata/csv.js';
 
 export async function handleSambungKataRoutes({
   sambungKataRoomManager: manager,
@@ -12,6 +13,11 @@ export async function handleSambungKataRoutes({
   const dictDb = dictDbOption || manager?.dictionaryDb || null;
   const validator = validatorOption || manager?.wordValidator || null;
   const { pathname, method, url, req, res, sendJson, readJsonBody } = context;
+
+  if (pathname === '/api/sambung-kata/dictionary/categories' && method === 'GET') {
+    sendJson(res, 200, { categories: dictDb?.getAvailableCategories() || AVAILABLE_CATEGORIES });
+    return true;
+  }
 
   // 1. Snapshot kamus VERIFIED terkompresi untuk Solo & Lokal
   if (pathname === '/api/sambung-kata/dictionary/snapshot' && method === 'GET') {
@@ -85,8 +91,21 @@ export async function handleSambungKataRoutes({
         growth: dictDb.getGrowthStats(),
         auditLogs: dictDb.getAuditLogs(40),
         streakConfig: dictDb.getConfig('streakConfig', null),
-        availableCategories: dictDb.getConfig('availableCategories', AVAILABLE_CATEGORIES)
+        availableCategories: dictDb.getAvailableCategories()
       });
+      return true;
+    }
+
+    if (pathname === '/api/sambung-kata/admin/export' && method === 'GET') {
+      const catalog = dictDb.getAvailableCategories();
+      const labels = new Map(catalog.map((c) => [c.id, c.label]));
+      const kind = url.searchParams.get('kind') || 'words';
+      let csv;
+      if (kind === 'categories') csv = writeCsv(['id', 'label', 'count'], catalog.map((c) => [c.id, c.label, c.count]));
+      else if (kind === 'template') csv = writeCsv(WORD_CSV_COLUMNS, [['ngulik', 'SLANG|TECH', 'id', '', 'Mempelajari secara mendalam', 'VERIFIED', 'Bahasa Gaul / Slang|Teknologi', 'admin-csv', true, false, false]]);
+      else csv = writeCsv(WORD_CSV_COLUMNS, dictDb.exportWords().map((w) => [w.word, w.categories.join('|'), w.language, w.region, w.meaning, w.status, w.categories.map((id) => labels.get(id) || id).join('|'), w.source, w.isSlang, w.isProperNoun, w.isOffensive]));
+      res.writeHead(200, { ...context.securityHeaders, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="sambung-kata-${['categories', 'template'].includes(kind) ? kind : 'words'}.csv"`, 'Cache-Control': 'no-store' });
+      res.end(csv);
       return true;
     }
 
@@ -161,6 +180,15 @@ export async function handleSambungKataRoutes({
         sendJson(res, 400, { ok: false, error: 'Daftar entri kosong.' });
         return true;
       }
+      if (entries.length > 200) {
+        sendJson(res, 400, { ok: false, error: 'Maksimal 200 entri per permintaan impor.' });
+        return true;
+      }
+      const categories = Array.isArray(body?.categories) ? body.categories : [];
+      if (categories.length > 1000 || categories.some((c) => !c || !/^[A-Z][A-Z0-9_]{0,47}$/.test(c.id))) {
+        sendJson(res, 400, { ok: false, error: 'ID kategori tidak valid. Gunakan huruf kapital, angka, dan garis bawah.' });
+        return true;
+      }
       const resImport = dictDb.batchImportEntries(
         entries,
         {
@@ -172,6 +200,7 @@ export async function handleSambungKataRoutes({
         },
         'admin'
       );
+      if (categories.length) dictDb.registerCategories(categories);
       sendJson(res, 200, { ok: true, ...resImport });
       return true;
     }
@@ -202,6 +231,12 @@ export async function handleSambungKataRoutes({
   }
 
   // 5. Room routes standar + submitWord (async + idempotency key)
+  const typingMatch = pathname.match(/^\/api\/sambung-kata\/rooms\/([A-Za-z0-9]+)\/typing$/);
+  if (typingMatch && method === 'POST') {
+    const body = await readJsonBody(req);
+    sendJson(res, 200, manager.setTyping({ code: typingMatch[1], ...getAuthFromRequest(req, body), word: body?.word, roundNumber: body?.roundNumber }));
+    return true;
+  }
   const common = await handleCommonRoomRoutes({
     ...context,
     prefix: '/api/sambung-kata/rooms',

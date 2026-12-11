@@ -1089,11 +1089,37 @@ export function createSambungKataDictionaryDb({
       snapshotCache = {
         version: 2,
         totalWords: hotDictionary.size,
-        categories: AVAILABLE_CATEGORIES,
+        categories: getAvailableCategories(),
         entries: hotDictionary.exportCompactSnapshot()
       };
     }
     return snapshotCache;
+  }
+
+  function getAvailableCategories() {
+    const catalog = new Map(AVAILABLE_CATEGORIES.map((c) => [c.id, { ...c, count: 0 }]));
+    for (const c of getConfig('availableCategories', [])) {
+      if (c && /^[A-Z][A-Z0-9_]{0,47}$/.test(c.id)) catalog.set(c.id, { id: c.id, label: String(c.label || c.id).slice(0, 80), count: 0 });
+    }
+    for (const row of db.prepare('SELECT category, COUNT(*) AS count FROM dictionary_word_categories GROUP BY category').all()) {
+      if (!catalog.has(row.category)) catalog.set(row.category, { id: row.category, label: row.category, count: 0 });
+      catalog.get(row.category).count = Number(row.count);
+    }
+    return [...catalog.values()];
+  }
+
+  function registerCategories(categories, actor = 'admin') {
+    const catalog = new Map(getAvailableCategories().map((c) => [c.id, { id: c.id, label: c.label }]));
+    for (const c of categories || []) {
+      if (!c || !/^[A-Z][A-Z0-9_]{0,47}$/.test(c.id)) throw new Error('ID kategori tidak valid.');
+      if (!catalog.has(c.id) || (c.label && c.label !== c.id)) catalog.set(c.id, { id: c.id, label: String(c.label || c.id).trim().slice(0, 80) });
+    }
+    setConfig('availableCategories', [...catalog.values()], actor);
+    snapshotCache = null;
+  }
+
+  function exportWords() {
+    return db.prepare('SELECT * FROM dictionary_words ORDER BY normalized_word ASC').all().map(rowToDictionaryWord);
   }
 
   function close() {
@@ -1131,6 +1157,9 @@ export function createSambungKataDictionaryDb({
     getPlayerStats,
     recordMatchStats,
     getSnapshotPayload,
+    getAvailableCategories,
+    registerCategories,
+    exportWords,
     rebuildHotDictionary,
     close
   };
