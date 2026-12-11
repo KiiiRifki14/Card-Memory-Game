@@ -60,6 +60,14 @@ pub struct SeatRuntimeMeta {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyRuntimeMeta {
+    #[serde(default)]
+    pub fill_with_bots: bool,
+    #[serde(default)]
+    pub bot_level: super::bot::BotLevel,
+    #[serde(default)]
+    pub bot_settings: super::bot::BotSettings,
+    #[serde(default)]
+    pub bot_memories: BTreeMap<Seat, super::bot::BotMemory>,
     pub match_id: String,
     pub room_code: String,
     pub rules_version: String,

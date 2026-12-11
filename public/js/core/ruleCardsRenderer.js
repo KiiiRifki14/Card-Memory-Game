@@ -846,6 +846,151 @@ function drawSambungKataFanVisual(ctx, w, h) {
   ctx.restore();
 }
 
+function drawPropertyVisual(ctx, w, h) {
+  const s = Math.min(82, h - 10);
+  const x0 = (w - s) / 2 - 12;
+  const y0 = (h - s) / 2 - 1;
+  const cell = s / 6.5;
+
+  ctx.save();
+  // Board tray shadow + mahogany frame + golden trim
+  ctx.fillStyle = 'rgba(18, 9, 4, 0.54)';
+  drawRoundedRect(ctx, x0 - 4, y0 - 1, s + 8, s + 9, 10);
+  ctx.fill();
+
+  ctx.fillStyle = '#4B2D19';
+  drawRoundedRect(ctx, x0 - 4, y0 - 4, s + 8, s + 8, 9);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(245, 184, 61, 0.62)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Emerald felt center
+  ctx.fillStyle = '#1D593A';
+  ctx.fillRect(x0 + 1, y0 + 1, s - 2, s - 2);
+
+  // Subtle compass ring in felt center
+  const cx = x0 + s / 2;
+  const cy = y0 + s / 2;
+  ctx.strokeStyle = 'rgba(245, 184, 61, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, s * 0.22, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Tilted Kesempatan & Dana Warga mini card stacks
+  [
+    { x: cx - 10, y: cy - 8, ang: -0.32, bg: '#C65E18', edge: '#F5B83D' },
+    { x: cx + 10, y: cy + 8, ang: -0.32, bg: '#1B6B44', edge: '#E2CCA4' }
+  ].forEach((dk) => {
+    ctx.save();
+    ctx.translate(dk.x, dk.y);
+    ctx.rotate(dk.ang);
+    ctx.fillStyle = dk.bg;
+    ctx.strokeStyle = dk.edge;
+    ctx.lineWidth = 1;
+    drawRoundedRect(ctx, -8, -5.5, 16, 11, 2.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Perimeter property tiles around the board
+  const stripColors = ['#A84231', '#4D92B0', '#C98924', '#2F7D55', '#6E4C9A', '#C84B3C', '#2E7C7B'];
+  const n = 5;
+  const sideLen = (s - 2 * cell) / (n - 2);
+  const drawPerimTile = (tx, ty, tw, th, bandSide, colorIdx, hasHouse = false) => {
+    ctx.fillStyle = '#FBF1DE';
+    ctx.fillRect(tx, ty, tw, th);
+    ctx.strokeStyle = '#6E492B';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(tx, ty, tw, th);
+    if (bandSide !== 'none') {
+      ctx.fillStyle = stripColors[colorIdx % stripColors.length];
+      const bh = Math.max(3.4, Math.min(tw, th) * 0.34);
+      if (bandSide === 'top') ctx.fillRect(tx + 0.6, ty + 0.6, tw - 1.2, bh);
+      else if (bandSide === 'bottom') ctx.fillRect(tx + 0.6, ty + th - bh - 0.6, tw - 1.2, bh);
+      else if (bandSide === 'left') ctx.fillRect(tx + 0.6, ty + 0.6, bh, th - 1.2);
+      else if (bandSide === 'right') ctx.fillRect(tx + tw - bh - 0.6, ty + 0.6, bh, th - 1.2);
+      if (hasHouse) {
+        ctx.fillStyle = '#33B254';
+        ctx.fillRect(tx + tw * 0.36, ty + 1.2, tw * 0.28, 2.8);
+      }
+    }
+  };
+
+  // Corners
+  drawPerimTile(x0, y0, cell, cell, 'none', 0);
+  drawPerimTile(x0 + s - cell, y0, cell, cell, 'none', 0);
+  drawPerimTile(x0, y0 + s - cell, cell, cell, 'none', 0);
+  // Bottom-right START corner highlighted
+  ctx.fillStyle = '#1F6844';
+  ctx.fillRect(x0 + s - cell, y0 + s - cell, cell, cell);
+  ctx.strokeStyle = '#F5B83D';
+  ctx.lineWidth = 0.9;
+  ctx.strokeRect(x0 + s - cell, y0 + s - cell, cell, cell);
+  ctx.fillStyle = '#FFFDF8';
+  ctx.font = '800 5.5px Nunito, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('GO', x0 + s - cell / 2, y0 + s - cell / 2 + 0.5);
+
+  for (let i = 0; i < n - 2; i += 1) {
+    const offset = x0 + cell + i * sideLen;
+    drawPerimTile(offset, y0, sideLen, cell, 'bottom', i, i === 1);
+    drawPerimTile(offset, y0 + s - cell, sideLen, cell, 'top', i + 2, i === 0);
+    const vOffset = y0 + cell + i * sideLen;
+    drawPerimTile(x0, vOffset, cell, sideLen, 'right', i + 4, i === 2);
+    drawPerimTile(x0 + s - cell, vOffset, cell, sideLen, 'left', i + 5, i === 1);
+  }
+
+  // Mini 3D die + bright pawn to the right of the board (like Ular Tangga / Ludo)
+  drawMiniDie(ctx, x0 + s + 18, y0 + s * 0.36, 22, 6, -0.15);
+
+  // Cute green house silhouette above the pawn
+  const hx = x0 + s + 19;
+  const hy = y0 + 12;
+  ctx.fillStyle = '#2CA44E';
+  ctx.strokeStyle = '#123A1C';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(hx, hy - 8);
+  ctx.lineTo(hx + 8, hy - 1);
+  ctx.lineTo(hx + 6, hy - 1);
+  ctx.lineTo(hx + 6, hy + 6);
+  ctx.lineTo(hx - 6, hy + 6);
+  ctx.lineTo(hx - 6, hy - 1);
+  ctx.lineTo(hx - 8, hy - 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Golden-rimmed pawn bottom-right
+  const px = x0 + s + 18;
+  const py = y0 + s - 8;
+  ctx.fillStyle = 'rgba(18, 9, 4, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(px, py + 4, 6.5, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#C83B2B';
+  ctx.strokeStyle = '#3D2412';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(px - 5, py + 3);
+  ctx.lineTo(px + 5, py + 3);
+  ctx.lineTo(px + 2.5, py - 6);
+  ctx.lineTo(px - 2.5, py - 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px, py - 8.5, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 export function renderLandingCardVisuals(containerEl = typeof document !== 'undefined' ? document : null) {
   if (!containerEl || typeof containerEl.querySelectorAll !== 'function') return;
   const canvases = containerEl.querySelectorAll('canvas[data-landing-visual]');
@@ -866,7 +1011,9 @@ export function renderLandingCardVisuals(containerEl = typeof document !== 'unde
     ctx.clearRect(0, 0, cssW, cssH);
 
     const kind = canvas.dataset.landingVisual;
-    if (kind === 'uno-spotlight') {
+    if (kind === 'property-board') {
+      drawPropertyVisual(ctx, cssW, cssH);
+    } else if (kind === 'uno-spotlight') {
       drawUnoSpotlightVisual(ctx, cssW, cssH, dpr);
     } else if (kind === 'memory-fan') {
       drawMemoryFanVisual(ctx, cssW, cssH);

@@ -1,7 +1,7 @@
 # SYSTEM_CONTEXT.md — Konteks Teknis Lengkap Meja Main
 
 > **Dokumen Master Onboarding AI Agent (ChatGPT / Coding Agent)**  
-> **Pembaruan lokal** — 2026-12-09, berbasis commit `e31b7f1`. Perubahan yang belum dirilis dicatat di bawah.
+> **Pembaruan lokal** — 2026-12-11, berbasis commit `6998912` (`origin/main`). Perubahan terbaru dicatat pada Bagian 19 di bawah.
 > **Repositori**: `https://github.com/KiiiRifki14/Card-Memory-Game.git`  
 > **Domain Produksi**: `https://mejamain.web.id`  
 > **Lokasi File**: `d:\Card Memory Game\SYSTEM_CONTEXT.md`
@@ -979,3 +979,44 @@ Gunakan panduan ini sebelum memodifikasi kode agar tidak ada file terkait yang t
 5. **Mengubah Pesan WebSocket `/ws`**:
    - Sinkronkan `backend-rust/src/protocol.rs` + `ws.rs` + `room/actor.rs` dengan `public/js/core/wsClient.js` + `public/games/shared/boardOnlineBase.js` + `<game>/onlineClient.js`.
    - Pastikan penamaan tag enum JSON tetap **PascalCase** (`ClientMessage`/`ServerMessage`) dan field payload tetap **camelCase**.
+
+---
+
+## 19. Pembaruan Terbaru (2026-12-10 s/d 2026-12-11, Commit `6998912`)
+
+Ringkasan progres yang sudah di-commit, di-push ke `origin/main`, dan menjadi baseline aktif untuk pekerjaan berikutnya (termasuk Tahap 3 Meja Properti):
+
+### 19.1 Sambung Kata — Upgrade Kamus, Validasi Cerdas, Streak & Bot Timing
+- **Dokumentasi & Skrip**: `SAMBUNG_KATA_UPGRADE.md`, `scripts/import-sambung-kata-dict.mjs`.
+- **Database Kamus & Seeds**: `data/sambung-kata-dictionary.sqlite` + 5 dataset seed di `data/sambung-kata/seeds/` (`culture_science_food.json`, `fauna_flora.json`, `geography.json`, `regional_id.json`, `slang_daily.json`), dikelola oleh `server/games/sambung-kata/dictionaryDb.js`. `Dockerfile` sudah menyalin `COPY data ./data`.
+- **Normalisasi & Validasi Bertingkat**:
+  - `public/games/sambung-kata/normalizer.js` untuk normalisasi & sanitasi input.
+  - `server/games/sambung-kata/wordValidator.js`: validasi aturan → kamus lokal SQLite → morfologi imbuhan Indonesia (`id-morphology`) → MediaWiki (`word|CapWord`) → Gemini Flash (`thinkingConfig: { thinkingBudget: 0 }`, `confidence >= 0.75`), tanpa meracuni DB dengan `REJECTED` permanen saat AI tidak tersedia.
+- **Gameplay, Mode & Bot**:
+  - Sistem Streak & bonus poin, Achievement, mode Lobby (Bebas, Klasik, Santai, Kategori, Custom), serta Admin Dictionary API (`server/games/sambung-kata/routes.js`).
+  - Delay berpikir bot diperlambat agar realistis di `public/games/sambung-kata/bot.js` dan `backend-rust/src/games/sambung_kata.rs` (`santai`, `normal`, `cerdas`, `master`).
+- **Aset & UI**: Penambahan aset `public/assets/Bocah Chibi/woman_*.png`, perbaikan loading hub & mobile UI Sambung Kata.
+
+### 19.2 Meja Properti (Monopoli Meja Main v2.0) — Tahap 1 & Tahap 2 (`DONE`)
+- **Keputusan Desain Kunci**:
+  - `turnOrder` dipakai untuk **semua** urutan aksi gameplay (giliran, lelang properti, lelang bangunan, urutan proses kartu K15/D09); `seat` (0–5) murni untuk identitas kursi, posisi visual, dan deterministic tie-break.
+  - **0 crate baru** di `backend-rust/Cargo.toml` (lingkungan build lokal tidak bisa mengakses `crates.io` karena `SEC_E_UNTRUSTED_ROOT`).
+  - Feature flag `ENABLE_MEJA_PROPERTI` default `false`; 7 game existing tetap tidak berubah.
+- **Tahap 1 — Pure Rust Engine (`backend-rust/src/games/property/`)**:
+  - Modul: `rng.rs`, `estate.rs`, `deals.rs`, `turn.rs`, `mod.rs`, `tests.rs` (RNG deterministik, integer money, balanced ledger, continuation stack, unit test lengkap termasuk fixture `turnOrder != seat`).
+- **Tahap 2 — Room Actor, `/ws` `property.*`, Persistence, Handover & Transport Guard**:
+  - Migrasi SQL additive 11 tabel (§15): `backend-rust/migrations/0001_meja_properti.sql`.
+  - `store.rs`: trait `PropertyStore`, `PostgresPropertyStore` (transaksi atomik via `psql` `BEGIN; ... COMMIT;` ke `DATABASE_URL`) dan `InMemoryPropertyStore` untuk test.
+  - `dto.rs`: allowlist ketat `PublicMatchDto` / `PrivatePlayerDto` (menjaga `seed`, urutan deck, `heldCardIds` lawan, dan detail trade privat).
+  - `guard.rs`: batas frame 16 KiB, JSON depth 12, tolak duplicate keys/float/NaN/unknown fields, token bucket rate limit (`10/5/40`, sync `1/s`), violation strikes, dan outbound gate (`32 pesan / 512 KiB`).
+  - `adapter.rs`: `PropertyRoomEngine` (commit-before-publish, idempotency sebelum stale check, grace 60 detik tanpa auto-surrender, `controllerEpoch` increment + `STALE_EPOCH` stub `submit_bot_action_for_epoch_at`, pause maks 10 menit dengan rebase deadline).
+  - Terhubung ke `config.rs`, `main.rs`, `protocol.rs`, `ws.rs`, `games/mod.rs`, `room/registry.rs`, `room/actor.rs`, serta diuji di `integration_tests.rs`.
+- **Docker**: `Dockerfile.rust` sudah menyalin `backend-rust/migrations ./migrations` agar `include_str!` berhasil di Docker build.
+
+### 19.3 Status Verifikasi & Langkah Berikutnya
+- **Test Baseline Terakhir**:
+  - `cargo test`: **87/87 passed, 0 failed** (43 game existing + 44 `games::property`).
+  - `npm test`: **169/169 passed, 0 failed** (20 suite; jalankan berurutan setelah `cargo test`, jangan paralel).
+- **Pekerjaan Selanjutnya (Tahap 3 Meja Properti)**:
+  - Implementasi Bot AI 3 level (`Easy`/`Medium`/`Hard` + valuasi `JAIL_CARD`) di `backend-rust/src/games/property/bot.rs`, integrasi loop bot berbasis `controllerEpoch`, uji 1000-seed (`T43`), `T72`, dan load test `T76` (`RSS < 70%` dari 512 MB).
+  - Catatan: lihat detail per-task di `contexts/antigravity_tahap1-meja-properti.md` dan `contexts/antigravity_tahap2-meja-properti.md`.

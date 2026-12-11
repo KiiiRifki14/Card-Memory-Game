@@ -1,18 +1,27 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { createSambungKataDictionaryDb } from '../server/games/sambung-kata/dictionaryDb.js';
 import { createWordValidator } from '../server/games/sambung-kata/wordValidator.js';
 import { SambungKataRoomManager } from '../server/games/sambung-kata/roomManager.js';
 import { handleSambungKataRoutes } from '../server/games/sambung-kata/routes.js';
 import {
+  AVAILABLE_CATEGORIES,
+  SANTAI_CATEGORIES,
+  createDictionaryFromSnapshot,
+  matchesModeConfig
+} from '../public/games/sambung-kata/dictionary.js';
+import {
   computeStreakBonus,
   createInitialState,
   handleSurrender,
   handleTimeout,
+  normalizeConfig,
   submitWord
 } from '../public/games/sambung-kata/engine.js';
 import { chooseBotWord } from '../public/games/sambung-kata/bot.js';
-import { detectGibberishOrSpam, normalizeWordInput } from '../public/games/sambung-kata/normalizer.js';
+import { detectGibberishOrSpam, isOffensiveWord, normalizeWordInput } from '../public/games/sambung-kata/normalizer.js';
 
 function createTestDb(t) {
   const db = createSambungKataDictionaryDb({ dbPath: ':memory:', autoBootstrap: true });
@@ -322,4 +331,217 @@ test('Admin routes menegakkan RBAC x-admin-key, mencatat audit log, dan mengupda
 
   const auditLogs = db.getAuditLogs(10);
   assert.ok(auditLogs.some((a) => a.action === 'ADMIN_ADD_WORD' && a.normalized_word === 'gemoybanget'));
+});
+
+test('40 kategori kamus (29 lama + 11 baru) sinkron, bebas kategori nama orang, dan lolos audit kualitas', (t) => {
+  const db = createTestDb(t);
+  const newCategoryIds = [
+    'BRAND',
+    'ACRONYM',
+    'ECONOMY',
+    'HOUSEHOLD',
+    'PLACE',
+    'TOURISM',
+    'ENTERTAINMENT',
+    'HEALTH',
+    'HISTORY',
+    'EDUCATION',
+    'TREND'
+  ];
+
+  assert.equal(AVAILABLE_CATEGORIES.length, 40);
+  const catIds = new Set(AVAILABLE_CATEGORIES.map((c) => c.id));
+  assert.equal(catIds.size, 40);
+
+  for (const id of newCategoryIds) {
+    assert.ok(catIds.has(id), `Kategori baru wajib ada: ${id}`);
+  }
+
+  // Pastikan tidak ada kategori nama orang
+  for (const cat of AVAILABLE_CATEGORIES) {
+    const joined = `${cat.id} ${cat.label}`.toLowerCase();
+    assert.equal(/person|nama_orang|nama orang|tokoh|artis/.test(joined), false, `Kategori terlarang: ${cat.id}`);
+  }
+
+  // Cek sinkronisasi DB config & snapshot availableCategories
+  const dbCats = db.getConfig('availableCategories', []);
+  const dbCatIds = new Set((Array.isArray(dbCats) ? dbCats : []).map((c) => c.id));
+  for (const id of catIds) {
+    assert.ok(dbCatIds.has(id), `SQLite config kehilangan kategori ${id}`);
+  }
+  const snapPayload = db.getSnapshotPayload();
+  assert.equal(snapPayload.categories.length, 40);
+
+  // Cek 3 file seed baru: format alfabet tunggal >= 3 huruf, huruf sulit f/q/v/w/x/y/z, tanpa nama orang umum
+  const newSeedFiles = [
+    'data/sambung-kata/seeds/brands_acronyms_economy.json',
+    'data/sambung-kata/seeds/daily_places_tourism.json',
+    'data/sambung-kata/seeds/pop_health_history_edu_trend.json'
+  ];
+  const forbiddenPersonNames = new Set([
+    'budi', 'andi', 'siti', 'dewi', 'agus', 'joko', 'jokowi', 'soekarno', 'hatta', 'kartini',
+    'habibie', 'megawati', 'prabowo', 'gibran', 'anies', 'ganjar', 'raffi', 'nagita', 'ariel', 'agnes'
+  ]);
+  const difficultLettersByCat = new Map(newCategoryIds.map((id) => [id, new Set()]));
+  const seenSeedWords = new Set();
+
+  for (const relPath of newSeedFiles) {
+    const parsed = JSON.parse(fs.readFileSync(path.resolve(relPath), 'utf8'));
+    assert.ok(Array.isArray(parsed.entries) && parsed.entries.length > 0);
+    for (const item of parsed.entries) {
+      const w = String(item.word || '').trim().toLowerCase();
+      assert.match(w, /^[a-z]{3,24}$/, `Kata seed ilegal di ${relPath}: ${item.word}`);
+      assert.equal(seenSeedWords.has(w), false, `Duplikat di seed baru: ${w}`);
+      seenSeedWords.add(w);
+      assert.equal(forbiddenPersonNames.has(w), false, `Nama orang terlarang di seed: ${w}`);
+
+      const norm = normalizeWordInput(w, { allowMultiWord: false, allowHyphen: false });
+      assert.equal(norm.ok, true, `Gagal normalisasi untuk ${w}`);
+      assert.equal(detectGibberishOrSpam(w).flagged, false, `Terdeteksi gibberish untuk ${w}`);
+      assert.equal(isOffensiveWord(w), false, `Terdeteksi ofensif untuk ${w}`);
+
+      for (const cat of item.categories || []) {
+        assert.ok(catIds.has(cat), `Kategori seed tidak dikenal: ${cat} (${w})`);
+        if (difficultLettersByCat.has(cat)) {
+          for (const ch of ['f', 'q', 'v', 'w', 'x', 'y', 'z']) {
+            if (w.includes(ch)) difficultLettersByCat.get(cat).add(ch);
+          }
+        }
+      }
+    }
+  }
+
+  for (const cat of newCategoryIds) {
+    const letters = difficultLettersByCat.get(cat);
+    for (const ch of ['f', 'q', 'v', 'w', 'x', 'y', 'z']) {
+      assert.ok(letters.has(ch), `Kategori ${cat} seharusnya punya kata mengandung huruf '${ch}'`);
+    }
+  }
+
+  // Pastikan dictionary-snapshot.json tersinkron penuh dengan SQLite DB bersih & tidak ada duplikat
+  const snapshotRaw = JSON.parse(
+    fs.readFileSync(path.resolve('public/games/sambung-kata/dictionary-snapshot.json'), 'utf8')
+  );
+  const snapshotDict = createDictionaryFromSnapshot(snapshotRaw);
+  assert.equal(snapshotDict.size, db.dictionary.size);
+
+  const seenSnap = new Set();
+  for (const item of snapshotRaw.entries) {
+    const snapWord = typeof item === 'string' ? item : item?.w;
+    assert.match(snapWord, /^[a-z]{3,24}$/, `Karakter ilegal di snapshot: ${snapWord}`);
+    assert.equal(seenSnap.has(snapWord), false, `Duplikat di snapshot: ${snapWord}`);
+    seenSnap.add(snapWord);
+  }
+});
+
+test('Kata target (antam, pertamina, bumn, borobudur, skripsi, dividen, majapahit, bioskop, gayung) valid sesuai mode & kategori', (t) => {
+  const db = createTestDb(t);
+  const dict = db.dictionary;
+
+  const targetCases = [
+    { input: 'ANTAM', word: 'antam', cat: 'BRAND', santai: true, klasik: false },
+    { input: 'pertamina', word: 'pertamina', cat: 'BRAND', santai: true, klasik: false },
+    { input: 'bumn', word: 'bumn', cat: 'ACRONYM', santai: true, klasik: false },
+    { input: 'borobudur', word: 'borobudur', cat: 'TOURISM', santai: true, klasik: false },
+    { input: 'skripsi', word: 'skripsi', cat: 'EDUCATION', santai: true, klasik: true },
+    { input: 'dividen', word: 'dividen', cat: 'ECONOMY', santai: true, klasik: true },
+    { input: 'majapahit', word: 'majapahit', cat: 'HISTORY', santai: false, klasik: false },
+    { input: 'bioskop', word: 'bioskop', cat: 'ENTERTAINMENT', santai: true, klasik: true },
+    { input: 'gayung', word: 'gayung', cat: 'HOUSEHOLD', santai: true, klasik: true }
+  ];
+
+  // Mode Santai aktif mencakup kategori santai baru
+  for (const santaiCat of ['BRAND', 'ACRONYM', 'HOUSEHOLD', 'PLACE', 'TOURISM', 'ENTERTAINMENT', 'TREND']) {
+    assert.ok(SANTAI_CATEGORIES.has(santaiCat), `SANTAI_CATEGORIES wajib mencakup ${santaiCat}`);
+  }
+
+  for (const tc of targetCases) {
+    const entry = dict.getEntry(tc.word);
+    assert.ok(entry, `Kata ${tc.word} wajib ada di kamus`);
+    assert.ok(entry.categories.includes(tc.cat), `${tc.word} wajib punya kategori ${tc.cat}`);
+
+    // Bebas: semua valid lewat submitWord
+    const bebasState = createInitialState({
+      mode: 'solo',
+      players: twoPlayers(),
+      config: { gameMode: 'bebas', prefixMode: '1' },
+      dictionary: dict,
+      rng: () => 0.1,
+      now: 1000
+    });
+    bebasState.requiredPrefix = tc.word[0];
+    bebasState.usedWords = [];
+    const resBebas = submitWord(bebasState, { playerId: 'p1', word: tc.input, now: 2000 }, dict);
+    assert.equal(resBebas.ok, true, `${tc.word} harus diterima di mode bebas`);
+
+    // Santai
+    assert.equal(matchesModeConfig(entry, { gameMode: 'santai' }), tc.santai, `${tc.word} mode santai mismatch`);
+    const santaiState = createInitialState({
+      mode: 'solo',
+      players: twoPlayers(),
+      config: { gameMode: 'santai', prefixMode: '1' },
+      dictionary: dict,
+      rng: () => 0.1,
+      now: 1000
+    });
+    santaiState.requiredPrefix = tc.word[0];
+    santaiState.usedWords = [];
+    const resSantai = submitWord(santaiState, { playerId: 'p1', word: tc.input, now: 2000 }, dict);
+    assert.equal(resSantai.ok, tc.santai);
+    if (!tc.santai) {
+      assert.equal(resSantai.code, 'CATEGORY_NOT_ALLOWED_IN_MODE');
+      assert.equal(resSantai.state.players[0].lives, 3);
+    }
+
+    // Klasik
+    assert.equal(matchesModeConfig(entry, { gameMode: 'klasik' }), tc.klasik, `${tc.word} mode klasik mismatch`);
+    const klasikState = createInitialState({
+      mode: 'solo',
+      players: twoPlayers(),
+      config: { gameMode: 'klasik', prefixMode: '1' },
+      dictionary: dict,
+      rng: () => 0.1,
+      now: 1000
+    });
+    klasikState.requiredPrefix = tc.word[0];
+    klasikState.usedWords = [];
+    const resKlasik = submitWord(klasikState, { playerId: 'p1', word: tc.input, now: 2000 }, dict);
+    assert.equal(resKlasik.ok, tc.klasik);
+    if (!tc.klasik) {
+      assert.equal(resKlasik.code, 'CATEGORY_NOT_ALLOWED_IN_MODE');
+      assert.equal(resKlasik.state.players[0].lives, 3);
+    }
+
+    // Kategori spesifik
+    const catState = createInitialState({
+      mode: 'solo',
+      players: twoPlayers(),
+      config: { gameMode: 'kategori', allowedCategories: [tc.cat], prefixMode: '1' },
+      dictionary: dict,
+      rng: () => 0.1,
+      now: 1000
+    });
+    catState.requiredPrefix = tc.word[0];
+    catState.usedWords = [];
+    const resCat = submitWord(catState, { playerId: 'p1', word: tc.input, now: 2000 }, dict);
+    assert.equal(resCat.ok, true, `${tc.word} harus diterima di kategori ${tc.cat}`);
+  }
+});
+
+test('normalizeConfig menyimpan seluruh 40 kategori untuk Pilih Semua dan UI modal memiliki kontrol yang lengkap', () => {
+  const allCatIds = AVAILABLE_CATEGORIES.map((c) => c.id);
+  const cfg = normalizeConfig({ gameMode: 'kategori', allowedCategories: allCatIds });
+  assert.equal(cfg.allowedCategories.length, 40);
+
+  const html = fs.readFileSync(path.resolve('public/index.html'), 'utf8');
+  assert.ok(html.includes('id="sambung-category-count"'));
+  assert.ok(html.includes('id="sambung-cat-select-all-btn"'));
+  assert.ok(html.includes('id="sambung-cat-reset-btn"'));
+  assert.ok(html.includes('>Pilih Semua<'));
+  assert.ok(html.includes('>Reset<'));
+
+  const controllerSrc = fs.readFileSync(path.resolve('public/games/sambung-kata/controller.js'), 'utf8');
+  assert.ok(controllerSrc.includes('sambung-cat-select-all-btn'));
+  assert.ok(controllerSrc.includes('sambung-cat-reset-btn'));
+  assert.ok(controllerSrc.includes('sambung-category-count'));
 });

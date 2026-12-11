@@ -1,4 +1,4 @@
-import { loadBrowserDictionary } from './dictionary.js?v=4';
+import { loadBrowserDictionary } from './dictionary.js?v=5';
 import {
   AVAILABLE_CATEGORIES,
   SAMBUNG_KATA_GAME_ID,
@@ -11,10 +11,10 @@ import {
   serializePublicState,
   submitWord,
   validateWord
-} from './engine.js?v=4';
-import { chooseBotWord, getBotThinkDelayMs } from './bot.js?v=4';
-import { SambungKataOnlineClient } from './onlineClient.js?v=2';
-import { SambungKataRenderer } from './renderer.js?v=4';
+} from './engine.js?v=5';
+import { chooseBotWord, getBotThinkDelayMs } from './bot.js?v=5';
+import { SambungKataOnlineClient } from './onlineClient.js?v=3';
+import { SambungKataRenderer } from './renderer.js?v=5';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=54';
 
@@ -54,6 +54,9 @@ export function initSambungKataModule(ctx) {
     gameModeGrid: document.getElementById('sambung-gamemode-grid'),
     categoryWrap: document.getElementById('sambung-category-wrap'),
     categoryChips: document.getElementById('sambung-category-chips'),
+    categoryCount: document.getElementById('sambung-category-count'),
+    catSelectAllBtn: document.getElementById('sambung-cat-select-all-btn'),
+    catResetBtn: document.getElementById('sambung-cat-reset-btn'),
     customWrap: document.getElementById('sambung-custom-wrap'),
     slangToggle: document.getElementById('sambung-slang-toggle'),
     regionalToggle: document.getElementById('sambung-regional-toggle'),
@@ -218,11 +221,23 @@ export function initSambungKataModule(ctx) {
   }
 
   function renderCategoryChips() {
+    const selected = new Set(localState.config.allowedCategories || []);
+    const selectedCount = selected.size;
+    const totalCount = AVAILABLE_CATEGORIES.length;
+
+    if (els.categoryCount) {
+      els.categoryCount.textContent = `${selectedCount} / ${totalCount} dipilih`;
+    }
+    if (els.catSelectAllBtn) {
+      els.catSelectAllBtn.disabled = selectedCount >= totalCount;
+    }
+    if (els.catResetBtn) {
+      els.catResetBtn.disabled = selectedCount === 0;
+    }
     if (els.categoryChips) {
-      const selected = new Set(localState.config.allowedCategories || []);
       els.categoryChips.innerHTML = AVAILABLE_CATEGORIES.map((cat) => {
         const isOn = selected.has(cat.id);
-        return `<button type="button" class="count-pill${isOn ? ' is-selected' : ''}" data-sambung-cat="${escapeHtml(cat.id)}">${escapeHtml(cat.label)}</button>`;
+        return `<button type="button" class="count-pill${isOn ? ' is-selected' : ''}" data-sambung-cat="${escapeHtml(cat.id)}" aria-pressed="${isOn}">${escapeHtml(cat.label)}</button>`;
       }).join('');
     }
     if (els.adminFilterCat && els.adminFilterCat.options.length <= 1) {
@@ -1262,6 +1277,18 @@ export function initSambungKataModule(ctx) {
     if (set.has(cat)) set.delete(cat);
     else set.add(cat);
     localState.config.allowedCategories = Array.from(set);
+    renderCategoryChips();
+  });
+
+  els.catSelectAllBtn?.addEventListener('click', () => {
+    sound.playWoodClick?.();
+    localState.config.allowedCategories = AVAILABLE_CATEGORIES.map((cat) => cat.id);
+    renderCategoryChips();
+  });
+
+  els.catResetBtn?.addEventListener('click', () => {
+    sound.playWoodClick?.();
+    localState.config.allowedCategories = [];
     renderCategoryChips();
   });
 

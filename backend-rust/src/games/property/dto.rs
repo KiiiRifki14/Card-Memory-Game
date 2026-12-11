@@ -141,6 +141,7 @@ pub struct PrivateDebtDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrivatePlayerDto {
+    pub auction_build_target: Option<TileId>,
     pub match_id: String,
     pub revision: u64,
     pub seat: Seat,
@@ -359,7 +360,7 @@ pub fn compute_legal_actions(domain: &Match, seat: Seat) -> Vec<&'static str> {
                 actions.push("BID");
                 actions.push("PASS_BID");
             }
-            Decision::Build(w) if w.opener != seat => {
+            Decision::Build(w) if w.can_respond(seat) => {
                 actions.push("BUILD_REQUEST_RESPONSE");
             }
             Decision::BuildingSale(s) if s.auction.current() == Some(seat) => {
@@ -459,6 +460,13 @@ pub fn build_private_dto(
     };
 
     Some(PrivatePlayerDto {
+        auction_build_target: match &domain.decision {
+            Some(Decision::BuildingSale(s)) => match &s.auction.lot {
+                Lot::Building{targets,..} => targets.get(&seat).copied(),
+                _ => None,
+            },
+            _ => None,
+        },
         match_id: runtime.match_id.clone(),
         revision: domain.revision,
         seat,

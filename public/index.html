@@ -32,7 +32,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=98" />
+  <link rel="preload" as="style" href="/styles.min.css?v=107" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -115,7 +115,7 @@
       .hero-chips{display:none}
     }
   </style>
-  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=98" media="print" />
+  <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=107" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -123,7 +123,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=99" />
+    <link rel="stylesheet" href="/styles.min.css?v=107" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -265,6 +265,13 @@
                 <span class="ndi-text">
                   <strong>Sambung Kata</strong>
                   <small>Masukkan kode room Sambung Kata</small>
+                </span>
+              </button>
+              <button type="button" class="nav-dropdown-item" role="menuitem" id="join-menu-property-btn" hidden>
+                <span class="ndi-icon is-property" aria-hidden="true">🏠</span>
+                <span class="ndi-text">
+                  <strong>Meja Properti</strong>
+                  <small>Masukkan kode room Meja Properti</small>
                 </span>
               </button>
               <button type="button" class="nav-dropdown-item" role="menuitem" disabled>
@@ -5323,7 +5330,14 @@
               </div>
             </div>
             <div id="sambung-category-wrap" class="config-block" hidden>
-              <span class="block-label">Pilih Kategori (bisa lebih dari satu)</span>
+              <div class="sambung-cat-head">
+                <span class="block-label">Pilih Kategori (bisa lebih dari satu)</span>
+                <div class="sambung-cat-tools">
+                  <span id="sambung-category-count" class="sambung-cat-count" aria-live="polite">0 dipilih</span>
+                  <button type="button" id="sambung-cat-select-all-btn" class="sambung-cat-tool-btn">Pilih Semua</button>
+                  <button type="button" id="sambung-cat-reset-btn" class="sambung-cat-tool-btn">Reset</button>
+                </div>
+              </div>
               <div id="sambung-category-chips" class="sambung-chip-grid"></div>
             </div>
             <div id="sambung-custom-wrap" class="config-block" hidden>
@@ -6593,6 +6607,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=91"></script>
+    <script type="module" src="/js/core/app.js?v=100"></script>
 </body>
 </html>

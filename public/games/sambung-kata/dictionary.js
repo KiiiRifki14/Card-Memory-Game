@@ -27,10 +27,21 @@ export const AVAILABLE_CATEGORIES = Object.freeze([
   { id: 'ANATOMY', label: 'Anatomi' },
   { id: 'ENVIRONMENT', label: 'Lingkungan' },
   { id: 'MYTHOLOGY', label: 'Mitologi' },
-  { id: 'HOBBY', label: 'Hobi' }
+  { id: 'HOBBY', label: 'Hobi' },
+  { id: 'BRAND', label: 'Merek & Perusahaan' },
+  { id: 'ACRONYM', label: 'Singkatan & Akronim Populer' },
+  { id: 'ECONOMY', label: 'Ekonomi & Keuangan' },
+  { id: 'HOUSEHOLD', label: 'Benda & Perabot Harian' },
+  { id: 'PLACE', label: 'Tempat & Fasilitas Umum' },
+  { id: 'TOURISM', label: 'Wisata & Ikon Populer' },
+  { id: 'ENTERTAINMENT', label: 'Film, Hiburan & Pop Culture' },
+  { id: 'HEALTH', label: 'Kesehatan & Medis' },
+  { id: 'HISTORY', label: 'Sejarah & Kerajaan' },
+  { id: 'EDUCATION', label: 'Pendidikan & Kampus' },
+  { id: 'TREND', label: 'Serapan & Tren Modern' }
 ]);
 
-const SANTAI_CATEGORIES = new Set([
+export const SANTAI_CATEGORIES = new Set([
   'STANDARD_ID',
   'DAILY_LANGUAGE',
   'SLANG',
@@ -38,7 +49,14 @@ const SANTAI_CATEGORIES = new Set([
   'GAMING',
   'FOOD',
   'COLOR',
-  'HOBBY'
+  'HOBBY',
+  'BRAND',
+  'ACRONYM',
+  'HOUSEHOLD',
+  'PLACE',
+  'TOURISM',
+  'ENTERTAINMENT',
+  'TREND'
 ]);
 
 const GEOGRAPHY_CATEGORIES = new Set(['GEOGRAPHY', 'CITY', 'PROVINCE', 'COUNTRY']);
@@ -443,20 +461,24 @@ export function createDictionaryFromSnapshot(snapshotPayload) {
  */
 export async function loadBrowserDictionary({
   snapshotUrl = '/api/sambung-kata/dictionary/snapshot',
+  staticSnapshotUrl = '/games/sambung-kata/dictionary-snapshot.json?v=1',
   fallbackUrl = '/games/sambung-kata/words.txt?v=1'
 } = {}) {
   if (!browserDictionaryPromise) {
     browserDictionaryPromise = (async () => {
-      try {
-        const res = await fetch(snapshotUrl, { cache: 'no-cache' });
-        if (res.ok) {
-          const payload = await res.json();
-          if (Array.isArray(payload?.entries) && payload.entries.length > 0) {
-            return createDictionaryFromSnapshot(payload);
+      for (const url of [snapshotUrl, staticSnapshotUrl]) {
+        if (!url) continue;
+        try {
+          const res = await fetch(url, { cache: 'no-cache' });
+          if (res.ok) {
+            const payload = await res.json();
+            if (Array.isArray(payload?.entries) && payload.entries.length > 0) {
+              return createDictionaryFromSnapshot(payload);
+            }
           }
+        } catch {
+          // Lanjut ke sumber cadangan berikutnya saat snapshot tidak tersedia
         }
-      } catch {
-        // Fallback ke words.txt statis saat offline / server snapshot tidak tersedia
       }
       const fallbackRes = await fetch(fallbackUrl, { cache: 'force-cache' });
       if (!fallbackRes.ok) throw new Error('Gagal memuat kamus Sambung Kata.');

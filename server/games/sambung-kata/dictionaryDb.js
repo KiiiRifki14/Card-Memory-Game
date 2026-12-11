@@ -529,12 +529,8 @@ export function createSambungKataDictionaryDb({
       }
     }
 
-    if (!stmts.getConfig.get('streakConfig')) {
-      setConfig('streakConfig', DEFAULT_ADMIN_STREAK_CONFIG, 'bootstrap');
-    }
-    if (!stmts.getConfig.get('availableCategories')) {
-      setConfig('availableCategories', AVAILABLE_CATEGORIES, 'bootstrap');
-    }
+    setConfig('streakConfig', getConfig('streakConfig', null) || DEFAULT_ADMIN_STREAK_CONFIG, 'bootstrap');
+    setConfig('availableCategories', AVAILABLE_CATEGORIES, 'bootstrap');
 
     return summary;
   }
@@ -576,7 +572,9 @@ export function createSambungKataDictionaryDb({
     if (!stmts.getConfig.get('streakConfig')) {
       setConfig('streakConfig', DEFAULT_ADMIN_STREAK_CONFIG, 'bootstrap');
     }
-    if (!stmts.getConfig.get('availableCategories')) {
+    const storedCats = getConfig('availableCategories', null);
+    const storedIds = new Set(Array.isArray(storedCats) ? storedCats.map((c) => c?.id) : []);
+    if (!Array.isArray(storedCats) || AVAILABLE_CATEGORIES.some((c) => !storedIds.has(c.id))) {
       setConfig('availableCategories', AVAILABLE_CATEGORIES, 'bootstrap');
     }
     return { skipped: true };

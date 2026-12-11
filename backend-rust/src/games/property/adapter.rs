@@ -11,6 +11,7 @@ use crate::games::{EngineStepResult, GameEngine, GameError, GameOutcome, RoomPla
 use crate::protocol::{ClientMessage, GameId};
 
 use super::deals::{TradeSide, TradeTerms};
+use super::bot::{self, BotLevel, BotMemory, BotSettings};
 use super::dto::{build_private_dto, build_private_map, build_public_dto, PublicMatchDto};
 use super::estate::{BuildKind, MortgageChoice, Seat, TileId};
 use super::guard::PropertyActionWire;
@@ -28,6 +29,9 @@ pub const PROPERTY_PAUSE_MAX_MS: u64 = 600_000;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PropertyConfig {
+    pub fill_with_bots: bool,
+    pub bot_level: BotLevel,
+    pub bot_settings: BotSettings,
     pub jackpot_enabled: bool,
     pub bonus_start_enabled: bool,
     pub bot_takeover_enabled: bool,
@@ -36,6 +40,9 @@ pub struct PropertyConfig {
 impl Default for PropertyConfig {
     fn default() -> Self {
         Self {
+            fill_with_bots: false,
+            bot_level: BotLevel::default(),
+            bot_settings: BotSettings::default(),
             jackpot_enabled: false,
             bonus_start_enabled: false,
             bot_takeover_enabled: true,
@@ -319,6 +326,9 @@ impl PropertyRoomEngine {
             room_code: persisted.runtime.room_code.clone(),
             match_id: persisted.runtime.match_id.clone(),
             config: PropertyConfig {
+                fill_with_bots: persisted.runtime.fill_with_bots,
+                bot_level: persisted.runtime.bot_level,
+                bot_settings: persisted.runtime.bot_settings.clone(),
                 jackpot_enabled: persisted.runtime.jackpot_enabled,
                 bonus_start_enabled: persisted.runtime.bonus_start_enabled,
                 bot_takeover_enabled: persisted.runtime.bot_takeover_enabled,
@@ -360,8 +370,19 @@ impl PropertyRoomEngine {
         seed: [u8; 32],
         now: u64,
     ) -> Result<PropertyDispatchOutcome, GameError> {
+        let mut participants = players.to_vec();
+        if self.config.fill_with_bots {
+            while participants.len() < self.max_players {
+                let n = participants.len();
+                participants.push(RoomPlayerMeta {
+                    id: format!("bot_property_{n}"), name: format!("Bot Properti {n}"),
+                    is_bot: true, connected: true, ready: true, surrendered: false,
+                });
+            }
+        }
+        let players = &participants;
         let seats_count = players.len();
-        if !(2..=6).contains(&seats_count) {
+        if !(2..=self.max_players).contains(&seats_count) {
             return Err(GameError::new(
                 "INVALID_SEATS",
                 "Meja Properti membutuhkan 2 sampai 6 pemain.",
@@ -399,6 +420,10 @@ impl PropertyRoomEngine {
             .collect();
 
         let runtime = PropertyRuntimeMeta {
+            fill_with_bots: self.config.fill_with_bots,
+            bot_level: self.config.bot_level,
+            bot_settings: self.config.bot_settings.clone(),
+            bot_memories: BTreeMap::new(),
             match_id: self.match_id.clone(),
             room_code: self.room_code.clone(),
             rules_version: "p0-classic-v1".to_string(),
@@ -665,6 +690,7 @@ impl PropertyRoomEngine {
                     if now >= dl {
                         seat.grace_deadline_at = None;
                         if next_runtime.bot_takeover_enabled {
+                            seat.controller_epoch = seat.controller_epoch.saturating_add(1);
                             seat.controller = SeatController::Bot;
                         }
                         changed = true;
@@ -705,7 +731,7 @@ impl PropertyRoomEngine {
         }
 
         if !changed {
-            return Ok(None);
+            return self.run_due_bot_at(now);
         }
 
         if next_domain.result.is_some() {
@@ -827,8 +853,7 @@ impl PropertyRoomEngine {
         .map(Some)
     }
 
-    /// Hook/stub terkontrol Tahap 2 untuk menguji takeover & pembatalan aksi bot epoch lama (`T64`/`T74`).
-    /// Strategi Bot AI penuh akan diimplementasikan di Tahap 3.
+    /// Scheduled work is rejected after a human reclaims this seat.
     pub fn submit_bot_action_for_epoch_at(
         &mut self,
         seat: Seat,
@@ -837,7 +862,17 @@ impl PropertyRoomEngine {
         action: Action,
         now: u64,
     ) -> Result<PropertyDispatchOutcome, (&'static str, String, u16)> {
+        self.commit_bot_action_at(seat, expected_epoch, action_id, action, None, now)
+    }
+
+    fn commit_bot_action_at(
+        &mut self, seat: Seat, expected_epoch: u64, action_id: &str,
+        action: Action, memory: Option<BotMemory>, now: u64,
+    ) -> Result<PropertyDispatchOutcome, (&'static str, String, u16)> {
         let (domain_cur, runtime_cur) = self.require_active()?;
+        if runtime_cur.pause_state.is_some() {
+            return Err(("MATCH_PAUSED", "Pertandingan sedang dijeda.".to_string(), 409));
+        }
         let meta = runtime_cur
             .seats
             .get(seat)
@@ -864,6 +899,9 @@ impl PropertyRoomEngine {
             .map_err(|code| (code, format!("Aksi bot ditolak: {code}"), 409))?;
 
         let mut next_runtime = runtime_cur.clone();
+        if let Some(memory) = memory {
+            next_runtime.bot_memories.insert(seat, memory);
+        }
         next_runtime.ingress_seq = next_runtime.ingress_seq.saturating_add(1);
         next_runtime.updated_at = now;
         if next_domain.result.is_some() {
@@ -877,6 +915,49 @@ impl PropertyRoomEngine {
             "BOT_TAKEOVER_ACTION",
             now,
         )
+    }
+
+    fn next_bot_plan(&self) -> Option<(Seat, u64, u64, bot::BotPlan)> {
+        let d = self.domain.as_ref()?;
+        let rt = self.runtime.as_ref()?;
+        if rt.pause_state.is_some() || d.result.is_some() || d.turn.phase == TurnPhase::Frozen { return None; }
+        let public = build_public_dto(d, rt, rt.updated_at);
+        // Gameplay priority is turnOrder, including simultaneous building responses.
+        for &seat in &d.turn.turn_order {
+            let meta = &rt.seats[seat];
+            if meta.controller != SeatController::Bot { continue; }
+            let private = build_private_dto(d, rt, &meta.player_id)?;
+            let memory = rt.bot_memories.get(&seat).cloned().unwrap_or_default();
+            if let Some(plan) = bot::choose(&public, &private, rt.bot_level, &rt.bot_settings, &memory) {
+                let delay = 500 + (d.revision.wrapping_mul(137) + seat as u64 * 251) % 1501;
+                let due = rt.updated_at.saturating_add(delay).min(d.deadline.saturating_sub(1));
+                return Some((seat, meta.controller_epoch, due, plan));
+            }
+        }
+        None
+    }
+
+    pub fn next_bot_due_at(&self) -> Option<u64> {
+        self.next_bot_plan().map(|(_,_,due,_)|due)
+    }
+
+    fn run_due_bot_at(&mut self, now: u64) -> Result<Option<PropertyDispatchOutcome>, (&'static str, String, u16)> {
+        let Some((seat, epoch, due, plan)) = self.next_bot_plan() else { return Ok(None); };
+        if now < due { return Ok(None); }
+        let revision = self.domain.as_ref().unwrap().revision;
+        let id = format!("bot-{seat}-{epoch}-{revision}");
+        let memory = plan.memory.clone();
+        match self.commit_bot_action_at(seat, epoch, &id, plan.action, Some(plan.memory), now) {
+            Ok(outcome) => Ok(Some(outcome)),
+            Err(err) if err.2 == 409 && err.0 != "STALE_EPOCH" => {
+                let (d, rt) = self.require_active()?;
+                let public = build_public_dto(d, rt, now);
+                let private = build_private_dto(d, rt, &rt.seats[seat].player_id).unwrap();
+                let Some(action) = bot::fallback(&public, &private) else { return Err(err); };
+                self.commit_bot_action_at(seat, epoch, &format!("{id}-fallback"), action, Some(memory), now).map(Some)
+            }
+            Err(err) => Err(err),
+        }
     }
 
     pub fn build_sync_snapshot(
@@ -911,12 +992,18 @@ impl PropertyRoomEngine {
 
     fn commit_internal_change(
         &mut self,
-        next_domain: Match,
+        mut next_domain: Match,
         next_runtime: PropertyRuntimeMeta,
         prev_ledger_len: usize,
         event_type: &str,
         now: u64,
     ) -> Result<PropertyDispatchOutcome, (&'static str, String, u16)> {
+        // Runtime-only handovers also need a unique event/snapshot key in the store.
+        if let Some(current) = &self.domain {
+            if next_domain.revision == current.revision {
+                next_domain.revision = next_domain.revision.saturating_add(1);
+            }
+        }
         let public_state = build_public_dto(&next_domain, &next_runtime, now);
         let private_states = build_private_map(&next_domain, &next_runtime);
         let event = PersistedEvent {
@@ -1053,6 +1140,9 @@ impl GameEngine for PropertyRoomEngine {
             "jackpotEnabled": self.config.jackpot_enabled,
             "bonusStartEnabled": self.config.bonus_start_enabled,
             "botTakeoverEnabled": self.config.bot_takeover_enabled,
+            "fillWithBots": self.config.fill_with_bots,
+            "botDifficulty": self.config.bot_level,
+            "botSettings": self.config.bot_settings,
             "durableStore": self.store.is_durable(),
         })
     }
@@ -1143,22 +1233,31 @@ impl GameEngine for PropertyRoomEngine {
 
     fn update_config(&mut self, config: &Value, max_players: usize) -> Result<(), GameError> {
         if !self.is_lobby() {
-            return Err(GameError::new(
-                "MATCH_ACTIVE",
-                "Aturan Meja Properti tidak dapat diubah saat pertandingan aktif.",
-                409,
-            ));
+            return Err(GameError::new("MATCH_ACTIVE", "Aturan Meja Properti tidak dapat diubah saat pertandingan aktif.", 409));
         }
-        self.max_players = max_players.clamp(2, 6);
+        let mut draft = self.config.clone();
+        if let Some(level) = config.get("botDifficulty").and_then(Value::as_str) {
+            draft.bot_level = serde_json::from_value(json!(level.to_ascii_uppercase()))
+                .map_err(|_| GameError::new("INVALID_CONFIG", "Level bot harus Easy, Medium, atau Hard.", 400))?;
+        }
+        if let Some(settings) = config.get("botSettings") {
+            let parsed: BotSettings = serde_json::from_value(settings.clone())
+                .map_err(|_| GameError::new("INVALID_CONFIG", "Pengaturan bot tidak valid.", 400))?;
+            if !parsed.valid() { return Err(GameError::new("INVALID_CONFIG", "Batas strategi bot tidak valid.", 400)); }
+            draft.bot_settings = parsed;
+        }
+        if let Some(v) = config.get("fillWithBots").and_then(Value::as_bool) { draft.fill_with_bots = v; }
         if let Some(v) = config.get("jackpotEnabled").and_then(|v| v.as_bool()) {
-            self.config.jackpot_enabled = v;
+            draft.jackpot_enabled = v;
         }
         if let Some(v) = config.get("bonusStartEnabled").and_then(|v| v.as_bool()) {
-            self.config.bonus_start_enabled = v;
+            draft.bonus_start_enabled = v;
         }
         if let Some(v) = config.get("botTakeoverEnabled").and_then(|v| v.as_bool()) {
-            self.config.bot_takeover_enabled = v;
+            draft.bot_takeover_enabled = v;
         }
+        self.config = draft;
+        self.max_players = max_players.clamp(2, 6);
         Ok(())
     }
 
@@ -1178,7 +1277,7 @@ impl GameEngine for PropertyRoomEngine {
         config: &Value,
     ) -> Result<EngineStepResult, GameError> {
         if !config.is_null() {
-            let _ = self.update_config(config, self.max_players);
+            self.update_config(config, self.max_players)?;
         }
         let seed: [u8; 32] = rand::random();
         let now = now_ms();
@@ -1236,6 +1335,7 @@ impl GameEngine for PropertyRoomEngine {
                 }
             }
         }
+        if let Some(due) = self.next_bot_due_at() { target_ms = target_ms.min(due); }
         let delta = target_ms.saturating_sub(now);
         Some(Instant::now() + Duration::from_millis(delta))
     }
@@ -1249,10 +1349,14 @@ impl GameEngine for PropertyRoomEngine {
                 "status": self.status_str(),
                 "matchId": runtime.match_id,
                 "roomCode": runtime.room_code,
+                "maxPlayers": self.max_players,
                 "config": {
                     "jackpotEnabled": runtime.jackpot_enabled,
                     "bonusStartEnabled": runtime.bonus_start_enabled,
                     "botTakeoverEnabled": runtime.bot_takeover_enabled,
+                    "fillWithBots": runtime.fill_with_bots,
+                    "botDifficulty": runtime.bot_level,
+                    "botSettings": runtime.bot_settings,
                 },
                 "publicState": public_state,
                 "privateState": private_state,
@@ -1262,10 +1366,14 @@ impl GameEngine for PropertyRoomEngine {
             "status": "lobby",
             "matchId": self.match_id,
             "roomCode": self.room_code,
+            "maxPlayers": self.max_players,
             "config": {
                 "jackpotEnabled": self.config.jackpot_enabled,
                 "bonusStartEnabled": self.config.bonus_start_enabled,
                 "botTakeoverEnabled": self.config.bot_takeover_enabled,
+                "fillWithBots": self.config.fill_with_bots,
+                "botDifficulty": self.config.bot_level,
+                "botSettings": self.config.bot_settings,
             },
             "players": players.iter().enumerate().map(|(seat, p)| json!({
                 "seat": seat,

@@ -1,6 +1,7 @@
 //! Meja Properti domain. State and checkpoints are server-only and contain the private RNG.
 #![allow(dead_code)]
 pub mod adapter;
+pub mod bot;
 pub mod deals;
 pub mod dto;
 pub mod estate;
@@ -431,4 +432,6 @@ impl Match {
 mod tests;
 #[cfg(test)]
 mod integration_tests;
+#[cfg(test)]
+mod bot_tests;
 

@@ -167,6 +167,10 @@ pub fn build_router(
     let base_router = Router::new()
         .route("/", get(root_index_handler))
         .route("/api/health", get(health_handler))
+        .route(
+            "/api/sambung-kata/dictionary/snapshot",
+            get(sambung_kata_snapshot_handler),
+        )
         .route("/api/voice/ice", get(voice_ice_handler))
         .route(
             "/api/feedback",
@@ -474,6 +478,23 @@ async fn root_index_handler(
         .into_response()
 }
 
+async fn sambung_kata_snapshot_handler() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        [
+            (
+                CONTENT_TYPE,
+                HeaderValue::from_static("application/json; charset=utf-8"),
+            ),
+            (
+                CACHE_CONTROL,
+                HeaderValue::from_static("no-cache, must-revalidate"),
+            ),
+        ],
+        crate::games::sambung_kata::RAW_SNAPSHOT,
+    )
+}
+
 async fn health_handler(State(registry): State<Arc<RoomRegistry>>) -> impl IntoResponse {
     let total = registry.room_count();
     let mem_rooms = registry.room_count_for_game(GameId::MejaMemori);
@@ -498,6 +519,10 @@ async fn health_handler(State(registry): State<Arc<RoomRegistry>>) -> impl IntoR
             "ludoRooms": ludo_rooms,
             "snakesRooms": snakes_rooms,
             "sambungKataRooms": sambung_kata_rooms,
+            "property": {
+                "enabled": registry.config.enable_meja_properti,
+                "storeReady": registry.property_store.is_durable() || registry.config.property_allow_memory_store,
+            },
         })),
     )
 }

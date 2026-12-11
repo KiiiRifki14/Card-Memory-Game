@@ -126,6 +126,9 @@ pub struct BuildWindow {
 }
 
 impl BuildWindow {
+    pub fn can_respond(&self, seat: Seat) -> bool {
+        self.eligible.contains(&seat) && !self.responded.contains(&seat)
+    }
     pub fn open(id:u64, opener:Seat, tile:TileId, kind:BuildKind, order:&[Seat], eligible:&[Seat],
         seq:u64, now:u64, estate:&Estate) -> DealResult<Self> {
         if !eligible.contains(&opener) || !order.contains(&opener) { return Err("INVALID_TARGET"); }

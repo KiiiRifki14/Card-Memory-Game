@@ -1,4 +1,4 @@
-import { SAMBUNG_KATA_GAME_ID } from './engine.js?v=4';
+import { SAMBUNG_KATA_GAME_ID } from './engine.js?v=5';
 import { BoardOnlineClientBase } from '../shared/boardOnlineBase.js?v=54';
 
 export { SAMBUNG_KATA_GAME_ID };

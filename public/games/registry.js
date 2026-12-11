@@ -1,5 +1,13 @@
 export const GAME_CATALOG = [
   {
+    id: 'meja-properti',
+    name: 'Meja Properti',
+    status: 'live',
+    modes: ['online'],
+    requires: 'property',
+    summary: 'Beli properti, bangun kawasan, dan berunding di meja online untuk 2 hingga 6 pemain.'
+  },
+  {
     id: 'meja-memori',
     name: 'Meja Memori',
     status: 'live',

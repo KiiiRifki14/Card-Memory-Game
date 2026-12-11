@@ -3,7 +3,7 @@ import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
 import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=42';
 import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=44';
 import { SequenceOnlineClient, URUT_KILAT_GAME_ID } from '../../games/urut-kilat/onlineClient.js?v=4';
-import { GAME_CATALOG } from '../../games/registry.js?v=1';
+import { GAME_CATALOG } from '../../games/registry.js?v=2';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../../games/shared/boardLobbyUi.js?v=4';
 import { UNO_COLOR_LABELS, UNO_GAME_ID, isPlayerPlaying } from '../../games/uno-klasik/engine.js?v=40';
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=39';
@@ -22,9 +22,10 @@ import {
 } from '../shared/rules.js?v=39';
 import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
 import { sound } from './sound.js?v=42';
-import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=42';
+import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=44';
 import { VoiceChatManager } from './voiceChat.js?v=4';
 import { detectBackendTransport } from './wsClient.js';
+import { isPropertyAvailable } from './propertyAvailability.js?v=1';
 
 const CATUR_GAME_ID = 'catur';
 const LUDO_GAME_ID = 'ludo-kayu';
@@ -43,6 +44,106 @@ let caturLoadPromise = null;
 let ludoLoadPromise = null;
 let snakesLoadPromise = null;
 let sambungKataLoadPromise = null;
+let propertyReady = false;
+let propertyModule = null;
+let propertyRoot = null;
+
+async function openPropertyTable(optionsOrCode = '') {
+  if (!propertyReady) return;
+  const opts = typeof optionsOrCode === 'string'
+    ? { tab: optionsOrCode ? 'join' : 'create', initialCode: optionsOrCode }
+    : (optionsOrCode && typeof optionsOrCode === 'object' && !('target' in optionsOrCode)
+      ? { tab: optionsOrCode.tab || 'create', initialCode: optionsOrCode.initialCode || '' }
+      : { tab: 'create', initialCode: '' });
+  try {
+    await cleanupActiveSessions({ preserveProperty: true });
+    if (!propertyRoot) {
+      propertyRoot = document.createElement('section');
+      propertyRoot.id = 'view-property';
+      propertyRoot.className = 'desk-shell';
+      propertyRoot.hidden = true;
+      el.viewHub.parentElement.append(propertyRoot);
+    }
+    setView('property');
+    if (!propertyModule) {
+      propertyRoot.textContent = 'Menyiapkan Meja Properti…';
+      const { mountPropertyModule } = await import('../../games/meja-properti/controller.js?v=9');
+      propertyModule = await mountPropertyModule({
+        root: propertyRoot,
+        initialTab: opts.tab,
+        initialCode: typeof opts.initialCode === 'string' ? opts.initialCode : '',
+        boardCtx: boardCtxRef,
+        onPlayStateChange: (playing) => {
+          if (appState.view === 'property' || appState.view === 'property_play') {
+            setView(playing ? 'property_play' : 'property');
+          }
+        },
+        onExit: () => returnToHub()
+      });
+    } else if (propertyModule.openSetup && !propertyModule.client?.room && !propertyModule.client?.publicState) {
+      propertyModule.openSetup(opts);
+    } else propertyModule.resume?.();
+  } catch (error) {
+    returnToHub();
+    showAlert(error.message || 'Meja Properti belum dapat dibuka. Silakan coba lagi.');
+  }
+}
+
+async function initializePropertyCatalog() {
+  try {
+    const response = await fetch('/api/health', { cache: 'no-store' });
+    const health = response.ok ? await response.json() : null;
+    propertyReady = isPropertyAvailable(health);
+    if (!propertyReady) return;
+    const hubCard = document.createElement('article');
+    hubCard.className = 'hub-game-card';
+    hubCard.dataset.gameId = 'meja-properti';
+    hubCard.innerHTML = `<div class="hub-card-inner"><span class="hub-card-badge is-live">Siap Main</span><div class="hub-card-art" aria-hidden="true"><canvas class="landing-card-canvas is-hub-canvas" data-landing-visual="property-board" width="132" height="108"></canvas></div><div class="hub-card-info"><h3>Meja Properti</h3><p>Jual beli kawasan &middot; 2-6 Orang</p></div><div class="hub-card-actions"><button type="button" id="hub-play-property-btn" class="hub-play-pill" aria-label="Buka Lobi Meja Properti"><svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 2L12 7L3 12V2Z" fill="currentColor" /></svg></button><div class="hub-room-links"><button type="button" id="hub-create-property-btn" class="hub-mini-link">Buat Room</button><span aria-hidden="true">&middot;</span><button type="button" id="hub-join-property-btn" class="hub-mini-link">Masuk Kode</button></div></div></div>`;
+    hubCard.querySelector('#hub-play-property-btn')?.addEventListener('click', () => openPropertyTable({ tab: 'create' }));
+    hubCard.querySelector('#hub-create-property-btn')?.addEventListener('click', () => openPropertyTable({ tab: 'create' }));
+    hubCard.querySelector('#hub-join-property-btn')?.addEventListener('click', () => openPropertyTable({ tab: 'join' }));
+    el.hubGamesGrid.append(hubCard);
+    const popularGrid = document.querySelector('.pop-game-card')?.parentElement;
+    if (popularGrid) {
+      const card = document.createElement('article');
+      card.className = 'pop-game-card';
+      card.innerHTML = `<div class="pop-thumb is-property" aria-hidden="true"><span class="pop-seat-pill">2-6 Orang</span><canvas class="landing-card-canvas is-pop-thumb" data-landing-visual="property-board" width="176" height="96"></canvas></div><div class="pop-card-body"><div class="pop-card-meta"><strong>Meja Properti</strong><span>Beli kawasan &middot; Lelang &middot; Perdagangan</span><button type="button" id="catalog-join-property-btn" class="pop-sub-link">Gabung Kode Room</button></div><button type="button" id="catalog-play-property-btn" class="pop-go-btn" aria-label="Buka Meja Properti">&rarr;</button></div>`;
+      card.querySelector('#catalog-join-property-btn')?.addEventListener('click', () => openPropertyTable({ tab: 'join' }));
+      card.querySelector('#catalog-play-property-btn')?.addEventListener('click', () => openPropertyTable({ tab: 'create' }));
+      popularGrid.append(card);
+    }
+    const navPropJoinBtn = document.getElementById('join-menu-property-btn');
+    if (navPropJoinBtn) {
+      navPropJoinBtn.hidden = false;
+      navPropJoinBtn.addEventListener('click', () => {
+        document.getElementById('join-room-menu')?.setAttribute('hidden', '');
+        document.getElementById('join-room-menu-btn')?.setAttribute('aria-expanded', 'false');
+        openPropertyTable({ tab: 'join' });
+      });
+    }
+    const tabs = document.querySelector('[data-rules-tab="sambung-kata"]')?.parentElement;
+    const panels = document.querySelector('[data-rules-panel="sambung-kata"]')?.parentElement;
+    if (tabs && panels) {
+      const tab = document.createElement('button');
+      tab.type = 'button'; tab.className = 'rules-tab'; tab.dataset.rulesTab = 'meja-properti';
+      tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', 'false'); tab.textContent = 'Meja Properti';
+      tab.addEventListener('click', () => setRulesTab('meja-properti'));
+      tabs.append(tab);
+      const panel = document.createElement('div');
+      panel.className = 'rules-panel'; panel.dataset.rulesPanel = 'meja-properti'; panel.hidden = true;
+      panel.innerHTML = `<h3>Meja Properti</h3><p>Untuk 2 sampai 6 pemain online. Tuan rumah dapat mengisi kursi kosong dengan bot Mudah, Sedang, atau Sulit.</p><h4>Giliran dan kawasan</h4><p>Lempar dua dadu, lalu ikuti petak. Beli kawasan kosong atau tolak agar dilelang. Bayar sewa kawasan lawan. Urutan giliran ditampilkan di meja; nomor kursi tetap menjadi identitas pemain.</p><h4>Bangunan dan uang</h4><p>Lengkapi kelompok warna untuk membangun merata. Persediaan rumah dan hotel terbatas. Jual bangunan atau gadaikan properti saat perlu uang; tebus gadai beserta biayanya sebelum kembali menerima sewa.</p><h4>Lelang dan perdagangan</h4><p>Tawar atau lewat sesuai giliran lelang sebelum waktu habis. Ajukan pertukaran uang, properti, dan kartu keluar penjara kepada satu pemain. Syarat tawaran hanya terlihat oleh kedua pihak. Penerima dapat menerima, menolak, atau menawar balik.</p><h4>Penjara dan akhir permainan</h4><p>Pilih bayar, gunakan kartu yang dimiliki, atau coba dadu kembar. Selesaikan utang dengan aset atau perdagangan penyelamatan. Jika tidak mampu membayar, nyatakan bangkrut. Pemain terakhir yang bertahan menang.</p><p>Putus koneksi memberi masa sambung ulang. Waktu keputusan dan jeda ditampilkan berdasarkan jam server.</p>`;
+      panels.append(panel);
+    }
+    renderLandingCardVisuals(document);
+    applyHubFilter(appState.hubFilter);
+    const params = new URLSearchParams(location.search);
+    if (params.get('game') === 'meja-properti') {
+      await openPropertyTable(sanitizeRoomCode(params.get('room') || ''));
+    } else if (sessionStorage.getItem('meja-properti-session-v1')) {
+      await openPropertyTable();
+    }
+  } catch { /* Katalog tetap berisi permainan yang tersedia jika pemeriksaan gagal. */ }
+}
 
 async function ensureTournamentModule() {
   if (tournamentModule) return tournamentModule;
@@ -115,7 +216,7 @@ async function ensureSnakesModule() {
 async function ensureSambungKataModule() {
   if (sambungKataModule) return sambungKataModule;
   if (!sambungKataLoadPromise) {
-    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=4')
+    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=5')
       .then((mod) => {
         if (!sambungKataModule && boardCtxRef) {
           sambungKataModule = mod.initSambungKataModule(boardCtxRef);
@@ -1543,6 +1644,15 @@ function staggerHubCards() {
 }
 
 function setView(viewName, options = {}) {
+  if (propertyRoot) {
+    const isPropPlay = viewName === 'property_play';
+    propertyRoot.hidden = viewName !== 'property' && !isPropPlay;
+    propertyRoot.classList.toggle('desk-shell', !isPropPlay);
+    propertyRoot.classList.toggle('play-stage', isPropPlay);
+    propertyRoot.classList.toggle('boardgame-play-stage', isPropPlay);
+    propertyRoot.classList.toggle('property-play-stage', isPropPlay);
+    propertyRoot.classList.toggle('is-play-mode', isPropPlay);
+  }
   const prevView = appState.view;
   const changed = prevView !== viewName;
   appState.view = viewName;
@@ -1558,7 +1668,7 @@ function setView(viewName, options = {}) {
 
   const isLanding = viewName === 'landing';
   const isDesk =
-    viewName === 'hub' ||
+    viewName === 'hub' || viewName === 'property' ||
     viewName === 'tournament' ||
     viewName === 'setup' ||
     viewName === 'lobby' ||
@@ -1576,6 +1686,7 @@ function setView(viewName, options = {}) {
     viewName === 'sambung_lobby';
   const isPlaying =
     viewName === 'play' ||
+    viewName === 'property_play' ||
     viewName === 'seq_play' ||
     viewName === 'uno_play' ||
     viewName === 'catur_play' ||
@@ -2026,9 +2137,9 @@ function applyHubFilter(filterValue) {
 
   el.hubGamesGrid.querySelectorAll('.hub-game-card').forEach((card) => {
     const game = GAME_CATALOG.find(({ id }) => id === card.dataset.gameId);
-    let visible = true;
-    if (filter === 'live') visible = game?.status === 'live';
-    else if (filter === 'online') visible = game?.modes.includes('online');
+    let visible = game?.requires !== 'property' || propertyReady;
+    if (filter === 'live') visible = visible && game?.status === 'live';
+    else if (filter === 'online') visible = visible && game?.modes.includes('online');
     card.hidden = !visible;
   });
 
@@ -2692,6 +2803,22 @@ function getActiveOnlineChatContext() {
       sendVoice: (sig) => sambungKataModule.onlineClient.sendVoiceSignal(sig)
     };
   }
+  if (
+    (appState.view === 'property' || appState.view === 'property_play') &&
+    propertyModule?.client?.code && !propertyModule.client.isSpectator
+  ) {
+    return {
+      roomKey: `meja-properti:${propertyModule.client.code}`,
+      gameId: 'meja-properti',
+      gameName: 'Meja Properti',
+      code: propertyModule.client.code,
+      client: propertyModule.client,
+      playerCount: propertyModule.client.publicState?.players?.length || propertyModule.client.room?.players?.length || 1,
+      isPlayAnchor: appState.view === 'property_play',
+      sendChat: (text) => propertyModule.client.sendChat(text),
+      sendVoice: (sig) => propertyModule.client.sendVoiceSignal(sig)
+    };
+  }
   return null;
 }
 
@@ -2995,7 +3122,9 @@ function handleIncomingRoomChat(msg, gameId, overrideCode = '') {
               ? snakesModule?.onlineClient?.code || ''
               : gameId === SAMBUNG_KATA_GAME_ID
                 ? sambungKataModule?.onlineClient?.code || ''
-                : '');
+                : gameId === 'meja-properti'
+                  ? propertyModule?.client?.code || ''
+                  : '');
   if (!activeCode) return;
 
   const expectedKey = `${gameId}:${activeCode}`;
@@ -6392,7 +6521,12 @@ const unoInlineJoinWaiter = createInlineJoinWaiter({
   }
 });
 
-async function cleanupActiveSessions() {
+async function cleanupActiveSessions({ preserveProperty = false } = {}) {
+  if (propertyModule && !preserveProperty) {
+    propertyModule.client.leave();
+    propertyModule.cleanup();
+    propertyModule = null;
+  }
   hideAlert();
   el.resultModal.hidden = true;
   el.seqResultModal.hidden = true;
@@ -7403,6 +7537,10 @@ function init() {
         syncRoomChatFromRoom(active.mod.getOnlineRoom(), active.id);
         return;
       }
+      if ((appState.view === 'property' || appState.view === 'property_play') && propertyModule?.client?.room?.code) {
+        syncRoomChatFromRoom(propertyModule.client.room, 'meja-properti');
+        return;
+      }
       syncRoomChatUI();
     },
     openRulesModal,
@@ -7415,7 +7553,8 @@ function init() {
         'Catur Kayu': CATUR_GAME_ID,
         'Ludo Kayu': LUDO_GAME_ID,
         'Ular Tangga Klasik': SNAKES_GAME_ID,
-        'Sambung Kata': SAMBUNG_KATA_GAME_ID
+        'Sambung Kata': SAMBUNG_KATA_GAME_ID,
+        'Meja Properti': 'meja-properti'
       };
       handleIncomingRoomChat(msg, gameIdMap[gameName] || gameName, code);
     },
@@ -10463,6 +10602,19 @@ function init() {
     }
 
     const cur = appState.view;
+    if (cur === 'property' || cur === 'property_play') {
+      if (propertyModule?.isGamePlaying?.() && !window.confirm('Tinggalkan Meja Properti? Kursi Anda akan mengikuti masa tenggang meja.')) {
+        keepCurrentHistoryGuard();
+        return;
+      }
+      await cleanupActiveSessions();
+      setView(targetView === 'landing' ? 'landing' : 'hub', { fromPopState: true });
+      return;
+    }
+    if ((targetView === 'property' || targetView === 'property_play') && propertyReady) {
+      await openPropertyTable();
+      return;
+    }
     if (cur === 'uno_play') {
       if (el.unoResultModal && !el.unoResultModal.hidden) {
         if (isOnlineHostExit('uno_exit')) {
@@ -10908,6 +11060,11 @@ function init() {
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '');
 
+  if (invitedGame === 'meja-properti') {
+    setView('landing', { replaceHistory: true });
+    return;
+  }
+
   if (invitedCode) {
     const cleanCode = sanitizeRoomCode(invitedCode);
     if (!cleanCode) {
@@ -11062,6 +11219,15 @@ function init() {
           );
           return;
         }
+        if (!invitedGame && info && info.gameId === 'meja-properti' && propertyReady) {
+          await openPropertyTable({ tab: 'join', initialCode: cleanCode });
+          showAlert(
+            `Room ${info.code} (${info.gameName}) ditemukan (${info.playerCount}/${info.maxPlayers} pemain). Isi nama Anda untuk bergabung.`,
+            'info',
+            6000
+          );
+          return;
+        }
         if (info && info.gameId && info.gameId !== MEJA_MEMORI_GAME_ID) {
           el.inputRoomCode.value = '';
           setView('hub');
@@ -11121,3 +11287,4 @@ function init() {
 }
 
 init();
+initializePropertyCatalog();

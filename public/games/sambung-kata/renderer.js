@@ -29,7 +29,18 @@ const CATEGORY_LABELS = {
   ANATOMY: 'Anatomi',
   ENVIRONMENT: 'Lingkungan',
   MYTHOLOGY: 'Mitologi',
-  HOBBY: 'Hobi'
+  HOBBY: 'Hobi',
+  BRAND: 'Merek',
+  ACRONYM: 'Akronim',
+  ECONOMY: 'Ekonomi',
+  HOUSEHOLD: 'Benda Harian',
+  PLACE: 'Tempat Umum',
+  TOURISM: 'Wisata',
+  ENTERTAINMENT: 'Hiburan',
+  HEALTH: 'Kesehatan',
+  HISTORY: 'Sejarah',
+  EDUCATION: 'Pendidikan',
+  TREND: 'Tren Modern'
 };
 
 function escapeHtml(text) {

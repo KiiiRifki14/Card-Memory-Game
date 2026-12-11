@@ -1,4 +1,4 @@
-import { minWordLengthForState, resolveNextPrefix } from './engine.js?v=4';
+import { minWordLengthForState, resolveNextPrefix } from './engine.js?v=5';
 
 const DIFFICULTY_ALIASES = {
   easy: 'santai',

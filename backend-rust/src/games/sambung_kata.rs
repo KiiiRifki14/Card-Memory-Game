@@ -10,9 +10,78 @@ use crate::games::{EngineStepResult, GameEngine, GameError, GameOutcome, RoomPla
 use crate::protocol::{ClientMessage, GameId};
 
 const RAW_WORDS: &str = include_str!(concat!(env!("OUT_DIR"), "/sambung_kata_words.txt"));
+pub const RAW_SNAPSHOT: &str = include_str!(concat!(env!("OUT_DIR"), "/sambung_kata_snapshot.json"));
 const PLAYER_COLORS: [&str; 6] = ["#C89B3C", "#2D7D46", "#B9382C", "#2B6CB0", "#8B5CF6", "#D97706"];
 const SMART_TWO_LETTER_MIN_WORDS: usize = 20;
 const MAX_WORD_LENGTH: usize = 24;
+
+pub const AVAILABLE_CATEGORIES: [(&str, &str); 40] = [
+    ("STANDARD_ID", "Kata Baku"),
+    ("DAILY_LANGUAGE", "Percakapan Harian"),
+    ("SLANG", "Bahasa Gaul / Slang"),
+    ("DIGITAL", "Digital & Internet"),
+    ("GAMING", "Istilah Gaming"),
+    ("REGIONAL", "Bahasa Daerah"),
+    ("ANIMAL", "Hewan & Fauna"),
+    ("PLANT", "Tumbuhan & Bunga"),
+    ("FRUIT", "Buah-buahan"),
+    ("VEGETABLE", "Sayuran"),
+    ("GEOGRAPHY", "Geografi & Alam"),
+    ("CITY", "Kota & Kabupaten"),
+    ("PROVINCE", "Provinsi"),
+    ("COUNTRY", "Negara"),
+    ("FOOD", "Makanan & Minuman"),
+    ("TECH", "Teknologi"),
+    ("SPORTS", "Olahraga"),
+    ("PROFESSION", "Profesi"),
+    ("MUSIC", "Alat Musik"),
+    ("VEHICLE", "Kendaraan"),
+    ("COLOR", "Warna"),
+    ("CLOTHING", "Pakaian"),
+    ("CULTURE", "Seni & Budaya"),
+    ("SCIENCE", "Sains & Ilmiah"),
+    ("ASTRONOMY", "Astronomi"),
+    ("ANATOMY", "Anatomi"),
+    ("ENVIRONMENT", "Lingkungan"),
+    ("MYTHOLOGY", "Mitologi"),
+    ("HOBBY", "Hobi"),
+    ("BRAND", "Merek & Perusahaan"),
+    ("ACRONYM", "Singkatan & Akronim Populer"),
+    ("ECONOMY", "Ekonomi & Keuangan"),
+    ("HOUSEHOLD", "Benda & Perabot Harian"),
+    ("PLACE", "Tempat & Fasilitas Umum"),
+    ("TOURISM", "Wisata & Ikon Populer"),
+    ("ENTERTAINMENT", "Film, Hiburan & Pop Culture"),
+    ("HEALTH", "Kesehatan & Medis"),
+    ("HISTORY", "Sejarah & Kerajaan"),
+    ("EDUCATION", "Pendidikan & Kampus"),
+    ("TREND", "Serapan & Tren Modern"),
+];
+
+fn is_santai_category(cat: &str) -> bool {
+    matches!(
+        cat,
+        "STANDARD_ID"
+            | "DAILY_LANGUAGE"
+            | "SLANG"
+            | "DIGITAL"
+            | "GAMING"
+            | "FOOD"
+            | "COLOR"
+            | "HOBBY"
+            | "BRAND"
+            | "ACRONYM"
+            | "HOUSEHOLD"
+            | "PLACE"
+            | "TOURISM"
+            | "ENTERTAINMENT"
+            | "TREND"
+    )
+}
+
+fn is_geography_category(cat: &str) -> bool {
+    matches!(cat, "GEOGRAPHY" | "CITY" | "PROVINCE" | "COUNTRY")
+}
 
 fn now_epoch_ms() -> u64 {
     SystemTime::now()
@@ -21,59 +90,156 @@ fn now_epoch_ms() -> u64 {
         .unwrap_or(0)
 }
 
+#[derive(Debug, Clone)]
+pub struct WordEntry {
+    pub word: String,
+    pub categories: Vec<String>,
+    pub language: String,
+    pub region: Option<String>,
+    pub meaning: Option<String>,
+    pub is_slang: bool,
+    pub is_proper_noun: bool,
+}
+
 pub struct WordDictionary {
-    pub words: Vec<&'static str>,
-    pub word_set: HashSet<&'static str>,
-    pub by_prefix1: HashMap<u8, Vec<&'static str>>,
-    pub by_prefix2: HashMap<(u8, u8), Vec<&'static str>>,
-    pub starter_words: Vec<&'static str>,
+    pub entries: Vec<WordEntry>,
+    pub entry_by_word: HashMap<String, usize>,
+    pub words: Vec<String>,
+    pub word_set: HashSet<String>,
+    pub by_prefix1: HashMap<u8, Vec<usize>>,
+    pub by_prefix2: HashMap<(u8, u8), Vec<usize>>,
+    pub starter_words: Vec<String>,
 }
 
 static DICT: OnceLock<WordDictionary> = OnceLock::new();
 
 pub fn dictionary() -> &'static WordDictionary {
-    DICT.get_or_init(|| WordDictionary::from_raw(RAW_WORDS))
+    DICT.get_or_init(|| WordDictionary::from_snapshot_json(RAW_SNAPSHOT))
+}
+
+pub fn matches_mode_config(entry: &WordEntry, cfg: &SambungKataConfig) -> bool {
+    if entry.word.contains(' ') && !cfg.allow_multi_word {
+        return false;
+    }
+    if entry.word.contains('-') && !cfg.allow_hyphen {
+        return false;
+    }
+
+    match cfg.game_mode.as_str() {
+        "klasik" => entry.categories.iter().any(|c| c == "STANDARD_ID") && !entry.is_slang,
+        "santai" => entry.is_slang || entry.categories.iter().any(|c| is_santai_category(c)),
+        "kategori" => {
+            if cfg.allowed_categories.is_empty() {
+                true
+            } else {
+                entry
+                    .categories
+                    .iter()
+                    .any(|c| cfg.allowed_categories.iter().any(|sel| sel == c))
+            }
+        }
+        _ => {
+            if !cfg.allow_slang
+                && (entry.is_slang || entry.categories.iter().any(|c| c == "SLANG"))
+            {
+                return false;
+            }
+            if !cfg.allow_regional
+                && (entry.categories.iter().any(|c| c == "REGIONAL") || entry.language != "id")
+            {
+                return false;
+            }
+            if !cfg.allow_geography
+                && entry.categories.iter().any(|c| is_geography_category(c))
+            {
+                return false;
+            }
+            if !cfg.allow_proper_noun && entry.is_proper_noun {
+                return false;
+            }
+            if cfg.game_mode == "custom" && !cfg.allowed_categories.is_empty() {
+                return entry
+                    .categories
+                    .iter()
+                    .any(|c| cfg.allowed_categories.iter().any(|sel| sel == c));
+            }
+            true
+        }
+    }
 }
 
 impl WordDictionary {
-    pub fn from_raw(raw: &'static str) -> Self {
-        let mut words: Vec<&'static str> = Vec::with_capacity(20_000);
-        let mut word_set: HashSet<&'static str> = HashSet::with_capacity(20_000);
-        let mut by_prefix1: HashMap<u8, Vec<&'static str>> = HashMap::new();
-        let mut by_prefix2: HashMap<(u8, u8), Vec<&'static str>> = HashMap::new();
+    fn from_entries_list(raw_entries: Vec<WordEntry>) -> Self {
+        let mut entries: Vec<WordEntry> = Vec::with_capacity(raw_entries.len());
+        let mut entry_by_word: HashMap<String, usize> = HashMap::with_capacity(raw_entries.len());
+        let mut words: Vec<String> = Vec::with_capacity(raw_entries.len());
+        let mut word_set: HashSet<String> = HashSet::with_capacity(raw_entries.len());
+        let mut by_prefix1: HashMap<u8, Vec<usize>> = HashMap::new();
+        let mut by_prefix2: HashMap<(u8, u8), Vec<usize>> = HashMap::new();
 
-        for line in raw.lines() {
-            let w = line.trim();
-            if w.len() < 3 || w.len() > 12 || !w.bytes().all(|b| b.is_ascii_lowercase()) {
+        for mut entry in raw_entries {
+            let w = entry.word.trim().to_ascii_lowercase();
+            if w.len() < 3
+                || w.len() > MAX_WORD_LENGTH
+                || !w.bytes().all(|b| b.is_ascii_lowercase())
+            {
                 continue;
             }
-            if !word_set.insert(w) {
+            entry.word = w.clone();
+            if entry.categories.is_empty() {
+                entry.categories.push("STANDARD_ID".to_string());
+            }
+            if let Some(&idx) = entry_by_word.get(&w) {
+                let existing = &mut entries[idx];
+                for cat in entry.categories {
+                    if !existing.categories.contains(&cat) {
+                        existing.categories.push(cat);
+                    }
+                }
+                existing.is_slang = existing.is_slang || entry.is_slang;
+                existing.is_proper_noun = existing.is_proper_noun || entry.is_proper_noun;
+                if existing.meaning.is_none() {
+                    existing.meaning = entry.meaning;
+                }
+                if existing.region.is_none() {
+                    existing.region = entry.region;
+                }
+                if existing.language == "id" && entry.language != "id" {
+                    existing.language = entry.language;
+                }
                 continue;
             }
-            words.push(w);
+
+            let idx = entries.len();
             let bytes = w.as_bytes();
-            by_prefix1.entry(bytes[0]).or_default().push(w);
-            by_prefix2.entry((bytes[0], bytes[1])).or_default().push(w);
+            by_prefix1.entry(bytes[0]).or_default().push(idx);
+            by_prefix2.entry((bytes[0], bytes[1])).or_default().push(idx);
+            entry_by_word.insert(w.clone(), idx);
+            word_set.insert(w.clone());
+            words.push(w);
+            entries.push(entry);
         }
 
-        let starter_words: Vec<&'static str> = words
+        let starter_words: Vec<String> = entries
             .iter()
-            .copied()
-            .filter(|w| {
-                let len = w.len();
+            .filter(|e| {
+                let len = e.word.len();
                 if !(4..=7).contains(&len) {
                     return false;
                 }
-                let b = w.as_bytes();
+                let b = e.word.as_bytes();
                 let tail1 = b[len - 1];
                 let tail2 = (b[len - 2], b[len - 1]);
                 let c1 = by_prefix1.get(&tail1).map_or(0, Vec::len);
                 let c2 = by_prefix2.get(&tail2).map_or(0, Vec::len);
                 c1 >= 25 && c2 >= 15
             })
+            .map(|e| e.word.clone())
             .collect();
 
         Self {
+            entries,
+            entry_by_word,
             words,
             word_set,
             by_prefix1,
@@ -82,11 +248,128 @@ impl WordDictionary {
         }
     }
 
-    pub fn has(&self, word: &str) -> bool {
-        self.word_set.contains(word)
+    pub fn from_snapshot_json(raw: &str) -> Self {
+        let Ok(parsed) = serde_json::from_str::<Value>(raw) else {
+            return Self::from_raw(RAW_WORDS);
+        };
+        let Some(items) = parsed.get("entries").and_then(Value::as_array) else {
+            return Self::from_raw(RAW_WORDS);
+        };
+
+        let mut list = Vec::with_capacity(items.len());
+        for item in items {
+            if let Some(s) = item.as_str() {
+                list.push(WordEntry {
+                    word: s.to_string(),
+                    categories: vec!["STANDARD_ID".to_string()],
+                    language: "id".to_string(),
+                    region: None,
+                    meaning: None,
+                    is_slang: false,
+                    is_proper_noun: false,
+                });
+            } else if let Some(obj) = item.as_object() {
+                let Some(w) = obj
+                    .get("w")
+                    .or_else(|| obj.get("normalizedWord"))
+                    .or_else(|| obj.get("word"))
+                    .and_then(Value::as_str)
+                else {
+                    continue;
+                };
+                let mut cats: Vec<String> = obj
+                    .get("c")
+                    .or_else(|| obj.get("categories"))
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(|c| c.trim().to_ascii_uppercase())
+                            .filter(|c| !c.is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if cats.is_empty() {
+                    cats.push("STANDARD_ID".to_string());
+                }
+                let lang = obj
+                    .get("l")
+                    .or_else(|| obj.get("language"))
+                    .and_then(Value::as_str)
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "id".to_string());
+                let region = obj
+                    .get("r")
+                    .or_else(|| obj.get("region"))
+                    .and_then(Value::as_str)
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let meaning = obj
+                    .get("m")
+                    .or_else(|| obj.get("meaning"))
+                    .and_then(Value::as_str)
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let slang_flag = obj
+                    .get("s")
+                    .or_else(|| obj.get("isSlang"))
+                    .map(|v| v.as_bool().unwrap_or_else(|| v.as_u64().unwrap_or(0) > 0))
+                    .unwrap_or(false)
+                    || cats.iter().any(|c| c == "SLANG");
+                let proper_flag = obj
+                    .get("p")
+                    .or_else(|| obj.get("isProperNoun"))
+                    .map(|v| v.as_bool().unwrap_or_else(|| v.as_u64().unwrap_or(0) > 0))
+                    .unwrap_or(false);
+
+                list.push(WordEntry {
+                    word: w.to_string(),
+                    categories: cats,
+                    language: lang,
+                    region,
+                    meaning,
+                    is_slang: slang_flag,
+                    is_proper_noun: proper_flag,
+                });
+            }
+        }
+        Self::from_entries_list(list)
     }
 
-    fn bucket(&self, prefix: &str) -> &[&'static str] {
+    pub fn from_raw(raw: &str) -> Self {
+        let list: Vec<WordEntry> = raw
+            .lines()
+            .filter_map(|line| {
+                let w = line.trim();
+                if w.len() < 3 || w.len() > 12 || !w.bytes().all(|b| b.is_ascii_lowercase()) {
+                    return None;
+                }
+                Some(WordEntry {
+                    word: w.to_string(),
+                    categories: vec!["STANDARD_ID".to_string()],
+                    language: "id".to_string(),
+                    region: None,
+                    meaning: None,
+                    is_slang: false,
+                    is_proper_noun: false,
+                })
+            })
+            .collect();
+        Self::from_entries_list(list)
+    }
+
+    pub fn get_entry(&self, word: &str) -> Option<&WordEntry> {
+        let clean = word.trim().to_ascii_lowercase();
+        self.entry_by_word.get(&clean).map(|&idx| &self.entries[idx])
+    }
+
+    pub fn has_for_config(&self, word: &str, cfg: &SambungKataConfig) -> bool {
+        self.get_entry(word)
+            .is_some_and(|e| matches_mode_config(e, cfg))
+    }
+
+    fn bucket(&self, prefix: &str) -> &[usize] {
         let b = prefix.as_bytes();
         if b.len() == 1 {
             self.by_prefix1.get(&b[0]).map(Vec::as_slice).unwrap_or(&[])
@@ -100,45 +383,101 @@ impl WordDictionary {
         }
     }
 
-    pub fn get_candidates(&self, prefix: &str, used: &HashSet<String>, min_len: usize) -> Vec<&'static str> {
+    pub fn get_candidates(&self, prefix: &str, used: &HashSet<String>, min_len: usize) -> Vec<&str> {
+        self.get_candidates_for_config(prefix, used, min_len, &SambungKataConfig::default())
+    }
+
+    pub fn get_candidates_for_config(
+        &self,
+        prefix: &str,
+        used: &HashSet<String>,
+        min_len: usize,
+        cfg: &SambungKataConfig,
+    ) -> Vec<&str> {
         let eff_min = min_len.max(3);
         self.bucket(prefix)
             .iter()
-            .copied()
-            .filter(|w| w.len() >= eff_min && w.starts_with(prefix) && !used.contains(*w))
+            .filter_map(|&idx| {
+                let entry = &self.entries[idx];
+                if entry.word.len() >= eff_min
+                    && entry.word.starts_with(prefix)
+                    && !used.contains(&entry.word)
+                    && matches_mode_config(entry, cfg)
+                {
+                    Some(entry.word.as_str())
+                } else {
+                    None
+                }
+            })
             .collect()
     }
 
-    pub fn count_continuations(&self, prefix: &str, used: &HashSet<String>, min_len: usize) -> usize {
+    pub fn count_continuations_for_config(
+        &self,
+        prefix: &str,
+        used: &HashSet<String>,
+        min_len: usize,
+        cfg: &SambungKataConfig,
+    ) -> usize {
         let eff_min = min_len.max(3);
         self.bucket(prefix)
             .iter()
-            .copied()
-            .filter(|w| w.len() >= eff_min && w.starts_with(prefix) && !used.contains(*w))
+            .filter(|&&idx| {
+                let entry = &self.entries[idx];
+                entry.word.len() >= eff_min
+                    && entry.word.starts_with(prefix)
+                    && !used.contains(&entry.word)
+                    && matches_mode_config(entry, cfg)
+            })
             .count()
     }
 
     pub fn has_continuation(&self, prefix: &str, used: &HashSet<String>, min_len: usize) -> bool {
-        let eff_min = min_len.max(3);
-        self.bucket(prefix)
-            .iter()
-            .copied()
-            .any(|w| w.len() >= eff_min && w.starts_with(prefix) && !used.contains(w))
+        self.has_continuation_for_config(prefix, used, min_len, &SambungKataConfig::default())
     }
 
-    pub fn pick_starter(&self, used: &HashSet<String>, prefix_len: usize) -> &'static str {
+    pub fn has_continuation_for_config(
+        &self,
+        prefix: &str,
+        used: &HashSet<String>,
+        min_len: usize,
+        cfg: &SambungKataConfig,
+    ) -> bool {
+        let eff_min = min_len.max(3);
+        self.bucket(prefix).iter().any(|&idx| {
+            let entry = &self.entries[idx];
+            entry.word.len() >= eff_min
+                && entry.word.starts_with(prefix)
+                && !used.contains(&entry.word)
+                && matches_mode_config(entry, cfg)
+        })
+    }
+
+    pub fn pick_starter_for_config(
+        &self,
+        used: &HashSet<String>,
+        prefix_len: usize,
+        cfg: &SambungKataConfig,
+    ) -> &str {
         let mut rng = rand::rng();
         let min_next_len = (prefix_len + 1).max(3);
-        let preferred: Vec<&'static str> = self
+        let preferred: Vec<&str> = self
             .starter_words
             .iter()
-            .copied()
-            .filter(|w| {
-                if used.contains(*w) {
-                    return false;
+            .filter_map(|w| {
+                if used.contains(w) {
+                    return None;
+                }
+                let entry = self.get_entry(w)?;
+                if !matches_mode_config(entry, cfg) {
+                    return None;
                 }
                 let tail = &w[w.len().saturating_sub(prefix_len)..];
-                self.has_continuation(tail, used, min_next_len)
+                if self.has_continuation_for_config(tail, used, min_next_len, cfg) {
+                    Some(w.as_str())
+                } else {
+                    None
+                }
             })
             .collect();
 
@@ -146,16 +485,20 @@ impl WordDictionary {
             return preferred[rng.random_range(0..preferred.len())];
         }
 
-        let fallback: Vec<&'static str> = self
-            .words
+        let fallback: Vec<&str> = self
+            .entries
             .iter()
-            .copied()
-            .filter(|w| {
-                if used.contains(*w) || w.len() < prefix_len {
-                    return false;
+            .filter_map(|entry| {
+                let w = entry.word.as_str();
+                if used.contains(w) || w.len() < prefix_len || !matches_mode_config(entry, cfg) {
+                    return None;
                 }
                 let tail = &w[w.len() - prefix_len..];
-                self.has_continuation(tail, used, min_next_len)
+                if self.has_continuation_for_config(tail, used, min_next_len, cfg) {
+                    Some(w)
+                } else {
+                    None
+                }
             })
             .collect();
 
@@ -163,10 +506,25 @@ impl WordDictionary {
             return fallback[rng.random_range(0..fallback.len())];
         }
 
+        let mode_any: Vec<&str> = self
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                if !used.contains(&entry.word) && matches_mode_config(entry, cfg) {
+                    Some(entry.word.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if !mode_any.is_empty() {
+            return mode_any[rng.random_range(0..mode_any.len())];
+        }
+
         if !self.starter_words.is_empty() {
-            self.starter_words[rng.random_range(0..self.starter_words.len())]
+            self.starter_words[rng.random_range(0..self.starter_words.len())].as_str()
         } else {
-            self.words.first().copied().unwrap_or("meja")
+            self.words.first().map(String::as_str).unwrap_or("meja")
         }
     }
 }
@@ -177,16 +535,29 @@ fn resolve_next_prefix(
     dict: &WordDictionary,
     used: &HashSet<String>,
 ) -> String {
+    let mut cfg = SambungKataConfig::default();
+    cfg.prefix_mode = prefix_mode.to_string();
+    resolve_next_prefix_for_config(word, &cfg, dict, used)
+}
+
+fn resolve_next_prefix_for_config(
+    word: &str,
+    cfg: &SambungKataConfig,
+    dict: &WordDictionary,
+    used: &HashSet<String>,
+) -> String {
     if word.is_empty() {
         return String::new();
     }
-    match prefix_mode {
+    match cfg.prefix_mode.as_str() {
         "1" => word[word.len().saturating_sub(1)..].to_string(),
         "2" => word[word.len().saturating_sub(2)..].to_string(),
         _ => {
             if word.len() >= 2 {
                 let p2 = &word[word.len() - 2..];
-                if dict.count_continuations(p2, used, 3) >= SMART_TWO_LETTER_MIN_WORDS {
+                if dict.count_continuations_for_config(p2, used, 3, cfg)
+                    >= SMART_TWO_LETTER_MIN_WORDS
+                {
                     return p2.to_string();
                 }
             }
@@ -214,6 +585,13 @@ fn compute_streak_bonus(streak: u32, enabled: bool) -> (u32, &'static str, bool)
 pub struct SambungKataConfig {
     pub prefix_mode: String,
     pub game_mode: String,
+    pub allowed_categories: Vec<String>,
+    pub allow_slang: bool,
+    pub allow_regional: bool,
+    pub allow_geography: bool,
+    pub allow_proper_noun: bool,
+    pub allow_multi_word: bool,
+    pub allow_hyphen: bool,
     pub streak_enabled: bool,
     pub turn_timer_seconds: u64,
     pub initial_lives: u32,
@@ -227,6 +605,13 @@ impl Default for SambungKataConfig {
         Self {
             prefix_mode: "smart".to_string(),
             game_mode: "bebas".to_string(),
+            allowed_categories: Vec::new(),
+            allow_slang: true,
+            allow_regional: true,
+            allow_geography: true,
+            allow_proper_noun: true,
+            allow_multi_word: false,
+            allow_hyphen: false,
             streak_enabled: true,
             turn_timer_seconds: 15,
             initial_lives: 3,
@@ -257,6 +642,37 @@ pub struct SambungKataPlayer {
     pub streak_label: String,
     pub last_word: String,
     pub alive: bool,
+}
+
+fn event_meta(entry: Option<&WordEntry>) -> (Option<Vec<String>>, Option<String>, Option<String>, Option<String>) {
+    match entry {
+        Some(e) => (
+            Some(e.categories.clone()),
+            e.meaning.clone(),
+            Some(e.language.clone()),
+            e.region.clone(),
+        ),
+        None => (None, None, None, None),
+    }
+}
+
+fn word_meta_json(entry: Option<&WordEntry>) -> Value {
+    match entry {
+        Some(e) => json!({
+            "categories": e.categories,
+            "meaning": e.meaning,
+            "language": e.language,
+            "region": e.region,
+            "isNewWord": false,
+        }),
+        None => json!({
+            "categories": ["STANDARD_ID"],
+            "meaning": Value::Null,
+            "language": "id",
+            "region": Value::Null,
+            "isNewWord": false,
+        }),
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -293,6 +709,14 @@ pub struct SambungKataEvent {
     pub lives_left: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eliminated: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub categories: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
     pub message: String,
 }
 
@@ -461,10 +885,12 @@ impl SambungKataEngine {
         let dict = dictionary();
         let starter_prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
         let mut used_words = HashSet::new();
-        let starter = dict.pick_starter(&used_words, starter_prefix_len).to_string();
+        let starter = dict
+            .pick_starter_for_config(&used_words, starter_prefix_len, &self.config)
+            .to_string();
         used_words.insert(starter.clone());
         let required_prefix =
-            resolve_next_prefix(&starter, &self.config.prefix_mode, dict, &used_words);
+            resolve_next_prefix_for_config(&starter, &self.config, dict, &used_words);
 
         let mut list: Vec<(String, String, bool, bool)> = players
             .iter()
@@ -509,6 +935,7 @@ impl SambungKataEngine {
             .collect();
 
         let turn_duration_ms = Self::compute_turn_duration_ms(&self.config, 0);
+        let (st_cats, st_meaning, st_lang, st_region) = event_meta(dict.get_entry(&starter));
         let starter_event = SambungKataEvent {
             event: "starter".to_string(),
             word: Some(starter.clone()),
@@ -526,6 +953,10 @@ impl SambungKataEngine {
             streak_milestone: None,
             lives_left: None,
             eliminated: None,
+            categories: st_cats,
+            meaning: st_meaning,
+            language: st_lang,
+            region: st_region,
             message: format!("Kata pemantik awal: \"{}\"", starter.to_uppercase()),
         };
 
@@ -623,10 +1054,20 @@ impl SambungKataEngine {
         }
 
         let dict = dictionary();
-        if !dict.has(&word) {
+        let Some(word_entry) = dict.get_entry(&word) else {
             return Err(GameError::new(
                 "WORD_NOT_IN_DICTIONARY",
                 "Kata tidak ditemukan di kamus Meja Main.",
+                400,
+            ));
+        };
+        if !matches_mode_config(word_entry, &self.config) {
+            return Err(GameError::new(
+                "CATEGORY_NOT_ALLOWED_IN_MODE",
+                format!(
+                    "Kata \"{}\" tidak sesuai filter mode atau kategori meja saat ini.",
+                    word.to_uppercase()
+                ),
                 400,
             ));
         }
@@ -666,6 +1107,7 @@ impl SambungKataEngine {
         ms.successful_turns += 1;
         ms.consecutive_timeouts = 0;
 
+        let (w_cats, w_meaning, w_lang, w_region) = event_meta(Some(word_entry));
         let word_event = SambungKataEvent {
             event: "word".to_string(),
             word: Some(word.clone()),
@@ -683,19 +1125,28 @@ impl SambungKataEngine {
             streak_milestone: Some(streak_milestone),
             lives_left: None,
             eliminated: None,
+            categories: w_cats,
+            meaning: w_meaning,
+            language: w_lang,
+            region: w_region,
             message: format!("{}: \"{}\" (+{})", p_name, word.to_uppercase(), points),
         };
         Self::push_event(ms, word_event);
 
-        let next_prefix = resolve_next_prefix(&word, &self.config.prefix_mode, dict, &ms.used_words);
+        let next_prefix =
+            resolve_next_prefix_for_config(&word, &self.config, dict, &ms.used_words);
         let min_next_len = (next_prefix.len() + 1).max(3);
-        if !dict.has_continuation(&next_prefix, &ms.used_words, min_next_len) {
+        if !dict.has_continuation_for_config(&next_prefix, &ms.used_words, min_next_len, &self.config) {
             let starter_prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
-            let new_starter = dict.pick_starter(&ms.used_words, starter_prefix_len).to_string();
+            let new_starter = dict
+                .pick_starter_for_config(&ms.used_words, starter_prefix_len, &self.config)
+                .to_string();
             ms.used_words.insert(new_starter.clone());
-            let new_prefix = resolve_next_prefix(&new_starter, &self.config.prefix_mode, dict, &ms.used_words);
+            let new_prefix =
+                resolve_next_prefix_for_config(&new_starter, &self.config, dict, &ms.used_words);
             ms.current_word = new_starter.clone();
             ms.required_prefix = new_prefix.clone();
+            let (rs_cats, rs_meaning, rs_lang, rs_region) = event_meta(dict.get_entry(&new_starter));
             Self::push_event(
                 ms,
                 SambungKataEvent {
@@ -715,6 +1166,10 @@ impl SambungKataEngine {
                     streak_milestone: None,
                     lives_left: None,
                     eliminated: None,
+                    categories: rs_cats,
+                    meaning: rs_meaning,
+                    language: rs_lang,
+                    region: rs_region,
                     message: format!(
                         "Akhiran buntu! Kata pemantik baru: \"{}\"",
                         new_starter.to_uppercase()
@@ -786,6 +1241,10 @@ impl SambungKataEngine {
                 streak_milestone: None,
                 lives_left: Some(lives_left),
                 eliminated: Some(eliminated),
+                categories: None,
+                meaning: None,
+                language: None,
+                region: None,
                 message: msg,
             },
         );
@@ -799,12 +1258,16 @@ impl SambungKataEngine {
         if ms.consecutive_timeouts >= 2 {
             let starter_prefix_len = if self.config.prefix_mode == "2" { 2 } else { 1 };
             let dict = dictionary();
-            let new_starter = dict.pick_starter(&ms.used_words, starter_prefix_len).to_string();
+            let new_starter = dict
+                .pick_starter_for_config(&ms.used_words, starter_prefix_len, &self.config)
+                .to_string();
             ms.used_words.insert(new_starter.clone());
-            let new_prefix = resolve_next_prefix(&new_starter, &self.config.prefix_mode, dict, &ms.used_words);
+            let new_prefix =
+                resolve_next_prefix_for_config(&new_starter, &self.config, dict, &ms.used_words);
             ms.current_word = new_starter.clone();
             ms.required_prefix = new_prefix.clone();
             ms.consecutive_timeouts = 0;
+            let (st_cats, st_meaning, st_lang, st_region) = event_meta(dict.get_entry(&new_starter));
             Self::push_event(
                 ms,
                 SambungKataEvent {
@@ -824,6 +1287,10 @@ impl SambungKataEngine {
                     streak_milestone: None,
                     lives_left: None,
                     eliminated: None,
+                    categories: st_cats,
+                    meaning: st_meaning,
+                    language: st_lang,
+                    region: st_region,
                     message: format!(
                         "Dua kali habis waktu — kata diganti ke \"{}\"",
                         new_starter.to_uppercase()
@@ -848,7 +1315,12 @@ impl SambungKataEngine {
         }
         let min_len = (ms.required_prefix.len() + 1).max(3);
         let dict = dictionary();
-        let candidates = dict.get_candidates(&ms.required_prefix, &ms.used_words, min_len);
+        let candidates = dict.get_candidates_for_config(
+            &ms.required_prefix,
+            &ms.used_words,
+            min_len,
+            &self.config,
+        );
         if candidates.is_empty() {
             return None;
         }
@@ -887,9 +1359,21 @@ impl SambungKataEngine {
                     .iter()
                     .step_by(sample_step)
                     .map(|&w| {
-                        let tail = resolve_next_prefix(w, &self.config.prefix_mode, dict, &ms.used_words);
+                        let tail = resolve_next_prefix_for_config(
+                            w,
+                            &self.config,
+                            dict,
+                            &ms.used_words,
+                        );
                         let tail_min_len = (tail.len() + 1).max(3);
-                        let cont = dict.get_candidates(&tail, &ms.used_words, tail_min_len).len() as i32;
+                        let cont = dict
+                            .get_candidates_for_config(
+                                &tail,
+                                &ms.used_words,
+                                tail_min_len,
+                                &self.config,
+                            )
+                            .len() as i32;
                         let tactic = if cont == 0 { -50 } else { (40 - cont).max(0) };
                         let len_score = (w.len() as i32 * 2).min(20);
                         (w, tactic + len_score)
@@ -927,6 +1411,7 @@ impl GameEngine for SambungKataEngine {
     fn summary_extra(&self) -> Value {
         json!({
             "prefixMode": self.config.prefix_mode,
+            "gameMode": self.config.game_mode,
             "turnTimerSeconds": self.config.turn_timer_seconds,
             "initialLives": self.config.initial_lives,
         })
@@ -982,6 +1467,10 @@ impl GameEngine for SambungKataEngine {
                 streak_milestone: None,
                 lives_left: Some(0),
                 eliminated: Some(true),
+                categories: None,
+                meaning: None,
+                language: None,
+                region: None,
                 message: format!("{p_name} menyerah."),
             },
         );
@@ -1070,9 +1559,48 @@ impl GameEngine for SambungKataEngine {
         }
         if let Some(v) = cfg.get("gameMode").and_then(Value::as_str) {
             let gm = v.trim().to_ascii_lowercase();
-            if matches!(gm.as_str(), "bebas" | "klasik" | "santai" | "kategori" | "custom") {
-                self.config.game_mode = gm;
+            if !matches!(gm.as_str(), "bebas" | "klasik" | "santai" | "kategori" | "custom") {
+                return Err(GameError::new(
+                    "INVALID_GAME_MODE",
+                    "Mode kosakata harus bebas, klasik, santai, kategori, atau custom.",
+                    400,
+                ));
             }
+            self.config.game_mode = gm;
+        }
+        if let Some(arr) = cfg.get("allowedCategories").and_then(Value::as_array) {
+            let mut seen = HashSet::new();
+            let mut out = Vec::new();
+            for item in arr {
+                if let Some(raw_cat) = item.as_str() {
+                    let cat = raw_cat.trim().to_ascii_uppercase();
+                    if !cat.is_empty() && seen.insert(cat.clone()) {
+                        out.push(cat);
+                        if out.len() >= 64 {
+                            break;
+                        }
+                    }
+                }
+            }
+            self.config.allowed_categories = out;
+        }
+        if let Some(v) = cfg.get("allowSlang").and_then(Value::as_bool) {
+            self.config.allow_slang = v;
+        }
+        if let Some(v) = cfg.get("allowRegional").and_then(Value::as_bool) {
+            self.config.allow_regional = v;
+        }
+        if let Some(v) = cfg.get("allowGeography").and_then(Value::as_bool) {
+            self.config.allow_geography = v;
+        }
+        if let Some(v) = cfg.get("allowProperNoun").and_then(Value::as_bool) {
+            self.config.allow_proper_noun = v;
+        }
+        if let Some(v) = cfg.get("allowMultiWord").and_then(Value::as_bool) {
+            self.config.allow_multi_word = v;
+        }
+        if let Some(v) = cfg.get("allowHyphen").and_then(Value::as_bool) {
+            self.config.allow_hyphen = v;
         }
         if let Some(v) = cfg.get("streakEnabled").and_then(Value::as_bool) {
             self.config.streak_enabled = v;
@@ -1309,6 +1837,13 @@ impl GameEngine for SambungKataEngine {
         let cfg_json = json!({
             "prefixMode": self.config.prefix_mode,
             "gameMode": self.config.game_mode,
+            "allowedCategories": self.config.allowed_categories,
+            "allowSlang": self.config.allow_slang,
+            "allowRegional": self.config.allow_regional,
+            "allowGeography": self.config.allow_geography,
+            "allowProperNoun": self.config.allow_proper_noun,
+            "allowMultiWord": self.config.allow_multi_word,
+            "allowHyphen": self.config.allow_hyphen,
             "streakEnabled": self.config.streak_enabled,
             "turnTimerSeconds": self.config.turn_timer_seconds,
             "initialLives": self.config.initial_lives,
@@ -1317,6 +1852,7 @@ impl GameEngine for SambungKataEngine {
             "fillWithBots": self.config.fill_with_bots,
         });
 
+        let dict = dictionary();
         let ref_now = self.pause_started_at.unwrap_or_else(Instant::now);
         let game_val = if let Some(ms) = &self.match_state {
             let match_viewer_idx = viewer_id
@@ -1336,6 +1872,7 @@ impl GameEngine for SambungKataEngine {
             } else {
                 None
             };
+            let current_word_meta = word_meta_json(dict.get_entry(&ms.current_word));
 
             json!({
                 "gameId": GameId::SambungKata.as_str(),
@@ -1345,6 +1882,7 @@ impl GameEngine for SambungKataEngine {
                 "phase": ms.phase,
                 "players": ms.players,
                 "currentWord": ms.current_word,
+                "currentWordMeta": current_word_meta,
                 "requiredPrefix": ms.required_prefix,
                 "currentTurn": ms.current_turn,
                 "currentTurnPlayerId": current_turn_player_id,
@@ -1401,14 +1939,135 @@ mod tests {
     #[test]
     fn dictionary_loads_and_has_starters() {
         let d = dictionary();
-        assert_eq!(d.words.len(), 18_279);
+        assert!(d.words.len() >= 19_000, "expected expanded dict >= 19000, got {}", d.words.len());
+        assert_eq!(d.words.len(), d.word_set.len(), "no duplicates allowed");
         assert!(d.starter_words.len() >= 100);
+        for w in &d.words {
+            assert!(
+                w.len() >= 3 && w.len() <= MAX_WORD_LENGTH && w.bytes().all(|b| b.is_ascii_lowercase()),
+                "invalid dictionary word format: {w}"
+            );
+        }
         for s in &d.starter_words {
             let tail1 = &s[s.len() - 1..];
             let tail2 = &s[s.len() - 2..];
             assert!(d.has_continuation(tail1, &HashSet::new(), 3));
             assert!(d.has_continuation(tail2, &HashSet::new(), 3));
         }
+    }
+
+    #[test]
+    fn categories_have_40_entries_and_no_person_names() {
+        assert_eq!(AVAILABLE_CATEGORIES.len(), 40);
+        let ids: HashSet<&str> = AVAILABLE_CATEGORIES.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids.len(), 40);
+        for expected in [
+            "BRAND",
+            "ACRONYM",
+            "ECONOMY",
+            "HOUSEHOLD",
+            "PLACE",
+            "TOURISM",
+            "ENTERTAINMENT",
+            "HEALTH",
+            "HISTORY",
+            "EDUCATION",
+            "TREND",
+        ] {
+            assert!(ids.contains(expected), "missing category {expected}");
+        }
+        for (id, label) in AVAILABLE_CATEGORIES {
+            let low = format!("{id} {label}").to_ascii_lowercase();
+            assert!(!low.contains("person") && !low.contains("nama orang") && !low.contains("tokoh"));
+        }
+    }
+
+    #[test]
+    fn expanded_vocabulary_and_mode_filtering_work() {
+        let d = dictionary();
+        // (word, primary_expected_cat, active_in_santai, active_in_klasik)
+        let expected_words = [
+            ("antam", "BRAND", true, false),
+            ("pertamina", "BRAND", true, false),
+            ("bumn", "ACRONYM", true, false),
+            ("borobudur", "TOURISM", true, false),
+            ("skripsi", "EDUCATION", true, true),
+            ("dividen", "ECONOMY", true, true),
+            ("majapahit", "HISTORY", false, false),
+            ("bioskop", "ENTERTAINMENT", true, true),
+            ("gayung", "HOUSEHOLD", true, true),
+            ("parasetamol", "HEALTH", true, true),
+            ("cashback", "TREND", true, false),
+        ];
+
+        let cfg_bebas = SambungKataConfig {
+            game_mode: "bebas".to_string(),
+            ..SambungKataConfig::default()
+        };
+        let cfg_santai = SambungKataConfig {
+            game_mode: "santai".to_string(),
+            ..SambungKataConfig::default()
+        };
+        let cfg_klasik = SambungKataConfig {
+            game_mode: "klasik".to_string(),
+            ..SambungKataConfig::default()
+        };
+
+        for (word, expected_cat, active_in_santai, active_in_klasik) in expected_words {
+            let entry = d
+                .get_entry(word)
+                .unwrap_or_else(|| panic!("missing expanded word {word} in Rust snapshot"));
+            assert!(
+                entry.categories.iter().any(|c| c == expected_cat),
+                "word {word} missing category {expected_cat}: {:?}",
+                entry.categories
+            );
+            assert!(matches_mode_config(entry, &cfg_bebas), "{word} should match bebas");
+            assert_eq!(
+                matches_mode_config(entry, &cfg_santai),
+                active_in_santai,
+                "{word} santai expectation mismatch (cats={:?})",
+                entry.categories
+            );
+            assert_eq!(
+                matches_mode_config(entry, &cfg_klasik),
+                active_in_klasik,
+                "{word} klasik expectation mismatch (cats={:?})",
+                entry.categories
+            );
+
+            let cfg_only_cat = SambungKataConfig {
+                game_mode: "kategori".to_string(),
+                allowed_categories: vec![expected_cat.to_string()],
+                ..SambungKataConfig::default()
+            };
+            assert!(
+                matches_mode_config(entry, &cfg_only_cat),
+                "{word} should match kategori [{expected_cat}]"
+            );
+        }
+
+        // Standard Indonesian word remains accepted in klasik, while brand/slang/trend/history-only are rejected
+        assert!(d.has_for_config("rumah", &cfg_klasik));
+        assert!(!d.has_for_config("antam", &cfg_klasik));
+        assert!(!d.has_for_config("majapahit", &cfg_klasik));
+        assert!(!d.has_for_config("majapahit", &cfg_santai));
+        assert!(d.has_for_config("antam", &cfg_santai));
+        assert!(d.has_for_config("cashback", &cfg_santai));
+    }
+
+    #[test]
+    fn choose_all_40_categories_preserved_in_config() {
+        let all_cats: Vec<String> = AVAILABLE_CATEGORIES.iter().map(|(id, _)| (*id).to_string()).collect();
+        let engine = SambungKataEngine::new(
+            2,
+            &json!({
+                "gameMode": "kategori",
+                "allowedCategories": all_cats,
+            }),
+        )
+        .unwrap();
+        assert_eq!(engine.config.allowed_categories.len(), 40);
     }
 
     #[test]

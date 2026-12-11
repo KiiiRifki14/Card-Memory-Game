@@ -564,11 +564,11 @@ fn t64_t65_t74_grace_60s_pause_10m_human_reclaim_and_stale_epoch_rejection() {
     assert!(engine.on_timer_at(200_000).unwrap().is_none());
     assert_eq!(engine.domain.as_ref().unwrap().revision, rev_paused);
 
-    // T64 / T74: Human reclaim pada t=210_000 menaikkan controllerEpoch p_0 (1 -> 2),
+    // T64 / T74: Takeover raises epoch to 2; reclaim invalidates that bot's work at epoch 3.
     // mengambil kembali kendali HUMAN, me-resume pause & rebase deadline tepat sekali!
     engine.on_human_reclaim_at("p_0", 210_000).unwrap();
     assert_eq!(engine.runtime.as_ref().unwrap().seats[0].controller, SeatController::Human);
-    assert_eq!(engine.runtime.as_ref().unwrap().seats[0].controller_epoch, 2);
+    assert_eq!(engine.runtime.as_ref().unwrap().seats[0].controller_epoch, 3);
     assert_eq!(engine.runtime.as_ref().unwrap().status, "ACTIVE");
     assert!(engine.runtime.as_ref().unwrap().pause_state.is_none());
     assert_eq!(
@@ -640,4 +640,141 @@ fn t67_t69_transport_guard_rate_limiter_violation_strikes_and_outbound_gate() {
         gate_bytes.try_reserve(PROPERTY_OUTBOUND_MAX_BYTES + 1).err(),
         Some("SLOW_CONSUMER_DISCONNECTED")
     );
+}
+
+#[tokio::test]
+async fn room_two_players_fill_bots_and_isolation_never_spawns_four() {
+    let mut cfg = AppConfig::from_env();
+    cfg.enable_meja_properti = true;
+    cfg.property_allow_memory_store = true;
+    let store = Arc::new(InMemoryPropertyStore::new());
+    let registry = Arc::new(RoomRegistry::new_with_property_store(cfg, store));
+
+    // 1. Room 2 kursi + 1 manusia + fillWithBots: true => tepat 2 pemain (1 manusia + 1 bot)
+    let (tx1, mut rx1) = mpsc::channel(32);
+    let r2 = spawn_room_actor(
+        registry.clone(),
+        GameId::MejaProperti,
+        Some("HostSatu"),
+        Visibility::Public,
+        2,
+        json!({ "fillWithBots": true }),
+        201,
+        tx1,
+        "10.0.0.21",
+    )
+    .unwrap();
+    assert_eq!(r2.room_snapshot["maxPlayers"], json!(2));
+
+    let sender2 = registry.get_sender(&r2.code).unwrap();
+    let (stx, srx) = oneshot::channel();
+    sender2
+        .send(RoomCommand::PlayerAction {
+            player_id: r2.player_id.clone(),
+            msg: ClientMessage::StartGame { config: json!({}) },
+            reply: stx,
+        })
+        .await
+        .unwrap();
+    srx.await.unwrap().unwrap();
+
+    let mut seats_len = 0usize;
+    while let Ok(msg) = tokio::time::timeout(Duration::from_millis(200), rx1.recv()).await {
+        if let Some(ServerMessage::PropertySnapshot { public_state, .. }) = msg {
+            seats_len = public_state.players.len();
+            break;
+        }
+    }
+    assert_eq!(seats_len, 2, "room 2 kursi wajib memulai tepat 2 peserta");
+
+    // 2. Room awalnya 4 kursi, 2 manusia masuk, diubah ke maxPlayers 2 -> tetap 2 (0 bot ekstra)
+    let (tx2, mut rx2) = mpsc::channel(32);
+    let r4 = spawn_room_actor(
+        registry.clone(),
+        GameId::MejaProperti,
+        Some("HostDua"),
+        Visibility::Public,
+        4,
+        json!({ "fillWithBots": true }),
+        202,
+        tx2,
+        "10.0.0.22",
+    )
+    .unwrap();
+    assert_eq!(r4.room_snapshot["maxPlayers"], json!(4));
+
+    let sender4 = registry.get_sender(&r4.code).unwrap();
+    let (tx_g, _rx_g) = mpsc::channel(32);
+    let (jtx, jrx) = oneshot::channel();
+    sender4
+        .send(RoomCommand::Join {
+            conn_id: 203,
+            outbound: tx_g.clone(),
+            guest_name: Some("TamuDua".into()),
+            player_id: None,
+            player_token: None,
+            expected_game_id: Some(GameId::MejaProperti),
+            via_directory: false,
+            reply: jtx,
+        })
+        .await
+        .unwrap();
+    let (_, _, _, guest_snap) = jrx.await.unwrap().unwrap();
+    assert_eq!(guest_snap["maxPlayers"], json!(4));
+
+    // Pastikan kode room Meja Properti ditolak jika dicoba lewat game lain
+    let (wtx, wrx) = oneshot::channel();
+    sender4
+        .send(RoomCommand::Join {
+            conn_id: 204,
+            outbound: tx_g,
+            guest_name: Some("SalahGame".into()),
+            player_id: None,
+            player_token: None,
+            expected_game_id: Some(GameId::LudoKayu),
+            via_directory: false,
+            reply: wtx,
+        })
+        .await
+        .unwrap();
+    assert_eq!(wrx.await.unwrap().err().unwrap().0, "WRONG_GAME");
+    assert!(registry.list_rooms(Some(GameId::LudoKayu)).is_empty());
+    assert_eq!(registry.list_rooms(Some(GameId::MejaProperti)).len(), 2);
+
+    // Host ubah kapasitas menjadi 2 via UpdateConfig, lalu mulai -> harus tetap 2 manusia (0 bot tambahan)
+    let (utx, urx) = oneshot::channel();
+    sender4
+        .send(RoomCommand::PlayerAction {
+            player_id: r4.player_id.clone(),
+            msg: ClientMessage::UpdateConfig {
+                max_players: Some(2),
+                visibility: None,
+                config: json!({ "fillWithBots": true }),
+            },
+            reply: utx,
+        })
+        .await
+        .unwrap();
+    urx.await.unwrap().unwrap();
+
+    let (stx2, srx2) = oneshot::channel();
+    sender4
+        .send(RoomCommand::PlayerAction {
+            player_id: r4.player_id.clone(),
+            msg: ClientMessage::StartGame { config: json!({}) },
+            reply: stx2,
+        })
+        .await
+        .unwrap();
+    srx2.await.unwrap().unwrap();
+
+    let mut four_shrunk_players = Vec::new();
+    while let Ok(msg) = tokio::time::timeout(Duration::from_millis(200), rx2.recv()).await {
+        if let Some(ServerMessage::PropertySnapshot { public_state, .. }) = msg {
+            four_shrunk_players = public_state.players;
+            break;
+        }
+    }
+    assert_eq!(four_shrunk_players.len(), 2);
+    assert!(four_shrunk_players.iter().all(|p| p.controller == super::store::SeatController::Human));
 }

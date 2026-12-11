@@ -1,4 +1,4 @@
-import { AVAILABLE_CATEGORIES, matchesModeConfig } from './dictionary.js?v=4';
+import { AVAILABLE_CATEGORIES, matchesModeConfig } from './dictionary.js?v=5';
 import { normalizeWordInput } from './normalizer.js?v=1';
 
 export { AVAILABLE_CATEGORIES };
@@ -134,7 +134,7 @@ export function normalizeConfig(raw = {}) {
   const gameMode = GAME_MODES.includes(rawGameMode) ? rawGameMode : DEFAULT_CONFIG.gameMode;
 
   const allowedCategories = Array.isArray(raw?.allowedCategories)
-    ? Array.from(new Set(raw.allowedCategories.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean))).slice(0, 20)
+    ? Array.from(new Set(raw.allowedCategories.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean))).slice(0, 64)
     : [];
 
   const allowSlang = raw?.allowSlang === undefined ? DEFAULT_CONFIG.allowSlang : Boolean(raw.allowSlang);
