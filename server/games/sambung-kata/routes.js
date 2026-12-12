@@ -2,6 +2,7 @@ import { getAuthFromRequest, handleCommonRoomRoutes } from '../../shared/routeHe
 import { AVAILABLE_CATEGORIES } from '../../../public/games/sambung-kata/dictionary.js';
 import { normalizeStreakConfig } from '../../../public/games/sambung-kata/engine.js';
 import { WORD_CSV_COLUMNS, writeCsv } from '../../../public/games/sambung-kata/csv.js';
+import { createSambungKataWorkbook } from './excelExport.js';
 
 export async function handleSambungKataRoutes({
   sambungKataRoomManager: manager,
@@ -111,10 +112,17 @@ export async function handleSambungKataRoutes({
       const catalog = dictDb.getAvailableCategories();
       const labels = new Map(catalog.map((c) => [c.id, c.label]));
       const kind = url.searchParams.get('kind') || 'words';
+      if (url.searchParams.get('format') === 'xlsx') {
+        const workbook = await createSambungKataWorkbook(dictDb.exportWords(), catalog);
+        res.writeHead(200, { ...context.securityHeaders, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="sambung-kata-kamus.xlsx"', 'Cache-Control': 'no-store' });
+        res.end(workbook);
+        return true;
+      }
       let csv;
-      if (kind === 'categories') csv = writeCsv(['id', 'label', 'count'], catalog.map((c) => [c.id, c.label, c.count]));
-      else if (kind === 'template') csv = writeCsv(WORD_CSV_COLUMNS, [['ngulik', 'SLANG|TECH', 'id', '', 'Mempelajari secara mendalam', 'VERIFIED', 'Bahasa Gaul / Slang|Teknologi', 'admin-csv', true, false, false]]);
-      else csv = writeCsv(WORD_CSV_COLUMNS, dictDb.exportWords().map((w) => [w.word, w.categories.join('|'), w.language, w.region, w.meaning, w.status, w.categories.map((id) => labels.get(id) || id).join('|'), w.source, w.isSlang, w.isProperNoun, w.isOffensive]));
+      const csvOptions = { separator: ';', excel: true };
+      if (kind === 'categories') csv = writeCsv(['id', 'label', 'count'], catalog.map((c) => [c.id, c.label, c.count]), csvOptions);
+      else if (kind === 'template') csv = writeCsv(WORD_CSV_COLUMNS, [['ngulik', 'SLANG|TECH', 'id', '', 'Mempelajari secara mendalam', 'VERIFIED', 'Bahasa Gaul / Slang|Teknologi', 'admin-csv', true, false, false]], csvOptions);
+      else csv = writeCsv(WORD_CSV_COLUMNS, dictDb.exportWords().map((w) => [w.word, w.categories.join('|'), w.language, w.region, w.meaning, w.status, w.categories.map((id) => labels.get(id) || id).join('|'), w.source, w.isSlang, w.isProperNoun, w.isOffensive]), csvOptions);
       res.writeHead(200, { ...context.securityHeaders, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="sambung-kata-${['categories', 'template'].includes(kind) ? kind : 'words'}.csv"`, 'Cache-Control': 'no-store' });
       res.end(csv);
       return true;

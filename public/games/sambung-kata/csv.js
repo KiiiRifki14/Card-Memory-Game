@@ -1,18 +1,22 @@
 export const WORD_CSV_COLUMNS = ['word', 'categories', 'language', 'region', 'meaning', 'status', 'categoryLabels', 'source', 'isSlang', 'isProperNoun', 'isOffensive'];
 
-export function writeCsv(columns, rows) {
+export function writeCsv(columns, rows, { separator = ',', excel = false } = {}) {
+  if (separator !== ',' && separator !== ';') throw new Error('Pemisah CSV tidak valid.');
   const cell = (value) => {
     let text = String(value ?? '');
     if (/^[\s]*[=+@\-]/.test(text)) text = `'${text}`;
-    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+    return text.includes(separator) || /["\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
   };
-  return '\uFEFF' + [columns, ...rows].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
+  return '\uFEFF' + (excel ? `sep=${separator}\r\n` : '')
+    + [columns, ...rows].map((row) => row.map(cell).join(separator)).join('\r\n') + '\r\n';
 }
 
 export function readCsv(text) {
-  const input = String(text).replace(/^\uFEFF/, '');
+  let input = String(text).replace(/^\uFEFF/, '');
+  const excelSeparator = input.match(/^sep=([,;])\r?\n/i);
+  if (excelSeparator) input = input.slice(excelSeparator[0].length);
   const firstLine = input.split(/\r?\n/, 1)[0];
-  const separator = firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',';
+  const separator = excelSeparator?.[1] || (firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',');
   const rows = [];
   let row = [], field = '', quoted = false, closed = false;
   const finishField = () => { row.push(field); field = ''; closed = false; };

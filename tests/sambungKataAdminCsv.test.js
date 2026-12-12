@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
+import ExcelJS from 'exceljs';
 import { parseWordCsv, readCsv, writeCsv, WORD_CSV_COLUMNS, csvImportBatches } from '../public/games/sambung-kata/csv.js';
 import { createSambungKataDictionaryDb } from '../server/games/sambung-kata/dictionaryDb.js';
 import { SambungKataRoomManager } from '../server/games/sambung-kata/roomManager.js';
@@ -42,6 +43,9 @@ test('CSV round trips commas, multiline meanings, quotes, Unicode and multiple c
   assert.deepEqual(parsed.entries[0].categories, ['SLANG', 'TECH']);
   assert.equal(parsed.categories[1].label, 'Teknologi');
   assert.equal(readCsv('word;categories\r\nmakan;FOOD')[1][0], 'makan');
+  const excelCsv = writeCsv(WORD_CSV_COLUMNS, [['ngulik', 'SLANG|TECH', 'id', '', 'Ada; lalu, lanjut', 'VERIFIED', 'Gaul|Teknologi', 'admin-csv', false, false, false]], { separator: ';', excel: true });
+  assert.match(excelCsv, /^\uFEFFsep=;\r\nword;categories;/);
+  assert.equal(parseWordCsv(excelCsv).entries[0].meaning, 'Ada; lalu, lanjut');
 });
 
 test('CSV reports malformed rows, invalid categories, duplicates, and missing headers before import', () => {
@@ -74,6 +78,7 @@ test('admin CSV exports complete dictionary and categories, requires authenticat
   assert.equal(categories.data.categories.find((c) => c.id === 'KERAJINAN').label, 'Kerajinan Tangan');
   const exported = await request(db, manager, '/api/sambung-kata/admin/export');
   assert.match(exported.headers['Content-Type'], /text\/csv/);
+  assert.match(exported.text, /^\uFEFFsep=;\r\nword;categories;/);
   const parsed = parseWordCsv(exported.text);
   assert.deepEqual(parsed.errors, []);
   assert.equal(parsed.entries.length, db.exportWords().length);
@@ -85,6 +90,29 @@ test('admin CSV exports complete dictionary and categories, requires authenticat
   const repeat = await request(db, manager, '/api/sambung-kata/admin/words/bulk-import', 'POST', { entries: parsed.entries });
   assert.equal(repeat.data.inserted, 0);
   assert.equal(repeat.data.skipped, 0);
+});
+
+test('ekspor Excel berisi sheet Kata dan Kategori dengan kolom terpisah', async (t) => {
+  const { db, manager } = fixture(t);
+  db.registerCategories([{ id: 'KERAJINAN', label: 'Kerajinan Tangan' }]);
+  db.addWordAdmin({ word: 'anyaman', categories: ['KERAJINAN'], meaning: 'Hasil menganyam' });
+  const denied = await request(db, manager, '/api/sambung-kata/admin/export?format=xlsx', 'GET', {}, 'wrong');
+  assert.equal(denied.status, 403);
+  const response = await request(db, manager, '/api/sambung-kata/admin/export?format=xlsx');
+  assert.match(response.headers['Content-Type'], /spreadsheetml/);
+  assert.equal(Buffer.isBuffer(response.text), true);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(response.text);
+  assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ['Kata', 'Kategori']);
+  const words = workbook.getWorksheet('Kata');
+  assert.equal(words.getCell('A1').value, 'Kata');
+  assert.equal(words.getCell('B1').value, 'ID Kategori');
+  const anyaman = words.getColumn(1).values.findIndex((value) => value === 'anyaman');
+  assert.ok(anyaman > 1);
+  assert.equal(words.getCell(`B${anyaman}`).value, 'KERAJINAN');
+  assert.equal(words.getCell(`E${anyaman}`).value, 'Hasil menganyam');
+  const categories = workbook.getWorksheet('Kategori');
+  assert.ok(categories.getColumn(1).values.includes('KERAJINAN'));
 });
 
 test('the complete bundled dictionary exports to CSV that can be uploaded again', async (t) => {
@@ -172,10 +200,12 @@ test('CSV upload controls preview the selected file, import into SQLite, refresh
   const button = element('sambung-admin-csv-import');
   const download = element('download');
   download.dataset.sambungCsvDownload = 'words';
+  const excelDownload = element('excel-download');
+  excelDownload.dataset.sambungCsvDownload = 'excel';
   let clicked = false, refreshed = false, downloadedBlob;
   const link = { click: () => { clicked = true; } };
   const originalDocument = globalThis.document;
-  globalThis.document = { getElementById: (id) => elements.get(id), querySelectorAll: () => [download], createElement: () => link };
+  globalThis.document = { getElementById: (id) => elements.get(id), querySelectorAll: () => [download, excelDownload], createElement: () => link };
   t.after(() => { globalThis.document = originalDocument; });
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const response = await request(db, manager, url, 'GET', {}, options.headers['x-admin-key']);
@@ -205,6 +235,9 @@ test('CSV upload controls preview the selected file, import into SQLite, refresh
   assert.equal(clicked, true);
   assert.equal(link.download, 'sambung-kata-words.csv');
   assert.ok(parseWordCsv(await downloadedBlob.text()).entries.some((e) => e.word === 'anyaman'));
+  await excelDownload.fire('click');
+  assert.equal(link.download, 'sambung-kata-kamus.xlsx');
+  assert.match(downloadedBlob.type, /spreadsheetml/);
   file.files = [{ size: 32, text: async () => 'word,categories\n<script>,FOOD' }];
   await file.fire('change');
   assert.equal(button.disabled, true);

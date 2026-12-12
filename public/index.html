@@ -6578,11 +6578,12 @@
         <div id="sambung-admin-workspace" class="sambung-admin-workspace" hidden>
           <div id="sambung-admin-summary" class="sambung-admin-summary"></div>
           <section class="sambung-admin-section" aria-labelledby="sambung-csv-heading">
-            <h3 id="sambung-csv-heading">Impor &amp; unduh CSV</h3>
-            <p class="modal-subtitle">Unduh kamus lengkap atau daftar kategori sebagai acuan menambah kata. Pisahkan beberapa ID kategori dengan <code>|</code>, misalnya <code>SLANG|TECH</code>. ID kategori baru seperti <code>KERAJINAN</code> akan ditambahkan; isi <code>categoryLabels</code> untuk nama tampilannya.</p>
+            <h3 id="sambung-csv-heading">Impor CSV &amp; unduh kamus</h3>
+            <p class="modal-subtitle">Excel menampilkan kata dan kategori dalam dua sheet dengan kolom terpisah. CSV tetap bisa diimpor kembali. Pisahkan beberapa ID kategori dengan <code>|</code>, misalnya <code>SLANG|TECH</code>. Untuk kategori baru, isi <code>categoryLabels</code> dengan nama tampilannya.</p>
             <div class="sambung-csv-downloads">
-              <button type="button" class="btn btn-linen-outline btn-compact" data-sambung-csv-download="words">Unduh Semua Kata</button>
-              <button type="button" class="btn btn-linen-outline btn-compact" data-sambung-csv-download="categories">Unduh Kategori</button>
+              <button type="button" class="btn btn-brass btn-compact" data-sambung-csv-download="excel">Unduh Excel (.xlsx)</button>
+              <button type="button" class="btn btn-linen-outline btn-compact" data-sambung-csv-download="words">CSV Semua Kata</button>
+              <button type="button" class="btn btn-linen-outline btn-compact" data-sambung-csv-download="categories">CSV Kategori</button>
               <button type="button" class="btn btn-linen-outline btn-compact" data-sambung-csv-download="template">Template CSV</button>
             </div>
             <label class="field" for="sambung-admin-csv-file">Berkas CSV (maks. 15 MB, 50.000 kata)</label>
@@ -6639,6 +6640,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=116"></script>
+    <script type="module" src="/js/core/app.js?v=117"></script>
 </body>
 </html>

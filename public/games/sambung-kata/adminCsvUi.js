@@ -1,4 +1,4 @@
-import { parseWordCsv, csvImportBatches } from './csv.js?v=2';
+import { parseWordCsv, csvImportBatches } from './csv.js?v=3';
 
 export function bindAdminCsv({ getKey, importBatch, refresh, report }) {
   const file = document.getElementById('sambung-admin-csv-file');
@@ -55,15 +55,17 @@ export function bindAdminCsv({ getKey, importBatch, refresh, report }) {
       button.disabled = true;
       try {
         const kind = button.dataset.sambungCsvDownload;
-        const response = await fetch(`/api/sambung-kata/admin/export?kind=${encodeURIComponent(kind)}`, { headers: { 'x-admin-key': getKey() } });
+        const isExcel = kind === 'excel';
+        const query = isExcel ? 'format=xlsx' : `kind=${encodeURIComponent(kind)}`;
+        const response = await fetch(`/api/sambung-kata/admin/export?${query}`, { headers: { 'x-admin-key': getKey() } });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
-          throw new Error(data.error || 'Gagal mengunduh CSV.');
+          throw new Error(data.error || 'Gagal mengunduh kamus.');
         }
         const url = URL.createObjectURL(await response.blob());
         const link = document.createElement('a');
         link.href = url;
-        link.download = `sambung-kata-${kind}.csv`;
+        link.download = isExcel ? 'sambung-kata-kamus.xlsx' : `sambung-kata-${kind}.csv`;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       } catch (err) { report(err.message); }
