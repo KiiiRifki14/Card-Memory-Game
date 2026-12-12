@@ -688,8 +688,15 @@ export function createWordValidator({
   }
 
   return {
-    validateCandidateWord,
-    revalidateWord: (word, actorId = 'admin') =>
-      validateCandidateWord(word, { actorId, revalidate: true })
+    validateCandidateWord: async (word, options) => {
+      const result = await validateCandidateWord(word, options);
+      await db.durableFlush?.();
+      return result;
+    },
+    revalidateWord: async (word, actorId = 'admin') => {
+      const result = await validateCandidateWord(word, { actorId, revalidate: true });
+      await db.durableFlush?.();
+      return result;
+    }
   };
 }

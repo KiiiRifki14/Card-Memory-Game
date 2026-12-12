@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { createHmac, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
@@ -18,6 +19,8 @@ import { SequenceRoomManager } from './server/games/urut-kilat/roomManager.js';
 import { handleSequenceRoutes } from './server/games/urut-kilat/routes.js';
 import { SambungKataRoomManager } from './server/games/sambung-kata/roomManager.js';
 import { handleSambungKataRoutes } from './server/games/sambung-kata/routes.js';
+import { getServerDictionaryDb } from './server/games/sambung-kata/dictionary.js';
+import { createDurableDictionaryDb } from './server/games/sambung-kata/durableDictionary.js';
 import { BoardRoomError } from './server/shared/roomBase.js';
 import { createFeedbackStore } from './server/shared/feedbackStore.js';
 import { createEmailService } from './server/shared/emailService.js';
@@ -1507,6 +1510,10 @@ const isMainModule =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(__filename);
 
 if (isMainModule) {
+  const localEnvFile = path.join(__dirname, '.env');
+  if (existsSync(localEnvFile) && typeof process.loadEnvFile === 'function') {
+    process.loadEnvFile(localEnvFile);
+  }
   const port = Number(process.env.PORT) || 3000;
   const roomManager = new RoomManager();
   const unoRoomManager = new UnoRoomManager();
@@ -1514,7 +1521,20 @@ if (isMainModule) {
   const ludoRoomManager = new LudoRoomManager();
   const ularTanggaRoomManager = new UlarTanggaRoomManager();
   const sequenceRoomManager = new SequenceRoomManager();
-  const sambungKataRoomManager = new SambungKataRoomManager();
+  let sambungKataDictionaryDb = null;
+  let sambungKataDatabaseUnavailable = false;
+  if (process.env.SAMBUNG_KATA_DATABASE_URL) {
+    try {
+      sambungKataDictionaryDb = await createDurableDictionaryDb(getServerDictionaryDb());
+    } catch (error) {
+      sambungKataDatabaseUnavailable = true;
+      console.error('Kamus Supabase tidak tersedia; Sambung Kata ditangguhkan:', error);
+    }
+  }
+  const sambungKataRoomManager = new SambungKataRoomManager(
+    sambungKataDictionaryDb ? { dictionaryDb: sambungKataDictionaryDb } : {}
+  );
+  sambungKataRoomManager.durableUnavailable = sambungKataDatabaseUnavailable;
   const cleanupInterval = setInterval(() => {
     roomManager.cleanupStaleRooms();
     unoRoomManager.cleanupStaleRooms();
@@ -1553,7 +1573,15 @@ if (isMainModule) {
     ularTanggaRoomManager.dispose();
     sequenceRoomManager.dispose();
     sambungKataRoomManager.dispose();
-    server.close(() => process.exit(0));
+    server.close(async () => {
+      try {
+        await sambungKataDictionaryDb?.closeDurable();
+        process.exit(0);
+      } catch (error) {
+        console.error('Gagal menyimpan perubahan kamus saat server ditutup:', error);
+        process.exit(1);
+      }
+    });
     setTimeout(() => process.exit(0), 5000).unref();
   };
   process.once('SIGTERM', shutdown);

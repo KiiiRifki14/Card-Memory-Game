@@ -5,7 +5,8 @@ ENV PORT=3000
 
 WORKDIR /app
 
-COPY package.json ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
 COPY server.js ./
 COPY server ./server
 COPY public ./public

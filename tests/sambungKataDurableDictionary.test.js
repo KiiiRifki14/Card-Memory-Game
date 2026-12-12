@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createSambungKataDictionaryDb } from '../server/games/sambung-kata/dictionaryDb.js';
+import { createDurableDictionaryDb } from '../server/games/sambung-kata/durableDictionary.js';
+
+function fakePool() {
+  const stored = new Map();
+  return {
+    stored,
+    async query(sql, params = []) {
+      if (sql.includes('SELECT scope, record_key, payload')) {
+        return { rows: [...stored.values()] };
+      }
+      if (sql.includes('jsonb_array_elements')) {
+        for (const row of JSON.parse(params[0])) {
+          stored.set(`${row.scope}:${row.recordKey}`, {
+            scope: row.scope,
+            record_key: row.recordKey,
+            payload: row.payload
+          });
+        }
+      }
+      return { rows: [] };
+    }
+  };
+}
+
+function emptyDictionary() {
+  return createSambungKataDictionaryDb({
+    dbPath: ':memory:',
+    wordsTxtPath: null,
+    seedsDir: null,
+    autoBootstrap: false
+  });
+}
+
+test('Supabase overlay restores imported words, categories, and player statistics after restart', async () => {
+  const pool = fakePool();
+  const firstLocal = emptyDictionary();
+  const first = await createDurableDictionaryDb(firstLocal, { pool });
+  try {
+    const imported = first.batchImportEntries([
+      { word: 'ngulik', categories: ['SLANG', 'TECH'], language: 'id', status: 'VERIFIED' },
+      { word: 'merakit', categories: ['TECH'], language: 'id', status: 'VERIFIED' }
+    ], { datasetId: 'test-import', source: 'test' }, 'admin');
+    assert.equal(imported.inserted, 2);
+    first.registerCategories([{ id: 'TECH', label: 'Teknologi' }]);
+    first.recordMatchStats('Pemain Satu', 'Pemain Satu', { totalCorrectAnswers: 2, score: 10, won: true });
+    await first.durableFlush();
+
+    const secondLocal = emptyDictionary();
+    try {
+      const second = await createDurableDictionaryDb(secondLocal, { pool });
+      assert.equal(second.getWord('ngulik')?.status, 'VERIFIED');
+      assert.deepEqual(second.getWord('ngulik')?.categories, ['SLANG', 'TECH']);
+      assert.equal(second.getAvailableCategories().find((category) => category.id === 'TECH')?.label, 'Teknologi');
+      assert.equal(second.getPlayerStats('pemain satu')?.gamesWon, 1);
+      assert.equal(second.getGrowthStats().totalWords, 2);
+    } finally {
+      secondLocal.close();
+    }
+  } finally {
+    firstLocal.close();
+  }
+});
+
+test('failed remote write rejects the admin flush and stops further dictionary edits', async () => {
+  const pool = fakePool();
+  const originalQuery = pool.query.bind(pool);
+  pool.query = async (sql, params) => {
+    if (sql.includes('jsonb_array_elements')) throw new Error('database unavailable');
+    return originalQuery(sql, params);
+  };
+  const local = emptyDictionary();
+  try {
+    const dictionary = await createDurableDictionaryDb(local, { pool });
+    dictionary.addWordAdmin({ word: 'cobasimpan', categories: ['STANDARD_ID'] });
+    await assert.rejects(dictionary.durableFlush(), /database unavailable/);
+    assert.throws(() => dictionary.addWordAdmin({ word: 'cobalagi' }), /Sinkronisasi Supabase gagal/);
+  } finally {
+    local.close();
+  }
+});

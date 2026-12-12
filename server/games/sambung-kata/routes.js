@@ -14,6 +14,11 @@ export async function handleSambungKataRoutes({
   const validator = validatorOption || manager?.wordValidator || null;
   const { pathname, method, url, req, res, sendJson, readJsonBody } = context;
 
+  if (manager?.durableUnavailable && pathname.startsWith('/api/sambung-kata/')) {
+    sendJson(res, 503, { error: 'Kamus Sambung Kata sedang tidak tersedia. Coba lagi nanti.' });
+    return true;
+  }
+
   if (pathname === '/api/sambung-kata/dictionary/categories' && method === 'GET') {
     sendJson(res, 200, { categories: dictDb?.getAvailableCategories() || AVAILABLE_CATEGORIES });
     return true;
@@ -40,6 +45,7 @@ export async function handleSambungKataRoutes({
       config: body?.config || null,
       actorId: body?.playerId || body?.playerName || 'solo-player'
     });
+    await dictDb?.durableFlush?.();
     const statusCode = result.ok ? 200 : (result.temporary ? 503 : 400);
     sendJson(res, statusCode, result);
     return true;
@@ -67,6 +73,7 @@ export async function handleSambungKataRoutes({
       body?.displayName || 'Pemain 1',
       body?.summary || {}
     );
+    await dictDb.durableFlush?.();
     sendJson(res, 200, { ok: true, stats });
     return true;
   }
@@ -82,6 +89,10 @@ export async function handleSambungKataRoutes({
     }
     if (!dictDb) {
       sendJson(res, 503, { error: 'Database kamus tidak aktif.' });
+      return true;
+    }
+    if (method === 'POST' && process.env.NODE_ENV === 'production' && !dictDb.durable) {
+      sendJson(res, 503, { error: 'Penyimpanan permanen kamus belum terhubung. Impor kata ditangguhkan agar data tidak hilang.' });
       return true;
     }
 
@@ -130,6 +141,7 @@ export async function handleSambungKataRoutes({
         sendJson(res, 400, { ok: false, error: resAdd.error });
         return true;
       }
+      await dictDb.durableFlush?.();
       sendJson(res, 201, resAdd);
       return true;
     }
@@ -146,6 +158,7 @@ export async function handleSambungKataRoutes({
         sendJson(res, 404, { ok: false, error: resUpdate.error });
         return true;
       }
+      await dictDb.durableFlush?.();
       sendJson(res, 200, resUpdate);
       return true;
     }
@@ -157,6 +170,7 @@ export async function handleSambungKataRoutes({
         return true;
       }
       const result = await validator.revalidateWord(String(body.word), 'admin');
+      await dictDb.durableFlush?.();
       sendJson(res, result.temporary ? 503 : 200, { ok: result.ok, result });
       return true;
     }
@@ -169,6 +183,7 @@ export async function handleSambungKataRoutes({
         sendJson(res, 400, { ok: false, error: resBulk.error });
         return true;
       }
+      await dictDb.durableFlush?.();
       sendJson(res, 200, resBulk);
       return true;
     }
@@ -201,6 +216,7 @@ export async function handleSambungKataRoutes({
         'admin'
       );
       if (categories.length) dictDb.registerCategories(categories);
+      await dictDb.durableFlush?.();
       sendJson(res, 200, { ok: true, ...resImport });
       return true;
     }
@@ -222,6 +238,7 @@ export async function handleSambungKataRoutes({
           'admin'
         );
       }
+      await dictDb.durableFlush?.();
       sendJson(res, 200, { ok: true, config: out });
       return true;
     }
