@@ -1267,14 +1267,11 @@ export function initSambungKataModule(ctx) {
     let failure = '';
     try {
       while (true) {
-        const page = await adminFetch('/api/sambung-kata/admin/words?status=PENDING&limit=200&offset=0');
-        const words = page.words || page.items || [];
-        if (!words.length) break;
         button.textContent = `Memverifikasi… (${count} selesai)`;
         const result = await adminFetch('/api/sambung-kata/admin/words/bulk-moderate', {
-          method: 'POST', body: JSON.stringify({ ids: words.map((word) => word.id), status: 'VERIFIED' })
+          method: 'POST', body: JSON.stringify({ pendingOnly: true, status: 'VERIFIED' })
         });
-        if (!result.updatedCount) throw new Error('Tidak ada kata yang diperbarui. Muat ulang panel dan coba lagi.');
+        if (!result.updatedCount) break;
         count += result.updatedCount;
         button.textContent = `Terverifikasi: ${count} kata…`;
       }

@@ -35,6 +35,21 @@ async function request(db, manager, path, method = 'GET', body = {}, key = 'admi
   return result;
 }
 
+test('bulk verification selects pending words on the server and finishes safely when empty', async (t) => {
+  const { db, manager } = fixture(t);
+  db.addWordAdmin({ word: 'ngulik', categories: ['SLANG'], status: 'PENDING' });
+  const before = db.searchWords({ status: 'PENDING', limit: 1000 }).total;
+  assert.ok(before > 0);
+  const body = { pendingOnly: true, status: 'VERIFIED' };
+  const denied = await request(db, manager, '/api/sambung-kata/admin/words/bulk-moderate', 'POST', body, 'wrong');
+  assert.equal(denied.status, 403);
+  const result = await request(db, manager, '/api/sambung-kata/admin/words/bulk-moderate', 'POST', body);
+  assert.equal(result.data.updatedCount, before);
+  assert.equal(db.searchWords({ status: 'PENDING' }).total, 0);
+  const again = await request(db, manager, '/api/sambung-kata/admin/words/bulk-moderate', 'POST', body);
+  assert.equal(again.data.updatedCount, 0);
+});
+
 test('CSV round trips commas, multiline meanings, quotes, Unicode and multiple category labels', () => {
   const csv = writeCsv(WORD_CSV_COLUMNS, [['ngulik', 'SLANG|TECH', 'id', 'Jawa', 'Mencari, "mengulik"\nlebih jauh', 'VERIFIED', 'Gaul|Teknologi', 'admin-csv', true, false, false]]);
   const parsed = parseWordCsv(csv);

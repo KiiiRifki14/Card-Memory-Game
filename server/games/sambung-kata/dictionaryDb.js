@@ -839,7 +839,7 @@ export function createSambungKataDictionaryDb({
     }
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    const clampedLimit = Math.max(1, Math.min(200, Number(limit) || 50));
+    const clampedLimit = Math.max(1, Math.min(1000, Number(limit) || 50));
     const clampedOffset = Math.max(0, Number(offset) || 0);
 
     const totalRow = db.prepare(`SELECT COUNT(*) AS cnt FROM dictionary_words ${where}`).get(...params);

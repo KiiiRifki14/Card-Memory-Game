@@ -185,7 +185,13 @@ export async function handleSambungKataRoutes({
 
     if (pathname === '/api/sambung-kata/admin/words/bulk-moderate' && method === 'POST') {
       const body = await readJsonBody(req);
-      const ids = Array.isArray(body?.ids) ? body.ids : [];
+      const ids = body?.pendingOnly === true && body?.status === 'VERIFIED'
+        ? dictDb.searchWords({ status: 'PENDING', limit: 1000 }).items.map((word) => word.id)
+        : Array.isArray(body?.ids) ? body.ids : [];
+      if (ids.length > 1000) {
+        sendJson(res, 400, { ok: false, error: 'Maksimal 1000 kata per verifikasi.' });
+        return true;
+      }
       const resBulk = dictDb.bulkModerate(ids, body?.status, 'admin');
       if (!resBulk.ok) {
         sendJson(res, 400, { ok: false, error: resBulk.error });
