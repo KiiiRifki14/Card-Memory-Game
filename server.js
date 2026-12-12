@@ -177,15 +177,16 @@ function sendJson(res, statusCode, data, req = null) {
 }
 
 async function readJsonBody(req) {
+  const maxBytes = req.url?.split('?')[0] === '/api/sambung-kata/admin/words/bulk-import' ? 256 * 1024 : MAX_JSON_BYTES;
   const declaredLength = Number(req?.headers?.['content-length']);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_BYTES) {
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     throw new RoomError('Ukuran permintaan terlalu besar.', 413);
   }
   const chunks = [];
   let totalSize = 0;
   for await (const chunk of req) {
     totalSize += chunk.length;
-    if (totalSize > MAX_JSON_BYTES) {
+    if (totalSize > maxBytes) {
       throw new RoomError('Ukuran permintaan terlalu besar.', 413);
     }
     chunks.push(chunk);

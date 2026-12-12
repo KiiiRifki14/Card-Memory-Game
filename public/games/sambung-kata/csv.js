@@ -78,7 +78,7 @@ export function parseWordCsv(text) {
   return { entries, categories: [...categories.values()], errors, total: rows.length };
 }
 
-export function csvImportBatches(parsed) {
+export function csvImportBatches(parsed, { maxEntries = 40, maxBytes = 14000 } = {}) {
   const batches = [];
   const payload = (entries) => {
     const ids = new Set(entries.flatMap((e) => e.categories || []));
@@ -87,13 +87,13 @@ export function csvImportBatches(parsed) {
   let entries = [];
   for (const entry of parsed.entries) {
     const candidate = [...entries, entry];
-    if (candidate.length > 40 || new TextEncoder().encode(JSON.stringify(payload(candidate))).length > 14000) {
+    if (candidate.length > maxEntries || new TextEncoder().encode(JSON.stringify(payload(candidate))).length > maxBytes) {
       if (!entries.length) throw new Error(`Entri "${entry.word}" terlalu besar untuk diimpor.`);
       batches.push(payload(entries));
       entries = [];
     }
     entries.push(entry);
-    if (new TextEncoder().encode(JSON.stringify(payload(entries))).length > 14000) throw new Error(`Entri "${entry.word}" terlalu besar untuk diimpor.`);
+    if (new TextEncoder().encode(JSON.stringify(payload(entries))).length > maxBytes) throw new Error(`Entri "${entry.word}" terlalu besar untuk diimpor.`);
   }
   if (entries.length) batches.push(payload(entries));
   return batches;

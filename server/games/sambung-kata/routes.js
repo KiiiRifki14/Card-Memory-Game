@@ -203,8 +203,8 @@ export async function handleSambungKataRoutes({
         sendJson(res, 400, { ok: false, error: 'Daftar entri kosong.' });
         return true;
       }
-      if (entries.length > 200) {
-        sendJson(res, 400, { ok: false, error: 'Maksimal 200 entri per permintaan impor.' });
+      if (entries.length > 1000) {
+        sendJson(res, 400, { ok: false, error: 'Maksimal 1000 entri per permintaan impor.' });
         return true;
       }
       const categories = Array.isArray(body?.categories) ? body.categories : [];

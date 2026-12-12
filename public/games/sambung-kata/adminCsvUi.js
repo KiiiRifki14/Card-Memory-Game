@@ -1,4 +1,4 @@
-import { parseWordCsv, csvImportBatches } from './csv.js?v=3';
+import { parseWordCsv, csvImportBatches } from './csv.js?v=4';
 
 export function bindAdminCsv({ getKey, importBatch, refresh, report }) {
   const file = document.getElementById('sambung-admin-csv-file');
@@ -31,7 +31,7 @@ export function bindAdminCsv({ getKey, importBatch, refresh, report }) {
     const totals = { inserted: 0, updated: 0, skipped: 0 };
     let completed = 0;
     try {
-      for (const batch of csvImportBatches(parsed)) {
+      for (const batch of csvImportBatches(parsed, { maxEntries: 1000, maxBytes: 240000 })) {
         const result = await importBatch(batch);
         for (const key of Object.keys(totals)) totals[key] += result[key] || 0;
         completed += batch.entries.length;
