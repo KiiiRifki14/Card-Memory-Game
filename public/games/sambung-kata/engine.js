@@ -1,4 +1,4 @@
-import { AVAILABLE_CATEGORIES, matchesModeConfig } from './dictionary.js?v=5';
+import { AVAILABLE_CATEGORIES, matchesModeConfig } from './dictionary.js?v=6';
 import { normalizeWordInput } from './normalizer.js?v=1';
 
 export { AVAILABLE_CATEGORIES };

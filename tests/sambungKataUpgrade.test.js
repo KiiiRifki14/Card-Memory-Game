@@ -9,6 +9,7 @@ import { handleSambungKataRoutes } from '../server/games/sambung-kata/routes.js'
 import {
   AVAILABLE_CATEGORIES,
   SANTAI_CATEGORIES,
+  createDictionaryFromEntries,
   createDictionaryFromSnapshot,
   matchesModeConfig
 } from '../public/games/sambung-kata/dictionary.js';
@@ -35,6 +36,22 @@ function twoPlayers() {
     { id: 'p2', name: 'Dina', isBot: false }
   ];
 }
+
+test('Starter Custom tetap punya sambungan yang sesuai kategori dan belum dipakai', () => {
+  const dict = createDictionaryFromEntries([
+    { word: 'meja', categories: ['FOOD'] },
+    { word: 'jambu', categories: ['FOOD'] },
+    { word: 'lama', categories: ['FOOD'] },
+    { word: 'makan', categories: ['FOOD'] },
+    { word: 'mata', categories: ['ANIMAL'] }
+  ]);
+  const custom = { gameMode: 'custom', allowedCategories: ['food'] };
+
+  assert.equal(dict.pickStarter(new Set(), () => 0, 2, custom), 'meja');
+  assert.equal(dict.pickStarter(new Set(['jambu']), () => 0, 2, custom), 'lama');
+  assert.equal(matchesModeConfig(dict.getEntry('mata'), custom), false);
+  assert.equal(matchesModeConfig(dict.getEntry('meja'), custom), true);
+});
 
 test('Word normalization menormalisasi kapitalisasi, spasi, dan menolak HTML/script/kontrol/injection', () => {
   const a = normalizeWordInput('KUCING');

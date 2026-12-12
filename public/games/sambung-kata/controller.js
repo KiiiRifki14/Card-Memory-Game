@@ -1,4 +1,4 @@
-import { loadBrowserDictionary, resetBrowserDictionaryCache } from './dictionary.js?v=5';
+import { loadBrowserDictionary, resetBrowserDictionaryCache } from './dictionary.js?v=6';
 import {
   AVAILABLE_CATEGORIES,
   SAMBUNG_KATA_GAME_ID,
@@ -11,7 +11,7 @@ import {
   serializePublicState,
   submitWord,
   validateWord
-} from './engine.js?v=5';
+} from './engine.js?v=6';
 import { chooseBotWord, getBotThinkDelayMs } from './bot.js?v=5';
 import { SambungKataOnlineClient } from './onlineClient.js?v=4';
 import { SambungKataRenderer } from './renderer.js?v=5';

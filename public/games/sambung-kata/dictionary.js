@@ -101,6 +101,14 @@ function normalizeEntry(raw) {
   };
 }
 
+function matchesSelectedCategory(categories, selectedCategories) {
+  for (const selected of selectedCategories) {
+    const id = String(selected || '').trim().toUpperCase();
+    if (id && categories.includes(id)) return true;
+  }
+  return false;
+}
+
 /**
  * Memeriksa apakah sebuah entri kamus mematuhi pengaturan mode lobby & filter kategori.
  */
@@ -125,12 +133,8 @@ export function matchesModeConfig(entry, config = null) {
   }
 
   if (gameMode === 'kategori') {
-    const selected = Array.isArray(config.allowedCategories)
-      ? config.allowedCategories.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean)
-      : [];
-    if (!selected.length) return true;
-    const selectedSet = new Set(selected);
-    return cats.some((c) => selectedSet.has(c));
+    const selected = Array.isArray(config.allowedCategories) ? config.allowedCategories : [];
+    return !selected.length || matchesSelectedCategory(cats, selected);
   }
 
   // 'bebas' atau 'custom'
@@ -142,8 +146,7 @@ export function matchesModeConfig(entry, config = null) {
   if (config.allowProperNoun === false && entry.isProperNoun) return false;
 
   if (gameMode === 'custom' && Array.isArray(config.allowedCategories) && config.allowedCategories.length > 0) {
-    const selectedSet = new Set(config.allowedCategories.map((c) => String(c || '').trim().toUpperCase()));
-    if (!cats.some((c) => selectedSet.has(c))) return false;
+    if (!matchesSelectedCategory(cats, config.allowedCategories)) return false;
   }
 
   return true;
@@ -316,11 +319,19 @@ export function createDictionaryFromEntries(rawEntries = []) {
 
   function pickStarter(usedSet = new Set(), rng = Math.random, prefixLen = 1, config = null) {
     const minNextLen = Math.max(3, prefixLen + 1);
+    // Hitung sambungan sekali untuk semua awalan. Memeriksa bucket untuk setiap
+    // calon starter berulang kali membuat mode Custom lambat saat kategori sempit.
+    const continuationCounts = new Map();
+    for (const entry of entriesByWord.values()) {
+      if (entry.length < minNextLen || usedSet.has(entry.normalizedWord) || !matchesModeConfig(entry, config)) continue;
+      const prefix = entry.alphaOnly.slice(0, prefixLen);
+      continuationCounts.set(prefix, (continuationCounts.get(prefix) || 0) + 1);
+    }
     const preferred = starterWords.filter((w) => {
       if (usedSet.has(w)) return false;
       const entry = entriesByWord.get(w);
       if (!matchesModeConfig(entry, config)) return false;
-      return hasContinuation(entry.alphaOnly.slice(-prefixLen), usedSet, minNextLen, config);
+      return (continuationCounts.get(entry.alphaOnly.slice(-prefixLen)) || 0) > 0;
     });
     if (preferred.length) {
       const idx = Math.floor(rng() * preferred.length) % preferred.length;
@@ -331,7 +342,7 @@ export function createDictionaryFromEntries(rawEntries = []) {
       if (usedSet.has(w)) return false;
       const entry = entriesByWord.get(w);
       if (!matchesModeConfig(entry, config)) return false;
-      return hasContinuation(entry.alphaOnly.slice(-prefixLen), usedSet, minNextLen, config);
+      return (continuationCounts.get(entry.alphaOnly.slice(-prefixLen)) || 0) > 0;
     });
     if (eligible.length) {
       const idx = Math.floor(rng() * eligible.length) % eligible.length;
