@@ -1,4 +1,4 @@
-import { loadBrowserDictionary, resetBrowserDictionaryCache } from './dictionary.js?v=6';
+import { loadBrowserDictionary, resetBrowserDictionaryCache } from './dictionary.js?v=7';
 import {
   AVAILABLE_CATEGORIES,
   SAMBUNG_KATA_GAME_ID,
@@ -17,7 +17,7 @@ import { SambungKataOnlineClient } from './onlineClient.js?v=5';
 import { SambungKataRenderer } from './renderer.js?v=5';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=55';
-import { bindAdminCsv } from './adminCsvUi.js?v=4';
+import { bindAdminCsv } from './adminCsvUi.js?v=5';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 import { bindMobileWordInput } from './mobileKeyboard.js?v=1';
 

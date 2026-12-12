@@ -219,8 +219,9 @@ export function createDictionaryFromEntries(rawEntries = []) {
   function addVerifiedEntry(raw) {
     const entry = normalizeEntry({ ...(typeof raw === 'string' ? { word: raw } : raw), status: 'VERIFIED' });
     if (!entry) return null;
+    const alreadyIndexed = entriesByWord.has(entry.normalizedWord);
     indexEntry(entry);
-    if (!entry.isCompound && entry.length >= 4 && entry.length <= 7) {
+    if (!alreadyIndexed && !entry.isCompound && entry.length >= 4 && entry.length <= 7) {
       starterWords.push(entry.normalizedWord);
     }
     return entriesByWord.get(entry.normalizedWord);

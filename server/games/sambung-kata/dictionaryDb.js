@@ -394,6 +394,7 @@ export function createSambungKataDictionaryDb({
   }
 
   function batchImportEntries(entries = [], datasetMeta = {}, actor = 'batch-import') {
+    const changedWords = new Set();
     const nowIso = new Date().toISOString();
     let inserted = 0;
     let updated = 0;
@@ -410,6 +411,7 @@ export function createSambungKataDictionaryDb({
           skipped += 1;
           continue;
         }
+        changedWords.add(rec.normalizedWord);
         const existingRow = stmts.getByNorm.get(rec.normalizedWord);
         if (!existingRow) {
           stmts.insertWord.run(
@@ -477,7 +479,11 @@ export function createSambungKataDictionaryDb({
       throw err;
     }
 
-    rebuildHotDictionary();
+    for (const word of changedWords) {
+      const entry = rowToDictionaryWord(stmts.getByNorm.get(word));
+      if (entry.status === 'VERIFIED' && !entry.isOffensive) hotDictionary.addVerifiedEntry(entry);
+    }
+    snapshotCache = null;
     return { inserted, updated, skipped };
   }
 

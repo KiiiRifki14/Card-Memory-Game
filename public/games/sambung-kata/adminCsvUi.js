@@ -31,7 +31,7 @@ export function bindAdminCsv({ getKey, importBatch, refresh, report }) {
     const totals = { inserted: 0, updated: 0, skipped: 0 };
     let completed = 0;
     try {
-      for (const batch of csvImportBatches(parsed, { maxEntries: 1000, maxBytes: 240000 })) {
+      for (const batch of csvImportBatches(parsed, { maxEntries: 250, maxBytes: 60000 })) {
         const result = await importBatch(batch);
         for (const key of Object.keys(totals)) totals[key] += result[key] || 0;
         completed += batch.entries.length;
