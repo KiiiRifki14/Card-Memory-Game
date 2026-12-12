@@ -1159,6 +1159,12 @@ export function initSambungKataModule(ctx) {
 
       const g = statsRes.growth || {};
       const bySt = g.byStatus || {};
+      const verifyButton = document.getElementById('sambung-admin-verify-all-btn');
+      if (verifyButton && verifyButton.getAttribute('aria-busy') !== 'true') {
+        const pending = Number(bySt.PENDING || 0);
+        verifyButton.disabled = pending === 0;
+        verifyButton.textContent = pending ? `Verifikasi Semua PENDING (${pending.toLocaleString('id-ID')})` : 'Tidak Ada Kata PENDING';
+      }
       if (els.adminSummary) {
         els.adminSummary.innerHTML = `
           <span>Total: <strong>${Number(g.totalWords || 0)}</strong></span>
@@ -1255,12 +1261,16 @@ export function initSambungKataModule(ctx) {
     if (!window.confirm('Verifikasi semua kata PENDING? Pastikan sumber kata sudah kamu percaya.')) return;
     const button = event.currentTarget;
     button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = 'Memuat kata PENDING…';
     let count = 0;
+    let failure = '';
     try {
       while (true) {
         const page = await adminFetch('/api/sambung-kata/admin/words?status=PENDING&limit=200&offset=0');
         const words = page.words || page.items || [];
         if (!words.length) break;
+        button.textContent = `Memverifikasi… (${count} selesai)`;
         const result = await adminFetch('/api/sambung-kata/admin/words/bulk-moderate', {
           method: 'POST', body: JSON.stringify({ ids: words.map((word) => word.id), status: 'VERIFIED' })
         });
@@ -1269,11 +1279,19 @@ export function initSambungKataModule(ctx) {
         button.textContent = `Terverifikasi: ${count} kata…`;
       }
     } catch (error) {
-      window.alert(error.message);
+      failure = error.message;
     } finally {
+      button.removeAttribute('aria-busy');
       button.disabled = false;
       button.textContent = 'Verifikasi Semua PENDING';
-      await refreshAdminDashboard();
+      if (count) await refreshImportedDictionary();
+      else await refreshAdminDashboard();
+      if (els.adminStatus) {
+        els.adminStatus.hidden = false;
+        els.adminStatus.textContent = failure
+        ? `${count} kata selesai. Proses terhenti: ${failure}. Klik verifikasi lagi untuk melanjutkan.`
+        : count ? `Selesai: ${count} kata berhasil diverifikasi.` : 'Tidak ada kata PENDING untuk diverifikasi.';
+      }
     }
   });
   els.adminFilterStatus?.addEventListener('change', () => refreshAdminDashboard());

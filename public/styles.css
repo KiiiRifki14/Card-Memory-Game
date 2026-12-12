@@ -18074,3 +18074,23 @@ html.js-reveal-ready [data-reveal].is-visible {
   .global-server-filters { grid-template-columns: minmax(0, 1fr); }
   #view-servers .server-room-card > .btn { width: 100%; }
 }
+.sambung-verify-all {
+  transition: background-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.sambung-verify-all:not(:disabled):hover { transform: translateY(-2px); }
+.sambung-verify-all:not(:disabled):active { transform: translateY(1px); }
+.sambung-verify-all:disabled:not([aria-busy="true"]) {
+  background: #e5e7eb; color: #626970; border-color: #cbd0d5;
+  box-shadow: none; opacity: 1; cursor: default;
+}
+.sambung-verify-all[aria-busy="true"] { background: #245c42; color: #fff; opacity: 1; cursor: progress; }
+.sambung-verify-all[aria-busy="true"]::before {
+  content: ''; display: inline-block; width: 14px; height: 14px;
+  margin-right: 8px; vertical-align: -2px; border: 2px solid #ffffff55;
+  border-top-color: currentColor; border-radius: 50%; animation: sambung-verify-spin .8s linear infinite;
+}
+@keyframes sambung-verify-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .sambung-verify-all { transition: none; }
+  .sambung-verify-all[aria-busy="true"]::before { animation: none; }
+}
