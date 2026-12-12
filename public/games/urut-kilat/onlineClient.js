@@ -1,4 +1,4 @@
-import { BoardOnlineClientBase } from '../shared/boardOnlineBase.js?v=54';
+import { BoardOnlineClientBase } from '../shared/boardOnlineBase.js?v=55';
 
 export const URUT_KILAT_GAME_ID = 'urut-kilat';
 

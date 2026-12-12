@@ -24,10 +24,25 @@ export async function detectBackendTransport() {
     return 'ws';
   }
   if (!transportPromise) {
-    transportPromise = fetch('/api/health', { method: 'GET', cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => (data && data.ws === true ? 'ws' : 'sse'))
-      .catch(() => 'sse');
+    transportPromise = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      try {
+        const res = await fetch('/api/health', { method: 'GET', cache: 'no-store', signal: controller.signal });
+        if (!res.ok) throw new Error('Health check failed');
+        const data = await res.json();
+        if (data?.ok !== true) throw new Error('Backend not ready');
+        return data.ws === true ? 'ws' : 'sse';
+      } catch {
+        throw new Error('Server belum dapat dihubungi. Tunggu sebentar lalu coba masuk room lagi.');
+      } finally {
+        clearTimeout(timeout);
+      }
+    })().catch((error) => {
+      // A temporary outage must not lock a WebSocket backend into REST mode.
+      transportPromise = null;
+      throw error;
+    });
   }
   return transportPromise;
 }

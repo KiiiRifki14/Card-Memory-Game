@@ -1,7 +1,7 @@
 import { BOARD_PRESETS, BOARD_THEMES } from './boards.js';
 import { SNAKES_GAME_ID, applyAction, createInitialState } from './domain.js?v=44';
 import { SnakesCanvasBoard } from './canvasBoard.js?v=44';
-import { SnakesOnlineClient } from './onlineClient.js?v=53';
+import { SnakesOnlineClient } from './onlineClient.js?v=54';
 import { drawDiceCanvas } from '../ludo-kayu/canvasBoard.js?v=40';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';

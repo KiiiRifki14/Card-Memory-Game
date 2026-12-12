@@ -5,7 +5,7 @@ import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=39';
 import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
 import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=42';
 import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=44';
-import { SequenceOnlineClient, URUT_KILAT_GAME_ID } from '../../games/urut-kilat/onlineClient.js?v=4';
+import { SequenceOnlineClient, URUT_KILAT_GAME_ID } from '../../games/urut-kilat/onlineClient.js?v=5';
 import { GAME_CATALOG } from '../../games/registry.js?v=2';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../../games/shared/boardLobbyUi.js?v=4';
 import { UNO_COLOR_LABELS, UNO_GAME_ID, isPlayerPlaying } from '../../games/uno-klasik/engine.js?v=40';
@@ -170,7 +170,7 @@ async function ensureTournamentModule() {
 async function ensureCaturModule() {
   if (caturModule) return caturModule;
   if (!caturLoadPromise) {
-    caturLoadPromise = import('../../games/catur/controller.js?v=62')
+    caturLoadPromise = import('../../games/catur/controller.js?v=63')
       .then((mod) => {
         if (!caturModule && boardCtxRef) {
           caturModule = mod.initCaturModule(boardCtxRef);
@@ -187,7 +187,7 @@ async function ensureCaturModule() {
 async function ensureLudoModule() {
   if (ludoModule) return ludoModule;
   if (!ludoLoadPromise) {
-    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=60')
+    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=61')
       .then((mod) => {
         if (!ludoModule && boardCtxRef) {
           ludoModule = mod.initLudoModule(boardCtxRef);
@@ -204,7 +204,7 @@ async function ensureLudoModule() {
 async function ensureSnakesModule() {
   if (snakesModule) return snakesModule;
   if (!snakesLoadPromise) {
-    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=57')
+    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=58')
       .then((mod) => {
         if (!snakesModule && boardCtxRef) {
           snakesModule = mod.initUlarTanggaModule(boardCtxRef);
@@ -11161,6 +11161,23 @@ function init() {
   const invitedGame = sanitizeInputText(params.get('game') || '', 32)
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '');
+
+  if (!invitedCode && !invitedGame) {
+    switch (params.get('main')) {
+      case 'meja-memori': return openMemoryLobbySolo();
+      case 'urut-kilat': return openSequenceDesk();
+      case 'sambung-kata': return openSambungKataLobby('solo');
+      case 'catur': return openCaturLobby('solo');
+      case 'ludo-kayu': return openLudoLobby('solo');
+      case 'ular-tangga': return openSnakesLobby('solo');
+      case 'uno-klasik':
+        appState.unoVariant = 'classic';
+        return openUnoLobby('solo');
+      case 'uno-no-mercy':
+        appState.unoVariant = 'no_mercy';
+        return openUnoLobby('solo');
+    }
+  }
 
   if (invitedGame === 'meja-properti') {
     setView('landing', { replaceHistory: true });

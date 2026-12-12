@@ -16112,8 +16112,9 @@ html.js-reveal-ready [data-reveal].is-visible {
   }
 
   .sambung-play-stage.is-keyboard-open {
-    height: var(--sambung-vv-height, 100dvh);
-    max-height: var(--sambung-vv-height, 100dvh);
+    /* A transformed stage makes fixed children use the stage as their viewport. */
+    animation: none;
+    transform: none;
   }
   .sambung-play-stage.is-keyboard-open .sambung-table-layout {
     padding: 6px 8px 96px;
@@ -16172,7 +16173,12 @@ html.js-reveal-ready [data-reveal].is-visible {
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--sambung-kb-offset, 0px);
+    top: var(--sambung-vv-bottom, 100dvh);
+    bottom: auto;
+    transform: translateY(-100%);
+    box-sizing: border-box;
+    max-height: var(--sambung-vv-bottom, 100dvh);
+    overflow-y: auto;
     z-index: 60;
     padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
     background: linear-gradient(180deg, rgba(31, 17, 9, 0.97) 0%, #1B0F08 100%);

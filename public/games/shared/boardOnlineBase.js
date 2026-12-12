@@ -248,16 +248,28 @@ export class BoardOnlineClientBase {
       headers['X-Player-Token'] = this.playerToken;
     }
     let response;
+    let data;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
     try {
       response = await fetch(url, {
         method,
         headers,
-        body: body !== null ? JSON.stringify(body) : undefined
+        body: body !== null ? JSON.stringify(body) : undefined,
+        signal: controller.signal
+      });
+      data = await response.json().catch((error) => {
+        if (controller.signal.aborted) throw error;
+        return {};
       });
     } catch {
+      if (controller.signal.aborted) {
+        throw new Error('Server terlalu lama merespons. Periksa koneksi lalu coba lagi.');
+      }
       throw new Error('Tidak dapat terhubung ke server. Periksa koneksi Anda.');
+    } finally {
+      clearTimeout(timeout);
     }
-    const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const err = new Error(data.error || `Permintaan gagal (${response.status}).`);
       err.statusCode = response.status;
@@ -678,16 +690,31 @@ export class BoardOnlineClientBase {
       if (this.manualDisconnect) return;
       es.close();
       if (this.eventSource === es) this.eventSource = null;
-      this.onConnectionChange?.('reconnecting');
-      const delay = Math.min(8000, 900 * Math.pow(2, this.reconnectAttempts));
-      this.reconnectAttempts += 1;
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = setTimeout(() => {
-        if (!this.manualDisconnect && this.code) {
-          this.connectEvents().catch(() => {});
-        }
-      }, delay);
+      this._scheduleEventReconnect();
     };
+  }
+
+  _scheduleEventReconnect() {
+    if (this.manualDisconnect || !this.code) return;
+    this.onConnectionChange?.('reconnecting');
+    const delay = Math.min(8000, 900 * Math.pow(2, this.reconnectAttempts));
+    this.reconnectAttempts += 1;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.manualDisconnect || !this.code) return;
+      this.connectEvents().catch((error) => {
+        if (this.manualDisconnect || !this.code) return;
+        if ([401, 403, 404].includes(error.statusCode)) {
+          this.disconnect();
+          this.clearSession();
+          this.onError?.(error.message);
+          return;
+        }
+        // A failed ticket request does not generate another EventSource error.
+        this._scheduleEventReconnect();
+      });
+    }, delay);
   }
 
   async leaveRoom() {

@@ -1,5 +1,5 @@
 import { SAMBUNG_KATA_GAME_ID } from './engine.js?v=5';
-import { BoardOnlineClientBase } from '../shared/boardOnlineBase.js?v=54';
+import { BoardOnlineClientBase } from '../shared/boardOnlineBase.js?v=55';
 
 export { SAMBUNG_KATA_GAME_ID };
 

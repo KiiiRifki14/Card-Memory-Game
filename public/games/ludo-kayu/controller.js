@@ -5,7 +5,7 @@ import {
 } from './domain.js?v=37';
 import { chooseLudoBotToken } from './bot.js?v=40';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
-import { LudoOnlineClient } from './onlineClient.js?v=53';
+import { LudoOnlineClient } from './onlineClient.js?v=54';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 

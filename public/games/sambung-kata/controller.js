@@ -13,12 +13,13 @@ import {
   validateWord
 } from './engine.js?v=6';
 import { chooseBotWord, getBotThinkDelayMs } from './bot.js?v=5';
-import { SambungKataOnlineClient } from './onlineClient.js?v=4';
+import { SambungKataOnlineClient } from './onlineClient.js?v=5';
 import { SambungKataRenderer } from './renderer.js?v=5';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';
-import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=54';
+import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=55';
 import { bindAdminCsv } from './adminCsvUi.js?v=3';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
+import { bindMobileWordInput } from './mobileKeyboard.js?v=1';
 
 const LOCAL_SNAPSHOT_KEY = 'sambung-kata-local-snapshot';
 
@@ -1574,41 +1575,7 @@ export function initSambungKataModule(ctx) {
     }
   });
 
-  let kbBlurTimer = null;
-  function clearMobileKeyboardLayout() {
-    if (!els.playView) return;
-    els.playView.classList.remove('is-keyboard-open');
-    els.playView.style.removeProperty('--sambung-vv-height');
-    els.playView.style.removeProperty('--sambung-kb-offset');
-  }
-
-  function syncMobileKeyboardLayout() {
-    if (!els.playView) return;
-    const isMobileViewport = window.innerWidth <= 820;
-    if (!isMobileViewport || els.playView.hidden) {
-      clearMobileKeyboardLayout();
-      return;
-    }
-
-    const vv = window.visualViewport;
-    const vvHeight = vv ? vv.height : window.innerHeight;
-    const kbOffset = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0))) : 0;
-    const isFocused = document.activeElement === els.wordInput;
-    const isShrunk = Boolean(vv && vv.height < window.innerHeight - 110);
-    const open = isFocused || isShrunk;
-
-    els.playView.classList.toggle('is-keyboard-open', open);
-    if (open) {
-      els.playView.style.setProperty('--sambung-vv-height', `${Math.round(vvHeight)}px`);
-      els.playView.style.setProperty('--sambung-kb-offset', `${kbOffset}px`);
-      requestAnimationFrame(() => {
-        els.inputWrap?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      });
-    } else {
-      els.playView.style.removeProperty('--sambung-vv-height');
-      els.playView.style.removeProperty('--sambung-kb-offset');
-    }
-  }
+  const { clear: clearMobileKeyboardLayout, sync: syncMobileKeyboardLayout } = bindMobileWordInput(els.playView, els.wordInput);
 
   els.wordForm?.addEventListener('submit', handleSubmitWord);
   els.wordInput?.addEventListener('input', () => {
@@ -1633,28 +1600,6 @@ export function initSambungKataModule(ctx) {
       }, 250);
     }
   });
-  els.wordInput?.addEventListener('focus', () => {
-    if (kbBlurTimer) {
-      clearTimeout(kbBlurTimer);
-      kbBlurTimer = null;
-    }
-    syncMobileKeyboardLayout();
-  });
-  els.wordInput?.addEventListener('blur', () => {
-    if (kbBlurTimer) clearTimeout(kbBlurTimer);
-    kbBlurTimer = setTimeout(() => {
-      kbBlurTimer = null;
-      syncMobileKeyboardLayout();
-    }, 80);
-  });
-  const onViewportChange = () => {
-    if (!els.playView?.hidden && window.innerWidth <= 820) {
-      syncMobileKeyboardLayout();
-    }
-  };
-  window.visualViewport?.addEventListener('resize', onViewportChange);
-  window.visualViewport?.addEventListener('scroll', onViewportChange);
-
   els.resignBtn?.addEventListener('click', () => ctx.openSurrenderModal?.('sambung'));
   els.chatBtn?.addEventListener('click', () => ctx.toggleRoomChat?.());
   els.rulesBtn?.addEventListener('click', () => openRulesModal('sambung-kata'));
