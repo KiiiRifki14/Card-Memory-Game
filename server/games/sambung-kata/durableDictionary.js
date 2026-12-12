@@ -43,6 +43,79 @@ function captureAudits(db, since) {
     .map((row) => ({ scope: 'audit', recordKey: row.id, payload: { ...row } }));
 }
 
+const WORD_COLUMNS = [
+  'id', 'word', 'normalized_word', 'first_letter', 'last_letter', 'length',
+  'categories', 'language', 'region', 'meaning', 'aliases', 'is_slang',
+  'is_proper_noun', 'is_offensive', 'status', 'confidence_score', 'source',
+  'verification_method', 'submitted_by', 'usage_count', 'created_at',
+  'updated_at', 'verified_at'
+];
+
+const WORD_UPSERT_SQL = `
+  INSERT INTO public.sambung_kata_words (${WORD_COLUMNS.join(', ')})
+  SELECT ${WORD_COLUMNS.join(', ')}
+  FROM jsonb_populate_recordset(NULL::public.sambung_kata_words, $1::jsonb)
+  ON CONFLICT (normalized_word) DO UPDATE SET
+    ${WORD_COLUMNS.filter((column) => column !== 'normalized_word')
+      .map((column) => `${column} = EXCLUDED.${column}`).join(', ')}
+`;
+
+function toRemoteWord(row) {
+  return {
+    ...row,
+    categories: JSON.parse(row.categories || '[]'),
+    aliases: JSON.parse(row.aliases || '[]'),
+    is_slang: Boolean(row.is_slang),
+    is_proper_noun: Boolean(row.is_proper_noun),
+    is_offensive: Boolean(row.is_offensive)
+  };
+}
+
+function toLocalWord(row) {
+  return {
+    ...row,
+    categories: JSON.stringify(row.categories || []),
+    aliases: JSON.stringify(row.aliases || []),
+    is_slang: Number(Boolean(row.is_slang)),
+    is_proper_noun: Number(Boolean(row.is_proper_noun)),
+    is_offensive: Number(Boolean(row.is_offensive))
+  };
+}
+
+async function upsertWords(pool, rows) {
+  for (let offset = 0; offset < rows.length; offset += 250) {
+    await pool.query(WORD_UPSERT_SQL, [JSON.stringify(rows.slice(offset, offset + 250).map(toRemoteWord))]);
+  }
+}
+
+async function syncCategories(pool, localDb) {
+  const categories = localDb.getAvailableCategories().map((category) => ({
+    id: category.id,
+    label: category.label
+  }));
+  await pool.query(`
+    INSERT INTO public.sambung_kata_categories (id, label)
+    SELECT id, label
+    FROM jsonb_populate_recordset(NULL::public.sambung_kata_categories, $1::jsonb)
+    ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label
+  `, [JSON.stringify(categories)]);
+}
+
+async function seedCatalog(pool, localDb, ownsPool) {
+  const client = ownsPool ? await pool.connect() : pool;
+  try {
+    if (ownsPool) await client.query('BEGIN');
+    await upsertWords(client, localDb.db.prepare('SELECT * FROM dictionary_words ORDER BY normalized_word').all());
+    await syncCategories(client, localDb);
+    if (ownsPool) await client.query('COMMIT');
+  } catch (error) {
+    if (ownsPool) await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    if (ownsPool) client.release();
+  }
+}
+
 export async function createDurableDictionaryDb(localDb, {
   connectionString = process.env.SAMBUNG_KATA_DATABASE_URL,
   pool: suppliedPool = null
@@ -78,12 +151,61 @@ export async function createDurableDictionaryDb(localDb, {
       )
     `);
     await pool.query('ALTER TABLE public.sambung_kata_overlay ENABLE ROW LEVEL SECURITY');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_words (
+        id text NOT NULL UNIQUE,
+        word text NOT NULL,
+        normalized_word text PRIMARY KEY,
+        first_letter text NOT NULL,
+        last_letter text NOT NULL,
+        length integer NOT NULL,
+        categories jsonb NOT NULL DEFAULT '["STANDARD_ID"]'::jsonb,
+        language text NOT NULL DEFAULT 'id',
+        region text,
+        meaning text,
+        aliases jsonb NOT NULL DEFAULT '[]'::jsonb,
+        is_slang boolean NOT NULL DEFAULT false,
+        is_proper_noun boolean NOT NULL DEFAULT false,
+        is_offensive boolean NOT NULL DEFAULT false,
+        status text NOT NULL DEFAULT 'VERIFIED',
+        confidence_score double precision,
+        source text NOT NULL,
+        verification_method text,
+        submitted_by text,
+        usage_count integer NOT NULL DEFAULT 0,
+        created_at text NOT NULL,
+        updated_at text NOT NULL,
+        verified_at text
+      )
+    `);
+    await pool.query('ALTER TABLE public.sambung_kata_words ENABLE ROW LEVEL SECURITY');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_categories (
+        id text PRIMARY KEY,
+        label text NOT NULL
+      )
+    `);
+    await pool.query('ALTER TABLE public.sambung_kata_categories ENABLE ROW LEVEL SECURITY');
+
+    const { rows: remoteWords } = await pool.query('SELECT * FROM public.sambung_kata_words ORDER BY normalized_word');
     const { rows } = await pool.query('SELECT scope, record_key, payload FROM public.sambung_kata_overlay ORDER BY scope, record_key');
 
     localDb.db.exec('BEGIN IMMEDIATE');
     try {
+      if (remoteWords.length) {
+        localDb.db.exec('DELETE FROM dictionary_word_categories; DELETE FROM dictionary_words');
+        for (const remoteWord of remoteWords) {
+          const payload = toLocalWord(remoteWord);
+          const statement = makeSqliteUpsert(localDb.db, 'word', payload);
+          localDb.db.prepare(statement.sql).run(...statement.values);
+          for (const category of remoteWord.categories || []) {
+            localDb.db.prepare('INSERT OR IGNORE INTO dictionary_word_categories (word_id, category) VALUES (?, ?)').run(remoteWord.id, category);
+          }
+        }
+      }
       for (const { scope, payload } of rows) {
         if (!TABLES[scope] || !payload || typeof payload !== 'object') continue;
+        if (scope === 'word' && remoteWords.length) continue;
         if (scope === 'word') {
           const previous = localDb.db.prepare('SELECT id FROM dictionary_words WHERE normalized_word = ?').get(payload.normalized_word);
           if (previous) localDb.db.prepare('DELETE FROM dictionary_word_categories WHERE word_id = ?').run(previous.id);
@@ -102,6 +224,11 @@ export async function createDurableDictionaryDb(localDb, {
       throw error;
     }
     localDb.rebuildHotDictionary();
+    if (!remoteWords.length) {
+      await seedCatalog(pool, localDb, ownsPool);
+    } else {
+      await syncCategories(pool, localDb);
+    }
   } catch (error) {
     if (ownsPool) await pool.end();
     throw error;
@@ -118,6 +245,8 @@ export async function createDurableDictionaryDb(localDb, {
     const unique = [...new Map(records.filter(Boolean).map((record) => [`${record.scope}\0${record.recordKey}`, record])).values()];
     if (!unique.length) return;
     pending = pending.then(async () => {
+      const words = unique.filter((record) => record.scope === 'word').map((record) => record.payload);
+      if (words.length) await upsertWords(pool, words);
       await pool.query(`
         INSERT INTO public.sambung_kata_overlay (scope, record_key, payload, updated_at)
         SELECT item->>'scope', item->>'recordKey', item->'payload', now()
@@ -125,6 +254,9 @@ export async function createDurableDictionaryDb(localDb, {
         ON CONFLICT (scope, record_key)
         DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()
       `, [JSON.stringify(unique)]);
+      if (unique.some((record) => record.scope === 'config' && record.recordKey === 'availableCategories')) {
+        await syncCategories(pool, localDb);
+      }
     }).catch((error) => {
       failure = error;
       throw error;

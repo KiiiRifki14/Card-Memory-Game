@@ -5,9 +5,18 @@ import { createDurableDictionaryDb } from '../server/games/sambung-kata/durableD
 
 function fakePool() {
   const stored = new Map();
+  const words = new Map();
   return {
     stored,
+    words,
     async query(sql, params = []) {
+      if (sql.includes('SELECT * FROM public.sambung_kata_words')) {
+        return { rows: [...words.values()] };
+      }
+      if (sql.includes('INSERT INTO public.sambung_kata_words')) {
+        for (const row of JSON.parse(params[0])) words.set(row.normalized_word, row);
+        return { rows: [] };
+      }
       if (sql.includes('SELECT scope, record_key, payload')) {
         return { rows: [...stored.values()] };
       }
@@ -79,5 +88,27 @@ test('failed remote write rejects the admin flush and stops further dictionary e
     assert.throws(() => dictionary.addWordAdmin({ word: 'cobalagi' }), /Sinkronisasi Supabase gagal/);
   } finally {
     local.close();
+  }
+});
+
+test('kata tetap pulih dari tabel Supabase saat overlay lama kosong', async () => {
+  const pool = fakePool();
+  const firstLocal = emptyDictionary();
+  try {
+    const first = await createDurableDictionaryDb(firstLocal, { pool });
+    first.addWordAdmin({ word: 'cobapulih', categories: ['TECH'] });
+    await first.durableFlush();
+    assert.equal(pool.words.get('cobapulih')?.word.toLowerCase(), 'cobapulih');
+    pool.stored.clear();
+
+    const secondLocal = emptyDictionary();
+    try {
+      const second = await createDurableDictionaryDb(secondLocal, { pool });
+      assert.deepEqual(second.getWord('cobapulih')?.categories, ['TECH']);
+    } finally {
+      secondLocal.close();
+    }
+  } finally {
+    firstLocal.close();
   }
 });
