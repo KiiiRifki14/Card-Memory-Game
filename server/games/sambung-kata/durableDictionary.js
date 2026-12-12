@@ -295,7 +295,7 @@ export async function createDurableDictionaryDb(localDb, {
          WHERE scope <> 'word' OR NOT EXISTS (
            SELECT 1 FROM public.sambung_kata_words w
            WHERE w.normalized_word = o.record_key
-           AND w.updated_at >= (o.payload->>'updated_at')::timestamptz
+           AND w.updated_at::timestamptz >= (o.payload->>'updated_at')::timestamptz
          ) ORDER BY scope, record_key`
       : 'SELECT scope, record_key, payload FROM public.sambung_kata_overlay ORDER BY scope, record_key');
     const remoteMirrors = {};
