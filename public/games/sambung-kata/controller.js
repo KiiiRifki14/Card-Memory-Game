@@ -1251,6 +1251,31 @@ export function initSambungKataModule(ctx) {
     refreshAdminDashboard();
   });
   els.adminRefreshBtn?.addEventListener('click', () => refreshAdminDashboard());
+  document.getElementById('sambung-admin-verify-all-btn')?.addEventListener('click', async (event) => {
+    if (!window.confirm('Verifikasi semua kata PENDING? Pastikan sumber kata sudah kamu percaya.')) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    let count = 0;
+    try {
+      while (true) {
+        const page = await adminFetch('/api/sambung-kata/admin/words?status=PENDING&limit=200&offset=0');
+        const words = page.words || page.items || [];
+        if (!words.length) break;
+        const result = await adminFetch('/api/sambung-kata/admin/words/bulk-moderate', {
+          method: 'POST', body: JSON.stringify({ ids: words.map((word) => word.id), status: 'VERIFIED' })
+        });
+        if (!result.updatedCount) throw new Error('Tidak ada kata yang diperbarui. Muat ulang panel dan coba lagi.');
+        count += result.updatedCount;
+        button.textContent = `Terverifikasi: ${count} kata…`;
+      }
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Verifikasi Semua PENDING';
+      await refreshAdminDashboard();
+    }
+  });
   els.adminFilterStatus?.addEventListener('change', () => refreshAdminDashboard());
   els.adminFilterCat?.addEventListener('change', () => refreshAdminDashboard());
   els.adminSearch?.addEventListener('keydown', (e) => {
