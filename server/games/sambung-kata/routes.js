@@ -16,7 +16,7 @@ export async function handleSambungKataRoutes({
   const { pathname, method, url, req, res, sendJson, readJsonBody } = context;
 
   if (manager?.durableUnavailable && pathname.startsWith('/api/sambung-kata/')) {
-    sendJson(res, 503, { error: 'Kamus Sambung Kata sedang tidak tersedia. Coba lagi nanti.' });
+    sendJson(res, 503, { error: 'Kamus Sambung Kata sedang dimuat atau koneksi database belum siap. Coba lagi sebentar.' });
     return true;
   }
 

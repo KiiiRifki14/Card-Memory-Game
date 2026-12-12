@@ -3,6 +3,7 @@
 // admin request succeeds, and replayed before the server accepts traffic.
 
 import fs from 'node:fs';
+import { createWordMemoryCache } from './wordMemoryCache.js';
 
 const TABLES = Object.freeze({
   word: { sqlite: 'dictionary_words', key: 'normalized_word' },
@@ -187,13 +188,15 @@ async function seedMirrors(pool, localDb, ownsPool) {
 
 export async function createDurableDictionaryDb(localDb, {
   connectionString = process.env.SAMBUNG_KATA_DATABASE_URL,
-  pool: suppliedPool = null
+  pool: suppliedPool = null,
+  memoryWords = false
 } = {}) {
   if (!localDb?.db) throw new Error('SQLite kamus wajib tersedia.');
   if (!connectionString && !suppliedPool) throw new Error('SAMBUNG_KATA_DATABASE_URL belum diatur.');
 
   let pool = suppliedPool;
   let ownsPool = false;
+  let wordCache = null;
   if (!pool) {
     const { Pool } = await import('pg');
     const connectionUrl = new URL(connectionString);
@@ -287,7 +290,14 @@ export async function createDurableDictionaryDb(localDb, {
     }
 
     const { rows: remoteWords } = await pool.query('SELECT * FROM public.sambung_kata_words ORDER BY normalized_word');
-    const { rows } = await pool.query('SELECT scope, record_key, payload FROM public.sambung_kata_overlay ORDER BY scope, record_key');
+    const { rows } = await pool.query(memoryWords
+      ? `SELECT scope, record_key, payload FROM public.sambung_kata_overlay o
+         WHERE scope <> 'word' OR NOT EXISTS (
+           SELECT 1 FROM public.sambung_kata_words w
+           WHERE w.normalized_word = o.record_key
+           AND w.updated_at >= (o.payload->>'updated_at')::timestamptz
+         ) ORDER BY scope, record_key`
+      : 'SELECT scope, record_key, payload FROM public.sambung_kata_overlay ORDER BY scope, record_key');
     const remoteMirrors = {};
     for (const [scope, mirror] of Object.entries(MIRRORS)) {
       remoteMirrors[scope] = (await pool.query(`SELECT * FROM public.${mirror.postgres}`)).rows;
@@ -303,7 +313,7 @@ export async function createDurableDictionaryDb(localDb, {
 
     localDb.db.exec('BEGIN IMMEDIATE');
     try {
-      if (remoteWords.length) {
+      if (remoteWords.length && !memoryWords) {
         localDb.db.exec('DELETE FROM dictionary_word_categories; DELETE FROM dictionary_words');
         for (const remoteWord of remoteWords) {
           const payload = toLocalWord(remoteWord);
@@ -325,6 +335,14 @@ export async function createDurableDictionaryDb(localDb, {
       }
       for (const { scope, payload } of rows) {
         if (!TABLES[scope] || !payload || typeof payload !== 'object') continue;
+        if (scope === 'word' && memoryWords) {
+          const previous = remoteByWord.get(payload.normalized_word);
+          if (!previous || new Date(payload.updated_at).getTime() > new Date(previous.updated_at).getTime()) {
+            remoteByWord.set(payload.normalized_word, toRemoteWord(payload));
+            legacyWordsToSync.push(payload);
+          }
+          continue;
+        }
         if (scope === 'word' && remoteWords.length) {
           const remoteWord = remoteByWord.get(payload.normalized_word);
           if (remoteWord && String(remoteWord.updated_at) >= String(payload.updated_at || '')) continue;
@@ -354,6 +372,9 @@ export async function createDurableDictionaryDb(localDb, {
       throw error;
     }
     localDb.rebuildHotDictionary();
+    if (memoryWords && remoteWords.length) {
+      wordCache = await createWordMemoryCache([...remoteByWord.values()], localDb);
+    }
     if (!remoteWords.length) {
       await seedCatalog(pool, localDb, ownsPool);
     } else {
@@ -410,17 +431,21 @@ export async function createDurableDictionaryDb(localDb, {
     ensureWritable();
     const startedAt = new Date().toISOString();
     const { result, records } = action();
+    for (const record of records) if (record?.scope === 'word') wordCache?.put(record.payload);
     enqueue([...records, ...captureAudits(localDb.db, startedAt)]);
     return result;
   }
 
   const overrides = {
     incrementUsage(word) {
+      wordCache?.hydrate(word);
       localDb.incrementUsage(word);
+      if (wordCache) wordCache.put(capture(localDb.db, 'word', String(word).trim().toLowerCase())?.payload);
       const key = String(word || '').trim().toLowerCase();
       if (key) dirtyUsage.add(key);
     },
     batchImportEntries(entries, meta, actor) {
+      for (const entry of entries) wordCache?.hydrate(normalizedWord(entry));
       return withAudit(() => {
         const result = localDb.batchImportEntries(entries, meta, actor);
         const records = entries.map((entry) => capture(localDb.db, 'word', normalizedWord(entry)));
@@ -429,18 +454,21 @@ export async function createDurableDictionaryDb(localDb, {
       });
     },
     addWordAdmin(entry, actor) {
+      wordCache?.hydrate(normalizedWord(entry));
       return withAudit(() => {
         const result = localDb.addWordAdmin(entry, actor);
         return { result, records: result.ok ? [capture(localDb.db, 'word', result.entry.normalizedWord)] : [] };
       });
     },
     updateWordAdmin(id, patch, actor) {
+      wordCache?.hydrate(id);
       return withAudit(() => {
         const result = localDb.updateWordAdmin(id, patch, actor);
         return { result, records: result.ok ? [capture(localDb.db, 'word', result.entry.normalizedWord)] : [] };
       });
     },
     bulkModerate(ids, status, actor) {
+      for (const id of ids) wordCache?.hydrate(id);
       return withAudit(() => {
         const result = localDb.bulkModerate(ids, status, actor);
         const records = ids.map((id) => {
@@ -451,6 +479,7 @@ export async function createDurableDictionaryDb(localDb, {
       });
     },
     registerDiscoveredWordAtomic(entry, actor) {
+      wordCache?.hydrate(normalizedWord(entry));
       return withAudit(() => {
         const result = localDb.registerDiscoveredWordAtomic(entry, actor);
         return { result, records: result.ok ? [capture(localDb.db, 'word', result.entry.normalizedWord)] : [] };
@@ -496,6 +525,7 @@ export async function createDurableDictionaryDb(localDb, {
   return new Proxy(localDb, {
     get(target, key) {
       if (key === 'durable') return true;
+      if (wordCache && key in wordCache.api) return wordCache.api[key];
       return key in overrides ? overrides[key] : Reflect.get(target, key);
     }
   });

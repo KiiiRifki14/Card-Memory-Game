@@ -57,7 +57,7 @@ function safeJsonParse(raw, fallback) {
   }
 }
 
-function rowToDictionaryWord(row) {
+export function rowToDictionaryWord(row) {
   if (!row) return null;
   return {
     id: row.id,

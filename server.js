@@ -20,6 +20,8 @@ import { handleSequenceRoutes } from './server/games/urut-kilat/routes.js';
 import { SambungKataRoomManager } from './server/games/sambung-kata/roomManager.js';
 import { handleSambungKataRoutes } from './server/games/sambung-kata/routes.js';
 import { getServerDictionaryDb } from './server/games/sambung-kata/dictionary.js';
+import { createSambungKataDictionaryDb } from './server/games/sambung-kata/dictionaryDb.js';
+import { createWordValidator } from './server/games/sambung-kata/wordValidator.js';
 import { createDurableDictionaryDb } from './server/games/sambung-kata/durableDictionary.js';
 import { BoardRoomError } from './server/shared/roomBase.js';
 import { createFeedbackStore } from './server/shared/feedbackStore.js';
@@ -1523,14 +1525,28 @@ if (isMainModule) {
   const ularTanggaRoomManager = new UlarTanggaRoomManager();
   const sequenceRoomManager = new SequenceRoomManager();
   let sambungKataDictionaryDb = null;
-  let sambungKataDatabaseUnavailable = false;
+  let dictionaryLoading = null;
+  let sambungKataDatabaseUnavailable = Boolean(process.env.SAMBUNG_KATA_DATABASE_URL);
   if (process.env.SAMBUNG_KATA_DATABASE_URL) {
-    try {
-      sambungKataDictionaryDb = await createDurableDictionaryDb(getServerDictionaryDb());
+    sambungKataDictionaryDb = createSambungKataDictionaryDb({ dbPath: ':memory:', autoBootstrap: false });
+    dictionaryLoading = async () => {
+      try {
+      console.time('Memuat kamus Supabase');
+      const ready = await createDurableDictionaryDb(
+        sambungKataDictionaryDb,
+        { memoryWords: true }
+      );
+      sambungKataDictionaryDb = ready;
+      sambungKataRoomManager.dictionaryDb = ready;
+      sambungKataRoomManager.wordValidator = createWordValidator({ db: ready });
+      sambungKataRoomManager.durableUnavailable = false;
+      console.timeEnd('Memuat kamus Supabase');
+      console.log(`Kamus siap: ${sambungKataDictionaryDb.getGrowthStats().totalWords} kata`);
     } catch (error) {
       sambungKataDatabaseUnavailable = true;
       console.error('Kamus Supabase tidak tersedia; Sambung Kata ditangguhkan:', error);
-    }
+      }
+    };
   }
   const sambungKataRoomManager = new SambungKataRoomManager(
     sambungKataDictionaryDb ? { dictionaryDb: sambungKataDictionaryDb } : {}
@@ -1557,6 +1573,7 @@ if (isMainModule) {
   });
   server.listen(port, '0.0.0.0', () => {
     console.log(`Meja Main berjalan di http://localhost:${port}`);
+    if (dictionaryLoading) setImmediate(() => { void dictionaryLoading(); });
     if (process.env.NODE_ENV !== 'production') {
       const lanIps = getLanAddresses();
       for (const ip of lanIps) {

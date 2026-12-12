@@ -63,6 +63,38 @@ function emptyDictionary() {
   });
 }
 
+test('memory catalogue restores pending words without copying the full catalogue into SQLite', async () => {
+  const pool = fakePool();
+  const seed = await createDurableDictionaryDb(emptyDictionary(), { pool });
+  seed.batchImportEntries([
+    { word: 'makan', categories: ['FOOD'], status: 'VERIFIED' },
+    { word: 'ngulik', categories: ['TECH'], status: 'PENDING' }
+  ]);
+  await seed.durableFlush();
+  const local = emptyDictionary();
+  const db = await createDurableDictionaryDb(local, { pool, memoryWords: true });
+  try {
+    assert.equal(local.db.prepare('SELECT count(*) AS n FROM dictionary_words').get().n, 0);
+    assert.equal(db.getGrowthStats().totalWords, 2);
+    assert.equal(db.getGrowthStats().byStatus.PENDING, 1);
+    assert.equal(db.dictionary.has('makan'), true);
+    assert.equal(db.dictionary.has('ngulik'), false);
+    assert.equal(db.searchWords({ status: 'PENDING' }).items[0].word, 'ngulik');
+    const id = db.getWord('ngulik').id;
+    assert.equal(db.bulkModerate([id], 'VERIFIED').updatedCount, 1);
+    await db.durableFlush();
+    assert.equal(db.dictionary.has('ngulik'), true);
+    assert.equal(pool.words.get('ngulik').status, 'VERIFIED');
+    assert.equal(db.getSnapshotPayload().totalWords, 2);
+    const result = db.batchImportEntries([{ word: 'makan', categories: ['FOOD','DAILY_LANGUAGE'], status: 'PENDING' }]);
+    assert.equal(result.inserted, 0);
+    assert.equal(db.getWord('makan').status, 'VERIFIED');
+    assert.ok(db.getWord('makan').categories.includes('DAILY_LANGUAGE'));
+    assert.equal(db.exportWords().length, 2);
+    await db.durableFlush();
+  } finally { await db.closeDurable(); local.close(); await seed.closeDurable(); seed.close(); }
+});
+
 test('Supabase overlay restores imported words, categories, and player statistics after restart', async () => {
   const pool = fakePool();
   const firstLocal = emptyDictionary();
