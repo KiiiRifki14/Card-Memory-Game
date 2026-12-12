@@ -112,3 +112,26 @@ test('kata tetap pulih dari tabel Supabase saat overlay lama kosong', async () =
     firstLocal.close();
   }
 });
+
+test('perubahan dari server lama di overlay disalin ke tabel kata baru', async () => {
+  const pool = fakePool();
+  const firstLocal = emptyDictionary();
+  try {
+    const first = await createDurableDictionaryDb(firstLocal, { pool });
+    first.addWordAdmin({ word: 'katatransisi', categories: ['TECH'] });
+    first.addWordAdmin({ word: 'katapertama', categories: ['TECH'] });
+    await first.durableFlush();
+    pool.words.delete('katatransisi');
+
+    const secondLocal = emptyDictionary();
+    try {
+      const second = await createDurableDictionaryDb(secondLocal, { pool });
+      assert.equal(second.getWord('katatransisi')?.status, 'VERIFIED');
+      assert.equal(pool.words.get('katatransisi')?.status, 'VERIFIED');
+    } finally {
+      secondLocal.close();
+    }
+  } finally {
+    firstLocal.close();
+  }
+});

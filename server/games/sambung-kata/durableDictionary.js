@@ -189,6 +189,8 @@ export async function createDurableDictionaryDb(localDb, {
 
     const { rows: remoteWords } = await pool.query('SELECT * FROM public.sambung_kata_words ORDER BY normalized_word');
     const { rows } = await pool.query('SELECT scope, record_key, payload FROM public.sambung_kata_overlay ORDER BY scope, record_key');
+    const remoteByWord = new Map(remoteWords.map((word) => [word.normalized_word, word]));
+    const legacyWordsToSync = [];
 
     localDb.db.exec('BEGIN IMMEDIATE');
     try {
@@ -205,7 +207,11 @@ export async function createDurableDictionaryDb(localDb, {
       }
       for (const { scope, payload } of rows) {
         if (!TABLES[scope] || !payload || typeof payload !== 'object') continue;
-        if (scope === 'word' && remoteWords.length) continue;
+        if (scope === 'word' && remoteWords.length) {
+          const remoteWord = remoteByWord.get(payload.normalized_word);
+          if (remoteWord && String(remoteWord.updated_at) >= String(payload.updated_at || '')) continue;
+          legacyWordsToSync.push(payload);
+        }
         if (scope === 'word') {
           const previous = localDb.db.prepare('SELECT id FROM dictionary_words WHERE normalized_word = ?').get(payload.normalized_word);
           if (previous) localDb.db.prepare('DELETE FROM dictionary_word_categories WHERE word_id = ?').run(previous.id);
@@ -227,6 +233,7 @@ export async function createDurableDictionaryDb(localDb, {
     if (!remoteWords.length) {
       await seedCatalog(pool, localDb, ownsPool);
     } else {
+      if (legacyWordsToSync.length) await upsertWords(pool, legacyWordsToSync);
       await syncCategories(pool, localDb);
     }
   } catch (error) {
