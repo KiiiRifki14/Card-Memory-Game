@@ -6,9 +6,22 @@ import { createDurableDictionaryDb } from '../server/games/sambung-kata/durableD
 function fakePool() {
   const stored = new Map();
   const words = new Map();
+  const mirrors = {
+    sambung_kata_datasets: new Map(),
+    sambung_kata_config: new Map(),
+    sambung_kata_player_stats: new Map(),
+    sambung_kata_audit_logs: new Map()
+  };
+  const mirrorKeys = {
+    sambung_kata_datasets: 'dataset_id',
+    sambung_kata_config: 'key',
+    sambung_kata_player_stats: 'player_key',
+    sambung_kata_audit_logs: 'id'
+  };
   return {
     stored,
     words,
+    mirrors,
     async query(sql, params = []) {
       if (sql.includes('SELECT * FROM public.sambung_kata_words')) {
         return { rows: [...words.values()] };
@@ -16,6 +29,13 @@ function fakePool() {
       if (sql.includes('INSERT INTO public.sambung_kata_words')) {
         for (const row of JSON.parse(params[0])) words.set(row.normalized_word, row);
         return { rows: [] };
+      }
+      for (const [table, records] of Object.entries(mirrors)) {
+        if (sql.includes(`SELECT * FROM public.${table}`)) return { rows: [...records.values()] };
+        if (sql.includes(`INSERT INTO public.${table}`)) {
+          for (const row of JSON.parse(params[0])) records.set(row[mirrorKeys[table]], row);
+          return { rows: [] };
+        }
       }
       if (sql.includes('SELECT scope, record_key, payload')) {
         return { rows: [...stored.values()] };
@@ -56,6 +76,7 @@ test('Supabase overlay restores imported words, categories, and player statistic
     first.registerCategories([{ id: 'TECH', label: 'Teknologi' }]);
     first.recordMatchStats('Pemain Satu', 'Pemain Satu', { totalCorrectAnswers: 2, score: 10, won: true });
     await first.durableFlush();
+    pool.stored.clear();
 
     const secondLocal = emptyDictionary();
     try {
@@ -64,6 +85,8 @@ test('Supabase overlay restores imported words, categories, and player statistic
       assert.deepEqual(second.getWord('ngulik')?.categories, ['SLANG', 'TECH']);
       assert.equal(second.getAvailableCategories().find((category) => category.id === 'TECH')?.label, 'Teknologi');
       assert.equal(second.getPlayerStats('pemain satu')?.gamesWon, 1);
+      assert.equal(second.db.prepare('SELECT COUNT(*) AS n FROM dictionary_datasets').get().n, 1);
+      assert.ok(second.db.prepare('SELECT COUNT(*) AS n FROM dictionary_audit_logs').get().n > 0);
       assert.equal(second.getGrowthStats().totalWords, 2);
     } finally {
       secondLocal.close();
@@ -133,5 +156,22 @@ test('perubahan dari server lama di overlay disalin ke tabel kata baru', async (
     }
   } finally {
     firstLocal.close();
+  }
+});
+
+test('jumlah pemakaian kata disimpan saat statistik pertandingan dicatat', async () => {
+  const pool = fakePool();
+  const local = emptyDictionary();
+  try {
+    const dictionary = await createDurableDictionaryDb(local, { pool });
+    dictionary.addWordAdmin({ word: 'katadipakai', categories: ['TECH'] });
+    await dictionary.durableFlush();
+    dictionary.incrementUsage('katadipakai');
+    assert.equal(pool.words.get('katadipakai').usage_count, 0);
+    dictionary.recordMatchStats('pemain', 'Pemain', { totalCorrectAnswers: 1, score: 5 });
+    await dictionary.durableFlush();
+    assert.equal(pool.words.get('katadipakai').usage_count, 1);
+  } finally {
+    local.close();
   }
 });

@@ -12,6 +12,56 @@ const TABLES = Object.freeze({
   audit: { sqlite: 'dictionary_audit_logs', key: 'id' }
 });
 
+const MIRRORS = Object.freeze({
+  dataset: {
+    postgres: 'sambung_kata_datasets', key: 'dataset_id',
+    columns: ['dataset_id', 'name', 'source', 'license', 'version', 'entry_count', 'imported_at']
+  },
+  config: {
+    postgres: 'sambung_kata_config', key: 'key', json: ['value_json'],
+    columns: ['key', 'value_json', 'updated_at']
+  },
+  stats: {
+    postgres: 'sambung_kata_player_stats', key: 'player_key',
+    json: ['categories_json', 'languages_json', 'achievements_json'],
+    columns: [
+      'player_key', 'display_name', 'total_correct', 'total_wrong', 'highest_streak',
+      'total_streak_bonus', 'new_words_found', 'approved_contributions',
+      'total_points', 'personal_best', 'games_won', 'games_played',
+      'categories_json', 'languages_json', 'achievements_json', 'updated_at'
+    ]
+  },
+  audit: {
+    postgres: 'sambung_kata_audit_logs', key: 'id',
+    columns: ['id', 'word_id', 'normalized_word', 'action', 'actor', 'prev_status', 'next_status', 'details', 'created_at']
+  }
+});
+
+function toRemoteMirror(scope, row) {
+  const out = { ...row };
+  for (const column of MIRRORS[scope].json || []) out[column] = JSON.parse(out[column] || 'null');
+  return out;
+}
+
+function toLocalMirror(scope, row) {
+  const out = { ...row };
+  for (const column of MIRRORS[scope].json || []) out[column] = JSON.stringify(out[column]);
+  return out;
+}
+
+async function upsertMirror(pool, scope, rows) {
+  if (!rows.length) return;
+  const { postgres, key, columns } = MIRRORS[scope];
+  const sql = `INSERT INTO public.${postgres} (${columns.join(', ')})
+    SELECT ${columns.join(', ')}
+    FROM jsonb_populate_recordset(NULL::public.${postgres}, $1::jsonb)
+    ON CONFLICT (${key}) DO UPDATE SET ${columns.filter((column) => column !== key)
+      .map((column) => `${column} = EXCLUDED.${column}`).join(', ')}`;
+  for (let offset = 0; offset < rows.length; offset += 250) {
+    await pool.query(sql, [JSON.stringify(rows.slice(offset, offset + 250).map((row) => toRemoteMirror(scope, row)))]);
+  }
+}
+
 function normalizedWord(raw) {
   return String(typeof raw === 'string' ? raw : raw?.word || '')
     .normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -107,6 +157,25 @@ async function seedCatalog(pool, localDb, ownsPool) {
     if (ownsPool) await client.query('BEGIN');
     await upsertWords(client, localDb.db.prepare('SELECT * FROM dictionary_words ORDER BY normalized_word').all());
     await syncCategories(client, localDb);
+    for (const scope of Object.keys(MIRRORS)) {
+      await upsertMirror(client, scope, localDb.db.prepare(`SELECT * FROM ${TABLES[scope].sqlite}`).all());
+    }
+    if (ownsPool) await client.query('COMMIT');
+  } catch (error) {
+    if (ownsPool) await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    if (ownsPool) client.release();
+  }
+}
+
+async function seedMirrors(pool, localDb, ownsPool) {
+  const client = ownsPool ? await pool.connect() : pool;
+  try {
+    if (ownsPool) await client.query('BEGIN');
+    for (const scope of Object.keys(MIRRORS)) {
+      await upsertMirror(client, scope, localDb.db.prepare(`SELECT * FROM ${TABLES[scope].sqlite}`).all());
+    }
     if (ownsPool) await client.query('COMMIT');
   } catch (error) {
     if (ownsPool) await client.query('ROLLBACK');
@@ -186,11 +255,51 @@ export async function createDurableDictionaryDb(localDb, {
       )
     `);
     await pool.query('ALTER TABLE public.sambung_kata_categories ENABLE ROW LEVEL SECURITY');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_datasets (
+        dataset_id text PRIMARY KEY, name text NOT NULL, source text NOT NULL,
+        license text NOT NULL, version text NOT NULL,
+        entry_count integer NOT NULL DEFAULT 0, imported_at text NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_config (
+        key text PRIMARY KEY, value_json jsonb NOT NULL, updated_at text NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_player_stats (
+        player_key text PRIMARY KEY, display_name text NOT NULL,
+        total_correct integer NOT NULL DEFAULT 0, total_wrong integer NOT NULL DEFAULT 0,
+        highest_streak integer NOT NULL DEFAULT 0, total_streak_bonus integer NOT NULL DEFAULT 0,
+        new_words_found integer NOT NULL DEFAULT 0, approved_contributions integer NOT NULL DEFAULT 0,
+        total_points integer NOT NULL DEFAULT 0, personal_best integer NOT NULL DEFAULT 0,
+        games_won integer NOT NULL DEFAULT 0, games_played integer NOT NULL DEFAULT 0,
+        categories_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+        languages_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+        achievements_json jsonb NOT NULL DEFAULT '[]'::jsonb,
+        updated_at text NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_audit_logs (
+        id text PRIMARY KEY, word_id text, normalized_word text,
+        action text NOT NULL, actor text NOT NULL, prev_status text,
+        next_status text, details text, created_at text NOT NULL
+      )
+    `);
+    for (const { postgres } of Object.values(MIRRORS)) {
+      await pool.query(`ALTER TABLE public.${postgres} ENABLE ROW LEVEL SECURITY`);
+    }
 
     const { rows: remoteWords } = await pool.query('SELECT * FROM public.sambung_kata_words ORDER BY normalized_word');
     const { rows } = await pool.query('SELECT scope, record_key, payload FROM public.sambung_kata_overlay ORDER BY scope, record_key');
+    const remoteMirrors = {};
+    for (const [scope, mirror] of Object.entries(MIRRORS)) {
+      remoteMirrors[scope] = (await pool.query(`SELECT * FROM public.${mirror.postgres}`)).rows;
+    }
+    const hasMirrorData = Object.values(remoteMirrors).some((items) => items.length > 0);
     const remoteByWord = new Map(remoteWords.map((word) => [word.normalized_word, word]));
     const legacyWordsToSync = [];
+    const legacyMirrorsToSync = Object.fromEntries(Object.keys(MIRRORS).map((scope) => [scope, []]));
+    const remoteMirrorMaps = Object.fromEntries(Object.entries(MIRRORS).map(([scope, mirror]) => [
+      scope,
+      new Map(remoteMirrors[scope].map((item) => [String(item[mirror.key]), item]))
+    ]));
 
     localDb.db.exec('BEGIN IMMEDIATE');
     try {
@@ -205,12 +314,27 @@ export async function createDurableDictionaryDb(localDb, {
           }
         }
       }
+      if (hasMirrorData) {
+        for (const scope of Object.keys(MIRRORS)) {
+          localDb.db.exec(`DELETE FROM ${TABLES[scope].sqlite}`);
+          for (const remoteRow of remoteMirrors[scope]) {
+            const statement = makeSqliteUpsert(localDb.db, scope, toLocalMirror(scope, remoteRow));
+            localDb.db.prepare(statement.sql).run(...statement.values);
+          }
+        }
+      }
       for (const { scope, payload } of rows) {
         if (!TABLES[scope] || !payload || typeof payload !== 'object') continue;
         if (scope === 'word' && remoteWords.length) {
           const remoteWord = remoteByWord.get(payload.normalized_word);
           if (remoteWord && String(remoteWord.updated_at) >= String(payload.updated_at || '')) continue;
           legacyWordsToSync.push(payload);
+        }
+        if (MIRRORS[scope] && hasMirrorData) {
+          const remoteRow = remoteMirrorMaps[scope].get(String(payload[MIRRORS[scope].key]));
+          const timestamp = scope === 'dataset' ? 'imported_at' : scope === 'audit' ? 'created_at' : 'updated_at';
+          if (remoteRow && String(remoteRow[timestamp]) >= String(payload[timestamp] || '')) continue;
+          legacyMirrorsToSync[scope].push(payload);
         }
         if (scope === 'word') {
           const previous = localDb.db.prepare('SELECT id FROM dictionary_words WHERE normalized_word = ?').get(payload.normalized_word);
@@ -235,6 +359,13 @@ export async function createDurableDictionaryDb(localDb, {
     } else {
       if (legacyWordsToSync.length) await upsertWords(pool, legacyWordsToSync);
       await syncCategories(pool, localDb);
+      if (!hasMirrorData) {
+        await seedMirrors(pool, localDb, ownsPool);
+      } else {
+        for (const scope of Object.keys(MIRRORS)) {
+          await upsertMirror(pool, scope, legacyMirrorsToSync[scope]);
+        }
+      }
     }
   } catch (error) {
     if (ownsPool) await pool.end();
@@ -243,6 +374,7 @@ export async function createDurableDictionaryDb(localDb, {
 
   let pending = Promise.resolve();
   let failure = null;
+  const dirtyUsage = new Set();
 
   function ensureWritable() {
     if (failure) throw new Error(`Sinkronisasi Supabase gagal: ${failure.message}`);
@@ -254,6 +386,9 @@ export async function createDurableDictionaryDb(localDb, {
     pending = pending.then(async () => {
       const words = unique.filter((record) => record.scope === 'word').map((record) => record.payload);
       if (words.length) await upsertWords(pool, words);
+      for (const scope of Object.keys(MIRRORS)) {
+        await upsertMirror(pool, scope, unique.filter((record) => record.scope === scope).map((record) => record.payload));
+      }
       await pool.query(`
         INSERT INTO public.sambung_kata_overlay (scope, record_key, payload, updated_at)
         SELECT item->>'scope', item->>'recordKey', item->'payload', now()
@@ -280,6 +415,11 @@ export async function createDurableDictionaryDb(localDb, {
   }
 
   const overrides = {
+    incrementUsage(word) {
+      localDb.incrementUsage(word);
+      const key = String(word || '').trim().toLowerCase();
+      if (key) dirtyUsage.add(key);
+    },
     batchImportEntries(entries, meta, actor) {
       return withAudit(() => {
         const result = localDb.batchImportEntries(entries, meta, actor);
@@ -331,15 +471,24 @@ export async function createDurableDictionaryDb(localDb, {
     recordMatchStats(key, displayName, summary) {
       ensureWritable();
       const result = localDb.recordMatchStats(key, displayName, summary);
-      if (result) enqueue([capture(localDb.db, 'stats', result.playerKey)]);
+      if (result) {
+        const usage = [...dirtyUsage].map((word) => capture(localDb.db, 'word', word));
+        dirtyUsage.clear();
+        enqueue([capture(localDb.db, 'stats', result.playerKey), ...usage]);
+      }
       return result;
     },
     async durableFlush() {
+      if (dirtyUsage.size) {
+        const usage = [...dirtyUsage].map((word) => capture(localDb.db, 'word', word));
+        dirtyUsage.clear();
+        enqueue(usage);
+      }
       await pending;
       ensureWritable();
     },
     async closeDurable() {
-      await pending;
+      await overrides.durableFlush();
       if (ownsPool) await pool.end();
     }
   };
