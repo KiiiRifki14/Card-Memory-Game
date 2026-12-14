@@ -8,10 +8,24 @@ export async function createWordMemoryCache(remoteRows, localDb) {
   const words = new Map(), ids = new Map();
   const dictionary = createDictionaryFromEntries([]);
   let snapshot = null;
+  const byStatus = {}, byLanguage = {}, byCategory = {};
+  let discoveredWords = 0;
+  function count(entry, delta) {
+    if (!entry) return;
+    for (const [counts, keys] of [[byStatus, [entry.status]], [byLanguage, [entry.language]], [byCategory, entry.categories]]) {
+      for (const key of keys) {
+        counts[key] = (counts[key] || 0) + delta;
+        if (!counts[key]) delete counts[key];
+      }
+    }
+    if (entry.verificationMethod?.includes('smart') || entry.source === 'player-discovery') discoveredWords += delta;
+  }
   const localRow = row => ({ ...row, categories: typeof row.categories === 'string' ? row.categories : JSON.stringify(row.categories || []), aliases: typeof row.aliases === 'string' ? row.aliases : JSON.stringify(row.aliases || []), is_slang: Number(!!row.is_slang), is_proper_noun: Number(!!row.is_proper_noun), is_offensive: Number(!!row.is_offensive) });
   function put(row) {
     if (!row) return;
     const entry = rowToDictionaryWord(localRow(row));
+    count(words.get(entry.normalizedWord), -1);
+    count(entry, 1);
     words.set(entry.normalizedWord, entry); ids.set(entry.id, entry);
     if (entry.status === 'VERIFIED' && !entry.isOffensive) dictionary.addVerifiedEntry(entry);
     else dictionary.removeWord(entry.normalizedWord);
@@ -31,19 +45,11 @@ export async function createWordMemoryCache(remoteRows, localDb) {
     for (const category of entry.categories) insertCategory.run(entry.id, category);
   }
   function growth() {
-    const byStatus = {}, byLanguage = {}, byCategory = {};
-    let discoveredWords = 0;
-    for (const e of words.values()) {
-      byStatus[e.status] = (byStatus[e.status] || 0) + 1;
-      byLanguage[e.language] = (byLanguage[e.language] || 0) + 1;
-      for (const c of e.categories) byCategory[c] = (byCategory[c] || 0) + 1;
-      if (e.verificationMethod?.includes('smart') || e.source === 'player-discovery') discoveredWords++;
-    }
-    return { totalWords: words.size, verifiedInMemory: dictionary.size, discoveredWords, byStatus, byLanguage, byCategory, datasets: localDb.getGrowthStats().datasets };
+    return { totalWords: words.size, verifiedInMemory: dictionary.size, discoveredWords, byStatus: { ...byStatus }, byLanguage: { ...byLanguage }, byCategory: { ...byCategory }, datasets: localDb.getGrowthStats().datasets };
   }
   function categories() {
     const catalog = new Map([...AVAILABLE_CATEGORIES, ...localDb.getConfig('availableCategories', [])].map(c => [c.id, { ...c, count: 0 }]));
-    for (const [id, count] of Object.entries(growth().byCategory)) catalog.set(id, { id, label: catalog.get(id)?.label || id, count });
+    for (const [id, count] of Object.entries(byCategory)) catalog.set(id, { id, label: catalog.get(id)?.label || id, count });
     return [...catalog.values()];
   }
   const api = {

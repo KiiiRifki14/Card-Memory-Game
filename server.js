@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { createHmac, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RoomError, RoomManager } from './server/games/meja-memori/roomManager.js';
@@ -436,7 +437,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
     const ip = getClientIp(req);
 
     try {
-      if (!disableRateLimit && !rateLimiter.allow(`http:${ip}`, 300, 60_000)) {
+      if (!(method === 'GET' && pathname === '/api/health') && !disableRateLimit && !rateLimiter.allow(`http:${ip}`, 300, 60_000)) {
         res.setHeader('Retry-After', '10');
         sendJson(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }, req);
         return;
@@ -1582,7 +1583,21 @@ if (isMainModule) {
     }
   });
 
+  const eventLoopDelay = monitorEventLoopDelay({ resolution: 100 });
+  eventLoopDelay.enable();
+  const runtimeMonitor = setInterval(() => {
+    const maxDelayMs = Math.round(eventLoopDelay.max / 1e6);
+    const rssMiB = Math.round(process.memoryUsage().rss / 1024 / 1024);
+    if (maxDelayMs >= 1000 || rssMiB >= 350) {
+      console.warn('Server resource pressure:', { maxDelayMs, rssMiB, uptimeSeconds: Math.round(process.uptime()) });
+    }
+    eventLoopDelay.reset();
+  }, 10_000);
+  runtimeMonitor.unref();
+
   const shutdown = () => {
+    clearInterval(runtimeMonitor);
+    eventLoopDelay.disable();
     clearInterval(cleanupInterval);
     roomManager.dispose();
     unoRoomManager.dispose();
@@ -1593,7 +1608,7 @@ if (isMainModule) {
     sambungKataRoomManager.dispose();
     server.close(async () => {
       try {
-        await sambungKataDictionaryDb?.closeDurable();
+        await sambungKataDictionaryDb?.closeDurable?.();
         process.exit(0);
       } catch (error) {
         console.error('Gagal menyimpan perubahan kamus saat server ditutup:', error);

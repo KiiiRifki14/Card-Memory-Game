@@ -84,12 +84,19 @@ test('memory catalogue restores pending words without copying the full catalogue
     assert.equal(db.bulkModerate([id], 'VERIFIED').updatedCount, 1);
     await db.durableFlush();
     assert.equal(db.dictionary.has('ngulik'), true);
+    assert.equal(db.getGrowthStats().byStatus.PENDING, undefined);
+    assert.equal(db.getGrowthStats().byStatus.VERIFIED, 2);
+    const growth = db.getGrowthStats();
+    growth.byCategory.TECH = 999;
+    assert.equal(db.getGrowthStats().byCategory.TECH, 1);
     assert.equal(pool.words.get('ngulik').status, 'VERIFIED');
     assert.equal(db.getSnapshotPayload().totalWords, 2);
     const result = db.batchImportEntries([{ word: 'makan', categories: ['FOOD','DAILY_LANGUAGE'], status: 'PENDING' }]);
     assert.equal(result.inserted, 0);
     assert.equal(db.getWord('makan').status, 'VERIFIED');
     assert.ok(db.getWord('makan').categories.includes('DAILY_LANGUAGE'));
+    assert.equal(db.getGrowthStats().byCategory.FOOD, 1);
+    assert.equal(db.getAvailableCategories().find(c => c.id === 'DAILY_LANGUAGE').count, 1);
     assert.equal(db.exportWords().length, 2);
     await db.durableFlush();
   } finally { await db.closeDurable(); local.close(); await seed.closeDurable(); seed.close(); }
