@@ -1615,9 +1615,10 @@ if (isMainModule) {
   const sequenceRoomManager = new SequenceRoomManager();
   let sambungKataDictionaryDb = null;
   let dictionaryLifecycle = null;
-  const resolvedSnapshotPath = process.env.SAMBUNG_KATA_SNAPSHOT_PATH || (existsSync(DEFAULT_SNAPSHOT_PATH) ? DEFAULT_SNAPSHOT_PATH : null);
+  const configuredSnapshotPath = process.env.SAMBUNG_KATA_SNAPSHOT_PATH || (existsSync(DEFAULT_SNAPSHOT_PATH) ? DEFAULT_SNAPSHOT_PATH : null);
+  const snapshotUrl = String(process.env.SAMBUNG_KATA_SNAPSHOT_URL || '').trim();
   const hasDurableUrl = Boolean(process.env.SAMBUNG_KATA_DATABASE_URL);
-  const usesAsyncDictionaryBoot = hasDurableUrl || Boolean(resolvedSnapshotPath);
+  const usesAsyncDictionaryBoot = hasDurableUrl || Boolean(configuredSnapshotPath) || Boolean(snapshotUrl);
   let sambungKataDatabaseUnavailable = usesAsyncDictionaryBoot;
   if (usesAsyncDictionaryBoot) {
     sambungKataDictionaryDb = createSambungKataDictionaryDb({ dbPath: ':memory:', autoBootstrap: false });
@@ -1626,12 +1627,25 @@ if (isMainModule) {
     sambungKataDictionaryDb ? { dictionaryDb: sambungKataDictionaryDb } : {}
   );
   sambungKataRoomManager.durableUnavailable = sambungKataDatabaseUnavailable;
+  async function resolveRuntimeSnapshotPath(signal) {
+    if (configuredSnapshotPath && existsSync(configuredSnapshotPath)) return configuredSnapshotPath;
+    if (!snapshotUrl) return null;
+    const targetPath = configuredSnapshotPath || DEFAULT_SNAPSHOT_PATH;
+    const res = await fetch(snapshotUrl, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
+    if (!res.ok) throw new Error(`Snapshot download HTTP ${res.status}`);
+    const bytes = Buffer.from(await res.arrayBuffer());
+    await fs.mkdir(path.dirname(targetPath), { recursive: true });
+    await fs.writeFile(targetPath, bytes);
+    console.info('Downloaded runtime dictionary snapshot:', { bytes: bytes.length });
+    return targetPath;
+  }
   if (usesAsyncDictionaryBoot) {
     dictionaryLifecycle = createDictionaryLifecycle({
       probe: hasDurableUrl ? probeDurableDictionary : null,
       async load(signal) {
         const staging = createSambungKataDictionaryDb({ dbPath: ':memory:', autoBootstrap: false });
         try {
+          const resolvedSnapshotPath = await resolveRuntimeSnapshotPath(signal);
           if (!hasDurableUrl && resolvedSnapshotPath) {
             return await createSnapshotDictionaryDb(staging, resolvedSnapshotPath, {
               signal,
