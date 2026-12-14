@@ -12,6 +12,11 @@ COPY server ./server
 COPY public ./public
 COPY data ./data
 
+ARG SAMBUNG_KATA_SNAPSHOT_URL=""
+RUN if [ -n "$SAMBUNG_KATA_SNAPSHOT_URL" ]; then \
+      node -e "fetch(process.argv[1]).then(async r => { if (!r.ok) throw new Error('HTTP ' + r.status); const b = Buffer.from(await r.arrayBuffer()); require('node:fs').writeFileSync('/app/data/sambung-kata-snapshot.json.gz', b); console.log('Downloaded snapshot bytes:', b.length); }).catch(e => { console.error('Snapshot download failed:', e); process.exit(1); })" "$SAMBUNG_KATA_SNAPSHOT_URL"; \
+    fi
+
 RUN chown -R node:node /app
 USER node
 

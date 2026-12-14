@@ -11,7 +11,8 @@ import {
   validateConfigStrict
 } from '../../../public/games/sambung-kata/engine.js';
 import { normalizeWordInput } from '../../../public/games/sambung-kata/normalizer.js';
-import { chooseBotWord, getBotThinkDelayMs } from '../../../public/games/sambung-kata/bot.js';
+import { getBotThinkDelayMs } from '../../../public/games/sambung-kata/bot.js';
+import { chooseServerBotWord } from './botSearch.js';
 import {
   BoardRoomError,
   BoardRoomManagerBase,
@@ -48,6 +49,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
     this.wordValidator = options.wordValidator || (
       this.dictionaryDb ? createWordValidator({ db: this.dictionaryDb }) : null
     );
+    this.pendingMatchStats = new Map();
   }
 
   get dictionary() {
@@ -217,6 +219,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
   }
 
   _clearMatchTimers(room) {
+    room.botSearchEpoch = (room.botSearchEpoch || 0) + 1;
     if (room.turnTimer) {
       this._clearTimeout(room.turnTimer);
       room.turnTimer = null;
@@ -229,12 +232,13 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
 
   _recordFinishedMatchStats(room) {
     if (!this.dictionaryDb || !room?.matchState || room.matchState.phase !== 'finished') return;
-    if (room.matchState._statsRecorded) return;
-    room.matchState._statsRecorded = true;
+    if (room.matchState._statsRecorded) { this.flushPendingMatchStats(); return; }
+    // Enqueue small summaries before touching a fallible dependency. Retain them
+    // even if the room returns to the lobby; timer callbacks must never throw.
     const winnerId = room.matchState.winnerId;
     for (const p of room.matchState.players) {
       if (p.isBot) continue;
-      this.dictionaryDb.recordMatchStats(p.name || p.id, p.name, {
+      this.pendingMatchStats.set(generateId('stats'), { key:p.name || p.id, name:p.name, summary:{
         totalCorrectAnswers: p.totalCorrectAnswers || p.wordsAccepted || 0,
         totalWrongAnswers: p.totalWrongAnswers || 0,
         highestStreak: p.highestStreak || 0,
@@ -244,7 +248,23 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
         won: p.id === winnerId,
         categoriesUsed: p.categoriesUsed || {},
         languagesUsed: p.languagesUsed || {}
-      });
+      } });
+    }
+    room.matchState._statsRecorded = true;
+    this.flushPendingMatchStats();
+  }
+
+  flushPendingMatchStats(limit = 20) {
+    let processed = 0;
+    for (const [id, job] of this.pendingMatchStats) {
+      if (processed++ >= limit) return;
+      try {
+        this.dictionaryDb.recordMatchStats(job.key,job.name,job.summary);
+        this.pendingMatchStats.delete(id);
+      } catch {
+        // The runtime recovery loop will retry; do not credit successful jobs twice.
+        return;
+      }
     }
   }
 
@@ -280,12 +300,16 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
         Math.max(120, remainingMs - 250),
         getBotThinkDelayMs(room.config.botDifficulty, state.turnDurationMs, this.rng)
       );
-      room.botTimer = this._trackTimeout(() => {
+      room.botTimer = this._trackTimeout(async () => {
         if (!this.rooms.has(room.code) || room.status !== 'playing' || !room.matchState) return;
         if (room.clocksPaused) return;
         const cur = room.matchState.players[room.matchState.currentTurn];
         if (!cur || !cur.isBot) return;
-        const word = chooseBotWord(room.matchState, this.dictionary, room.config.botDifficulty, this.rng);
+        const searchState = room.matchState;
+        const searchEpoch = room.botSearchEpoch;
+        const isCurrent = () => this.rooms.has(room.code) && room.status === 'playing' && room.matchState === searchState && room.botSearchEpoch === searchEpoch && !room.clocksPaused;
+        const word = await chooseServerBotWord(searchState, this.dictionary, room.config.botDifficulty, this.rng, {isCurrent}).catch(()=>null);
+        if (!isCurrent()) return;
         if (!word) return;
         const res = submitWord(
           room.matchState,
@@ -333,6 +357,9 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
   _startMatch(room, requiredStatus) {
     if (room.status !== requiredStatus) {
       throw new BoardRoomError('Fase room tidak cocok untuk memulai permainan.', 409, 'INVALID_PHASE');
+    }
+    if (this.pendingMatchStats.size >= 1000) {
+      throw new BoardRoomError('Penyimpanan statistik belum pulih. Tunggu sebelum memulai pertandingan baru.',503,'DICTIONARY_UNAVAILABLE');
     }
     const humans = room.players.filter((p) => !p.isBot);
     if (!room.config.fillWithBots && humans.length < 2) {

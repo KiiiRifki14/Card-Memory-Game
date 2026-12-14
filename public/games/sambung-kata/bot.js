@@ -11,6 +11,15 @@ const DIFFICULTY_ALIASES = {
  * Memilih kata sah (status VERIFIED & mematuhi filter mode lobby) untuk bot Sambung Kata.
  */
 export function chooseBotWord(state, dictionary, difficulty = 'normal', rng = Math.random) {
+  const search = createBotWordSearch(state,dictionary,difficulty,rng);
+  let step;
+  do { step=search.next(); } while(!step.done);
+  return step.value;
+}
+
+// The browser retains its synchronous API. The server can advance the same
+// search cooperatively without changing scores, sampling, or RNG consumption.
+export function* createBotWordSearch(state, dictionary, difficulty = 'normal', rng = Math.random) {
   if (!state || state.phase !== 'playing' || !dictionary) return null;
   const rawDiff = String(difficulty || state.config?.botDifficulty || 'normal').toLowerCase();
   const diff = DIFFICULTY_ALIASES[rawDiff] || rawDiff;
@@ -55,7 +64,8 @@ export function chooseBotWord(state, dictionary, difficulty = 'normal', rng = Ma
 
   const cfgMin = Math.max(3, Number(activeCfg?.minWordLength) || 3);
 
-  const scored = sample.map((word) => {
+  const scored = [];
+  for (const word of sample) {
     const nextUsed = new Set(usedSet);
     nextUsed.add(word);
     const tail = resolveNextPrefix(word, activeCfg, dictionary, nextUsed);
@@ -77,14 +87,17 @@ export function chooseBotWord(state, dictionary, difficulty = 'normal', rng = Ma
           activeCfg
         );
         if (replyCount <= 10) weakReplies += 1;
+        yield;
       }
       masterLookahead = (weakReplies / oppSample.length) * 18;
     }
 
     const tacticScore = contCount === 0 ? -50 : Math.max(0, 42 - contCount);
     const lengthScore = Math.min(20, word.length * 2);
-    return { word, weight: tacticScore + lengthScore + masterLookahead };
-  }).sort((a, b) => b.weight - a.weight);
+    scored.push({ word, weight: tacticScore + lengthScore + masterLookahead });
+    yield;
+  }
+  scored.sort((a,b)=>b.weight-a.weight);
 
   const topSpread = diff === 'master' ? 2 : 5;
   const topPool = scored.slice(0, Math.min(topSpread, scored.length));

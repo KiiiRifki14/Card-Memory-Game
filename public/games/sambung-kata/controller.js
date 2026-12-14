@@ -12,7 +12,7 @@ import {
   submitWord,
   validateWord
 } from './engine.js?v=6';
-import { chooseBotWord, getBotThinkDelayMs } from './bot.js?v=5';
+import { chooseBotWord, getBotThinkDelayMs } from './bot.js?v=6';
 import { SambungKataOnlineClient } from './onlineClient.js?v=5';
 import { SambungKataRenderer } from './renderer.js?v=5';
 import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=4';

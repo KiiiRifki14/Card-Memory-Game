@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { getAuthFromRequest, handleCommonRoomRoutes } from '../../shared/routeHelper.js';
 import { AVAILABLE_CATEGORIES } from '../../../public/games/sambung-kata/dictionary.js';
 import { normalizeStreakConfig } from '../../../public/games/sambung-kata/engine.js';
@@ -25,13 +28,45 @@ export async function handleSambungKataRoutes({
     return true;
   }
 
-  // 1. Snapshot kamus VERIFIED terkompresi untuk Solo & Lokal
+  // 1. Snapshot kamus VERIFIED terkompresi (gzip + ETag) untuk Solo & Lokal
   if (pathname === '/api/sambung-kata/dictionary/snapshot' && method === 'GET') {
     if (!dictDb) {
       sendJson(res, 200, { version: 2, entries: [] });
       return true;
     }
-    sendJson(res, 200, dictDb.getSnapshotPayload());
+    const cacheControl = 'public, max-age=300, stale-while-revalidate=600';
+    let compressed = dictDb.getCompressedSnapshot?.();
+    if (!compressed) {
+      const jsonBuf = Buffer.from(JSON.stringify(dictDb.getSnapshotPayload()), 'utf8');
+      const gzipBuffer = gzipSync(jsonBuf, { level: 6 });
+      const etag = `"${createHash('sha256').update(gzipBuffer).digest('hex').slice(0, 24)}"`;
+      compressed = { gzipBuffer, etag, rawLength: jsonBuf.length };
+    }
+    const ifNoneMatch = String(req?.headers?.['if-none-match'] || '').trim();
+    if (ifNoneMatch && ifNoneMatch === compressed.etag) {
+      res.writeHead(304, {
+        ...context.securityHeaders,
+        ETag: compressed.etag,
+        'Cache-Control': cacheControl,
+        Vary: 'Accept-Encoding'
+      });
+      res.end();
+      return true;
+    }
+    const acceptEncoding = String(req?.headers?.['accept-encoding'] || '');
+    const supportsGzip = /\bgzip\b/i.test(acceptEncoding);
+    const body = supportsGzip ? compressed.gzipBuffer : gunzipSync(compressed.gzipBuffer);
+    const headers = {
+      ...context.securityHeaders,
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': body.length,
+      ETag: compressed.etag,
+      'Cache-Control': cacheControl,
+      Vary: 'Accept-Encoding'
+    };
+    if (supportsGzip) headers['Content-Encoding'] = 'gzip';
+    res.writeHead(200, headers);
+    res.end(body);
     return true;
   }
 
@@ -113,17 +148,52 @@ export async function handleSambungKataRoutes({
       const labels = new Map(catalog.map((c) => [c.id, c.label]));
       const kind = url.searchParams.get('kind') || 'words';
       if (url.searchParams.get('format') === 'xlsx') {
+        const xlsxDisabled = process.env.SAMBUNG_KATA_DISABLE_XLSX_EXPORT === 'true'
+          || (process.env.NODE_ENV === 'production' && process.env.SAMBUNG_KATA_ALLOW_XLSX_EXPORT !== 'true');
+        const totalWords = dictDb.getGrowthStats?.().totalWords ?? 0;
+        if (xlsxDisabled || totalWords > 25_000) {
+          sendJson(res, 503, {
+            ok: false,
+            code: 'XLSX_EXPORT_DISABLED',
+            error: 'Ekspor Excel (.xlsx) dinonaktifkan untuk melindungi memori server pada katalog besar. Gunakan ekspor CSV.'
+          });
+          return true;
+        }
         const workbook = await createSambungKataWorkbook(dictDb.exportWords(), catalog);
         res.writeHead(200, { ...context.securityHeaders, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="sambung-kata-kamus.xlsx"', 'Cache-Control': 'no-store' });
         res.end(workbook);
         return true;
       }
-      let csv;
       const csvOptions = { separator: ';', excel: true };
-      if (kind === 'categories') csv = writeCsv(['id', 'label', 'count'], catalog.map((c) => [c.id, c.label, c.count]), csvOptions);
-      else if (kind === 'template') csv = writeCsv(WORD_CSV_COLUMNS, [['ngulik', 'SLANG|TECH', 'id', '', 'Mempelajari secara mendalam', 'VERIFIED', 'Bahasa Gaul / Slang|Teknologi', 'admin-csv', true, false, false]], csvOptions);
-      else csv = writeCsv(WORD_CSV_COLUMNS, dictDb.exportWords().map((w) => [w.word, w.categories.join('|'), w.language, w.region, w.meaning, w.status, w.categories.map((id) => labels.get(id) || id).join('|'), w.source, w.isSlang, w.isProperNoun, w.isOffensive]), csvOptions);
-      res.writeHead(200, { ...context.securityHeaders, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="sambung-kata-${['categories', 'template'].includes(kind) ? kind : 'words'}.csv"`, 'Cache-Control': 'no-store' });
+      const csvHeaders = { ...context.securityHeaders, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="sambung-kata-${['categories', 'template'].includes(kind) ? kind : 'words'}.csv"`, 'Cache-Control': 'no-store' };
+      if (kind === 'categories') {
+        res.writeHead(200, csvHeaders);
+        res.end(writeCsv(['id', 'label', 'count'], catalog.map((c) => [c.id, c.label, c.count]), csvOptions));
+        return true;
+      }
+      if (kind === 'template') {
+        res.writeHead(200, csvHeaders);
+        res.end(writeCsv(WORD_CSV_COLUMNS, [['ngulik', 'SLANG|TECH', 'id', '', 'Mempelajari secara mendalam', 'VERIFIED', 'Bahasa Gaul / Slang|Teknologi', 'admin-csv', true, false, false]], csvOptions));
+        return true;
+      }
+      const allWords = dictDb.exportWords();
+      const mapRow = (w) => [w.word, w.categories.join('|'), w.language, w.region, w.meaning, w.status, w.categories.map((id) => labels.get(id) || id).join('|'), w.source, w.isSlang, w.isProperNoun, w.isOffensive];
+      if (typeof res.write === 'function') {
+        res.writeHead(200, csvHeaders);
+        res.write(writeCsv(WORD_CSV_COLUMNS, [], csvOptions));
+        const chunkSize = 500;
+        for (let offset = 0; offset < allWords.length; offset += chunkSize) {
+          const rows = allWords.slice(offset, offset + chunkSize).map(mapRow);
+          // Write data rows without repeating BOM/header prefix (header already ends with \r\n)
+          const bodyCsv = writeCsv(['_'], rows, { separator: ';', excel: false }).replace(/^\uFEFF_\r\n/, '');
+          if (bodyCsv) res.write(bodyCsv);
+          if (offset + chunkSize < allWords.length) await yieldTurn();
+        }
+        res.end();
+        return true;
+      }
+      const csv = writeCsv(WORD_CSV_COLUMNS, allWords.map(mapRow), csvOptions);
+      res.writeHead(200, csvHeaders);
       res.end(csv);
       return true;
     }

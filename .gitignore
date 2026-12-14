@@ -23,5 +23,24 @@ temp/
 *.log
 *.sqlite-shm
 *.sqlite-wal
+data/sambung-kata-snapshot.json.gz
 .DS_Store
 Thumbs.db
+
+# File lokal sementara dan keluaran editor
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*.orig
+*.rej
+*.stackdump
+*.pid
+*.seed
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
+*.code-workspace

@@ -1,11 +1,13 @@
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { gzip as gzipCallback } from 'node:zlib';
 import { RoomError, RoomManager } from './server/games/meja-memori/roomManager.js';
 import { handleMejaMemoriRoutes } from './server/games/meja-memori/routes.js';
 import { UnoRoomError, UnoRoomManager } from './server/games/uno-klasik/roomManager.js';
@@ -23,7 +25,8 @@ import { handleSambungKataRoutes } from './server/games/sambung-kata/routes.js';
 import { getServerDictionaryDb } from './server/games/sambung-kata/dictionary.js';
 import { createSambungKataDictionaryDb } from './server/games/sambung-kata/dictionaryDb.js';
 import { createWordValidator } from './server/games/sambung-kata/wordValidator.js';
-import { createDurableDictionaryDb } from './server/games/sambung-kata/durableDictionary.js';
+import { createDurableDictionaryDb, createSnapshotDictionaryDb, probeDurableDictionary } from './server/games/sambung-kata/durableDictionary.js';
+import { createDictionaryLifecycle } from './server/games/sambung-kata/dictionaryLifecycle.js';
 import { BoardRoomError } from './server/shared/roomBase.js';
 import { createFeedbackStore } from './server/shared/feedbackStore.js';
 import { createEmailService } from './server/shared/emailService.js';
@@ -39,6 +42,11 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const DEFAULT_SNAPSHOT_PATH = path.join(__dirname, 'data', 'sambung-kata-snapshot.json.gz');
+const gzipAsync = promisify(gzipCallback);
+const COMPRESSIBLE_EXTS = new Set(['.html', '.css', '.js', '.json', '.txt', '.svg', '.xml']);
+const STATIC_GZIP_CACHE = new Map();
+const MAX_STATIC_GZIP_CACHE = 64;
 
 const MAX_JSON_BYTES = 16 * 1024;
 const MAX_SSE_CONNECTIONS = 500;
@@ -170,6 +178,11 @@ function isSameOriginAllowed(req) {
 }
 
 function sendJson(res, statusCode, data, req = null) {
+  if (statusCode === 429) {
+    if (!res.hasHeader('Retry-After')) res.setHeader('Retry-After', '60');
+    res.setHeader('X-RateLimit-Source', 'mejamain');
+    data = { ...data, code: data.code || 'RATE_LIMITED', requestId: res.getHeader('X-Request-ID') };
+  }
   const body = JSON.stringify(data);
   res.writeHead(statusCode, {
     ...getSecurityHeaders(req),
@@ -324,10 +337,14 @@ async function serveStatic(req, res, pathname, { transformHtml = null } = {}) {
     }
     const ext = path.extname(resolved).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const isDynamicHtml = cleanPath === '/index.html' && typeof transformHtml === 'function';
     let content = await fs.readFile(resolved);
-    if (cleanPath === '/index.html' && typeof transformHtml === 'function') {
+    if (isDynamicHtml) {
       content = Buffer.from(transformHtml(content.toString('utf8')), 'utf8');
     }
+    const etag = isDynamicHtml
+      ? `W/"${createHash('sha256').update(content).digest('hex').slice(0, 20)}"`
+      : `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
     const isImmutableMedia = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2', '.mp3', '.ogg', '.wav'].includes(ext);
     const hasVersionQuery = typeof req.url === 'string' && req.url.includes('?v=');
     let cacheControl = 'no-cache, must-revalidate';
@@ -336,18 +353,57 @@ async function serveStatic(req, res, pathname, { transformHtml = null } = {}) {
     } else if (isImmutableMedia || ((ext === '.js' || ext === '.css') && hasVersionQuery)) {
       cacheControl = 'public, max-age=31536000, immutable';
     }
+    const ifNoneMatch = String(req?.headers?.['if-none-match'] || '').trim();
+    if (ifNoneMatch && ifNoneMatch === etag) {
+      const notModifiedHeaders = {
+        ...getSecurityHeaders(req),
+        ETag: etag,
+        'Cache-Control': cacheControl,
+        Vary: 'Accept-Encoding'
+      };
+      if (ext === '.html') {
+        notModifiedHeaders.Pragma = 'no-cache';
+        notModifiedHeaders.Expires = '0';
+      }
+      res.writeHead(304, notModifiedHeaders);
+      res.end();
+      return;
+    }
+    const acceptEncoding = String(req?.headers?.['accept-encoding'] || '');
+    const shouldGzip = COMPRESSIBLE_EXTS.has(ext) && content.length >= 1024 && /\bgzip\b/i.test(acceptEncoding);
+    let body = content;
+    if (shouldGzip) {
+      const cacheKey = isDynamicHtml ? null : `${resolved}:${stat.size}:${Math.trunc(stat.mtimeMs)}`;
+      const cached = cacheKey ? STATIC_GZIP_CACHE.get(cacheKey) : null;
+      if (cached) {
+        body = cached;
+      } else {
+        body = await gzipAsync(content, { level: 6 });
+        if (cacheKey) {
+          if (STATIC_GZIP_CACHE.size >= MAX_STATIC_GZIP_CACHE) {
+            STATIC_GZIP_CACHE.delete(STATIC_GZIP_CACHE.keys().next().value);
+          }
+          STATIC_GZIP_CACHE.set(cacheKey, body);
+        }
+      }
+    }
     const headers = {
       ...getSecurityHeaders(req),
       'Content-Type': contentType,
-      'Content-Length': content.length,
-      'Cache-Control': cacheControl
+      'Content-Length': body.length,
+      ETag: etag,
+      'Cache-Control': cacheControl,
+      Vary: 'Accept-Encoding'
     };
+    if (shouldGzip) {
+      headers['Content-Encoding'] = 'gzip';
+    }
     if (ext === '.html') {
       headers.Pragma = 'no-cache';
       headers.Expires = '0';
     }
     res.writeHead(200, headers);
-    res.end(content);
+    res.end(req.method === 'HEAD' ? undefined : body);
   } catch (err) {
     if (err.code === 'ENOENT') {
       sendJson(res, 404, { error: 'Halaman tidak ditemukan.' }, req);
@@ -376,6 +432,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
   const maxSse = Number(options.maxSseConnections) || MAX_SSE_CONNECTIONS;
   const maxSsePerIp = Number(options.maxSsePerIp) || 10;
   const disableRateLimit = Boolean(options.disableRateLimit);
+  let failureLogWindow = 0, failureLogCount = 0;
   const feedbackStore =
     options.feedbackStore ||
     createFeedbackStore({
@@ -435,20 +492,42 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
     const pathname = url.pathname;
     const method = req.method || 'GET';
     const ip = getClientIp(req);
+    const requestId = randomUUID();
+    res.setHeader('X-Request-ID', requestId);
+    const requestStarted = performance.now();
+    res.once('finish', () => {
+      if (res.statusCode === 429 || res.statusCode >= 500) {
+        const window = Math.floor(Date.now()/10_000);
+        if (window !== failureLogWindow) { failureLogWindow = window; failureLogCount = 0; }
+        if (failureLogCount++ >= 5) return;
+        // No URL queries, IPs, bodies, headers, or credentials in incident logs.
+        console.warn('HTTP failure:', { requestId, route: pathname.startsWith('/api/sambung-kata/admin/') ? 'dictionary-admin' : pathname === '/api/health' ? 'health' : 'other', status:res.statusCode, durationMs:Math.round(performance.now()-requestStarted) });
+      }
+    });
 
     try {
-      if (!(method === 'GET' && pathname === '/api/health') && !disableRateLimit && !rateLimiter.allow(`http:${ip}`, 300, 60_000)) {
+      const dictionaryAdminAuth = pathname.startsWith('/api/sambung-kata/admin/')
+        ? feedbackStore.verifyAdminKey(req.headers['x-admin-key'])
+        : null;
+      const validDictionaryAdmin = dictionaryAdminAuth?.ok === true;
+      if (!(method === 'GET' && pathname === '/api/health') && !validDictionaryAdmin && !disableRateLimit && !rateLimiter.allow(`http:${ip}`, 300, 60_000)) {
         res.setHeader('Retry-After', '10');
         sendJson(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }, req);
         return;
       }
 
-      if (method === 'GET' && pathname === '/api/health') {
+      if (method === 'GET' && (pathname === '/api/health' || pathname === '/api/ready')) {
+        const persistence = sambungKataRoomManager.dictionaryDb?.durableStatus?.();
+        const dictionary = persistence?.writable === false ? {status:'unavailable',errorClass:persistence.errorClass}
+          : sambungKataRoomManager.dictionaryState || { status:sambungKataRoomManager.durableUnavailable ? 'unavailable' : 'ready' };
+        const ready = dictionary.status === 'ready';
         sendJson(
           res,
-          200,
+          pathname === '/api/ready' && !ready ? 503 : 200,
           {
-            ok: true,
+            ok: pathname === '/api/ready' ? ready : true,
+            status: ready ? 'ready' : 'degraded',
+            dictionary: { status:dictionary.status, errorClass:dictionary.errorClass || null, nextRetryAt:dictionary.nextRetryAt || null },
             rooms: roomManager.rooms.size,
             unoRooms: unoRoomManager.rooms.size,
             caturRooms: caturRoomManager.rooms.size,
@@ -1257,6 +1336,11 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
               sendJson(res, 429, { error: 'Terlalu cepat mengirim aksi. Tunggu sebentar ya.' }, req);
               return;
             }
+          } else if (validDictionaryAdmin) {
+            if (!rateLimiter.allow(`dictionary_admin:${ip}`, 120, 60_000)) {
+              sendJson(res, 429, { error: 'Terlalu banyak permintaan admin. Tunggu sebentar lalu coba lagi.' }, req);
+              return;
+            }
           } else if (!rateLimiter.allow(`api:${ip}`, 240, 60_000)) {
             sendJson(res, 429, { error: 'Terlalu banyak permintaan. Coba lagi sebentar.' }, req);
             return;
@@ -1433,6 +1517,10 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
 
       sendJson(res, 405, { error: 'Metode tidak didukung.' }, req);
     } catch (err) {
+      if (err?.code === 'DICTIONARY_UNAVAILABLE') {
+        sendJson(res,503,{error:'Penyimpanan kamus belum tersedia. Perubahan belum dikonfirmasi; coba lagi setelah koneksi pulih.',code:err.code,requestId},req);
+        return;
+      }
       if (
         err instanceof RoomError ||
         err instanceof UnoRoomError ||
@@ -1444,7 +1532,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
         sendJson(res, err.statusCode, { error: err.message, code: err.code }, req);
         return;
       }
-      console.error('Server error:', err);
+      console.error('Server error:', { requestId, errorClass:err?.code || err?.name || 'unknown' });
       sendJson(res, 500, { error: 'Terjadi kesalahan pada server.' }, req);
     }
   });
@@ -1526,33 +1614,66 @@ if (isMainModule) {
   const ularTanggaRoomManager = new UlarTanggaRoomManager();
   const sequenceRoomManager = new SequenceRoomManager();
   let sambungKataDictionaryDb = null;
-  let dictionaryLoading = null;
-  let sambungKataDatabaseUnavailable = Boolean(process.env.SAMBUNG_KATA_DATABASE_URL);
-  if (process.env.SAMBUNG_KATA_DATABASE_URL) {
+  let dictionaryLifecycle = null;
+  const resolvedSnapshotPath = process.env.SAMBUNG_KATA_SNAPSHOT_PATH || (existsSync(DEFAULT_SNAPSHOT_PATH) ? DEFAULT_SNAPSHOT_PATH : null);
+  const hasDurableUrl = Boolean(process.env.SAMBUNG_KATA_DATABASE_URL);
+  const usesAsyncDictionaryBoot = hasDurableUrl || Boolean(resolvedSnapshotPath);
+  let sambungKataDatabaseUnavailable = usesAsyncDictionaryBoot;
+  if (usesAsyncDictionaryBoot) {
     sambungKataDictionaryDb = createSambungKataDictionaryDb({ dbPath: ':memory:', autoBootstrap: false });
-    dictionaryLoading = async () => {
-      try {
-      console.time('Memuat kamus Supabase');
-      const ready = await createDurableDictionaryDb(
-        sambungKataDictionaryDb,
-        { memoryWords: true }
-      );
-      sambungKataDictionaryDb = ready;
-      sambungKataRoomManager.dictionaryDb = ready;
-      sambungKataRoomManager.wordValidator = createWordValidator({ db: ready });
-      sambungKataRoomManager.durableUnavailable = false;
-      console.timeEnd('Memuat kamus Supabase');
-      console.log(`Kamus siap: ${sambungKataDictionaryDb.getGrowthStats().totalWords} kata`);
-    } catch (error) {
-      sambungKataDatabaseUnavailable = true;
-      console.error('Kamus Supabase tidak tersedia; Sambung Kata ditangguhkan:', error);
-      }
-    };
   }
   const sambungKataRoomManager = new SambungKataRoomManager(
     sambungKataDictionaryDb ? { dictionaryDb: sambungKataDictionaryDb } : {}
   );
   sambungKataRoomManager.durableUnavailable = sambungKataDatabaseUnavailable;
+  if (usesAsyncDictionaryBoot) {
+    dictionaryLifecycle = createDictionaryLifecycle({
+      probe: hasDurableUrl ? probeDurableDictionary : null,
+      async load(signal) {
+        const staging = createSambungKataDictionaryDb({ dbPath: ':memory:', autoBootstrap: false });
+        try {
+          if (!hasDurableUrl && resolvedSnapshotPath) {
+            return await createSnapshotDictionaryDb(staging, resolvedSnapshotPath, {
+              signal,
+              onMetric: info => console.info('Dictionary bootstrap:', info)
+            });
+          }
+          const disableFullBootstrap = process.env.SAMBUNG_KATA_DISABLE_FULL_BOOTSTRAP === 'true';
+          const pauseUsageWrites = process.env.SAMBUNG_KATA_PAUSE_USAGE_WRITES === 'true';
+          const optionalDbDelta = process.env.SAMBUNG_KATA_OPTIONAL_DB_DELTA !== 'false';
+          try {
+            return await createDurableDictionaryDb(staging, {
+              memoryWords: true,
+              signal,
+              snapshotPath: resolvedSnapshotPath,
+              disableFullBootstrap,
+              pauseUsageWrites,
+              onMetric: info => console.info('Dictionary bootstrap:', info)
+            });
+          } catch (error) {
+            if (resolvedSnapshotPath && optionalDbDelta && !signal?.aborted && error?.code !== 'DICTIONARY_CAPACITY') {
+              console.warn('Dictionary DB delta unavailable; falling back to read-only local snapshot:', {
+                errorClass: error?.code || error?.name || 'dependency'
+              });
+              return await createSnapshotDictionaryDb(staging, resolvedSnapshotPath, {
+                signal,
+                onMetric: info => console.info('Dictionary bootstrap:', info)
+              });
+            }
+            throw error;
+          }
+        } catch (error) { staging.close(); throw error; }
+      },
+      publish(ready) {
+        sambungKataDictionaryDb.close();
+        sambungKataDictionaryDb = ready;
+        sambungKataRoomManager.dictionaryDb = ready;
+        sambungKataRoomManager.wordValidator = createWordValidator({ db: ready });
+        sambungKataRoomManager.durableUnavailable = false;
+      }
+    });
+    sambungKataRoomManager.dictionaryState = dictionaryLifecycle.state;
+  }
   const cleanupInterval = setInterval(() => {
     roomManager.cleanupStaleRooms();
     unoRoomManager.cleanupStaleRooms();
@@ -1574,7 +1695,7 @@ if (isMainModule) {
   });
   server.listen(port, '0.0.0.0', () => {
     console.log(`Meja Main berjalan di http://localhost:${port}`);
-    if (dictionaryLoading) setImmediate(() => { void dictionaryLoading(); });
+    if (dictionaryLifecycle) setImmediate(() => { void dictionaryLifecycle.start(); });
     if (process.env.NODE_ENV !== 'production') {
       const lanIps = getLanAddresses();
       for (const ip of lanIps) {
@@ -1589,13 +1710,35 @@ if (isMainModule) {
     const maxDelayMs = Math.round(eventLoopDelay.max / 1e6);
     const rssMiB = Math.round(process.memoryUsage().rss / 1024 / 1024);
     if (maxDelayMs >= 1000 || rssMiB >= 350) {
-      console.warn('Server resource pressure:', { maxDelayMs, rssMiB, uptimeSeconds: Math.round(process.uptime()) });
+      const memory = process.memoryUsage();
+      console.warn('Server resource pressure:', { maxDelayMs, rssMiB, p50Ms:Math.round(eventLoopDelay.percentile(50)/1e6), p95Ms:Math.round(eventLoopDelay.percentile(95)/1e6), p99Ms:Math.round(eventLoopDelay.percentile(99)/1e6), windowSeconds:10,
+        heapUsedMiB:Math.round(memory.heapUsed/1048576), heapTotalMiB:Math.round(memory.heapTotal/1048576), externalMiB:Math.round(memory.external/1048576), arrayBuffersMiB:Math.round(memory.arrayBuffers/1048576), uptimeSeconds: Math.round(process.uptime()) });
     }
     eventLoopDelay.reset();
   }, 10_000);
   runtimeMonitor.unref();
 
+  let recoveringWrites = false;
+  const dictionaryRecovery = setInterval(async () => {
+    if (recoveringWrites) return;
+    const status = sambungKataDictionaryDb?.durableStatus?.();
+    if (status && !status.writable && !['quota','auth','schema'].includes(status.errorClass)) {
+      recoveringWrites = true;
+      try {
+        await sambungKataDictionaryDb.durableRecover();
+        sambungKataRoomManager.flushPendingMatchStats();
+        await sambungKataDictionaryDb.durableFlush();
+        console.info('Dictionary writes recovered');
+      } catch { console.warn('Dictionary writes unavailable; next probe in 60s'); }
+      finally { recoveringWrites = false; }
+    } else if (!status || status.writable) {
+      sambungKataRoomManager.flushPendingMatchStats();
+    }
+  },60_000);
+  dictionaryRecovery.unref();
+
   const shutdown = () => {
+    clearInterval(dictionaryRecovery);
     clearInterval(runtimeMonitor);
     eventLoopDelay.disable();
     clearInterval(cleanupInterval);
@@ -1608,6 +1751,7 @@ if (isMainModule) {
     sambungKataRoomManager.dispose();
     server.close(async () => {
       try {
+        await dictionaryLifecycle?.stop();
         await sambungKataDictionaryDb?.closeDurable?.();
         process.exit(0);
       } catch (error) {

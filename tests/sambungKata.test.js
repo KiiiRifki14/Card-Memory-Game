@@ -12,6 +12,7 @@ import {
 } from '../public/games/sambung-kata/engine.js';
 import { chooseBotWord, getBotThinkDelayMs } from '../public/games/sambung-kata/bot.js';
 import { getServerDictionary } from '../server/games/sambung-kata/dictionary.js';
+import { createSambungKataDictionaryDb } from '../server/games/sambung-kata/dictionaryDb.js';
 import { SambungKataRoomManager } from '../server/games/sambung-kata/roomManager.js';
 import { handleSambungKataRoutes } from '../server/games/sambung-kata/routes.js';
 
@@ -180,8 +181,12 @@ test('Surrender dan Bot AI bekerja sesuai tingkat kesulitan', () => {
 });
 
 test('SambungKataRoomManager & routes menangani room privat, submit word, rematch, dan returnToLobby', async (t) => {
-  const manager = new SambungKataRoomManager({ rng: () => 0.25 });
-  t.after(() => manager.dispose());
+  const dictDb = createSambungKataDictionaryDb({ dbPath: ':memory:', autoBootstrap: true });
+  const manager = new SambungKataRoomManager({ dictionaryDb: dictDb, rng: () => 0.25 });
+  t.after(() => {
+    manager.dispose();
+    dictDb.close();
+  });
   const prefix = '/api/sambung-kata/rooms';
 
   const request = async (method, pathname, body = {}) => {

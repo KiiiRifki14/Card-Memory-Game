@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { gzipSync } from 'node:zlib';
 import { rowToDictionaryWord } from './dictionaryDb.js';
 import { AVAILABLE_CATEGORIES, createDictionaryFromEntries } from '../../../public/games/sambung-kata/dictionary.js';
 
@@ -8,7 +10,8 @@ export async function createWordMemoryCache(remoteRows, localDb) {
   const words = new Map(), ids = new Map();
   const dictionary = createDictionaryFromEntries([]);
   let snapshot = null;
-  const byStatus = {}, byLanguage = {}, byCategory = {};
+  let compressedSnapshot = null;
+  const byStatus = Object.create(null), byLanguage = Object.create(null), byCategory = Object.create(null);
   let discoveredWords = 0;
   function count(entry, delta) {
     if (!entry) return;
@@ -24,12 +27,21 @@ export async function createWordMemoryCache(remoteRows, localDb) {
   function put(row) {
     if (!row) return;
     const entry = rowToDictionaryWord(localRow(row));
-    count(words.get(entry.normalizedWord), -1);
+    const previous = words.get(entry.normalizedWord);
+    const indexChanged = !previous || ['word','language','region','meaning','isSlang','isProperNoun','isOffensive','status'].some(key=>previous[key]!==entry[key])
+      || JSON.stringify(previous.categories)!==JSON.stringify(entry.categories);
+    count(previous, -1);
     count(entry, 1);
+    if (previous && previous.id !== entry.id) ids.delete(previous.id);
     words.set(entry.normalizedWord, entry); ids.set(entry.id, entry);
-    if (entry.status === 'VERIFIED' && !entry.isOffensive) dictionary.addVerifiedEntry(entry);
-    else dictionary.removeWord(entry.normalizedWord);
-    snapshot = null;
+    if (indexChanged) {
+      // addVerifiedEntry merges metadata. An edit must replace old metadata so
+      // removed categories cannot remain playable. Usage-only writes skip this.
+      if (previous) dictionary.removeWord(previous.normalizedWord);
+      if (entry.status === 'VERIFIED' && !entry.isOffensive) dictionary.addVerifiedEntry(entry);
+      snapshot = null;
+      compressedSnapshot = null;
+    }
   }
   for (let i = 0; i < remoteRows.length; i++) {
     put(remoteRows[i]);
@@ -60,6 +72,20 @@ export async function createWordMemoryCache(remoteRows, localDb) {
     getGrowthStats: growth,
     getAvailableCategories: categories,
     getSnapshotPayload: () => snapshot ||= { version: 2, totalWords: dictionary.size, categories: categories(), entries: dictionary.exportCompactSnapshot() },
+    getCompressedSnapshot() {
+      if (!compressedSnapshot) {
+        const jsonBuf = Buffer.from(JSON.stringify({
+          version: 2,
+          totalWords: dictionary.size,
+          categories: categories(),
+          entries: dictionary.exportCompactSnapshot()
+        }), 'utf8');
+        const gzipBuffer = gzipSync(jsonBuf, { level: 6 });
+        const etag = `"${createHash('sha256').update(gzipBuffer).digest('hex').slice(0, 24)}"`;
+        compressedSnapshot = { gzipBuffer, etag, rawLength: jsonBuf.length };
+      }
+      return compressedSnapshot;
+    },
     searchWords({ q = '', status = '', category = '', language = '', firstLetter = '', limit = 50, offset = 0 } = {}) {
       const query = q.toLowerCase();
       const items = [...words.values()].filter(e => (!query || e.normalizedWord.includes(query) || e.meaning?.toLowerCase().includes(query)) && (!status || e.status === status.toUpperCase()) && (!category || e.categories.includes(category.toUpperCase())) && (!language || e.language === language) && (!firstLetter || e.firstLetter === firstLetter));
@@ -68,5 +94,5 @@ export async function createWordMemoryCache(remoteRows, localDb) {
       return { total: items.length, items: items.slice(start, start + Math.max(1, Math.min(1000, Number(limit) || 50))) };
     }
   };
-  return { api, hydrate, put };
+  return { api, hydrate, put, invalidateSnapshot() { snapshot = null; compressedSnapshot = null; } };
 }

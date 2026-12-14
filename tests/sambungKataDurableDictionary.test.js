@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { gzipSync } from 'node:zlib';
 import { createSambungKataDictionaryDb } from '../server/games/sambung-kata/dictionaryDb.js';
-import { createDurableDictionaryDb } from '../server/games/sambung-kata/durableDictionary.js';
+import { createDurableDictionaryDb, createSnapshotDictionaryDb } from '../server/games/sambung-kata/durableDictionary.js';
+import { classifyDictionaryError } from '../server/games/sambung-kata/dictionaryLifecycle.js';
 
 function fakePool() {
   const stored = new Map();
@@ -23,22 +29,46 @@ function fakePool() {
     words,
     mirrors,
     async query(sql, params = []) {
-      if (sql.includes('SELECT * FROM public.sambung_kata_words')) {
-        return { rows: [...words.values()] };
+      if (sql.includes('FROM public.sambung_kata_words') && !sql.includes('NOT EXISTS')) {
+        const ordered = [...words.values()].sort((a,b) => a.normalized_word.localeCompare(b.normalized_word));
+        let rows;
+        if (sql.includes('WHERE updated_at >= $1')) {
+          rows = ordered
+            .filter((w) => String(w.updated_at || '') >= String(params[0] || '') && (!params[1] || w.normalized_word > params[1]))
+            .slice(0, params[2]);
+        } else {
+          rows = sql.includes('LIMIT') ? ordered.filter(w => !params[0] || w.normalized_word > params[0]).slice(0, params[1]) : ordered;
+        }
+        if(sql.includes('AS changed_row')) {
+          const baseline=new Map(Object.values(JSON.parse(params[2])).map(row=>[row.normalized_word,row]));
+          rows=rows.map(row=>({normalized_word:row.normalized_word,changed_row:isDeepStrictEqual(row,baseline.get(row.normalized_word))?null:row}));
+        }
+        return { rows };
       }
       if (sql.includes('INSERT INTO public.sambung_kata_words')) {
         for (const row of JSON.parse(params[0])) words.set(row.normalized_word, row);
         return { rows: [] };
       }
       for (const [table, records] of Object.entries(mirrors)) {
-        if (sql.includes(`SELECT * FROM public.${table}`)) return { rows: [...records.values()] };
+        if (sql.includes('SELECT') && sql.includes(`FROM public.${table}`) && !sql.includes('NOT EXISTS')) {
+          const items = [...records.values()].sort((a,b) => String(a[mirrorKeys[table]]).localeCompare(String(b[mirrorKeys[table]])));
+          return { rows: sql.includes('LIMIT') ? (table.endsWith('audit_logs') ? items.slice(-200) : items.filter(r => !params[0] || String(r[mirrorKeys[table]]) > params[0]).slice(0,params[1])) : items };
+        }
         if (sql.includes(`INSERT INTO public.${table}`)) {
           for (const row of JSON.parse(params[0])) records.set(row[mirrorKeys[table]], row);
           return { rows: [] };
         }
       }
       if (sql.includes('SELECT scope, record_key, payload')) {
-        return { rows: [...stored.values()] };
+        let rows=[...stored.values()].sort((a,b)=>a.scope.localeCompare(b.scope)||a.record_key.localeCompare(b.record_key));
+        if(sql.includes('NOT EXISTS')) rows=rows.filter(r=>{
+          const table={dataset:'sambung_kata_datasets',config:'sambung_kata_config',stats:'sambung_kata_player_stats',audit:'sambung_kata_audit_logs'}[r.scope];
+          const remote=r.scope==='word'?words.get(r.record_key):mirrors[table]?.get(r.record_key);
+          const timestamp=r.scope==='audit'?'created_at':r.scope==='dataset'?'imported_at':'updated_at';
+          return !remote || !(new Date(remote[timestamp]).getTime()>=new Date(r.payload[timestamp]).getTime());
+        });
+        if(sql.includes('LIMIT')) rows=rows.filter(r=>r.scope>params[0]||(r.scope===params[0]&&r.record_key>params[1])).slice(0,params[2]);
+        return { rows };
       }
       if (sql.includes('jsonb_array_elements')) {
         for (const row of JSON.parse(params[0])) {
@@ -53,6 +83,216 @@ function fakePool() {
     }
   };
 }
+
+test('bootstrap uses bounded pages', async () => {
+  const pool = fakePool();
+  const original = pool.query.bind(pool);
+  const reads = [];
+  pool.query = async (sql, params) => {
+    if (/FROM public\.sambung_kata_words/.test(sql) && !sql.includes('NOT EXISTS')) reads.push({sql, params});
+    return original(sql, params);
+  };
+  const seed = emptyDictionary();
+  seed.batchImportEntries(['makan', 'nanas', 'ikan']);
+  const source = await createDurableDictionaryDb(seed, { pool });
+  const local = emptyDictionary();
+  try {
+    reads.length = 0;
+    const loaded = await createDurableDictionaryDb(local, { pool, memoryWords:true, pageSize:2 });
+    assert.equal(loaded.getGrowthStats().totalWords,3);
+    assert.equal(reads.length,2);
+    assert.ok(reads.every(r => r.sql.includes('LIMIT') && r.params[1] === 2));
+    assert.ok(reads.every(r => !r.sql.includes('SELECT *')));
+    await loaded.closeDurable();
+  } finally { local.close(); await source.closeDurable(); seed.close(); }
+});
+
+test('bundled baseline downloads only changed records, detects same-timestamp edits and respects remote deletion',async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'mejamain-baseline-'));
+  const baselinePath=path.join(dir,'baseline.sqlite');
+  const baseline=createSambungKataDictionaryDb({dbPath:baselinePath,autoBootstrap:false});
+  baseline.batchImportEntries(['makan','nanas','ikan']);
+  const pool=fakePool(),source=await createDurableDictionaryDb(baseline,{pool});
+  await source.closeDurable();baseline.close();
+  pool.stored.clear();
+  pool.words.get('makan').meaning='Edit dengan timestamp yang tetap sama';
+  pool.words.delete('nanas');
+  pool.words.set('baru',{...pool.words.get('ikan'),id:'word-baru',word:'baru',normalized_word:'baru',first_letter:'b',last_letter:'u'});
+  const workspace=emptyDictionary(),metrics=[];
+  try {
+    const db=await createDurableDictionaryDb(workspace,{pool,memoryWords:true,baselinePath,pageSize:2,onMetric:m=>metrics.push(m)});
+    assert.equal(db.getWord('nanas'),null);
+    assert.equal(db.getWord('makan').meaning,'Edit dengan timestamp yang tetap sama');
+    assert.equal(db.getWord('baru').word,'baru');assert.equal(db.dictionary.has('ikan'),true);
+    const result=metrics.find(m=>m.phase==='dictionary-bootstrap');
+    assert.equal(result.baselineHits,1);assert.equal(result.fullWordRows,2);
+    await db.closeDurable();
+  } finally {workspace.close();await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('stale baseline with low hit rate stops uploading baseline JSON and falls back cleanly to plain paged reads', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mejamain-bailout-'));
+  const baselinePath = path.join(dir, 'stale-baseline.sqlite');
+  const baseline = createSambungKataDictionaryDb({ dbPath: baselinePath, autoBootstrap: false });
+  const words = ['apel', 'buku', 'cinta', 'daun', 'elang', 'foto', 'gajah', 'hujan', 'ikan', 'jalan'];
+  baseline.batchImportEntries(words);
+  const pool = fakePool(), source = await createDurableDictionaryDb(baseline, { pool });
+  await source.closeDurable(); baseline.close();
+  pool.stored.clear();
+  // Mutate every remote row so baseline hit rate is 0%.
+  for (const row of pool.words.values()) row.meaning = 'Berubah di remote';
+  let baselineUploads = 0, plainReads = 0;
+  const originalQuery = pool.query.bind(pool);
+  pool.query = async (sql, params) => {
+    if (sql.includes('FROM public.sambung_kata_words') && !sql.includes('NOT EXISTS')) {
+      if (sql.includes('AS changed_row')) baselineUploads++;
+      else plainReads++;
+    }
+    return originalQuery(sql, params);
+  };
+  const workspace = emptyDictionary(), metrics = [];
+  try {
+    const db = await createDurableDictionaryDb(workspace, {
+      pool, memoryWords: true, baselinePath, pageSize: 2, baselineMinCheckRows: 4, onMetric: (m) => metrics.push(m)
+    });
+    assert.equal(db.getGrowthStats().totalWords, words.length);
+    for (const w of words) assert.equal(db.getWord(w).meaning, 'Berubah di remote');
+    const summary = metrics.find((m) => m.phase === 'dictionary-bootstrap');
+    assert.equal(summary.baselineBailedOut, true);
+    assert.equal(summary.baselineHits, 0);
+    assert.equal(summary.fullWordRows, words.length);
+    assert.equal(baselineUploads, 2); // Only first 2 pages (4 rows) uploaded baseline JSON
+    assert.ok(plainReads >= 3); // Remaining pages used plain paged SELECT without baseline upload
+    await db.closeDurable();
+  } finally { workspace.close(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('Phase 1 snapshot-only and snapshot+delta boot minimize DB queries and respect kill-switches', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mejamain-snap-'));
+  const snapshotPath = path.join(dir, 'sambung-kata-snapshot.json.gz');
+  const seed = emptyDictionary();
+  seed.batchImportEntries(['makan', 'nanas', 'ikan']);
+  const pool = fakePool();
+  const source = await createDurableDictionaryDb(seed, { pool });
+  await source.closeDurable();
+  seed.close();
+  pool.stored.clear();
+
+  const cols = Object.keys([...pool.words.values()][0]);
+  const exportedAt = new Date(Date.now() + 60_000).toISOString();
+  const rows = [...pool.words.values()].map((r) => cols.map((c) => r[c] ?? null));
+  await fs.writeFile(snapshotPath, gzipSync(Buffer.from(JSON.stringify({ format: 1, exportedAt, totalWords: rows.length, columns: cols, rows }))));
+
+  // 1) Snapshot-only mode (0 DB dependency)
+  const offlineLocal = emptyDictionary();
+  const offlineMetrics = [];
+  try {
+    const offlineDb = await createSnapshotDictionaryDb(offlineLocal, snapshotPath, { onMetric: (m) => offlineMetrics.push(m) });
+    assert.equal(offlineDb.durable, false);
+    assert.equal(offlineDb.snapshotOnly, true);
+    assert.equal(offlineDb.getGrowthStats().totalWords, 3);
+    assert.equal(offlineDb.dictionary.has('makan'), true);
+    assert.equal(offlineMetrics[0].mode, 'snapshot-only');
+    assert.equal(offlineMetrics[0].jsonBytesEstimate, 0);
+    const gz = offlineDb.getCompressedSnapshot();
+    assert.ok(Buffer.isBuffer(gz.gzipBuffer) && gz.gzipBuffer.length > 0 && gz.etag.startsWith('"'));
+  } finally { offlineLocal.close(); }
+
+  // 2) Snapshot + delta mode fetches only words with updated_at >= exportedAt - 5s
+  const newerAt = new Date(Date.now() + 120_000).toISOString();
+  pool.words.set('baru', { ...pool.words.get('ikan'), id: 'skw_baru', word: 'baru', normalized_word: 'baru', first_letter: 'b', last_letter: 'u', updated_at: newerAt });
+  const deltaLocal = emptyDictionary();
+  const deltaMetrics = [];
+  let wordReads = 0;
+  const origQuery = pool.query.bind(pool);
+  pool.query = async (sql, params) => {
+    if (sql.includes('FROM public.sambung_kata_words') && !sql.includes('NOT EXISTS')) wordReads++;
+    return origQuery(sql, params);
+  };
+  try {
+    const db = await createDurableDictionaryDb(deltaLocal, {
+      pool, memoryWords: true, snapshotPath, pauseUsageWrites: true, onMetric: (m) => deltaMetrics.push(m)
+    });
+    assert.equal(db.getGrowthStats().totalWords, 4);
+    assert.equal(db.getWord('baru')?.word, 'baru');
+    const summary = deltaMetrics.find((m) => m.phase === 'dictionary-bootstrap');
+    assert.equal(summary.mode, 'snapshot-delta');
+    assert.equal(summary.snapshotWords, 3);
+    assert.equal(summary.deltaWordRows, 1);
+    assert.equal(wordReads, 1);
+
+    // pauseUsageWrites keeps usage local without writing to Supabase
+    let wordWrites = 0;
+    pool.query = async (sql, params) => {
+      if (sql.includes('INSERT INTO public.sambung_kata_words')) wordWrites++;
+      return origQuery(sql, params);
+    };
+    db.incrementUsage('makan');
+    await db.durableFlush();
+    assert.equal(wordWrites, 0);
+    await db.closeDurable();
+  } finally { deltaLocal.close(); }
+
+  // 3) Kill-switch rejects full bootstrap when snapshot is missing
+  const blockedLocal = emptyDictionary();
+  try {
+    await assert.rejects(
+      createDurableDictionaryDb(blockedLocal, { pool, memoryWords: true, snapshotPath: null, disableFullBootstrap: true }),
+      (err) => err.code === 'DICTIONARY_BOOTSTRAP_DISABLED' && classifyDictionaryError(err) === 'disabled'
+    );
+  } finally { blockedLocal.close(); await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test('a non-progressing overlay page aborts instead of looping forever', async () => {
+  const pool = fakePool(), original = pool.query.bind(pool);
+  const local = emptyDictionary();
+  pool.query = async (sql, params) => sql.includes('SELECT scope, record_key, payload')
+    ? { rows: [{scope:'audit',record_key:'a',payload:{id:'a',action:'fixture',actor:'test',created_at:'2026-12-12T00:00:00Z'}}] }
+    : original(sql,params);
+  try { await assert.rejects(createDurableDictionaryDb(local,{pool,memoryWords:true,pageSize:1}), /made no progress/); }
+  finally { local.close(); }
+});
+
+test('cancellation aborts bootstrap before any remote query', async () => {
+  const local = emptyDictionary();
+  const controller = new AbortController(); controller.abort();
+  const pool = fakePool();
+  try { await assert.rejects(createDurableDictionaryDb(local,{pool,memoryWords:true,signal:controller.signal}), {name:'AbortError'}); }
+  finally { local.close(); }
+});
+
+test('bootstrap resource budget fails closed instead of exhausting the entire server', async()=>{
+  const local=emptyDictionary();
+  try { await assert.rejects(createDurableDictionaryDb(local,{pool:fakePool(),memoryWords:true,maxRssMiB:1}),error=>error.code==='DICTIONARY_CAPACITY'); }
+  finally {local.close();}
+});
+
+test('failed bootstrap can recover without rebuilding the process', async () => {
+  const local = emptyDictionary(), pool = fakePool();
+  const original = pool.query.bind(pool);
+  pool.query = async () => { throw new Error('offline'); };
+  await assert.rejects(createDurableDictionaryDb(local,{pool,memoryWords:true}), /offline/);
+  pool.query = original;
+  try { const ready = await createDurableDictionaryDb(local,{pool,memoryWords:true}); await ready.closeDurable(); }
+  finally { local.close(); }
+});
+
+test('the same local database has only one concurrent bootstrap', async () => {
+  const pool = fakePool();
+  let reads = 0;
+  const original = pool.query.bind(pool);
+  pool.query = async (sql, params) => {
+    if (sql.includes('FROM public.sambung_kata_words') && !sql.includes('NOT EXISTS')) reads++;
+    return original(sql,params);
+  };
+  const local = emptyDictionary();
+  try {
+    const [a,b] = await Promise.all([createDurableDictionaryDb(local,{pool,memoryWords:true}),createDurableDictionaryDb(local,{pool,memoryWords:true})]);
+    assert.equal(a,b);
+    assert.equal(reads,1);
+    await a.closeDurable();
+  } finally { local.close(); }
+});
 
 function emptyDictionary() {
   return createSambungKataDictionaryDb({
@@ -102,6 +342,25 @@ test('memory catalogue restores pending words without copying the full catalogue
   } finally { await db.closeDurable(); local.close(); await seed.closeDurable(); seed.close(); }
 });
 
+test('editing cached word metadata updates gameplay filters and snapshot without stale categories', async () => {
+  const pool=fakePool(), seed=emptyDictionary();
+  seed.addWordAdmin({word:'anyaman',categories:['TECH'],meaning:'Lama'});
+  const first=await createDurableDictionaryDb(seed,{pool});
+  const local=emptyDictionary();
+  try {
+    const db=await createDurableDictionaryDb(local,{pool,memoryWords:true});
+    db.getSnapshotPayload();
+    db.updateWordAdmin(db.getWord('anyaman').id,{categories:['KERAJINAN'],meaning:'Baru'});
+    await db.durableFlush();
+    assert.equal(db.dictionary.has('anyaman',{gameMode:'kategori',allowedCategories:['TECH']}),false);
+    assert.equal(db.dictionary.getEntry('anyaman').meaning,'Baru');
+    db.registerCategories([{id:'KERAJINAN',label:'Kerajinan Baru'}]);
+    await db.durableFlush();
+    assert.equal(db.getSnapshotPayload().categories.find(c=>c.id==='KERAJINAN').label,'Kerajinan Baru');
+    await db.closeDurable();
+  } finally {local.close();await first.closeDurable();seed.close();}
+});
+
 test('Supabase overlay restores imported words, categories, and player statistics after restart', async () => {
   const pool = fakePool();
   const firstLocal = emptyDictionary();
@@ -135,6 +394,28 @@ test('Supabase overlay restores imported words, categories, and player statistic
   }
 });
 
+test('five cold starts preserve durable imports, player stats and moderation without rewriting history', async()=>{
+  const pool=fakePool(),local=emptyDictionary();
+  const first=await createDurableDictionaryDb(local,{pool});
+  first.addWordAdmin({word:'tetapada',categories:['TECH'],status:'PENDING'});
+  first.recordMatchStats('fixture','Fixture',{won:true,totalCorrectAnswers:3});
+  await first.durableFlush();
+  const originalRows=pool.words.size, originalAudits=pool.mirrors.sambung_kata_audit_logs.size;
+  await first.closeDurable();local.close();
+  for(let n=0;n<5;n++) {
+    const workspace=emptyDictionary();
+    try {
+      const db=await createDurableDictionaryDb(workspace,{pool,memoryWords:true,pageSize:2});
+      assert.equal(db.getWord('tetapada').status,'PENDING');
+      assert.equal(db.dictionary.has('tetapada'),false);
+      assert.equal(db.getPlayerStats('fixture').gamesWon,1);
+      assert.equal(pool.words.size,originalRows);
+      assert.equal(pool.mirrors.sambung_kata_audit_logs.size,originalAudits);
+      await db.closeDurable();
+    } finally {workspace.close();}
+  }
+});
+
 test('failed remote write rejects the admin flush and stops further dictionary edits', async () => {
   const pool = fakePool();
   const originalQuery = pool.query.bind(pool);
@@ -151,6 +432,45 @@ test('failed remote write rejects the admin flush and stops further dictionary e
   } finally {
     local.close();
   }
+});
+
+test('an idempotent failed write can recover without losing queued data or restarting', async () => {
+  const pool = fakePool(), original = pool.query.bind(pool), local=emptyDictionary();
+  const db=await createDurableDictionaryDb(local,{pool,memoryWords:true});
+  let offline=true;
+  pool.query=async(sql,params)=>{ if(offline && sql.includes('jsonb_array_elements')) throw new Error('database unavailable'); return original(sql,params); };
+  try {
+    db.addWordAdmin({word:'pulihotomatis',categories:['TECH']});
+    await assert.rejects(db.durableFlush(),/database unavailable/);
+    assert.equal(db.durableStatus().writable,false);
+    offline=false;
+    await Promise.all([db.durableRecover(),db.durableRecover()]);
+    assert.equal(db.durableStatus().writable,true);
+    assert.equal(pool.words.get('pulihotomatis').word,'pulihotomatis');
+    assert.ok(pool.stored.has('word:pulihotomatis'));
+    db.addWordAdmin({word:'setelahpulih',categories:['TECH']});
+    await db.durableFlush();
+    assert.equal(pool.words.get('setelahpulih').status,'VERIFIED');
+  } finally { offline=false; await db.closeDurable().catch(()=>{}); local.close(); }
+});
+
+test('usage arriving during recovery is persisted before the queue is declared healthy', async()=>{
+  const local=emptyDictionary(),pool=fakePool(),original=pool.query.bind(pool);
+  const db=await createDurableDictionaryDb(local,{pool,memoryWords:true});
+  let offline=true;
+  pool.query=async(sql,params)=>{if(offline && sql.includes('jsonb_array_elements'))throw new Error('offline');return original(sql,params);};
+  db.addWordAdmin({word:'selamapulih',categories:['TECH']});
+  await assert.rejects(db.durableFlush());offline=false;
+  let release,started;
+  const waiting=new Promise(r=>{started=r;});let hold=true;
+  pool.query=async(sql,params)=>{if(hold && sql.includes('INSERT INTO public.sambung_kata_words')){hold=false;started();await new Promise(r=>{release=r;});}return original(sql,params);};
+  try {
+    const recovery=db.durableRecover();await waiting;
+    db.incrementUsage('selamapulih');await assert.rejects(db.durableFlush());
+    release();await recovery;
+    assert.equal(pool.words.get('selamapulih').usage_count,1);
+    assert.equal(db.durableStatus().pendingRecords,0);
+  } finally {release?.();await db.closeDurable().catch(()=>{});local.close();}
 });
 
 test('kata tetap pulih dari tabel Supabase saat overlay lama kosong', async () => {
