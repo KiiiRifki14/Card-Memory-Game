@@ -107,6 +107,9 @@ export function initSambungKataModule(ctx) {
     lobbyRulesSummary: document.getElementById('sambung-lobby-rules-summary'),
     lobbyConfigWrap: document.getElementById('sambung-lobby-config-wrap'),
     lobbyGameModeGrid: document.getElementById('sambung-lobby-gamemode-grid'),
+    lobbyCategoryWrap: document.getElementById('sambung-lobby-category-wrap'),
+    lobbyCustomWrap: document.getElementById('sambung-lobby-custom-wrap'),
+    lobbyCategoryChips: document.getElementById('sambung-lobby-category-chips'),
     lobbyPrefixGrid: document.getElementById('sambung-lobby-prefix-grid'),
     lobbyMaxPlayersGrid: document.getElementById('sambung-lobby-max-players-grid'),
     lobbyTimerGrid: document.getElementById('sambung-lobby-timer-grid'),
@@ -727,6 +730,13 @@ export function initSambungKataModule(ctx) {
     }
 
     updateGroupSelection(els.lobbyGameModeGrid, 'sambung-lobby-gamemode', cfg.gameMode);
+    if (els.lobbyCategoryWrap) els.lobbyCategoryWrap.hidden = !['kategori', 'custom'].includes(cfg.gameMode);
+    if (els.lobbyCustomWrap) els.lobbyCustomWrap.hidden = cfg.gameMode !== 'custom';
+    const selectedCategories = new Set(cfg.allowedCategories || []);
+    if (els.lobbyCategoryChips) els.lobbyCategoryChips.innerHTML = localState.categories.map(cat => `<button type="button" class="count-pill${selectedCategories.has(cat.id) ? ' is-selected' : ''}" data-sambung-lobby-cat="${escapeHtml(cat.id)}" aria-pressed="${selectedCategories.has(cat.id)}" ${lockInputs ? 'disabled' : ''}>${escapeHtml(cat.label)}</button>`).join('');
+    const categoryCount = document.getElementById('sambung-lobby-category-count');
+    if (categoryCount) categoryCount.textContent = `${selectedCategories.size} / ${localState.categories.length} dipilih`;
+    for (const input of els.lobbyCustomWrap?.querySelectorAll('[data-sambung-lobby-filter]') || []) input.checked = Boolean(cfg[input.dataset.sambungLobbyFilter]);
     updateGroupSelection(els.lobbyPrefixGrid, 'sambung-lobby-prefix', cfg.prefixMode);
     updateGroupSelection(els.lobbyMaxPlayersGrid, 'sambung-lobby-max', room.maxPlayers || 4);
     updateGroupSelection(els.lobbyTimerGrid, 'sambung-lobby-timer', cfg.turnTimerSeconds);
@@ -1559,6 +1569,21 @@ export function initSambungKataModule(ctx) {
   els.lobbyGameModeGrid?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-sambung-lobby-gamemode]');
     if (btn && !btn.disabled) pushLobbyConfig({ config: { gameMode: btn.dataset.sambungLobbyGamemode } });
+  });
+  els.lobbyCategoryChips?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-sambung-lobby-cat]');
+    if (!btn || btn.disabled) return;
+    const selected = new Set(localState.room?.config?.allowedCategories || []);
+    if (selected.has(btn.dataset.sambungLobbyCat)) selected.delete(btn.dataset.sambungLobbyCat);
+    else selected.add(btn.dataset.sambungLobbyCat);
+    pushLobbyConfig({ config: { allowedCategories: [...selected] } });
+  });
+  document.getElementById('sambung-lobby-cat-all')?.addEventListener('click', () => pushLobbyConfig({ config: { allowedCategories: localState.categories.map(cat => cat.id) } }));
+  document.getElementById('sambung-lobby-cat-reset')?.addEventListener('click', () => pushLobbyConfig({ config: { allowedCategories: [] } }));
+  els.lobbyCustomWrap?.addEventListener('change', (e) => {
+    const key = e.target.dataset.sambungLobbyFilter;
+    if (!key || e.target.disabled) return;
+    pushLobbyConfig({ config: key === 'allowMultiWord' ? { allowMultiWord: e.target.checked, allowHyphen: e.target.checked } : { [key]: e.target.checked } });
   });
   els.lobbyPrefixGrid?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-sambung-lobby-prefix]');

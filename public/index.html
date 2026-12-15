@@ -5473,6 +5473,20 @@
                   <button type="button" class="count-pill" data-sambung-lobby-gamemode="custom">Custom</button>
                 </div>
               </div>
+              <div id="sambung-lobby-category-wrap" class="config-block" hidden>
+                <div class="sambung-cat-head"><span class="block-label">Pilih Kategori (bisa lebih dari satu)</span><div class="sambung-cat-tools"><span id="sambung-lobby-category-count" class="sambung-cat-count" aria-live="polite"></span><button type="button" id="sambung-lobby-cat-all" class="sambung-cat-tool-btn">Pilih Semua</button><button type="button" id="sambung-lobby-cat-reset" class="sambung-cat-tool-btn">Reset</button></div></div>
+                <div id="sambung-lobby-category-chips" class="sambung-chip-grid"></div>
+              </div>
+              <div id="sambung-lobby-custom-wrap" class="config-block" hidden>
+                <span class="block-label">Filter Aturan Custom</span>
+                <div class="boardgame-toggles-grid">
+                  <label class="boardgame-toggle"><input type="checkbox" data-sambung-lobby-filter="allowSlang" /><span>Izinkan bahasa gaul &amp; slang</span></label>
+                  <label class="boardgame-toggle"><input type="checkbox" data-sambung-lobby-filter="allowRegional" /><span>Izinkan bahasa daerah Nusantara</span></label>
+                  <label class="boardgame-toggle"><input type="checkbox" data-sambung-lobby-filter="allowGeography" /><span>Izinkan nama kota, negara &amp; geografi</span></label>
+                  <label class="boardgame-toggle"><input type="checkbox" data-sambung-lobby-filter="allowProperNoun" /><span>Izinkan nama diri</span></label>
+                  <label class="boardgame-toggle"><input type="checkbox" data-sambung-lobby-filter="allowMultiWord" /><span>Izinkan kata majemuk &amp; tanda hubung</span></label>
+                </div>
+              </div>
               <div class="config-block">
                 <span class="block-label">Aturan Awalan Kata</span>
                 <div id="sambung-lobby-prefix-grid" class="preset-grid cols-3">
@@ -6699,6 +6713,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=126"></script>
+    <script type="module" src="/js/core/app.js?v=127"></script>
 </body>
 </html>
