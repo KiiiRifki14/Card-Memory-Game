@@ -280,9 +280,16 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
 
     room.turnTimer = this._trackTimeout(() => {
       if (!this.rooms.has(room.code) || room.status !== 'playing' || !room.matchState) return;
-      if (room.clocksPaused || room.validatingTurn) return;
+      if (room.clocksPaused) return;
+      if (room.validatingTurn) {
+        room.turnTimer = this._trackTimeout(() => this._scheduleNextTurnOrBot(room), 250);
+        return;
+      }
       const res = handleTimeout(room.matchState, { now: Date.now() }, this.dictionary, this.rng);
-      if (!res.changed) return;
+      if (!res.changed) {
+        this._scheduleNextTurnOrBot(room);
+        return;
+      }
       room.matchState = res.state;
       if (room.matchState.phase === 'finished') {
         room.status = 'finished';
