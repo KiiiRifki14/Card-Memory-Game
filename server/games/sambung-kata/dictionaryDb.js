@@ -275,7 +275,7 @@ function runMigrations(db) {
 }
 
 export function createSambungKataDictionaryDb({
-  dbPath = process.env.SAMBUNG_KATA_DB_PATH || DEFAULT_DB_PATH,
+  dbPath = process.env.NODE_TEST_CONTEXT ? ':memory:' : (process.env.SAMBUNG_KATA_DB_PATH || DEFAULT_DB_PATH),
   wordsTxtPath = DEFAULT_WORDS_TXT_PATH,
   seedsDir = DEFAULT_SEEDS_DIR,
   autoBootstrap = true
@@ -537,7 +537,9 @@ export function createSambungKataDictionaryDb({
 
     setConfig('streakConfig', getConfig('streakConfig', null) || DEFAULT_ADMIN_STREAK_CONFIG, 'bootstrap');
     setConfig('availableCategories', AVAILABLE_CATEGORIES, 'bootstrap');
-
+    // Initial seed imports add words incrementally; finalize starter eligibility
+    // once after all buckets exist, just as reopening an existing database does.
+    rebuildHotDictionary();
     return summary;
   }
 

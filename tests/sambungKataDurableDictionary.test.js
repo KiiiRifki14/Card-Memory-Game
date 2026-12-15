@@ -225,7 +225,7 @@ test('Phase 1 snapshot-only and snapshot+delta boot minimize DB queries and resp
     assert.equal(offlineDb.dictionary.has('makan'), true);
     assert.equal(offlineMetrics[0].mode, 'snapshot-only');
     assert.equal(offlineMetrics[0].jsonBytesEstimate, 0);
-    const gz = offlineDb.getCompressedSnapshot();
+    const gz = await offlineDb.getCompressedSnapshot();
     assert.ok(Buffer.isBuffer(gz.gzipBuffer) && gz.gzipBuffer.length > 0 && gz.etag.startsWith('"'));
   } finally { offlineLocal.close(); }
 
@@ -623,7 +623,7 @@ test('Fase 2: separateUsageTable menyimpan pemakaian ke sambung_kata_word_usage 
   }
 });
 
-test('Fase 2: snapshot lastSeq memuat delta upsert & delete dari sambung_kata_dict_changes', async () => {
+test('Fase 2: snapshot lastSeq memuat delta upsert & delete dari sambung_kata_dict_changes', async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mejamain-seq-delta-'));
   const snapshotPath = path.join(dir, 'snapshot.json.gz');
   const pool = fakePool({ simulateMissingOverlay: true });
@@ -688,6 +688,31 @@ test('Fase 2: snapshot lastSeq memuat delta upsert & delete dari sambung_kata_di
     assert.equal(boot.mode, 'snapshot-seq-delta');
     assert.equal(boot.deltaWordRows, 2);
     assert.equal(boot.lastSeq, 12);
+    let now = Date.now(), reads = 0;
+    t.mock.method(Date, 'now', () => now);
+    const originalQuery = pool.query.bind(pool);
+    let offline = false;
+    pool.query = async (sql, args) => {
+      if (sql.includes('FROM public.sambung_kata_dict_changes')) {
+        reads++;
+        assert.match(sql, /WHERE seq > \$1 ORDER BY seq LIMIT 250/);
+        if (offline) throw new Error('offline');
+      } else assert.doesNotMatch(sql, /SELECT \* FROM public.sambung_kata_words/);
+      return originalQuery(sql, args);
+    };
+    pool.dictChanges.push({ seq: 13, normalized_word: 'makan', op: 'delete', payload: null });
+    const [sync] = await Promise.all([db.syncDictionaryDelta(), db.syncDictionaryDelta()]);
+    assert.equal(sync.rows, 1);
+    assert.equal(reads, 1);
+    assert.equal(db.dictionary.has('makan'), false);
+    assert.equal(db.dictionary.has('segara'), true);
+    await db.syncDictionaryDelta();
+    assert.equal(reads, 1, 'no polling before five minutes');
+    now += 300_001;
+    offline = true;
+    assert.equal((await db.syncDictionaryDelta()).ok, false);
+    assert.equal(db.dictionary.has('segara'), true, 'dependency errors leave the playable cache intact');
+    assert.equal(db.durableStatus().writable, true);
     await db.closeDurable();
   } finally {
     local.close();

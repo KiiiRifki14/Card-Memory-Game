@@ -1608,3 +1608,4 @@ export class UnoRoomManager {
     this.rooms.clear();
   }
 }
+import { setSafeTimeout as setTimeout } from '../../shared/safeTimer.js';

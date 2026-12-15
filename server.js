@@ -1784,8 +1784,15 @@ if (isMainModule) {
     }
   },60_000);
   dictionaryRecovery.unref();
+  const dictionaryDeltaSync = setInterval(() => {
+    if ([...sambungKataRoomManager.rooms.values()].some(room => room.status === 'playing')) {
+      void sambungKataDictionaryDb?.syncDictionaryDelta?.().catch(error => console.warn('Dictionary delta unavailable:', { errorClass: error?.code || 'dependency' }));
+    }
+  }, 300_000);
+  dictionaryDeltaSync.unref();
 
   const shutdown = () => {
+    clearInterval(dictionaryDeltaSync);
     clearInterval(dictionaryRecovery);
     clearInterval(runtimeMonitor);
     eventLoopDelay.disable();

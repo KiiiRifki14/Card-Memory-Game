@@ -91,7 +91,9 @@ export class BoardRoomManagerBase {
   _trackTimeout(fn, delayMs) {
     const t = setTimeout(() => {
       this.timers.delete(t);
-      fn();
+      const report = error => console.warn('Room timer failed:', { gameId: this.gameId, errorClass: error?.code || error?.name || 'Error' });
+      try { Promise.resolve(fn()).catch(report); }
+      catch (error) { report(error); }
     }, delayMs);
     t.unref?.();
     this.timers.add(t);

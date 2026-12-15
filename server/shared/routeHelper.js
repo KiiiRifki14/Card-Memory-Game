@@ -1,4 +1,5 @@
 import { BoardRoomError } from './roomBase.js';
+import { createSseWriter } from './sseWriter.js';
 
 export function getAuthFromRequest(req, body = {}) {
   const headerToken = req.headers['x-player-token'];
@@ -77,11 +78,9 @@ export async function handleCommonRoomRoutes({
       'X-Accel-Buffering': 'no'
     });
 
-    const writeSse = (eventName, payload) => {
-      if (res.writableEnded) return;
-      res.write(`event: ${eventName}\n`);
-      res.write(`data: ${JSON.stringify(payload)}\n\n`);
-    };
+    let slow = false, cleanup = () => {};
+    const writeFrame = createSseWriter(res, () => { slow = true; cleanup(); });
+    const writeSse = (eventName, payload) => writeFrame(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
 
     const listener = (eventName, payload) => {
       writeSse(eventName, payload);
@@ -101,24 +100,28 @@ export async function handleCommonRoomRoutes({
       return { handled: true };
     }
 
-    writeSse('state', sub.snapshot);
-
     const heartbeat = setInterval(() => {
       if (!res.writableEnded) {
-        res.write(': ping\n\n');
+        writeFrame(': ping\n\n');
       }
     }, 20_000);
 
     const connRecord = { res, heartbeat, closeHandler: null };
+    let cleaned = false;
     const closeHandler = () => {
+      if (cleaned) return;
+      cleaned = true;
       clearInterval(heartbeat);
       sseConnections.delete(connRecord);
       sseSlot.release();
       manager.unsubscribe(code, sub.record);
     };
     connRecord.closeHandler = closeHandler;
+    cleanup = closeHandler;
     sseConnections.add(connRecord);
     req.on('close', closeHandler);
+    if (slow) closeHandler();
+    else writeSse('state', sub.snapshot);
     return { handled: true };
   }
 

@@ -102,11 +102,9 @@ export async function handleUnoRoutes({
       'X-Accel-Buffering': 'no'
     });
 
-    const writeSse = (eventName, payload) => {
-      if (res.writableEnded) return;
-      res.write(`event: ${eventName}\n`);
-      res.write(`data: ${JSON.stringify(payload)}\n\n`);
-    };
+    let slow = false, cleanup = () => {};
+    const writeFrame = createSseWriter(res, () => { slow = true; cleanup(); });
+    const writeSse = (eventName, payload) => writeFrame(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
 
     const listener = (eventName, payload) => {
       writeSse(eventName, payload);
@@ -126,25 +124,29 @@ export async function handleUnoRoutes({
       return true;
     }
 
-    writeSse('state', subscription.snapshot);
-
     const heartbeat = setInterval(() => {
       if (!res.writableEnded) {
-        res.write(': ping\n\n');
+        writeFrame(': ping\n\n');
       }
     }, 20000);
 
     const connRecord = { res, heartbeat, closeHandler: null };
+    let cleaned = false;
     const closeHandler = () => {
+      if (cleaned) return;
+      cleaned = true;
       clearInterval(heartbeat);
       sseConnections.delete(connRecord);
       sseSlot.release();
       unoRoomManager.unsubscribe(code, listener);
     };
     connRecord.closeHandler = closeHandler;
+    cleanup = closeHandler;
     sseConnections.add(connRecord);
 
     req.on('close', closeHandler);
+    if (slow) closeHandler();
+    else writeSse('state', subscription.snapshot);
     return true;
   }
 
@@ -513,3 +515,4 @@ export async function handleUnoRoutes({
 
   return false;
 }
+import { createSseWriter } from '../../shared/sseWriter.js';

@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
-import { gzipSync } from 'node:zlib';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
+import { searchWordPage, sortWordExport } from '../../shared/wordPage.js';
+const gzipAsync = promisify(gzip);
 import { rowToDictionaryWord } from './dictionaryDb.js';
 import { AVAILABLE_CATEGORIES, createDictionaryFromEntries } from '../../../public/games/sambung-kata/dictionary.js';
 
@@ -11,6 +14,7 @@ export async function createWordMemoryCache(remoteRows, localDb) {
   const dictionary = createDictionaryFromEntries([]);
   let snapshot = null;
   let compressedSnapshot = null;
+  let compressionPending = null;
   const byStatus = Object.create(null), byLanguage = Object.create(null), byCategory = Object.create(null);
   let discoveredWords = 0;
   function count(entry, delta) {
@@ -82,23 +86,27 @@ export async function createWordMemoryCache(remoteRows, localDb) {
     getWord: key => words.get(String(key).trim().toLowerCase()) || null,
     getWordById: id => ids.get(id) || null,
     exportWords: () => [...words.values()].sort((a,b) => a.normalizedWord.localeCompare(b.normalizedWord)),
+    exportWordsAsync: () => sortWordExport(words.values()),
     getGrowthStats: growth,
     getAvailableCategories: categories,
     getSnapshotPayload: () => snapshot ||= { version: 2, totalWords: dictionary.size, categories: categories(), entries: dictionary.exportCompactSnapshot() },
-    getCompressedSnapshot() {
+    async getCompressedSnapshot() {
       if (!compressedSnapshot) {
-        const jsonBuf = Buffer.from(JSON.stringify({
-          version: 2,
-          totalWords: dictionary.size,
-          categories: categories(),
-          entries: dictionary.exportCompactSnapshot()
-        }), 'utf8');
-        const gzipBuffer = gzipSync(jsonBuf, { level: 6 });
+        if (compressionPending) return compressionPending;
+        const payload = api.getSnapshotPayload();
+        compressionPending = (async () => {
+        const jsonBuf = Buffer.from(JSON.stringify(payload), 'utf8');
+        const gzipBuffer = await gzipAsync(jsonBuf, { level: 6 });
         const etag = `"${createHash('sha256').update(gzipBuffer).digest('hex').slice(0, 24)}"`;
-        compressedSnapshot = { gzipBuffer, etag, rawLength: jsonBuf.length };
+        const result = { gzipBuffer, etag, rawLength: jsonBuf.length };
+        if (snapshot === payload) compressedSnapshot = result;
+        return result;
+        })().finally(() => { compressionPending = null; });
+        return compressionPending;
       }
       return compressedSnapshot;
     },
+    searchWordsAsync: options => searchWordPage(words.values(), options),
     searchWords({ q = '', status = '', category = '', language = '', firstLetter = '', limit = 50, offset = 0 } = {}) {
       const query = q.toLowerCase();
       const items = [...words.values()].filter(e => (!query || e.normalizedWord.includes(query) || e.meaning?.toLowerCase().includes(query)) && (!status || e.status === status.toUpperCase()) && (!category || e.categories.includes(category.toUpperCase())) && (!language || e.language === language) && (!firstLetter || e.firstLetter === firstLetter));

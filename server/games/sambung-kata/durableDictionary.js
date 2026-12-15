@@ -669,6 +669,7 @@ async function loadPagedCatalogue(pool, localDb, {
   }
   const used = process.cpuUsage(cpu), memory = process.memoryUsage();
   onMetric({ ...metrics, durationMs: Math.round(performance.now()-started), cpuMs: Math.round((used.user+used.system)/1000), rssMiB: Math.round(memory.rss/1048576), heapUsedMiB: Math.round(memory.heapUsed/1048576) });
+  cache.syncCursor = { lastSeq: metrics.lastSeq, exportedAt: snapshotExportedAt };
   return cache;
 }
 
@@ -962,6 +963,7 @@ async function openDurableDictionaryDb(localDb, {
   }
 
   let pending = Promise.resolve();
+  let deltaSyncPending = null, lastDeltaSyncAt = 0, deltaWatermark = null, deltaWordCursor = '', deltaClosed = false;
   let failure = null;
   let recovering = null;
   const outstanding = new Map();
@@ -1063,6 +1065,48 @@ async function openDurableDictionaryDb(localDb, {
   }
 
   const overrides = {
+    async syncDictionaryDelta() {
+      if (deltaClosed) return { skipped: true };
+      if (!wordCache?.syncCursor || deltaSyncPending) return deltaSyncPending || { skipped: true };
+      if (Date.now() - lastDeltaSyncAt < 300_000 || outstanding.size || failure) return { skipped: true };
+      const cursor = wordCache.syncCursor;
+      if (cursor.lastSeq === null && !cursor.exportedAt) return { skipped: true };
+      lastDeltaSyncAt = Date.now();
+      deltaSyncPending = (async () => {
+        try {
+          const useSeq = cursor.lastSeq !== null;
+          const result = useSeq
+            ? await pool.query('SELECT seq, normalized_word, op, payload FROM public.sambung_kata_dict_changes WHERE seq > $1 ORDER BY seq LIMIT 250', [cursor.lastSeq])
+            : await pool.query(`SELECT ${WORD_COLUMNS.join(', ')} FROM public.sambung_kata_words
+                WHERE updated_at >= $1 AND (updated_at > $1 OR normalized_word > $2)
+                ORDER BY updated_at, normalized_word LIMIT 250`, [deltaWatermark || new Date(Date.parse(cursor.exportedAt) - 5000).toISOString(), deltaWordCursor]);
+          // A local write may have arrived while the query was running. Retry later.
+          if (outstanding.size || failure) return { skipped: true };
+          for (const row of result.rows) {
+            const key = row.normalized_word;
+            localDb.db.prepare('DELETE FROM dictionary_word_categories WHERE word_id IN (SELECT id FROM dictionary_words WHERE normalized_word = ?)').run(key);
+            localDb.db.prepare('DELETE FROM dictionary_words WHERE normalized_word = ?').run(key);
+            if (useSeq && row.op === 'delete') wordCache.remove(key);
+            else wordCache.put(useSeq ? row.payload : row);
+          }
+          if (result.rows.length) {
+            const last = result.rows.at(-1);
+            if (useSeq) cursor.lastSeq = Number(last.seq);
+            else {
+              deltaWatermark = last.updated_at instanceof Date ? last.updated_at.toISOString() : last.updated_at;
+              deltaWordCursor = last.normalized_word;
+              if (result.rows.length < 250) { deltaWatermark = new Date(Date.parse(deltaWatermark) - 5000).toISOString(); deltaWordCursor = ''; }
+            }
+          }
+          await yieldTurn();
+          return { ok: true, rows: result.rows.length };
+        } catch (error) {
+          console.warn('Dictionary delta sync skipped:', { errorClass: classifyDictionaryError(error) });
+          return { ok: false };
+        }
+      })().finally(() => { deltaSyncPending = null; });
+      return deltaSyncPending;
+    },
     durableStatus() {
       return { writable:!failure, errorClass:failure ? classifyDictionaryError(failure) : null, pendingRecords:outstanding.size };
     },
@@ -1175,7 +1219,9 @@ async function openDurableDictionaryDb(localDb, {
       ensureWritable();
     },
     async closeDurable() {
+      deltaClosed = true;
       try {
+        await deltaSyncPending;
         if (usageTimer) clearInterval(usageTimer);
         await overrides.durableFlush();
       }

@@ -689,8 +689,14 @@ export function createWordValidator({
 
   return {
     validateCandidateWord: async (word, options) => {
+      const alreadyVerified = options?.persistenceTimeoutMs && typeof word === 'string'
+        && db.getWord(word.trim().toLowerCase())?.status === 'VERIFIED';
       const result = await validateCandidateWord(word, options);
-      await db.durableFlush?.();
+      if (alreadyVerified) return result;
+      // Gameplay never waits indefinitely behind an administrator's batch queue.
+      if (options?.persistenceTimeoutMs) {
+        await withDeadline(() => db.durableFlush?.(), options.persistenceTimeoutMs, 'DICTIONARY_UNAVAILABLE');
+      } else await db.durableFlush?.();
       return result;
     },
     revalidateWord: async (word, actorId = 'admin') => {
@@ -700,3 +706,4 @@ export function createWordValidator({
     }
   };
 }
+import { withDeadline } from '../../shared/asyncDeadline.js';

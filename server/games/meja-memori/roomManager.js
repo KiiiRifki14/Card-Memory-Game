@@ -1715,3 +1715,4 @@ export class RoomManager {
     this.rooms.clear();
   }
 }
+import { setSafeTimeout as setTimeout } from '../../shared/safeTimer.js';

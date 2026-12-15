@@ -24,6 +24,7 @@ import {
 import { ensureRoomChatState, markPlayerChatJoined } from '../../shared/roomChat.js';
 import { getServerDictionaryDb } from './dictionary.js';
 import { createWordValidator } from './wordValidator.js';
+import { withDeadline } from '../../shared/asyncDeadline.js';
 
 export { BoardRoomError as SambungKataRoomError };
 
@@ -49,6 +50,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
     this.wordValidator = options.wordValidator || (
       this.dictionaryDb ? createWordValidator({ db: this.dictionaryDb }) : null
     );
+    this.validationTimeoutMs = Math.max(10, Math.min(6000, options.validationTimeoutMs || 6000));
     this.pendingMatchStats = new Map();
   }
 
@@ -483,18 +485,29 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
     const fastHit = this.dictionary.has(norm.normalizedWord, activeCfg);
     if (!fastHit && this.wordValidator) {
       const snapshotRound = room.matchState.roundNumber;
+      const validationState = room.matchState;
+      const validationToken = Symbol('validation');
+      room.validationToken = validationToken;
       const checkStartedAt = Date.now();
       room.validatingTurn = true;
       try {
-        const validation = await this.wordValidator.validateCandidateWord(word, {
-          config: activeCfg,
-          actorId: activePlayer.name || playerId
-        });
-
-        // Jaga agar waktu verifikasi eksternal tidak merugikan timer pemain
-        const checkElapsed = Math.max(0, Date.now() - checkStartedAt);
-        if (room.matchState?.turnDeadlineAt) {
-          room.matchState.turnDeadlineAt += checkElapsed;
+        let validation;
+        try {
+          validation = await withDeadline(() => this.wordValidator.validateCandidateWord(word, {
+            config: activeCfg,
+            actorId: activePlayer.name || playerId,
+            persistenceTimeoutMs: 1500
+          }), this.validationTimeoutMs);
+        } finally {
+          if (room.validationToken === validationToken) {
+            room.validatingTurn = false;
+            if (room.status === 'playing' && room.matchState === validationState && this.rooms.get(room.code) === room) {
+              room.matchState.turnDeadlineAt += Math.max(0, Date.now() - checkStartedAt);
+              this._scheduleNextTurnOrBot(room);
+              this._touch(room);
+              this._broadcastState(room);
+            }
+          }
         }
 
         if (
@@ -519,7 +532,7 @@ export class SambungKataRoomManager extends BoardRoomManagerBase {
         isNewWord = Boolean(validation.isNewWord);
         isFirstDiscoverer = Boolean(validation.isFirstDiscoverer);
       } finally {
-        room.validatingTurn = false;
+        if (room.validationToken === validationToken) room.validatingTurn = false;
       }
     }
 

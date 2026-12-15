@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
+import { withDeadline } from '../../shared/asyncDeadline.js';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gunzip, gzip } from 'node:zlib';
+import { promisify } from 'node:util';
+const gzipAsync = promisify(gzip), gunzipAsync = promisify(gunzip);
+const fallbackCompression = new WeakMap();
 import { getAuthFromRequest, handleCommonRoomRoutes } from '../../shared/routeHelper.js';
 import { AVAILABLE_CATEGORIES } from '../../../public/games/sambung-kata/dictionary.js';
 import { normalizeStreakConfig } from '../../../public/games/sambung-kata/engine.js';
@@ -35,12 +39,16 @@ export async function handleSambungKataRoutes({
       return true;
     }
     const cacheControl = 'public, max-age=300, stale-while-revalidate=600';
-    let compressed = dictDb.getCompressedSnapshot?.();
+    let compressed = await dictDb.getCompressedSnapshot?.();
     if (!compressed) {
-      const jsonBuf = Buffer.from(JSON.stringify(dictDb.getSnapshotPayload()), 'utf8');
-      const gzipBuffer = gzipSync(jsonBuf, { level: 6 });
-      const etag = `"${createHash('sha256').update(gzipBuffer).digest('hex').slice(0, 24)}"`;
-      compressed = { gzipBuffer, etag, rawLength: jsonBuf.length };
+      const payload = dictDb.getSnapshotPayload();
+      if (!fallbackCompression.has(payload)) fallbackCompression.set(payload, (async () => {
+        const jsonBuf = Buffer.from(JSON.stringify(payload), 'utf8');
+        const gzipBuffer = await gzipAsync(jsonBuf, { level: 6 });
+        const etag = `"${createHash('sha256').update(gzipBuffer).digest('hex').slice(0, 24)}"`;
+        return { gzipBuffer, etag, rawLength: jsonBuf.length };
+      })().catch(error => { fallbackCompression.delete(payload); throw error; }));
+      compressed = await fallbackCompression.get(payload);
     }
     const ifNoneMatch = String(req?.headers?.['if-none-match'] || '').trim();
     if (ifNoneMatch && ifNoneMatch === compressed.etag) {
@@ -55,7 +63,7 @@ export async function handleSambungKataRoutes({
     }
     const acceptEncoding = String(req?.headers?.['accept-encoding'] || '');
     const supportsGzip = /\bgzip\b/i.test(acceptEncoding);
-    const body = supportsGzip ? compressed.gzipBuffer : gunzipSync(compressed.gzipBuffer);
+    const body = supportsGzip ? compressed.gzipBuffer : await gunzipAsync(compressed.gzipBuffer);
     const headers = {
       ...context.securityHeaders,
       'Content-Type': 'application/json; charset=utf-8',
@@ -77,11 +85,11 @@ export async function handleSambungKataRoutes({
       return true;
     }
     const body = await readJsonBody(req);
-    const result = await validator.validateCandidateWord(body?.word, {
+    const result = await withDeadline(() => validator.validateCandidateWord(body?.word, {
       config: body?.config || null,
-      actorId: body?.playerId || body?.playerName || 'solo-player'
-    });
-    await dictDb?.durableFlush?.();
+      actorId: body?.playerId || body?.playerName || 'solo-player',
+      persistenceTimeoutMs: 1500
+    }), 6000);
     const statusCode = result.ok ? 200 : (result.temporary ? 503 : 400);
     sendJson(res, statusCode, result);
     return true;
@@ -159,7 +167,7 @@ export async function handleSambungKataRoutes({
           });
           return true;
         }
-        const workbook = await createSambungKataWorkbook(dictDb.exportWords(), catalog);
+        const workbook = await createSambungKataWorkbook(await (dictDb.exportWordsAsync || dictDb.exportWords)(), catalog);
         res.writeHead(200, { ...context.securityHeaders, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="sambung-kata-kamus.xlsx"', 'Cache-Control': 'no-store' });
         res.end(workbook);
         return true;
@@ -176,7 +184,7 @@ export async function handleSambungKataRoutes({
         res.end(writeCsv(WORD_CSV_COLUMNS, [['ngulik', 'SLANG|TECH', 'id', '', 'Mempelajari secara mendalam', 'VERIFIED', 'Bahasa Gaul / Slang|Teknologi', 'admin-csv', true, false, false]], csvOptions));
         return true;
       }
-      const allWords = dictDb.exportWords();
+      const allWords = await (dictDb.exportWordsAsync || dictDb.exportWords)();
       const mapRow = (w) => [w.word, w.categories.join('|'), w.language, w.region, w.meaning, w.status, w.categories.map((id) => labels.get(id) || id).join('|'), w.source, w.isSlang, w.isProperNoun, w.isOffensive];
       if (typeof res.write === 'function') {
         res.writeHead(200, csvHeaders);
@@ -199,7 +207,7 @@ export async function handleSambungKataRoutes({
     }
 
     if (pathname === '/api/sambung-kata/admin/words' && method === 'GET') {
-      const result = dictDb.searchWords({
+      const result = await (dictDb.searchWordsAsync || dictDb.searchWords)({
         q: url.searchParams.get('q') || '',
         status: url.searchParams.get('status') || '',
         category: url.searchParams.get('category') || '',
@@ -256,7 +264,7 @@ export async function handleSambungKataRoutes({
     if (pathname === '/api/sambung-kata/admin/words/bulk-moderate' && method === 'POST') {
       const body = await readJsonBody(req);
       const ids = body?.pendingOnly === true && body?.status === 'VERIFIED'
-        ? dictDb.searchWords({ status: 'PENDING', limit: 1000 }).items.map((word) => word.id)
+        ? (await (dictDb.searchWordsAsync || dictDb.searchWords)({ status: 'PENDING', limit: 1000 })).items.map((word) => word.id)
         : Array.isArray(body?.ids) ? body.ids : [];
       if (ids.length > 1000) {
         sendJson(res, 400, { ok: false, error: 'Maksimal 1000 kata per verifikasi.' });
