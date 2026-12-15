@@ -584,7 +584,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
       }
 
       if (pathname === '/api/feedback/admin' && method === 'GET') {
-        if (!disableRateLimit && !rateLimiter.allow(`feedback_admin:${ip}`, 20, 300_000)) {
+        if (!disableRateLimit && !rateLimiter.allow(`feedback_admin:${ip}`, 40, 300_000)) {
           sendJson(res, 429, { error: 'Terlalu banyak percobaan akses masukan. Coba lagi nanti.' }, req);
           return;
         }
@@ -593,13 +593,21 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
           sendJson(res, auth.status, { error: auth.error }, req);
           return;
         }
+        const from = url.searchParams.get('from') || '';
+        const to = url.searchParams.get('to') || '';
+        const includeArchived = url.searchParams.get('includeArchived') === 'true';
         const list = feedbackStore.list({
           sourceType: url.searchParams.get('sourceType') || '',
+          category: url.searchParams.get('category') || '',
           tournamentCode: url.searchParams.get('tournamentCode') || '',
           rating: url.searchParams.get('rating') || '',
           adaBug: url.searchParams.get('adaBug') || '',
           unreadOnly: url.searchParams.get('unreadOnly') || '',
-          lowQualityOnly: url.searchParams.get('lowQualityOnly') || ''
+          lowQualityOnly: url.searchParams.get('lowQualityOnly') || '',
+          from,
+          to,
+          includeArchived,
+          webOnly: !includeArchived && !from && !to
         });
         const summary = feedbackStore.getSummary();
         sendJson(res, 200, { ok: true, total: list.length, items: list, summary }, req);

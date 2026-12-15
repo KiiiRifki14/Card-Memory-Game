@@ -889,12 +889,16 @@ const el = {
   feedbackAdminLoadBtn: document.getElementById('feedback-admin-load-btn'),
   feedbackOwnerSummary: document.getElementById('feedback-owner-summary'),
   feedbackOwnerFilters: document.getElementById('feedback-owner-filters'),
+  fbFilterCategory: document.getElementById('fb-filter-category'),
   fbFilterSource: document.getElementById('fb-filter-source'),
   fbFilterCode: document.getElementById('fb-filter-code'),
   fbFilterRating: document.getElementById('fb-filter-rating'),
   fbFilterBug: document.getElementById('fb-filter-bug'),
   fbFilterUnread: document.getElementById('fb-filter-unread'),
   fbFilterLowq: document.getElementById('fb-filter-lowq'),
+  fbExportFrom: document.getElementById('fb-export-from'),
+  fbExportTo: document.getElementById('fb-export-to'),
+  fbRetentionNote: document.getElementById('fb-retention-note'),
   feedbackExportCsvBtn: document.getElementById('feedback-export-csv-btn'),
   feedbackOwnerStatus: document.getElementById('feedback-owner-status'),
   feedbackOwnerList: document.getElementById('feedback-owner-list'),
@@ -6983,44 +6987,103 @@ function setFeedbackStatus(elTarget, message, isError = false) {
   elTarget.hidden = false;
 }
 
-function setFeedbackDropdownOpen(open) {
-  const wrap = document.getElementById('feedback-dropdown');
-  const btn = document.getElementById('feedback-category-btn');
-  const menu = document.getElementById('feedback-category-menu');
-  if (!wrap || !btn || !menu) return;
+function setFeedbackDropdownInstanceOpen(wrap, open) {
+  if (!wrap) return;
+  const btn = wrap.querySelector('.feedback-dropdown-trigger');
+  const menu = wrap.querySelector('.feedback-dropdown-menu');
+  if (!btn || !menu) return;
   const next = Boolean(open);
   wrap.classList.toggle('is-open', next);
   btn.setAttribute('aria-expanded', String(next));
   menu.hidden = !next;
 }
 
-function selectFeedbackCategory(value) {
-  const menu = document.getElementById('feedback-category-menu');
-  const currentEl = document.getElementById('feedback-category-current');
-  const dotEl = document.getElementById('feedback-category-dot');
-  const cleanVal = String(value || 'saran');
-  if (el.feedbackCategory) el.feedbackCategory.value = cleanVal;
+function closeAllFeedbackDropdowns(exceptWrap = null) {
+  if (!el.feedbackModal) return;
+  el.feedbackModal.querySelectorAll('.feedback-dropdown').forEach((wrap) => {
+    if (wrap !== exceptWrap) {
+      setFeedbackDropdownInstanceOpen(wrap, false);
+    }
+  });
+}
 
+function syncFeedbackDropdownSelection(wrap, value, { dispatchChange = false } = {}) {
+  if (!wrap) return;
+  const nativeSelect = wrap.querySelector('.feedback-select-native');
+  const menu = wrap.querySelector('.feedback-dropdown-menu');
+  const currentEl = wrap.querySelector('.feedback-dropdown-value');
+  const triggerDot = wrap.querySelector('.feedback-dropdown-trigger .feedback-opt-dot');
   const opts = menu ? Array.from(menu.querySelectorAll('.feedback-dropdown-option')) : [];
-  const chosen = opts.find((opt) => opt.dataset.value === cleanVal) || opts[0];
+  const chosen = opts.find((opt) => (opt.dataset.value ?? '') === String(value ?? '')) || opts[0];
+  if (!chosen) return;
+
+  const chosenVal = chosen.dataset.value ?? '';
+  const prevVal = nativeSelect ? nativeSelect.value : chosenVal;
+  if (nativeSelect) nativeSelect.value = chosenVal;
+
   opts.forEach((opt) => {
     const selected = opt === chosen;
     opt.classList.toggle('is-selected', selected);
     opt.setAttribute('aria-selected', String(selected));
   });
 
-  if (chosen && currentEl) {
-    currentEl.textContent = chosen.querySelector('strong')?.textContent || 'Saran Fitur';
+  if (currentEl) {
+    currentEl.textContent = chosen.querySelector('strong')?.textContent || chosen.textContent.trim();
   }
-  if (dotEl) {
-    dotEl.className = `feedback-opt-dot is-${chosen?.dataset.value || 'saran'}`;
+  const optDot = chosen.querySelector('.feedback-opt-dot');
+  if (triggerDot && optDot) {
+    triggerDot.className = optDot.className;
   }
+  if (dispatchChange && nativeSelect && prevVal !== chosenVal) {
+    nativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}
+
+function setFeedbackDropdownOpen(open) {
+  const wrap = document.getElementById('feedback-dropdown');
+  if (!wrap) return;
+  if (open) closeAllFeedbackDropdowns(wrap);
+  setFeedbackDropdownInstanceOpen(wrap, open);
+}
+
+function selectFeedbackCategory(value) {
+  const wrap = document.getElementById('feedback-dropdown');
+  syncFeedbackDropdownSelection(wrap, String(value || 'saran'), { dispatchChange: false });
+}
+
+function formatLocalYmd(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function applyFeedbackExportRangePreset(preset) {
+  const now = new Date();
+  if (el.fbExportTo) {
+    el.fbExportTo.value = preset === 'all' ? '' : formatLocalYmd(now);
+  }
+  if (el.fbExportFrom) {
+    if (preset === 'all') {
+      el.fbExportFrom.value = '';
+    } else {
+      const days = preset === '90d' ? 90 : 30;
+      const fromDt = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+      el.fbExportFrom.value = formatLocalYmd(fromDt);
+    }
+  }
+  document.querySelectorAll('[data-fb-range]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.fbRange === preset);
+  });
 }
 
 function openFeedbackModal(tab = 'send') {
   if (!el.feedbackModal) return;
   setFeedbackTab(tab);
-  setFeedbackDropdownOpen(false);
+  closeAllFeedbackDropdowns();
+  if (el.fbExportFrom && el.fbExportTo && !el.fbExportFrom.value && !el.fbExportTo.value) {
+    applyFeedbackExportRangePreset('30d');
+  }
   setFeedbackStatus(el.feedbackStatusMsg, '');
   setFeedbackStatus(el.feedbackOwnerStatus, '');
   el.feedbackModal.hidden = false;
@@ -7028,11 +7091,19 @@ function openFeedbackModal(tab = 'send') {
 
 function closeFeedbackModal() {
   if (!el.feedbackModal) return;
-  setFeedbackDropdownOpen(false);
+  closeAllFeedbackDropdowns();
   el.feedbackModal.hidden = true;
 }
 
 let lastOwnerFeedbackItems = [];
+let lastOwnerFeedbackSummary = null;
+
+const CATEGORY_LABELS = {
+  saran: 'Saran Fitur',
+  ui: 'Tampilan / UI',
+  bug: 'Lapor Bug',
+  lainnya: 'Lainnya'
+};
 
 const SOURCE_TYPE_LABELS = {
   winner_claim: 'Klaim Pemenang',
@@ -7050,10 +7121,11 @@ function sanitizeCsvCell(raw) {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
-function exportOwnerFeedbackCsv(items = []) {
+function exportOwnerFeedbackCsv(items = [], rangeTag = '') {
   const headers = [
     'id',
     'createdAt',
+    'category',
     'sourceType',
     'sourceLabel',
     'claimKind',
@@ -7078,9 +7150,11 @@ function exportOwnerFeedbackCsv(items = []) {
   for (const item of items) {
     const dt = item.createdAt ? new Date(Number(item.createdAt)).toISOString() : '';
     const tech = item.konteksTeknis || {};
+    const catKey = item.category || 'saran';
     const vals = [
       item.id || '',
       dt,
+      CATEGORY_LABELS[catKey] || catKey,
       item.sourceType || 'general',
       item.sourceLabel || '',
       item.claimKind || '',
@@ -7107,7 +7181,8 @@ function exportOwnerFeedbackCsv(items = []) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `mejamain-masukan-${new Date().toISOString().slice(0, 10)}.csv`;
+  const suffix = rangeTag || new Date().toISOString().slice(0, 10);
+  a.download = `mejamain-masukan-${suffix}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -7116,6 +7191,7 @@ function exportOwnerFeedbackCsv(items = []) {
 
 function renderOwnerFeedbackSummary(summary) {
   if (!el.feedbackOwnerSummary) return;
+  lastOwnerFeedbackSummary = summary || null;
   el.feedbackOwnerSummary.textContent = '';
   if (!summary) {
     el.feedbackOwnerSummary.hidden = true;
@@ -7143,16 +7219,44 @@ function renderOwnerFeedbackSummary(summary) {
 
   const wAvg = summary.winnerAvgRating !== null && summary.winnerAvgRating !== undefined ? `${summary.winnerAvgRating} / 5` : '-';
   const oAvg = summary.otherAvgRating !== null && summary.otherAvgRating !== undefined ? `${summary.otherAvgRating} / 5` : '-';
+  const readCount = Math.max(0, Number(summary.totalCount || 0) - Number(summary.unreadCount || 0));
   grid.append(
     makeStat('Rata-rata Pemenang', wAvg, `${summary.winnerCount || 0} rating pemenang`),
     makeStat('Rata-rata Peserta Lain', oAvg, `${summary.otherCount || 0} rating peserta`),
-    makeStat('Total & Belum Dibaca', String(summary.totalCount || 0), `${summary.unreadCount || 0} belum dibaca`)
+    makeStat(
+      '30 Hari Aktif',
+      String(summary.totalCount || 0),
+      `${summary.unreadCount || 0} belum dibaca · ${readCount} sudah`
+    )
   );
 
   const note = document.createElement('p');
   note.className = 'feedback-summary-note';
-  note.textContent = 'Catatan: rating pemenang cenderung lebih tinggi dibanding peserta yang kalah.';
+  note.textContent = 'Tampilan web menampilkan masukan 30 hari terakhir; saran lebih lama tetap tersimpan sebagai arsip.';
   el.feedbackOwnerSummary.append(grid, note);
+
+  if (el.fbRetentionNote) {
+    const archived = Number(summary.archivedCount || 0);
+    el.fbRetentionNote.textContent =
+      archived > 0
+        ? `${archived} saran >30 hari disembunyikan dari web, siap diunduh di bawah.`
+        : 'Pilih rentang tanggal (atau Semua) untuk unduh arsip CSV kapan saja.';
+  }
+}
+
+function buildOwnerFilterParams({ includeArchived = false, from = '', to = '' } = {}) {
+  const qs = new URLSearchParams();
+  if (el.fbFilterCategory?.value) qs.set('category', el.fbFilterCategory.value);
+  if (el.fbFilterSource?.value) qs.set('sourceType', el.fbFilterSource.value);
+  if (el.fbFilterCode?.value?.trim()) qs.set('tournamentCode', el.fbFilterCode.value.trim().toUpperCase());
+  if (el.fbFilterRating?.value) qs.set('rating', el.fbFilterRating.value);
+  if (el.fbFilterBug?.value) qs.set('adaBug', el.fbFilterBug.value);
+  if (el.fbFilterUnread?.checked) qs.set('unreadOnly', 'true');
+  if (el.fbFilterLowq?.checked) qs.set('lowQualityOnly', 'true');
+  if (includeArchived) qs.set('includeArchived', 'true');
+  if (from) qs.set('from', from);
+  if (to) qs.set('to', to);
+  return qs;
 }
 
 function renderOwnerFeedbackList(items = []) {
@@ -7162,7 +7266,7 @@ function renderOwnerFeedbackList(items = []) {
   if (lastOwnerFeedbackItems.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'modal-subtitle';
-    empty.textContent = 'Belum ada masukan yang cocok dengan filter.';
+    empty.textContent = 'Belum ada masukan dalam 30 hari terakhir yang cocok dengan filter.';
     el.feedbackOwnerList.appendChild(empty);
     return;
   }
@@ -7173,19 +7277,34 @@ function renderOwnerFeedbackList(items = []) {
 
     const meta = document.createElement('div');
     meta.className = 'feedback-owner-meta';
+    const senderWrap = document.createElement('div');
+    senderWrap.className = 'feedback-owner-sender';
+
+    const statusPill = document.createElement('span');
+    statusPill.className = `feedback-status-pill ${item.dibaca ? 'is-read' : 'is-unread'}`;
+    statusPill.textContent = item.dibaca ? '✓ Sudah Dibaca' : '● Belum Dibaca';
+
     const left = document.createElement('strong');
     const dt = new Date(Number(item.createdAt) || Date.now());
     const srcLabel = item.sourceLabel || SOURCE_TYPE_LABELS[item.sourceType] || item.sourceType || 'Masukan';
     const senderName = item.displayName || item.name || 'Anonim';
-    left.textContent = `${srcLabel} | ${senderName} | ${dt.toLocaleString('id-ID')}`;
+    left.textContent = `${srcLabel} · ${senderName} · ${dt.toLocaleString('id-ID')}`;
+    senderWrap.append(statusPill, left);
 
     const actions = document.createElement('div');
     actions.className = 'feedback-owner-actions';
 
     const readBtn = document.createElement('button');
     readBtn.type = 'button';
-    readBtn.className = 'btn btn-linen-outline btn-compact trn-touch-min';
-    readBtn.textContent = item.dibaca ? 'Sudah dibaca' : 'Tandai sudah dibaca';
+    const syncReadBtnState = (isRead) => {
+      card.classList.toggle('is-read', isRead);
+      statusPill.className = `feedback-status-pill ${isRead ? 'is-read' : 'is-unread'}`;
+      statusPill.textContent = isRead ? '✓ Sudah Dibaca' : '● Belum Dibaca';
+      readBtn.className = `btn ${isRead ? 'btn-linen-outline' : 'btn-forest'} btn-compact trn-touch-min`;
+      readBtn.textContent = isRead ? 'Tandai Belum Dibaca' : '✓ Tandai Dibaca';
+    };
+    syncReadBtnState(Boolean(item.dibaca));
+
     readBtn.addEventListener('click', async () => {
       const key = el.feedbackAdminKeyInput?.value?.trim() || '';
       if (!key) return;
@@ -7198,8 +7317,15 @@ function renderOwnerFeedbackList(items = []) {
         });
         if (res.ok) {
           item.dibaca = nextRead;
-          card.classList.toggle('is-read', nextRead);
-          readBtn.textContent = nextRead ? 'Sudah dibaca' : 'Tandai sudah dibaca';
+          syncReadBtnState(nextRead);
+          if (lastOwnerFeedbackSummary) {
+            const delta = nextRead ? -1 : 1;
+            lastOwnerFeedbackSummary.unreadCount = Math.max(
+              0,
+              Number(lastOwnerFeedbackSummary.unreadCount || 0) + delta
+            );
+            renderOwnerFeedbackSummary(lastOwnerFeedbackSummary);
+          }
         }
       } catch {
         // Ignore transient failure
@@ -7221,6 +7347,13 @@ function renderOwnerFeedbackList(items = []) {
         });
         if (res.ok) {
           card.remove();
+          if (lastOwnerFeedbackSummary) {
+            lastOwnerFeedbackSummary.totalCount = Math.max(0, Number(lastOwnerFeedbackSummary.totalCount || 0) - 1);
+            if (!item.dibaca) {
+              lastOwnerFeedbackSummary.unreadCount = Math.max(0, Number(lastOwnerFeedbackSummary.unreadCount || 0) - 1);
+            }
+            renderOwnerFeedbackSummary(lastOwnerFeedbackSummary);
+          }
         }
       } catch {
         // Ignore transient failure
@@ -7228,7 +7361,7 @@ function renderOwnerFeedbackList(items = []) {
     });
 
     actions.append(readBtn, delBtn);
-    meta.append(left, actions);
+    meta.append(senderWrap, actions);
 
     const badges = document.createElement('div');
     badges.className = 'feedback-owner-badges';
@@ -7238,6 +7371,8 @@ function renderOwnerFeedbackList(items = []) {
       b.textContent = text;
       badges.appendChild(b);
     };
+    const catKey = item.category || 'saran';
+    addBadge(CATEGORY_LABELS[catKey] || 'Saran Fitur', `is-cat-${catKey}`);
     addBadge(SOURCE_TYPE_LABELS[item.sourceType] || 'Umum');
     if (item.claimKind === 'winner_original') addBadge('Juara Asli');
     if (item.claimKind === 'runner_up_transfer') addBadge('Pengalihan Juara 2');
@@ -7287,13 +7422,7 @@ async function loadOwnerFeedback() {
   if (el.feedbackAdminLoadBtn) el.feedbackAdminLoadBtn.disabled = true;
   setFeedbackStatus(el.feedbackOwnerStatus, '');
   try {
-    const qs = new URLSearchParams();
-    if (el.fbFilterSource?.value) qs.set('sourceType', el.fbFilterSource.value);
-    if (el.fbFilterCode?.value?.trim()) qs.set('tournamentCode', el.fbFilterCode.value.trim().toUpperCase());
-    if (el.fbFilterRating?.value) qs.set('rating', el.fbFilterRating.value);
-    if (el.fbFilterBug?.value) qs.set('adaBug', el.fbFilterBug.value);
-    if (el.fbFilterUnread?.checked) qs.set('unreadOnly', 'true');
-    if (el.fbFilterLowq?.checked) qs.set('lowQualityOnly', 'true');
+    const qs = buildOwnerFilterParams({ includeArchived: false });
     const queryStr = qs.toString();
     const res = await fetch(`/api/feedback/admin${queryStr ? `?${queryStr}` : ''}`, {
       headers: { 'X-Admin-Key': key }
@@ -7305,12 +7434,47 @@ async function loadOwnerFeedback() {
     }
     if (el.feedbackOwnerFilters) el.feedbackOwnerFilters.hidden = false;
     renderOwnerFeedbackSummary(data.summary || null);
-    setFeedbackStatus(el.feedbackOwnerStatus, `Berhasil memuat ${data.total || 0} masukan.`);
+    setFeedbackStatus(el.feedbackOwnerStatus, `Berhasil memuat ${data.total || 0} masukan (30 hari terakhir).`);
     renderOwnerFeedbackList(data.items || []);
   } catch {
     setFeedbackStatus(el.feedbackOwnerStatus, 'Gagal terhubung ke server.', true);
   } finally {
     if (el.feedbackAdminLoadBtn) el.feedbackAdminLoadBtn.disabled = false;
+  }
+}
+
+async function downloadOwnerFeedbackCsv() {
+  const key = el.feedbackAdminKeyInput?.value?.trim() || '';
+  if (!key) {
+    setFeedbackStatus(el.feedbackOwnerStatus, 'Masukkan kunci admin terlebih dahulu.', true);
+    return;
+  }
+  const from = el.fbExportFrom?.value || '';
+  const to = el.fbExportTo?.value || '';
+  if (from && to && from > to) {
+    setFeedbackStatus(el.feedbackOwnerStatus, 'Tanggal awal tidak boleh lebih besar dari tanggal akhir.', true);
+    return;
+  }
+  if (el.feedbackExportCsvBtn) el.feedbackExportCsvBtn.disabled = true;
+  try {
+    const qs = buildOwnerFilterParams({ includeArchived: true, from, to });
+    const res = await fetch(`/api/feedback/admin?${qs.toString()}`, {
+      headers: { 'X-Admin-Key': key }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setFeedbackStatus(el.feedbackOwnerStatus, data.error || 'Gagal mengunduh CSV masukan.', true);
+      return;
+    }
+    const items = Array.isArray(data.items) ? data.items : [];
+    const rangeTag = from || to ? `${from || 'awal'}_sd_${to || 'akhir'}` : 'semua';
+    exportOwnerFeedbackCsv(items, rangeTag);
+    const rangeDesc = from || to ? `${from || 'awal'} s/d ${to || 'sekarang'}` : 'semua waktu';
+    setFeedbackStatus(el.feedbackOwnerStatus, `Berhasil mengunduh ${items.length} masukan CSV (${rangeDesc}).`);
+  } catch {
+    setFeedbackStatus(el.feedbackOwnerStatus, 'Gagal terhubung ke server saat mengunduh CSV.', true);
+  } finally {
+    if (el.feedbackExportCsvBtn) el.feedbackExportCsvBtn.disabled = false;
   }
 }
 
@@ -8798,35 +8962,41 @@ function init() {
   });
   el.feedbackModal?.querySelectorAll('[data-feedback-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      setFeedbackDropdownOpen(false);
+      closeAllFeedbackDropdowns();
       setFeedbackTab(btn.dataset.feedbackTab);
     });
   });
 
-  const feedbackDropdown = document.getElementById('feedback-dropdown');
-  const feedbackCategoryBtn = document.getElementById('feedback-category-btn');
-  const feedbackCategoryMenu = document.getElementById('feedback-category-menu');
-  feedbackCategoryBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setFeedbackDropdownOpen(feedbackCategoryMenu?.hidden !== false);
-  });
-  feedbackCategoryMenu?.addEventListener('click', (e) => {
-    const opt = e.target.closest('.feedback-dropdown-option');
-    if (!opt) return;
-    selectFeedbackCategory(opt.dataset.value);
-    setFeedbackDropdownOpen(false);
-    feedbackCategoryBtn?.focus();
-  });
-  feedbackDropdown?.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && feedbackCategoryMenu && !feedbackCategoryMenu.hidden) {
+  el.feedbackModal?.querySelectorAll('.feedback-dropdown').forEach((wrap) => {
+    const triggerBtn = wrap.querySelector('.feedback-dropdown-trigger');
+    const menu = wrap.querySelector('.feedback-dropdown-menu');
+    triggerBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      setFeedbackDropdownOpen(false);
-      feedbackCategoryBtn?.focus();
-    }
+      const willOpen = menu?.hidden !== false;
+      closeAllFeedbackDropdowns(willOpen ? wrap : null);
+      setFeedbackDropdownInstanceOpen(wrap, willOpen);
+    });
+    menu?.addEventListener('click', (e) => {
+      const opt = e.target.closest('.feedback-dropdown-option');
+      if (!opt) return;
+      syncFeedbackDropdownSelection(wrap, opt.dataset.value ?? '', {
+        dispatchChange: wrap.id !== 'feedback-dropdown'
+      });
+      setFeedbackDropdownInstanceOpen(wrap, false);
+      triggerBtn?.focus();
+    });
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menu && !menu.hidden) {
+        e.stopPropagation();
+        setFeedbackDropdownInstanceOpen(wrap, false);
+        triggerBtn?.focus();
+      }
+    });
   });
+
   document.addEventListener('click', (e) => {
-    if (feedbackCategoryMenu && !feedbackCategoryMenu.hidden && !e.target.closest('#feedback-dropdown')) {
-      setFeedbackDropdownOpen(false);
+    if (!e.target.closest('#feedback-modal .feedback-dropdown')) {
+      closeAllFeedbackDropdowns();
     }
   });
   el.feedbackForm?.addEventListener('submit', async (e) => {
@@ -8881,6 +9051,7 @@ function init() {
     loadOwnerFeedback();
   });
   [
+    el.fbFilterCategory,
     el.fbFilterSource,
     el.fbFilterRating,
     el.fbFilterBug,
@@ -8897,8 +9068,18 @@ function init() {
       if (el.feedbackAdminKeyInput?.value?.trim()) loadOwnerFeedback();
     }
   });
+  document.querySelectorAll('[data-fb-range]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyFeedbackExportRangePreset(btn.dataset.fbRange || '30d');
+    });
+  });
+  [el.fbExportFrom, el.fbExportTo].forEach((input) => {
+    input?.addEventListener('change', () => {
+      document.querySelectorAll('[data-fb-range]').forEach((btn) => btn.classList.remove('is-active'));
+    });
+  });
   el.feedbackExportCsvBtn?.addEventListener('click', () => {
-    exportOwnerFeedbackCsv(lastOwnerFeedbackItems);
+    downloadOwnerFeedbackCsv();
   });
 
   el.globalAlertClose.addEventListener('click', hideAlert);

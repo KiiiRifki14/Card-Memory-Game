@@ -783,4 +783,100 @@ describe('Tournament Feedback System (Bagian 1-9 & Contract)', () => {
       cleanupDir(dir);
     }
   });
+
+  it('12. hides feedback older than 30 days from default web list, supports category filter, and exports archived date ranges', async () => {
+    const dir = makeTempDir();
+    let server;
+    try {
+      const storePath = path.join(dir, 'feedback.jsonl');
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const oldCreatedAt = now - 45 * dayMs;
+      const recentCreatedAt = now - 5 * dayMs;
+
+      const oldLine = JSON.stringify({
+        id: 'fb_old_45d',
+        category: 'ui',
+        name: 'Arsip',
+        displayName: 'Arsip',
+        message: 'Masukan arsip lama 45 hari lalu',
+        sourceType: 'general',
+        dibaca: false,
+        createdAt: oldCreatedAt
+      });
+      const recentLine = JSON.stringify({
+        id: 'fb_new_5d',
+        category: 'bug',
+        name: 'Baru',
+        displayName: 'Baru',
+        message: 'Laporan bug 5 hari lalu',
+        sourceType: 'general',
+        dibaca: false,
+        createdAt: recentCreatedAt
+      });
+      fs.writeFileSync(storePath, `${oldLine}\n${recentLine}\n`, 'utf8');
+
+      const feedbackStore = createFeedbackStore({ storePath, adminKey: 'owner-key-99' });
+      const rm = new RoomManager();
+      server = createAppServer(rm, {
+        disableRateLimit: true,
+        feedbackStore,
+        feedbackAdminKey: 'owner-key-99'
+      });
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const base = `http://127.0.0.1:${server.address().port}`;
+
+      // Default web view hides >30 day archive but reports archivedCount in summary
+      const defaultRes = await (
+        await fetch(`${base}/api/feedback/admin`, {
+          headers: { 'X-Admin-Key': 'owner-key-99' }
+        })
+      ).json();
+      assert.equal(defaultRes.total, 1);
+      assert.equal(defaultRes.items[0].id, 'fb_new_5d');
+      assert.equal(defaultRes.summary.totalCount, 1);
+      assert.equal(defaultRes.summary.archivedCount, 1);
+      assert.equal(defaultRes.summary.allTimeCount, 2);
+
+      // Category filter works cleanly
+      const uiRes = await (
+        await fetch(`${base}/api/feedback/admin?category=ui`, {
+          headers: { 'X-Admin-Key': 'owner-key-99' }
+        })
+      ).json();
+      assert.equal(uiRes.total, 0);
+
+      const bugRes = await (
+        await fetch(`${base}/api/feedback/admin?category=bug`, {
+          headers: { 'X-Admin-Key': 'owner-key-99' }
+        })
+      ).json();
+      assert.equal(bugRes.total, 1);
+      assert.equal(bugRes.items[0].category, 'bug');
+
+      // Archived items remain downloadable with includeArchived=true or custom from/to date range
+      const allRes = await (
+        await fetch(`${base}/api/feedback/admin?includeArchived=true`, {
+          headers: { 'X-Admin-Key': 'owner-key-99' }
+        })
+      ).json();
+      assert.equal(allRes.total, 2);
+
+      const oldFrom = new Date(oldCreatedAt - dayMs).toISOString().slice(0, 10);
+      const oldTo = new Date(oldCreatedAt + dayMs).toISOString().slice(0, 10);
+      const rangeRes = await (
+        await fetch(`${base}/api/feedback/admin?includeArchived=true&from=${oldFrom}&to=${oldTo}`, {
+          headers: { 'X-Admin-Key': 'owner-key-99' }
+        })
+      ).json();
+      assert.equal(rangeRes.total, 1);
+      assert.equal(rangeRes.items[0].id, 'fb_old_45d');
+    } finally {
+      if (server) {
+        server.close();
+        server.closeAllConnections?.();
+      }
+      cleanupDir(dir);
+    }
+  });
 });

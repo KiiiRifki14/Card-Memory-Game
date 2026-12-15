@@ -7,10 +7,36 @@ import {
   sanitizeTechContext
 } from '../../public/js/core/feedbackValidation.js';
 
-const MAX_FEEDBACK_ITEMS = 2000;
+const MAX_FEEDBACK_ITEMS = 10000;
+const WEB_DISPLAY_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_FEEDBACK_MSG_LEN = 600;
 const MAX_FEEDBACK_NAME_LEN = 24;
 const ALLOWED_CATEGORIES = new Set(['saran', 'bug', 'ui', 'lainnya']);
+
+function parseDateBoundMs(raw, endOfDay = false) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (/^\d{10,}$/.test(s)) return Number(s);
+  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymd) {
+    const dt = new Date(
+      Number(ymd[1]),
+      Number(ymd[2]) - 1,
+      Number(ymd[3]),
+      endOfDay ? 23 : 0,
+      endOfDay ? 59 : 0,
+      endOfDay ? 59 : 0,
+      endOfDay ? 999 : 0
+    );
+    const ms = dt.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  const parsed = Date.parse(s);
+  return Number.isFinite(parsed) ? parsed : null;
+}
 const ALLOWED_SOURCE_TYPES = new Set([
   'general',
   'winner_claim',
@@ -395,6 +421,8 @@ export function createFeedbackStore({
 
   function list(filters = {}) {
     const src = typeof filters?.sourceType === 'string' ? filters.sourceType.trim() : '';
+    const rawCat = typeof filters?.category === 'string' ? filters.category.trim().toLowerCase() : '';
+    const filterCat = ALLOWED_CATEGORIES.has(rawCat) ? rawCat : '';
     const code = typeof filters?.tournamentCode === 'string' ? filters.tournamentCode.trim().toUpperCase() : '';
     const rawRating = Number(filters?.rating);
     const filterRating = Number.isInteger(rawRating) && rawRating >= 1 && rawRating <= 5 ? rawRating : null;
@@ -406,10 +434,21 @@ export function createFeedbackStore({
           : null;
     const unreadOnly = filters?.unreadOnly === true || filters?.unreadOnly === 'true';
     const lowQualityOnly = filters?.lowQualityOnly === true || filters?.lowQualityOnly === 'true';
+    const includeArchived = filters?.includeArchived === true || filters?.includeArchived === 'true';
+    const webOnly = filters?.webOnly === true || filters?.webOnly === 'true';
+    const fromMs = parseDateBoundMs(filters?.from ?? filters?.fromDate, false);
+    const toMs = parseDateBoundMs(filters?.to ?? filters?.toDate, true);
+    const now = Number(filters?.nowMs) || Date.now();
+    const cutoffMs = webOnly && !includeArchived && fromMs === null && toMs === null ? now - WEB_DISPLAY_DAYS * DAY_MS : null;
 
     return items
       .filter((item) => {
+        const createdAt = Number(item.createdAt || 0);
+        if (cutoffMs !== null && createdAt < cutoffMs) return false;
+        if (fromMs !== null && createdAt < fromMs) return false;
+        if (toMs !== null && createdAt > toMs) return false;
         if (src && item.sourceType !== src) return false;
+        if (filterCat && (item.category || 'saran') !== filterCat) return false;
         if (code && (item.tournamentCode || '').toUpperCase() !== code) return false;
         if (filterRating !== null && item.rating !== filterRating) return false;
         if (adaBugFilter !== null && item.adaBug !== adaBugFilter) return false;
@@ -420,13 +459,23 @@ export function createFeedbackStore({
       .reverse();
   }
 
-  function getSummary() {
+  function getSummary({ nowMs = Date.now(), includeArchived = false } = {}) {
+    const archiveThreshold = nowMs - WEB_DISPLAY_DAYS * DAY_MS;
+    const cutoffMs = includeArchived ? null : archiveThreshold;
+    let totalCount = 0;
+    let archivedCount = 0;
     let winnerCount = 0;
     let winnerSum = 0;
     let otherCount = 0;
     let otherSum = 0;
     let unreadCount = 0;
     for (const item of items) {
+      const createdAt = Number(item.createdAt || 0);
+      if (createdAt < archiveThreshold) {
+        archivedCount += 1;
+      }
+      if (cutoffMs !== null && createdAt < cutoffMs) continue;
+      totalCount += 1;
       if (!item.dibaca) unreadCount += 1;
       if (Number.isInteger(item.rating)) {
         if (item.sourceType === 'winner_claim') {
@@ -439,8 +488,11 @@ export function createFeedbackStore({
       }
     }
     return {
-      totalCount: items.length,
+      totalCount,
       unreadCount,
+      archivedCount,
+      allTimeCount: items.length,
+      webDisplayDays: WEB_DISPLAY_DAYS,
       winnerCount,
       winnerAvgRating: winnerCount > 0 ? Number((winnerSum / winnerCount).toFixed(2)) : null,
       otherCount,

@@ -33,7 +33,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=125" />
+  <link rel="preload" as="style" href="/styles.min.css?v=126" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -118,7 +118,7 @@
       .hero-chips{display:none}
     }
   </style>
-    <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=125" media="print" />
+    <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=126" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -126,7 +126,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=125" />
+    <link rel="stylesheet" href="/styles.min.css?v=126" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -6446,7 +6446,7 @@
                 <input type="text" id="feedback-name" maxlength="24" placeholder="Anonim" autocomplete="off" />
               </div>
             </div>
-            <div class="field">
+            <div class="field feedback-message-field">
               <label for="feedback-message">Isi Masukan (5 - 600 karakter)</label>
               <textarea
                 id="feedback-message"
@@ -6485,39 +6485,114 @@
           </form>
           <div id="feedback-owner-summary" class="feedback-owner-summary" hidden></div>
           <div id="feedback-owner-filters" class="feedback-owner-filters" hidden>
-            <select id="fb-filter-source" class="feedback-select trn-fb-input" aria-label="Filter sumber masukan">
-              <option value="">Semua Sumber</option>
-              <option value="winner_claim">Klaim Pemenang</option>
-              <option value="participant_post_match">Masukan Cepat Match</option>
-              <option value="participant_survey">Survei Akhir</option>
-              <option value="problem_report">Laporan Masalah</option>
-              <option value="general">Masukan Umum</option>
-            </select>
+            <div class="feedback-dropdown" id="fb-dd-category">
+              <select id="fb-filter-category" class="feedback-select-native" hidden aria-hidden="true" tabindex="-1">
+                <option value="" selected>Semua Kategori</option>
+                <option value="saran">Saran Fitur</option>
+                <option value="ui">Tampilan / UI</option>
+                <option value="bug">Lapor Bug</option>
+                <option value="lainnya">Lainnya</option>
+              </select>
+              <button type="button" id="fb-filter-category-btn" class="feedback-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter kategori masukan">
+                <span class="feedback-opt-dot is-all" aria-hidden="true"></span>
+                <span class="feedback-dropdown-value" id="fb-filter-category-current">Semua Kategori</span>
+                <svg class="feedback-dropdown-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              <div id="fb-filter-category-menu" class="feedback-dropdown-menu" role="listbox" aria-label="Filter kategori masukan" hidden>
+                <button type="button" class="feedback-dropdown-option is-selected" role="option" data-value="" aria-selected="true"><span class="feedback-opt-dot is-all" aria-hidden="true"></span><span class="feedback-opt-text"><strong>Semua Kategori</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="saran" aria-selected="false"><span class="feedback-opt-dot is-saran" aria-hidden="true"></span><span class="feedback-opt-text"><strong>Saran Fitur</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="ui" aria-selected="false"><span class="feedback-opt-dot is-ui" aria-hidden="true"></span><span class="feedback-opt-text"><strong>Tampilan / UI</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="bug" aria-selected="false"><span class="feedback-opt-dot is-bug" aria-hidden="true"></span><span class="feedback-opt-text"><strong>Lapor Bug</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="lainnya" aria-selected="false"><span class="feedback-opt-dot is-lainnya" aria-hidden="true"></span><span class="feedback-opt-text"><strong>Lainnya</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+              </div>
+            </div>
+            <div class="feedback-dropdown" id="fb-dd-source">
+              <select id="fb-filter-source" class="feedback-select-native" hidden aria-hidden="true" tabindex="-1">
+                <option value="" selected>Semua Sumber</option>
+                <option value="general">Masukan Umum</option>
+                <option value="winner_claim">Klaim Pemenang</option>
+                <option value="participant_post_match">Masukan Cepat Match</option>
+                <option value="participant_survey">Survei Akhir</option>
+                <option value="problem_report">Laporan Masalah</option>
+              </select>
+              <button type="button" id="fb-filter-source-btn" class="feedback-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter sumber masukan">
+                <span class="feedback-dropdown-value" id="fb-filter-source-current">Semua Sumber</span>
+                <svg class="feedback-dropdown-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              <div id="fb-filter-source-menu" class="feedback-dropdown-menu" role="listbox" aria-label="Filter sumber masukan" hidden>
+                <button type="button" class="feedback-dropdown-option is-selected" role="option" data-value="" aria-selected="true"><span class="feedback-opt-text"><strong>Semua Sumber</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="general" aria-selected="false"><span class="feedback-opt-text"><strong>Masukan Umum</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="winner_claim" aria-selected="false"><span class="feedback-opt-text"><strong>Klaim Pemenang</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="participant_post_match" aria-selected="false"><span class="feedback-opt-text"><strong>Masukan Cepat Match</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="participant_survey" aria-selected="false"><span class="feedback-opt-text"><strong>Survei Akhir</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="problem_report" aria-selected="false"><span class="feedback-opt-text"><strong>Laporan Masalah</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+              </div>
+            </div>
+            <div class="feedback-dropdown" id="fb-dd-rating">
+              <select id="fb-filter-rating" class="feedback-select-native" hidden aria-hidden="true" tabindex="-1">
+                <option value="" selected>Semua Rating</option>
+                <option value="5">5 ★</option>
+                <option value="4">4 ★</option>
+                <option value="3">3 ★</option>
+                <option value="2">2 ★</option>
+                <option value="1">1 ★</option>
+              </select>
+              <button type="button" id="fb-filter-rating-btn" class="feedback-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter rating">
+                <span class="feedback-dropdown-value" id="fb-filter-rating-current">Semua Rating</span>
+                <svg class="feedback-dropdown-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              <div id="fb-filter-rating-menu" class="feedback-dropdown-menu" role="listbox" aria-label="Filter rating" hidden>
+                <button type="button" class="feedback-dropdown-option is-selected" role="option" data-value="" aria-selected="true"><span class="feedback-opt-text"><strong>Semua Rating</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="5" aria-selected="false"><span class="feedback-opt-text"><strong>5 ★</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="4" aria-selected="false"><span class="feedback-opt-text"><strong>4 ★</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="3" aria-selected="false"><span class="feedback-opt-text"><strong>3 ★</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="2" aria-selected="false"><span class="feedback-opt-text"><strong>2 ★</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="1" aria-selected="false"><span class="feedback-opt-text"><strong>1 ★</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+              </div>
+            </div>
+            <div class="feedback-dropdown" id="fb-dd-bug">
+              <select id="fb-filter-bug" class="feedback-select-native" hidden aria-hidden="true" tabindex="-1">
+                <option value="" selected>Bug: Semua</option>
+                <option value="true">Ada Bug / Lag</option>
+                <option value="false">Tanpa Bug</option>
+              </select>
+              <button type="button" id="fb-filter-bug-btn" class="feedback-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter laporan bug">
+                <span class="feedback-dropdown-value" id="fb-filter-bug-current">Bug: Semua</span>
+                <svg class="feedback-dropdown-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              <div id="fb-filter-bug-menu" class="feedback-dropdown-menu" role="listbox" aria-label="Filter laporan bug" hidden>
+                <button type="button" class="feedback-dropdown-option is-selected" role="option" data-value="" aria-selected="true"><span class="feedback-opt-text"><strong>Bug: Semua</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="true" aria-selected="false"><span class="feedback-opt-text"><strong>Ada Bug / Lag</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+                <button type="button" class="feedback-dropdown-option" role="option" data-value="false" aria-selected="false"><span class="feedback-opt-text"><strong>Tanpa Bug</strong></span><span class="feedback-opt-check" aria-hidden="true">&#10003;</span></button>
+              </div>
+            </div>
             <input type="text" id="fb-filter-code" class="trn-fb-input" maxlength="16" placeholder="Kode turnamen..." aria-label="Filter kode turnamen" />
-            <select id="fb-filter-rating" class="feedback-select trn-fb-input" aria-label="Filter rating">
-              <option value="">Semua Rating</option>
-              <option value="5">5 ★</option>
-              <option value="4">4 ★</option>
-              <option value="3">3 ★</option>
-              <option value="2">2 ★</option>
-              <option value="1">1 ★</option>
-            </select>
-            <select id="fb-filter-bug" class="feedback-select trn-fb-input" aria-label="Filter laporan bug">
-              <option value="">Bug: Semua</option>
-              <option value="true">Ada Bug / Lag</option>
-              <option value="false">Tanpa Bug</option>
-            </select>
-            <label class="trn-checkbox-row trn-touch-checkbox" for="fb-filter-unread">
-              <input type="checkbox" id="fb-filter-unread" />
-              <span>Belum dibaca</span>
-            </label>
-            <label class="trn-checkbox-row trn-touch-checkbox" for="fb-filter-lowq">
-              <input type="checkbox" id="fb-filter-lowq" />
-              <span>Perlu dicek (lowQuality)</span>
-            </label>
-            <button type="button" id="feedback-export-csv-btn" class="btn btn-linen-outline btn-compact trn-touch-min">
-              Ekspor CSV
-            </button>
+            <div class="feedback-filter-checks">
+              <label class="trn-checkbox-row trn-touch-checkbox" for="fb-filter-unread">
+                <input type="checkbox" id="fb-filter-unread" />
+                <span>Belum dibaca</span>
+              </label>
+              <label class="trn-checkbox-row trn-touch-checkbox" for="fb-filter-lowq">
+                <input type="checkbox" id="fb-filter-lowq" />
+                <span>Perlu dicek (lowQuality)</span>
+              </label>
+            </div>
+            <div class="feedback-export-bar">
+              <div class="feedback-retention-copy">
+                <strong>Arsip &amp; Unduh Saran</strong>
+                <span id="fb-retention-note">Tampil di web 30 hari terakhir; rentang lebih lama bisa diunduh lewat CSV.</span>
+              </div>
+              <div class="feedback-export-controls">
+                <div class="feedback-range-presets" role="group" aria-label="Pilih rentang waktu unduh">
+                  <button type="button" class="fb-range-chip is-active" data-fb-range="30d">30 Hari</button>
+                  <button type="button" class="fb-range-chip" data-fb-range="90d">90 Hari</button>
+                  <button type="button" class="fb-range-chip" data-fb-range="all">Semua</button>
+                </div>
+                <label class="feedback-date-field" for="fb-export-from"><span>Dari</span><input type="date" id="fb-export-from" aria-label="Tanggal awal unduh" /></label>
+                <label class="feedback-date-field" for="fb-export-to"><span>s/d</span><input type="date" id="fb-export-to" aria-label="Tanggal akhir unduh" /></label>
+                <button type="button" id="feedback-export-csv-btn" class="btn btn-forest btn-compact trn-touch-min">Unduh CSV</button>
+              </div>
+            </div>
           </div>
           <p id="feedback-owner-status" class="feedback-status-msg" hidden></p>
           <div id="feedback-owner-list" class="feedback-owner-list"></div>
@@ -6624,6 +6699,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=125"></script>
+    <script type="module" src="/js/core/app.js?v=126"></script>
 </body>
 </html>
