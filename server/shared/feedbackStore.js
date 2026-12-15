@@ -84,6 +84,37 @@ export function createFeedbackStore({
 } = {}) {
   const items = [];
   const normalizedKey = typeof adminKey === 'string' ? adminKey.trim() : '';
+  let onPersistHook = null;
+
+  function notifyPersist(event) {
+    if (typeof onPersistHook === 'function') {
+      try {
+        onPersistHook(event);
+      } catch {
+        // Non-fatal; disk store already succeeded
+      }
+    }
+  }
+
+  function setOnPersist(fn) {
+    onPersistHook = typeof fn === 'function' ? fn : null;
+  }
+
+  function hydrateEntries(remoteEntries = []) {
+    if (!Array.isArray(remoteEntries) || !remoteEntries.length) return 0;
+    const byId = new Map(items.map((entry) => [entry.id, entry]));
+    let added = 0;
+    for (const raw of remoteEntries) {
+      if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') continue;
+      if (!byId.has(raw.id)) added++;
+      byId.set(raw.id, normalizeLoadedEntry(raw));
+    }
+    const merged = Array.from(byId.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const trimmed = merged.length > MAX_FEEDBACK_ITEMS ? merged.slice(-MAX_FEEDBACK_ITEMS) : merged;
+    items.length = 0;
+    items.push(...trimmed);
+    return added;
+  }
 
   try {
     if (fs.existsSync(storePath)) {
@@ -173,6 +204,7 @@ export function createFeedbackStore({
       items.push(entry);
       appendOne(entry);
     }
+    notifyPersist({ type: 'upsert', entry });
 
     return { ok: true, entry };
   }
@@ -344,6 +376,7 @@ export function createFeedbackStore({
       };
     }
 
+    notifyPersist({ type: 'upsert', entry });
     return { ok: true, entry, duplicate: false };
   }
 
@@ -422,6 +455,7 @@ export function createFeedbackStore({
     if (!found) return { ok: false, status: 404, error: 'Masukan tidak ditemukan.' };
     found.dibaca = Boolean(dibaca);
     persistAll();
+    notifyPersist({ type: 'upsert', entry: found });
     return { ok: true, entry: found };
   }
 
@@ -430,6 +464,7 @@ export function createFeedbackStore({
     if (!targetPid) return { ok: true, anonymizedCount: 0 };
     const targetCode = tournamentCode ? String(tournamentCode).trim().toUpperCase() : null;
     let anonymizedCount = 0;
+    const modified = [];
     const now = Date.now();
     for (const entry of items) {
       if (entry.participantId === targetPid && (!targetCode || entry.tournamentCode === targetCode)) {
@@ -438,9 +473,13 @@ export function createFeedbackStore({
         entry.participantId = null;
         entry.anonymizedAt = now;
         anonymizedCount += 1;
+        modified.push(entry);
       }
     }
-    if (anonymizedCount > 0) persistAll();
+    if (anonymizedCount > 0) {
+      persistAll();
+      notifyPersist({ type: 'upsertMany', entries: modified });
+    }
     return { ok: true, anonymizedCount };
   }
 
@@ -449,8 +488,9 @@ export function createFeedbackStore({
     if (!target) return false;
     const idx = items.findIndex((e) => e.id === target);
     if (idx === -1) return false;
-    items.splice(idx, 1);
+    const [removed] = items.splice(idx, 1);
     persistAll();
+    notifyPersist({ type: 'delete', id: removed?.id || target });
     return true;
   }
 
@@ -462,6 +502,8 @@ export function createFeedbackStore({
     getSummary,
     markRead,
     anonymizeParticipant,
-    remove
+    remove,
+    hydrateEntries,
+    setOnPersist
   };
 }

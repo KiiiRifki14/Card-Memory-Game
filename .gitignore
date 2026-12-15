@@ -24,6 +24,8 @@ temp/
 *.sqlite-shm
 *.sqlite-wal
 data/sambung-kata-snapshot.json.gz
+data/core.bin.gz
+data/manifest.json
 .DS_Store
 Thumbs.db
 

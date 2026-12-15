@@ -32,6 +32,7 @@ import { createFeedbackStore } from './server/shared/feedbackStore.js';
 import { createEmailService } from './server/shared/emailService.js';
 import { createTournamentStore } from './server/shared/tournamentStore.js';
 import { createTournamentRooms } from './server/shared/tournamentRooms.js';
+import { attachDurableAppStores } from './server/shared/durableAppStores.js';
 import {
   validateWinnerClaimFeedback,
   validatePostMatchFeedback,
@@ -1655,6 +1656,8 @@ if (isMainModule) {
           const disableFullBootstrap = process.env.SAMBUNG_KATA_DISABLE_FULL_BOOTSTRAP === 'true';
           const pauseUsageWrites = process.env.SAMBUNG_KATA_PAUSE_USAGE_WRITES === 'true';
           const optionalDbDelta = process.env.SAMBUNG_KATA_OPTIONAL_DB_DELTA !== 'false';
+          const writeOverlay = process.env.SAMBUNG_KATA_WRITE_OVERLAY === 'true';
+          const separateUsageTable = process.env.SAMBUNG_KATA_SEPARATE_USAGE !== 'false';
           try {
             return await createDurableDictionaryDb(staging, {
               memoryWords: true,
@@ -1662,6 +1665,8 @@ if (isMainModule) {
               snapshotPath: resolvedSnapshotPath,
               disableFullBootstrap,
               pauseUsageWrites,
+              writeOverlay,
+              separateUsageTable,
               onMetric: info => console.info('Dictionary bootstrap:', info)
             });
           } catch (error) {
@@ -1707,9 +1712,30 @@ if (isMainModule) {
     sequenceRoomManager,
     sambungKataRoomManager
   });
+  let durableAppStoresHandle = null;
   server.listen(port, '0.0.0.0', () => {
     console.log(`Meja Main berjalan di http://localhost:${port}`);
     if (dictionaryLifecycle) setImmediate(() => { void dictionaryLifecycle.start(); });
+    const appDbUrl = process.env.MEJA_MAIN_DATABASE_URL || process.env.SAMBUNG_KATA_DATABASE_URL || '';
+    if (appDbUrl) {
+      setImmediate(() => {
+        void attachDurableAppStores({
+          connectionString: appDbUrl,
+          feedbackStore: server.feedbackStore,
+          tournamentStore: server.tournamentStore,
+          onMetric: (info) => console.warn('App stores metric:', info)
+        })
+          .then((handle) => {
+            durableAppStoresHandle = handle;
+            if (handle?.enabled) console.info('Durable app stores connected (tournaments & feedback)');
+          })
+          .catch((error) => {
+            console.warn('Durable app stores unavailable; using local disk fallback:', {
+              errorClass: error?.code || error?.name || 'error'
+            });
+          });
+      });
+    }
     if (process.env.NODE_ENV !== 'production') {
       const lanIps = getLanAddresses();
       for (const ip of lanIps) {
@@ -1766,6 +1792,7 @@ if (isMainModule) {
     server.close(async () => {
       try {
         await dictionaryLifecycle?.stop();
+        await durableAppStoresHandle?.close?.();
         await sambungKataDictionaryDb?.closeDurable?.();
         process.exit(0);
       } catch (error) {

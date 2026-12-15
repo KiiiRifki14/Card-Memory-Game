@@ -644,6 +644,34 @@ export function createTournamentStore({
 } = {}) {
   const tournaments = new Map();
   const matchTickets = new Map();
+  let onPersistHook = null;
+
+  function notifyPersist(event) {
+    if (typeof onPersistHook === 'function') {
+      try {
+        onPersistHook(event);
+      } catch {
+        // Non-fatal
+      }
+    }
+  }
+
+  function setOnPersist(fn) {
+    onPersistHook = typeof fn === 'function' ? fn : null;
+  }
+
+  function hydrateTournaments(list = []) {
+    if (!Array.isArray(list) || !list.length) return 0;
+    let applied = 0;
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object' || typeof raw.code !== 'string') continue;
+      const existing = tournaments.get(raw.code);
+      if (existing && Number(existing.version || 0) > Number(raw.version || 0)) continue;
+      tournaments.set(raw.code, normalizeLoadedTournament({ ...raw }));
+      applied += 1;
+    }
+    return applied;
+  }
   const normalizedAdminKey = typeof adminKey === 'string' ? adminKey.trim() : '';
   const rawCryptoSecret =
     String(payoutKey || '').trim() || normalizedAdminKey || 'meja-main-dev-payout';
@@ -803,6 +831,7 @@ export function createTournamentStore({
     } catch {
       // Non-fatal on read-only filesystem
     }
+    notifyPersist({ type: 'syncAll', tournaments: Array.from(tournaments.values()) });
   }
 
   loadFromDisk();
@@ -3731,6 +3760,7 @@ export function createTournamentStore({
       return makeError(401, 'UNAUTHORIZED', 'Hanya Panitia (Host) yang dapat menghapus turnamen.');
     }
     tournaments.delete(code);
+    notifyPersist({ type: 'delete', code });
     persistToDisk();
     return { ok: true, status: 200, deleted: true };
   }
@@ -3890,6 +3920,8 @@ export function createTournamentStore({
     anonymizeParticipantData,
     flushPendingEmails,
     deleteTournament,
-    tickTimers
+    tickTimers,
+    hydrateTournaments,
+    setOnPersist
   };
 }

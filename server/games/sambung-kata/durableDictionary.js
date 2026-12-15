@@ -2,6 +2,7 @@
 // fast local index used by the game; remote writes are acknowledged before an
 // admin request succeeds, and replayed before the server accepts traffic.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import readline from 'node:readline';
@@ -249,6 +250,7 @@ async function populateWordCacheFromSnapshot(cache, snapshotPath, { signal, maxR
 
   let firstLine = null;
   let exportedAt = null;
+  let lastSeq = null;
   let cols = null;
   let snapshotWords = 0;
   let isFormat2 = false;
@@ -264,6 +266,10 @@ async function populateWordCacheFromSnapshot(cache, snapshotPath, { signal, maxR
           if (header && header.format === 2 && typeof header.exportedAt === 'string' && Array.isArray(header.columns)) {
             isFormat2 = true;
             exportedAt = header.exportedAt;
+            if (header.lastSeq !== undefined && header.lastSeq !== null) {
+              const parsedSeq = Number(header.lastSeq);
+              if (Number.isInteger(parsedSeq) && parsedSeq >= 0) lastSeq = parsedSeq;
+            }
             cols = header.columns;
             continue;
           }
@@ -293,7 +299,7 @@ async function populateWordCacheFromSnapshot(cache, snapshotPath, { signal, maxR
   }
 
   if (isFormat2) {
-    return { exportedAt, snapshotWords };
+    return { exportedAt, lastSeq, snapshotWords };
   }
 
   // Legacy format 1 (monolithic JSON, kept for backwards compatibility & small test fixtures)
@@ -303,6 +309,10 @@ async function populateWordCacheFromSnapshot(cache, snapshotPath, { signal, maxR
     throw new Error('Format snapshot kamus tidak valid (exportedAt tidak ditemukan).');
   }
   exportedAt = parsed.exportedAt;
+  if (parsed.lastSeq !== undefined && parsed.lastSeq !== null) {
+    const parsedSeq = Number(parsed.lastSeq);
+    if (Number.isInteger(parsedSeq) && parsedSeq >= 0) lastSeq = parsedSeq;
+  }
   if (Array.isArray(parsed.columns) && Array.isArray(parsed.rows)) {
     cols = parsed.columns;
     for (let i = 0; i < parsed.rows.length; i++) {
@@ -337,7 +347,7 @@ async function populateWordCacheFromSnapshot(cache, snapshotPath, { signal, maxR
   } else {
     throw new Error('Format snapshot kamus tidak valid (rows/words tidak ditemukan).');
   }
-  return { exportedAt, snapshotWords };
+  return { exportedAt, lastSeq, snapshotWords };
 }
 
 // Loads a read-only playable dictionary directly from a local compressed snapshot
@@ -391,19 +401,23 @@ async function loadPagedCatalogue(pool, localDb, {
   const metrics = {
     phase: 'dictionary-bootstrap', pages: 0, rows: 0, jsonBytesEstimate: 0,
     baselineHits: 0, fullWordRows: 0, baselineBailedOut: false,
-    snapshotWords: 0, deltaWordRows: 0, mode: 'paged'
+    snapshotWords: 0, deltaWordRows: 0, lastSeq: null, mode: 'paged'
   };
   const cache = await createWordMemoryCache([], localDb);
   let snapshotExportedAt = null;
+  let snapshotLastSeq = null;
   if (snapshotPath) {
     try {
       const loaded = await populateWordCacheFromSnapshot(cache, snapshotPath, { signal, maxRssMiB });
       snapshotExportedAt = loaded.exportedAt;
+      snapshotLastSeq = Number.isInteger(loaded.lastSeq) && loaded.lastSeq >= 0 ? loaded.lastSeq : null;
       metrics.snapshotWords = loaded.snapshotWords;
-      metrics.mode = 'snapshot-delta';
+      metrics.lastSeq = snapshotLastSeq;
+      metrics.mode = snapshotLastSeq !== null ? 'snapshot-seq-delta' : 'snapshot-delta';
     } catch (error) {
       if (signal?.aborted || error?.code === 'DICTIONARY_CAPACITY') throw error;
       snapshotExportedAt = null;
+      snapshotLastSeq = null;
       metrics.snapshotWords = 0;
       onMetric({ phase: 'dictionary-snapshot', status: 'miss' });
     }
@@ -491,7 +505,32 @@ async function loadPagedCatalogue(pool, localDb, {
   try {
     reader = ownsPool ? await pool.connect() : pool;
     if (ownsPool) await reader.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-    if (snapshotExportedAt) {
+    if (snapshotExportedAt && snapshotLastSeq !== null) {
+      let seqCursor = snapshotLastSeq;
+      for (;;) {
+        const rows = await query(
+          `SELECT seq, normalized_word, op, payload FROM public.sambung_kata_dict_changes WHERE seq > $1 ORDER BY seq LIMIT $2`,
+          [seqCursor, pageSize],
+          reader
+        );
+        if (!rows.length) break;
+        const nextSeq = Number(rows.at(-1).seq);
+        if (!Number.isFinite(nextSeq) || nextSeq <= seqCursor) {
+          throw new Error('Dictionary delta seq pagination made no progress');
+        }
+        for (const row of rows) {
+          if (row.op === 'delete') cache.remove(row.normalized_word);
+          else if (row.payload) cache.put(row.payload);
+          metrics.deltaWordRows++;
+          metrics.fullWordRows++;
+        }
+        seqCursor = nextSeq;
+        metrics.lastSeq = nextSeq;
+        wordCount = cache.api.getGrowthStats().totalWords;
+        await yieldTurn();
+        if (rows.length < pageSize) break;
+      }
+    } else if (snapshotExportedAt) {
       // Subtract a 5-second safety overlap so concurrent edits near export time
       // are never missed by the timestamp delta scan.
       const parsedMs = Date.parse(snapshotExportedAt);
@@ -593,27 +632,32 @@ async function loadPagedCatalogue(pool, localDb, {
     ...Object.entries(MIRRORS).map(([scope,m]) => [scope,m.postgres,m.key,scope === 'audit' ? 'created_at' : scope === 'dataset' ? 'imported_at' : 'updated_at'])];
   const needsReplay = checks.map(([scope,table,key,stamp]) => `(o.scope = '${scope}' AND NOT EXISTS (SELECT 1 FROM public.${table} m WHERE m.${key} = o.record_key AND m.${stamp}::timestamptz >= (o.payload->>'${stamp}')::timestamptz))`).join(' OR ');
   let scopeCursor = '', keyCursor = '';
-  for (;;) {
-    const rows = await query(`SELECT scope, record_key, payload FROM public.sambung_kata_overlay o WHERE (o.scope, o.record_key) > ($1::text, $2::text) AND (${needsReplay}) ORDER BY scope, record_key LIMIT $3`, [scopeCursor,keyCursor,pageSize]);
-    if (!rows.length) break;
-    const next = rows.at(-1);
-    if (next.scope === scopeCursor && next.record_key === keyCursor) throw new Error('Dictionary overlay pagination made no progress');
-    const wordsToSync = [], mirrorsToSync = Object.fromEntries(Object.keys(MIRRORS).map(s => [s,[]]));
-    for (const { scope, payload } of rows) {
-      if (!TABLES[scope] || !payload) continue;
-      if (scope === 'word') {
-        const old = cache.api.getWord(payload.normalized_word);
-        if (old && new Date(old.updatedAt).getTime() >= new Date(payload.updated_at).getTime()) continue;
-        cache.put(payload); wordsToSync.push(payload);
-      } else {
-        apply(scope,payload); mirrorsToSync[scope].push(payload);
+  try {
+    for (;;) {
+      const rows = await query(`SELECT scope, record_key, payload FROM public.sambung_kata_overlay o WHERE (o.scope, o.record_key) > ($1::text, $2::text) AND (${needsReplay}) ORDER BY scope, record_key LIMIT $3`, [scopeCursor,keyCursor,pageSize]);
+      if (!rows.length) break;
+      const next = rows.at(-1);
+      if (next.scope === scopeCursor && next.record_key === keyCursor) throw new Error('Dictionary overlay pagination made no progress');
+      const wordsToSync = [], mirrorsToSync = Object.fromEntries(Object.keys(MIRRORS).map(s => [s,[]]));
+      for (const { scope, payload } of rows) {
+        if (!TABLES[scope] || !payload) continue;
+        if (scope === 'word') {
+          const old = cache.api.getWord(payload.normalized_word);
+          if (old && new Date(old.updatedAt).getTime() >= new Date(payload.updated_at).getTime()) continue;
+          cache.put(payload); wordsToSync.push(payload);
+        } else {
+          apply(scope,payload); mirrorsToSync[scope].push(payload);
+        }
       }
+      await upsertWords(pool,wordsToSync);
+      for (const scope of Object.keys(MIRRORS)) await upsertMirror(pool,scope,mirrorsToSync[scope]);
+      scopeCursor = next.scope; keyCursor = next.record_key;
+      await yieldTurn();
+      if (rows.length < pageSize) break;
     }
-    await upsertWords(pool,wordsToSync);
-    for (const scope of Object.keys(MIRRORS)) await upsertMirror(pool,scope,mirrorsToSync[scope]);
-    scopeCursor = next.scope; keyCursor = next.record_key;
-    await yieldTurn();
-    if (rows.length < pageSize) break;
+  } catch (error) {
+    // DB bersih Fase 2 tidak memiliki tabel warisan sambung_kata_overlay
+    if (error?.code !== '42P01') throw error;
   }
   if (!wordCount) {
     // Preserve bootstrap semantics for a new, empty remote catalogue.
@@ -628,6 +672,22 @@ async function loadPagedCatalogue(pool, localDb, {
   return cache;
 }
 
+const USAGE_BATCH_SQL = `
+  WITH batch AS (
+    INSERT INTO public.sambung_kata_usage_batches (batch_id)
+    VALUES ($1)
+    ON CONFLICT (batch_id) DO NOTHING
+    RETURNING batch_id
+  )
+  INSERT INTO public.sambung_kata_word_usage (normalized_word, usage_count, updated_at)
+  SELECT item->>'normalized_word', GREATEST(1, coalesce((item->>'delta')::bigint, 1)), now()
+  FROM jsonb_array_elements($2::jsonb) AS item
+  WHERE EXISTS (SELECT 1 FROM batch) AND coalesce(item->>'normalized_word', '') <> ''
+  ON CONFLICT (normalized_word) DO UPDATE SET
+    usage_count = public.sambung_kata_word_usage.usage_count + EXCLUDED.usage_count,
+    updated_at = now()
+`;
+
 async function openDurableDictionaryDb(localDb, {
   connectionString = process.env.SAMBUNG_KATA_DATABASE_URL,
   pool: suppliedPool = null,
@@ -640,6 +700,9 @@ async function openDurableDictionaryDb(localDb, {
   snapshotPath = null,
   disableFullBootstrap = false,
   pauseUsageWrites = false,
+  writeOverlay = true,
+  separateUsageTable = false,
+  usageFlushIntervalMs = 300_000,
   signal,
   onMetric = () => {}
 } = {}) {
@@ -656,16 +719,18 @@ async function openDurableDictionaryDb(localDb, {
   }
 
   try {
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS public.sambung_kata_overlay (
-        scope text NOT NULL,
-        record_key text NOT NULL,
-        payload jsonb NOT NULL,
-        updated_at timestamptz NOT NULL DEFAULT now(),
-        PRIMARY KEY (scope, record_key)
-      )
-    `);
-    await pool.query('ALTER TABLE public.sambung_kata_overlay ENABLE ROW LEVEL SECURITY');
+    if (writeOverlay) {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS public.sambung_kata_overlay (
+          scope text NOT NULL,
+          record_key text NOT NULL,
+          payload jsonb NOT NULL,
+          updated_at timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (scope, record_key)
+        )
+      `);
+      await pool.query('ALTER TABLE public.sambung_kata_overlay ENABLE ROW LEVEL SECURITY');
+    }
     await pool.query(`
       CREATE TABLE IF NOT EXISTS public.sambung_kata_words (
         id text NOT NULL UNIQUE,
@@ -734,6 +799,59 @@ async function openDurableDictionaryDb(localDb, {
     for (const { postgres } of Object.values(MIRRORS)) {
       await pool.query(`ALTER TABLE public.${postgres} ENABLE ROW LEVEL SECURITY`);
     }
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_word_usage (
+        normalized_word text PRIMARY KEY,
+        usage_count bigint NOT NULL DEFAULT 0,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_usage_batches (
+        batch_id text PRIMARY KEY,
+        applied_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS public.sambung_kata_dict_changes (
+        seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        normalized_word text NOT NULL,
+        op text NOT NULL CHECK (op IN ('upsert', 'delete')),
+        payload jsonb,
+        created_at timestamptz NOT NULL DEFAULT now()
+      )
+    `);
+    for (const phase2Table of ['sambung_kata_word_usage', 'sambung_kata_usage_batches', 'sambung_kata_dict_changes']) {
+      await pool.query(`ALTER TABLE public.${phase2Table} ENABLE ROW LEVEL SECURITY`);
+    }
+    try {
+      await pool.query(`
+        CREATE OR REPLACE FUNCTION public.log_sambung_kata_dict_change()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+          PERFORM pg_advisory_xact_lock(742001);
+          INSERT INTO public.sambung_kata_dict_changes (normalized_word, op, payload)
+          VALUES (
+            coalesce(NEW.normalized_word, OLD.normalized_word),
+            CASE WHEN TG_OP = 'DELETE' THEN 'delete' ELSE 'upsert' END,
+            CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE to_jsonb(NEW) END
+          );
+          RETURN NULL;
+        END;
+        $$;
+        DO $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_trigger
+            WHERE tgname = 'trg_sambung_kata_dict_change'
+              AND tgrelid = 'public.sambung_kata_words'::regclass
+          ) THEN
+            CREATE TRIGGER trg_sambung_kata_dict_change
+            AFTER INSERT OR UPDATE OR DELETE ON public.sambung_kata_words
+            FOR EACH ROW EXECUTE FUNCTION public.log_sambung_kata_dict_change();
+          END IF;
+        END;
+        $$
+      `);
+    } catch { /* Non-fatal if role lacks trigger DDL permission or mock pool ignores DDL */ }
 
     if (memoryWords) {
       wordCache = await loadPagedCatalogue(pool, localDb, {
@@ -743,14 +861,13 @@ async function openDurableDictionaryDb(localDb, {
       });
     } else {
     const { rows: remoteWords } = await pool.query('SELECT * FROM public.sambung_kata_words ORDER BY normalized_word');
-    const { rows } = await pool.query(memoryWords
-      ? `SELECT scope, record_key, payload FROM public.sambung_kata_overlay o
-         WHERE scope <> 'word' OR NOT EXISTS (
-           SELECT 1 FROM public.sambung_kata_words w
-           WHERE w.normalized_word = o.record_key
-           AND w.updated_at::timestamptz >= (o.payload->>'updated_at')::timestamptz
-         ) ORDER BY scope, record_key`
-      : 'SELECT scope, record_key, payload FROM public.sambung_kata_overlay ORDER BY scope, record_key');
+    let rows = [];
+    try {
+      const overlayRes = await pool.query('SELECT scope, record_key, payload FROM public.sambung_kata_overlay ORDER BY scope, record_key');
+      rows = overlayRes.rows || [];
+    } catch (error) {
+      if (error?.code !== '42P01') throw error;
+    }
     const remoteMirrors = {};
     for (const [scope, mirror] of Object.entries(MIRRORS)) {
       remoteMirrors[scope] = (await pool.query(`SELECT * FROM public.${mirror.postgres}`)).rows;
@@ -849,6 +966,50 @@ async function openDurableDictionaryDb(localDb, {
   let recovering = null;
   const outstanding = new Map();
   const dirtyUsage = new Set();
+  const pendingUsageDeltas = new Map();
+  let usageFlushInFlight = null;
+
+  async function flushUsageDeltas() {
+    if (!separateUsageTable || pauseUsageWrites) return;
+    if (usageFlushInFlight) {
+      await usageFlushInFlight;
+      if (!pendingUsageDeltas.size) return;
+    }
+    if (!pendingUsageDeltas.size) return;
+    const payload = [...pendingUsageDeltas.entries()].map(([normalized_word, delta]) => ({ normalized_word, delta }));
+    pendingUsageDeltas.clear();
+    const batchId = crypto.randomUUID();
+    const run = (async () => {
+      let committedOffset = 0;
+      try {
+        for (let offset = 0; offset < payload.length; offset += 500) {
+          const chunk = payload.slice(offset, offset + 500);
+          const chunkBatchId = offset === 0 ? batchId : `${batchId}:${offset}`;
+          await pool.query(USAGE_BATCH_SQL, [chunkBatchId, JSON.stringify(chunk)]);
+          committedOffset = offset + chunk.length;
+        }
+      } catch (error) {
+        for (let i = committedOffset; i < payload.length; i++) {
+          const item = payload[i];
+          pendingUsageDeltas.set(item.normalized_word, (pendingUsageDeltas.get(item.normalized_word) || 0) + item.delta);
+        }
+        throw error;
+      }
+    })();
+    usageFlushInFlight = run;
+    try {
+      await run;
+    } finally {
+      if (usageFlushInFlight === run) usageFlushInFlight = null;
+    }
+  }
+
+  const usageTimer = separateUsageTable && usageFlushIntervalMs > 0
+    ? setInterval(() => {
+        void flushUsageDeltas().catch(() => {});
+      }, usageFlushIntervalMs)
+    : null;
+  usageTimer?.unref?.();
 
   function ensureWritable() {
     if (failure) throw Object.assign(new Error(`Sinkronisasi Supabase gagal: ${failure.message}`), { code:'DICTIONARY_UNAVAILABLE' });
@@ -873,13 +1034,15 @@ async function openDurableDictionaryDb(localDb, {
       for (const scope of Object.keys(MIRRORS)) {
         await upsertMirror(pool, scope, unique.filter((record) => record.scope === scope).map((record) => record.payload));
       }
-      await pool.query(`
-        INSERT INTO public.sambung_kata_overlay (scope, record_key, payload, updated_at)
-        SELECT item->>'scope', item->>'recordKey', item->'payload', now()
-        FROM jsonb_array_elements($1::jsonb) AS item
-        ON CONFLICT (scope, record_key)
-        DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()
-      `, [JSON.stringify(unique)]);
+      if (writeOverlay) {
+        await pool.query(`
+          INSERT INTO public.sambung_kata_overlay (scope, record_key, payload, updated_at)
+          SELECT item->>'scope', item->>'recordKey', item->'payload', now()
+          FROM jsonb_array_elements($1::jsonb) AS item
+          ON CONFLICT (scope, record_key)
+          DO UPDATE SET payload = EXCLUDED.payload, updated_at = now()
+        `, [JSON.stringify(unique)]);
+      }
       if (unique.some((record) => record.scope === 'config' && record.recordKey === 'availableCategories')) {
         await syncCategories(pool, localDb);
       }
@@ -924,7 +1087,15 @@ async function openDurableDictionaryDb(localDb, {
       if (wordCache) wordCache.put(capture(localDb.db, 'word', String(word).trim().toLowerCase())?.payload);
       if (pauseUsageWrites) return;
       const key = String(word || '').trim().toLowerCase();
-      if (key) dirtyUsage.add(key);
+      if (!key) return;
+      if (separateUsageTable) {
+        pendingUsageDeltas.set(key, (pendingUsageDeltas.get(key) || 0) + 1);
+        if (pendingUsageDeltas.size >= 500 && !usageFlushInFlight) {
+          void flushUsageDeltas().catch(() => {});
+        }
+        return;
+      }
+      dirtyUsage.add(key);
     },
     batchImportEntries(entries, meta, actor) {
       for (const entry of entries) wordCache?.hydrate(normalizedWord(entry));
@@ -995,11 +1166,19 @@ async function openDurableDictionaryDb(localDb, {
         dirtyUsage.clear();
         enqueue(usage);
       }
-      try { await pending; } catch(error) { throw Object.assign(new Error(error.message, {cause:error}), {code:'DICTIONARY_UNAVAILABLE'}); }
+      try {
+        await pending;
+        await flushUsageDeltas();
+      } catch(error) {
+        throw Object.assign(new Error(error.message, {cause:error}), {code:'DICTIONARY_UNAVAILABLE'});
+      }
       ensureWritable();
     },
     async closeDurable() {
-      try { await overrides.durableFlush(); }
+      try {
+        if (usageTimer) clearInterval(usageTimer);
+        await overrides.durableFlush();
+      }
       finally { if (ownsPool) await pool.end(); }
     }
   };

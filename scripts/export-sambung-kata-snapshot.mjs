@@ -157,9 +157,17 @@ async function fetchCompactPage(afterCursor) {
 let totalFetched = existingCount;
 let wireBytes = 0;
 let pages = 0;
+let lastSeq = null;
 const started = performance.now();
 
 try {
+  try {
+    const seqRes = await pool.query('SELECT coalesce(max(seq), 0)::bigint AS last_seq FROM public.sambung_kata_dict_changes');
+    const parsedSeq = Number(seqRes.rows?.[0]?.last_seq);
+    if (Number.isInteger(parsedSeq) && parsedSeq >= 0) lastSeq = parsedSeq;
+  } catch {
+    // Opsional jika tabel dict_changes belum dibuat
+  }
   for (;;) {
     const page = await fetchCompactPage(cursor);
     if (!page || !page.cnt || !page.chunk) break;
@@ -223,7 +231,7 @@ for (const line of lines) {
   ]);
 }
 
-const headerLine = JSON.stringify({ format: 2, exportedAt, totalWords: rows.length, columns: WORD_COLUMNS });
+const headerLine = JSON.stringify({ format: 2, exportedAt, lastSeq, totalWords: rows.length, columns: WORD_COLUMNS });
 const ndjson = headerLine + '\n' + rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 const gz = gzipSync(Buffer.from(ndjson, 'utf8'), { level: 9 });
 const sha256 = createHash('sha256').update(gz).digest('hex');

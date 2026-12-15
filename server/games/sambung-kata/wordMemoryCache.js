@@ -43,6 +43,19 @@ export async function createWordMemoryCache(remoteRows, localDb) {
       compressedSnapshot = null;
     }
   }
+  function remove(normalizedWord) {
+    const key = String(normalizedWord || '').trim().toLowerCase();
+    if (!key) return false;
+    const existing = words.get(key);
+    if (!existing) return false;
+    count(existing, -1);
+    words.delete(key);
+    if (ids.get(existing.id) === existing) ids.delete(existing.id);
+    dictionary.removeWord(existing.normalizedWord);
+    snapshot = null;
+    compressedSnapshot = null;
+    return true;
+  }
   for (let i = 0; i < remoteRows.length; i++) {
     put(remoteRows[i]);
     if (i % 500 === 0) await yieldTurn();
@@ -94,5 +107,5 @@ export async function createWordMemoryCache(remoteRows, localDb) {
       return { total: items.length, items: items.slice(start, start + Math.max(1, Math.min(1000, Number(limit) || 50))) };
     }
   };
-  return { api, hydrate, put, invalidateSnapshot() { snapshot = null; compressedSnapshot = null; } };
+  return { api, hydrate, put, remove, invalidateSnapshot() { snapshot = null; compressedSnapshot = null; } };
 }

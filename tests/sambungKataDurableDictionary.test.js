@@ -9,9 +9,12 @@ import { createSambungKataDictionaryDb } from '../server/games/sambung-kata/dict
 import { createDurableDictionaryDb, createSnapshotDictionaryDb } from '../server/games/sambung-kata/durableDictionary.js';
 import { classifyDictionaryError } from '../server/games/sambung-kata/dictionaryLifecycle.js';
 
-function fakePool() {
+function fakePool({ simulateMissingOverlay = false } = {}) {
   const stored = new Map();
   const words = new Map();
+  const wordUsage = new Map();
+  const usageBatches = new Set();
+  const dictChanges = [];
   const mirrors = {
     sambung_kata_datasets: new Map(),
     sambung_kata_config: new Map(),
@@ -27,8 +30,33 @@ function fakePool() {
   return {
     stored,
     words,
+    wordUsage,
+    usageBatches,
+    dictChanges,
     mirrors,
     async query(sql, params = []) {
+      if (sql.includes('INSERT INTO public.sambung_kata_usage_batches') && sql.includes('INSERT INTO public.sambung_kata_word_usage')) {
+        const batchId = params[0];
+        const deltas = JSON.parse(params[1] || '[]');
+        if (!usageBatches.has(batchId)) {
+          usageBatches.add(batchId);
+          for (const item of deltas) {
+            if (!item?.normalized_word) continue;
+            const inc = Math.max(1, Number(item.delta) || 1);
+            wordUsage.set(item.normalized_word, (wordUsage.get(item.normalized_word) || 0) + inc);
+          }
+        }
+        return { rows: [] };
+      }
+      if (sql.includes('FROM public.sambung_kata_dict_changes')) {
+        const afterSeq = Number(params[0]) || 0;
+        const limit = Number(params[1]) || 250;
+        const rows = dictChanges
+          .filter((row) => Number(row.seq) > afterSeq)
+          .sort((a, b) => Number(a.seq) - Number(b.seq))
+          .slice(0, limit);
+        return { rows };
+      }
       if (sql.includes('FROM public.sambung_kata_words') && !sql.includes('NOT EXISTS')) {
         const ordered = [...words.values()].sort((a,b) => a.normalized_word.localeCompare(b.normalized_word));
         let rows;
@@ -60,6 +88,9 @@ function fakePool() {
         }
       }
       if (sql.includes('SELECT scope, record_key, payload')) {
+        if (simulateMissingOverlay) {
+          throw Object.assign(new Error('relation "public.sambung_kata_overlay" does not exist'), { code: '42P01' });
+        }
         let rows=[...stored.values()].sort((a,b)=>a.scope.localeCompare(b.scope)||a.record_key.localeCompare(b.record_key));
         if(sql.includes('NOT EXISTS')) rows=rows.filter(r=>{
           const table={dataset:'sambung_kata_datasets',config:'sambung_kata_config',stats:'sambung_kata_player_stats',audit:'sambung_kata_audit_logs'}[r.scope];
@@ -70,7 +101,7 @@ function fakePool() {
         if(sql.includes('LIMIT')) rows=rows.filter(r=>r.scope>params[0]||(r.scope===params[0]&&r.record_key>params[1])).slice(0,params[2]);
         return { rows };
       }
-      if (sql.includes('jsonb_array_elements')) {
+      if (sql.includes('sambung_kata_overlay') && sql.includes('jsonb_array_elements')) {
         for (const row of JSON.parse(params[0])) {
           stored.set(`${row.scope}:${row.recordKey}`, {
             scope: row.scope,
@@ -532,5 +563,134 @@ test('jumlah pemakaian kata disimpan saat statistik pertandingan dicatat', async
     assert.equal(pool.words.get('katadipakai').usage_count, 1);
   } finally {
     local.close();
+  }
+});
+
+test('Fase 2: writeOverlay=false menonaktifkan tulis sambung_kata_overlay dan tahan tabel tidak ada (42P01)', async () => {
+  const pool = fakePool({ simulateMissingOverlay: true });
+  const seed = emptyDictionary();
+  seed.batchImportEntries(['makan', 'nanas']);
+  const local = emptyDictionary();
+  try {
+    // Seed sambung_kata_words secara langsung
+    for (const w of seed.exportWords()) {
+      pool.words.set(w.normalizedWord, {
+        id: w.id, word: w.word, normalized_word: w.normalizedWord,
+        first_letter: w.firstLetter, last_letter: w.lastLetter, length: w.length,
+        categories: w.categories, language: w.language, region: w.region,
+        meaning: w.meaning, aliases: w.aliases, is_slang: w.isSlang,
+        is_proper_noun: w.isProperNoun, is_offensive: w.isOffensive,
+        status: w.status, confidence_score: null, source: w.source,
+        verification_method: null, submitted_by: null, usage_count: 0,
+        created_at: '2026-12-14T10:00:00.000Z', updated_at: '2026-12-14T10:00:00.000Z', verified_at: null
+      });
+    }
+    const db = await createDurableDictionaryDb(local, { pool, memoryWords: true, writeOverlay: false });
+    db.addWordAdmin({ word: 'katatanpaoverlay', categories: ['TECH'] });
+    await db.durableFlush();
+    assert.equal(pool.stored.size, 0);
+    assert.equal(pool.words.get('katatanpaoverlay')?.status, 'VERIFIED');
+    await db.closeDurable();
+  } finally {
+    local.close();
+    seed.close();
+  }
+});
+
+test('Fase 2: separateUsageTable menyimpan pemakaian ke sambung_kata_word_usage tanpa mengotori sambung_kata_words', async () => {
+  const pool = fakePool({ simulateMissingOverlay: true });
+  const local = emptyDictionary();
+  try {
+    const db = await createDurableDictionaryDb(local, {
+      pool,
+      writeOverlay: false,
+      separateUsageTable: true,
+      usageFlushIntervalMs: 0
+    });
+    db.addWordAdmin({ word: 'katapopuler', categories: ['TECH'] });
+    await db.durableFlush();
+    const initialUpdatedAt = pool.words.get('katapopuler').updated_at;
+    db.incrementUsage('katapopuler');
+    db.incrementUsage('katapopuler');
+    await db.durableFlush();
+    assert.equal(pool.wordUsage.get('katapopuler'), 2);
+    assert.equal(pool.usageBatches.size, 1);
+    assert.equal(pool.words.get('katapopuler').usage_count, 0);
+    assert.equal(pool.words.get('katapopuler').updated_at, initialUpdatedAt);
+    await db.closeDurable();
+  } finally {
+    local.close();
+  }
+});
+
+test('Fase 2: snapshot lastSeq memuat delta upsert & delete dari sambung_kata_dict_changes', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mejamain-seq-delta-'));
+  const snapshotPath = path.join(dir, 'snapshot.json.gz');
+  const pool = fakePool({ simulateMissingOverlay: true });
+  const local = emptyDictionary();
+  const cols = [
+    'id', 'word', 'normalized_word', 'first_letter', 'last_letter', 'length',
+    'categories', 'language', 'region', 'meaning', 'aliases', 'is_slang',
+    'is_proper_noun', 'is_offensive', 'status', 'confidence_score', 'source',
+    'verification_method', 'submitted_by', 'usage_count', 'created_at',
+    'updated_at', 'verified_at'
+  ];
+  const ndjson = [
+    JSON.stringify({ format: 2, exportedAt: '2026-12-14T10:00:00.000Z', lastSeq: 10, totalWords: 2, columns: cols }),
+    JSON.stringify(['w1', 'makan', 'makan', 'm', 'n', 5, ['STANDARD_ID'], 'id', null, null, [], false, false, false, 'VERIFIED', null, 'seed', null, null, 0, '2026-12-14T09:00:00.000Z', '2026-12-14T09:00:00.000Z', null]),
+    JSON.stringify(['w2', 'hapusaku', 'hapusaku', 'h', 'u', 8, ['STANDARD_ID'], 'id', null, null, [], false, false, false, 'VERIFIED', null, 'seed', null, null, 0, '2026-12-14T09:00:00.000Z', '2026-12-14T09:00:00.000Z', null])
+  ].join('\n') + '\n';
+  await fs.writeFile(snapshotPath, gzipSync(Buffer.from(ndjson, 'utf8')));
+
+  pool.dictChanges.push(
+    {
+      seq: 9,
+      normalized_word: 'lama',
+      op: 'upsert',
+      payload: {
+        id: 'w0', word: 'lama', normalized_word: 'lama', first_letter: 'l', last_letter: 'a', length: 4,
+        categories: ['STANDARD_ID'], language: 'id', region: null, meaning: null, aliases: [],
+        is_slang: false, is_proper_noun: false, is_offensive: false, status: 'VERIFIED',
+        confidence_score: null, source: 'seed', verification_method: null, submitted_by: null, usage_count: 0,
+        created_at: '2026-12-14T08:00:00.000Z', updated_at: '2026-12-14T08:00:00.000Z', verified_at: null
+      }
+    },
+    { seq: 11, normalized_word: 'hapusaku', op: 'delete', payload: null },
+    {
+      seq: 12,
+      normalized_word: 'segara',
+      op: 'upsert',
+      payload: {
+        id: 'w3', word: 'segara', normalized_word: 'segara', first_letter: 's', last_letter: 'a', length: 6,
+        categories: ['STANDARD_ID'], language: 'id', region: null, meaning: 'laut', aliases: [],
+        is_slang: false, is_proper_noun: false, is_offensive: false, status: 'VERIFIED',
+        confidence_score: null, source: 'delta', verification_method: null, submitted_by: null, usage_count: 0,
+        created_at: '2026-12-14T10:05:00.000Z', updated_at: '2026-12-14T10:05:00.000Z', verified_at: null
+      }
+    }
+  );
+
+  const metrics = [];
+  try {
+    const db = await createDurableDictionaryDb(local, {
+      pool,
+      memoryWords: true,
+      snapshotPath,
+      writeOverlay: false,
+      separateUsageTable: true,
+      onMetric: (m) => metrics.push(m)
+    });
+    assert.equal(db.dictionary.has('makan'), true);
+    assert.equal(db.dictionary.has('segara'), true);
+    assert.equal(db.dictionary.has('hapusaku'), false);
+    assert.equal(db.dictionary.has('lama'), false);
+    const boot = metrics.find((m) => m.phase === 'dictionary-bootstrap');
+    assert.equal(boot.mode, 'snapshot-seq-delta');
+    assert.equal(boot.deltaWordRows, 2);
+    assert.equal(boot.lastSeq, 12);
+    await db.closeDurable();
+  } finally {
+    local.close();
+    await fs.rm(dir, { recursive: true, force: true });
   }
 });

@@ -77,18 +77,19 @@ Agar rancangan indeks biner & delta kompatibel **100%** dengan aturan game di `p
   - `SAMBUNG_KATA_OPTIONAL_DB_DELTA=true` (default aktif: jika delta DB gagal, tetap menyala dari snapshot lokal).
 - [x] Tambah **gzip + ETag (`304 Not Modified`) + `Cache-Control`** pada `GET /api/sambung-kata/dictionary/snapshot` dan seluruh aset statis `serveStatic()` di `server.js`.
 - [x] Lindungi RAM dari OOM export: nonaktifkan `format=xlsx` di produksi/katalog besar (> 25.000 kata) secara default (`SAMBUNG_KATA_ALLOW_XLSX_EXPORT=true` untuk override) dan ubah export CSV ke **streaming chunked**.
-- [ ] **Tindakan Darurat Pemilik Sekarang:** Hapus sementara `SAMBUNG_KATA_DATABASE_URL` di Render agar crash-loop & kebocoran egress 22,17 GB langsung berhenti (kode produksi otomatis jatuh ke SQLite bawaan 19.635 kata & memblokir tulis admin), lalu backup DB (`pg_dump` / `scripts/export-sambung-kata-snapshot.mjs`) sebelum organisasi dibatasi.
+- [x] **Tindakan Darurat Pemilik Selesai:** `SAMBUNG_KATA_DATABASE_URL` diputus sementara & server aktif di mode `snapshot-only` (121.111 kata via Release asset `dict-v2026-12-14`), backup bersih tersimpan di `tmp/backup-2026-12-14/`.
 
 **Kriteria Lulus Fase 1:** 0 restart dalam 24 jam, egress Supabase per boot < 1 MB, event loop max < 200 ms, respons snapshot/aset statis terkompresi gzip + 304 aktif.
 
-### Fase 2 — Redesign Data, Indeks Biner & Durability Penuh (Minggu 1–2)
-- [ ] Pisahkan `usage_count` ke tabel terpisah + batch RPC idempoten per 5 menit.
-- [ ] Buat tabel `dict_changes` + trigger `trg_dict_change` (`pg_advisory_xact_lock`) di Supabase.
-- [ ] Buat builder GitHub Actions → format indeks biner `core.bin.gz` + `manifest.json` → publikasikan ke Cloudflare R2 (atau Workers Static Assets).
-- [ ] Jalankan indeks biner dalam *shadow mode* di server, lalu pindahkan browser Solo/Lokal ke `core.bin.gz` (Web Worker + Cache Storage) dan hapus `/api/sambung-kata/dictionary/snapshot`.
-- [ ] Pindahkan `tournaments.json` dan `feedback.jsonl` ke tabel Supabase.
-- [ ] Ubah Panel Admin menjadi query SQL langsung (`pg_trgm`, keyset pagination, streaming CSV, XLSX dibuat di browser Web Worker).
-- [ ] Hentikan double-write `sambung_kata_overlay`, backup, tunggu 1–2 minggu, baru bersihkan; tambahkan retensi `audit_logs` agar DB tetap < 350 MB / 500 MB.
+### Fase 2 — Redesign Data, Indeks Biner & Durability Penuh (Sedang Berjalan — Skema & Inti Server Siap)
+- [x] Pisahkan `usage_count` ke `sambung_kata_word_usage` + `sambung_kata_usage_batches` + SQL batch idempoten per 5 menit (`separateUsageTable = true` di `server.js` & `durableDictionary.js`).
+- [x] Buat tabel `sambung_kata_dict_changes` + trigger `trg_sambung_kata_dict_change` (`pg_advisory_xact_lock`) & dukungan delta berbasis `lastSeq` (`upsert` + `delete`) pada snapshot Format 2 & `durableDictionary.js`.
+- [x] Buat format indeks biner kompak `SKBI v1` (`public/games/sambung-kata/binaryIndex.js`) + builder `scripts/build-binary-index.mjs` (`data/core.bin.gz` ~1,45 MB + `data/manifest.json`) dengan paritas penuh terhadap `matchesModeConfig()`.
+- [x] Buat skrip restore bersih untuk akun Supabase baru (`scripts/restore-sambung-kata-supabase.mjs`) tanpa tabel warisan `sambung_kata_overlay`.
+- [x] Pindahkan `tournaments.json` dan `feedback.jsonl` agar sinkron durable ke `meja_main_tournaments` & `meja_main_feedback` (`server/shared/durableAppStores.js`).
+- [x] Hentikan double-write `sambung_kata_overlay` secara default di `server.js` (`SAMBUNG_KATA_WRITE_OVERLAY=true` hanya bila diperlukan kompatibilitas lama) serta tahan `42P01` bila tabel `overlay` tidak ada.
+- [ ] Publikasikan `core.bin.gz` + `manifest.json` via GitHub Actions ke Cloudflare R2 / CDN, jalankan *shadow mode*, lalu pindahkan browser Solo/Lokal ke Web Worker + Cache Storage dan hapus `/api/sambung-kata/dictionary/snapshot`.
+- [ ] Ubah Panel Admin menjadi query SQL langsung (`pg_trgm`, keyset pagination, streaming CSV DB, XLSX dibuat di browser Web Worker) & tambahkan retensi `audit_logs` agar DB tetap < 350 MB / 500 MB.
 
 ### Fase 3 — Isolasi, Konsolidasi Rust & Observability (Jangka Panjang)
 - [ ] Pindahkan aset statis `public/` ke Cloudflare dan redirect domain alias ke-3 di Cloudflare.
