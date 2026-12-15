@@ -56,25 +56,93 @@ html.is-css-swapping *::after {
   --felt-mid: #286446;
   --felt-rim: #3A7D5B;
 
-  --linen-ground: #FBF1DE;
-  --linen-surface: #FFFAF0;
-  --linen-alt: #F1E2C4;
-  --linen-border: #E2CCA4;
-  --linen-border-strong: #D4B27A;
+  --linen-ground: #E7DAC3;
+  --linen-surface: #FFFDF9;
+  --linen-alt: #DDD0B8;
+  --linen-border: #D6C4A6;
+  --linen-border-strong: #C2AC88;
 
-  --brass: #F5B83D;
-  --brass-light: #FFD067;
-  --brass-hover: #E6A628;
-  --brass-dark: #C68A14;
-  --brass-ink: #2B1A0F;
-  --brass-on-linen: #7A5410;
-  --brass-tint: #F8EAC8;
+  --brass: #F6C352;
+  --brass-light: #FFD97D;
+  --brass-hover: #EAA92B;
+  --brass-dark: #D08F18;
+  --brass-ink: #2D1A0E;
+  --brass-on-linen: #7C4F08;
+  --brass-tint: #FCECC7;
 
-  --ink-primary: #2B1A0F;
-  --ink-secondary: #5C4532;
-  --ink-muted: #6B5440;
+  --ink-primary: #332014;
+  --ink-secondary: #4E3929;
+  --ink-muted: #6C5542;
   --ink-on-dark: #FBF1DE;
-  --ink-on-dark-muted: #E3D1B8;
+  --ink-on-dark-muted: #EADBC7;
+
+  /* Warm Claymorphism Design System Tokens */
+  --clay-ground: #E7DAC3;
+  --clay-surface: #FFFDF9;
+  --clay-sand: #DDD0B8;
+  --clay-sage-bg: #C5E1CC;
+  --clay-sage-mid: #AED2B8;
+  --clay-sage-deep: #2D674A;
+  --clay-sage-ink: #173B28;
+  --clay-honey-bg: #FCECC7;
+  --clay-honey: #F6C352;
+  --clay-honey-light: #FFD97D;
+  --clay-honey-dark: #D08F18;
+  --clay-terra-bg: #F6DFD5;
+  --clay-terra: #BA4429;
+  --clay-terra-dark: #96341E;
+  --clay-terra-ink: #7D2614;
+  --clay-cocoa-top: #442D1E;
+  --clay-cocoa-bot: #311F14;
+  --clay-cocoa-pill: #573C2B;
+  --clay-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --clay-shadow-cocoa:
+    0 12px 28px rgba(34, 20, 10, 0.24),
+    inset 0 2px 4px rgba(255, 232, 200, 0.14),
+    inset 0 -4px 8px rgba(18, 9, 4, 0.36);
+  --clay-shadow-card:
+    0 14px 28px rgba(102, 72, 40, 0.15),
+    0 4px 10px rgba(102, 72, 40, 0.08),
+    inset 4px 5px 10px rgba(255, 255, 255, 0.9),
+    inset -5px -6px 12px rgba(188, 158, 120, 0.34);
+  --clay-shadow-panel:
+    0 18px 36px rgba(96, 66, 36, 0.18),
+    0 6px 14px rgba(96, 66, 36, 0.09),
+    inset 5px 6px 12px rgba(255, 255, 255, 0.92),
+    inset -6px -7px 14px rgba(186, 152, 112, 0.36);
+  --clay-shadow-control:
+    0 6px 14px rgba(102, 72, 40, 0.14),
+    0 2px 4px rgba(102, 72, 40, 0.08),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.86),
+    inset -3px -4px 7px rgba(182, 150, 112, 0.32);
+  --clay-shadow-inset:
+    inset 4px 4px 8px rgba(146, 114, 78, 0.24),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.9);
+  --clay-shadow-honey:
+    0 10px 20px rgba(198, 134, 24, 0.3),
+    0 3px 6px rgba(145, 92, 10, 0.18),
+    inset 3px 4px 8px rgba(255, 248, 214, 0.9),
+    inset -4px -5px 9px rgba(186, 118, 12, 0.44);
+  --clay-shadow-sage:
+    0 12px 24px rgba(34, 84, 58, 0.26),
+    0 4px 8px rgba(24, 62, 42, 0.15),
+    inset 3px 4px 8px rgba(146, 214, 174, 0.36),
+    inset -4px -5px 10px rgba(18, 50, 34, 0.44);
+  --clay-shadow-sage-soft:
+    0 16px 32px rgba(45, 90, 65, 0.15),
+    0 4px 10px rgba(45, 90, 65, 0.08),
+    inset 5px 6px 12px rgba(255, 255, 255, 0.86),
+    inset -6px -7px 14px rgba(124, 162, 136, 0.36);
+  --clay-shadow-terra:
+    0 10px 20px rgba(168, 62, 38, 0.28),
+    0 3px 6px rgba(124, 40, 22, 0.16),
+    inset 3px 4px 8px rgba(255, 212, 196, 0.46),
+    inset -4px -5px 9px rgba(126, 36, 18, 0.4);
+  --clay-shadow-pressed:
+    0 2px 5px rgba(102, 72, 40, 0.14),
+    inset 4px 5px 9px rgba(148, 114, 76, 0.32),
+    inset -2px -2px 5px rgba(255, 255, 255, 0.65);
 
   /* Semantic Player Identity Badges (used inside active games only) */
   --p1-accent: #C6422C;
@@ -122,18 +190,15 @@ html.is-css-swapping *::after {
     radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.1), transparent 65%),
     repeating-radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px),
     var(--felt-deep);
-  --linen-fx:
-    repeating-linear-gradient(0deg, rgba(120, 80, 30, 0.032) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(90deg, rgba(120, 80, 30, 0.032) 0 1px, transparent 1px 4px),
-    var(--linen-ground);
+  --linen-fx: var(--clay-ground);
 
   --font-display: "Baloo 2", "Baloo2Win", "Baloo2Fallback", "Trebuchet MS", system-ui, sans-serif;
   --font-body: "Nunito", "NunitoWin", "NunitoFallback", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
-  --radius-tag: 6px;
-  --radius-control: 11px;
-  --radius-card: 16px;
-  --radius-panel: 18px;
+  --radius-tag: 10px;
+  --radius-control: 16px;
+  --radius-card: 24px;
+  --radius-panel: 28px;
 }
 
 *,
@@ -18022,7 +18087,7 @@ html.js-reveal-ready [data-reveal].is-visible {
 #view-servers .server-room-main h2 { font-size: 1.2rem; margin: 0; }
 #view-servers .server-room-main p { margin: 6px 0; }
 #view-servers .btn { min-height: 44px; }
-[data-open-servers] { cursor: pointer; font-family: var(--font-body); background: transparent; border: 0; text-align: left; }
+[data-open-servers]:not(.btn) { cursor: pointer; font-family: var(--font-body); background: transparent; border: 0; text-align: left; }
 #view-servers .global-server-heading {
   justify-content: flex-start; align-items: center; padding: clamp(18px, 3vw, 30px);
   border: 1px solid var(--wood-rim); border-radius: var(--radius-panel);
@@ -18094,3 +18159,2271 @@ html.js-reveal-ready [data-reveal].is-visible {
   .sambung-verify-all { transition: none; }
   .sambung-verify-all[aria-busy="true"]::before { animation: none; }
 }
+
+/* =========================================================
+   WARM CLAYMORPHISM WEB UI THEME (Meja Main — Tahap 1)
+   Scoped to Web UI surfaces (.app-shell:not(.is-playing),
+   modals, drawers, overlays) so HTML5 Canvas .play-stage
+   remains unaffected.
+   ========================================================= */
+
+html {
+  scrollbar-color: #B49A74 var(--clay-ground);
+}
+
+body {
+  background-color: var(--clay-ground);
+  color: var(--ink-primary);
+}
+
+/* Warm Sunlit Clay Studio Backdrop for Desk Views */
+.app-shell.is-desk {
+  background-color: var(--clay-ground);
+}
+
+.app-shell.is-desk::before {
+  background:
+    radial-gradient(circle at 14% 16%, rgba(252, 236, 199, 0.72) 0%, transparent 44%),
+    radial-gradient(circle at 86% 20%, rgba(197, 225, 204, 0.7) 0%, transparent 44%),
+    linear-gradient(180deg, rgba(231, 218, 195, 0.84) 0%, rgba(231, 218, 195, 0.9) 100%),
+    url('assets/Bocah%20Chibi/hub-clay-bg.webp?v=1') center / cover no-repeat;
+}
+
+/* ---------------------------------------------------------
+   Sticky Warm Matte Cocoa Clay Header & Navigation Dropdown
+   --------------------------------------------------------- */
+.app-shell:not(.is-playing) .site-header {
+  background: linear-gradient(180deg, var(--clay-cocoa-top) 0%, var(--clay-cocoa-bot) 100%);
+  color: var(--ink-on-dark);
+  border-bottom: 0;
+  box-shadow: var(--clay-shadow-cocoa);
+}
+
+.app-shell:not(.is-playing) .site-header.is-scrolled {
+  box-shadow:
+    0 16px 34px rgba(24, 13, 6, 0.34),
+    inset 0 2px 4px rgba(255, 232, 200, 0.16),
+    inset 0 -4px 8px rgba(18, 9, 4, 0.4);
+}
+
+.app-shell:not(.is-playing) .brand-home-btn {
+  color: #FFFBF3;
+  flex-shrink: 0;
+  transition: transform 0.3s var(--clay-spring), background-color 0.18s ease;
+}
+
+.app-shell:not(.is-playing) .brand-text {
+  white-space: nowrap;
+}
+
+.app-shell:not(.is-playing) .brand-home-btn:hover {
+  background-color: rgba(255, 241, 220, 0.09);
+  transform: translateY(-1px);
+}
+
+.app-shell:not(.is-playing) .brand-logo-img {
+  border-radius: 13px;
+  filter: none;
+  box-shadow:
+    0 6px 14px rgba(14, 7, 3, 0.34),
+    inset 2px 2px 4px rgba(255, 244, 224, 0.25);
+}
+
+.app-shell:not(.is-playing) .brand-name {
+  color: #FFFBF3;
+}
+
+.app-shell:not(.is-playing) .brand-sub {
+  color: var(--ink-on-dark-muted);
+}
+
+.app-shell:not(.is-playing) .site-nav {
+  position: relative;
+  isolation: isolate;
+  padding: 4px;
+  border-radius: 18px;
+  background: rgba(20, 11, 5, 0.28);
+  box-shadow:
+    inset 2px 3px 6px rgba(14, 7, 3, 0.42),
+    inset -1px -1px 3px rgba(255, 224, 186, 0.12);
+  gap: 4px;
+}
+
+.app-shell:not(.is-playing) .nav-link {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  border-radius: 13px;
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #F3E6D3;
+  transition:
+    transform 0.3s var(--clay-spring),
+    background-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.2s ease;
+}
+
+.app-shell:not(.is-playing) .nav-link:hover {
+  color: #FFFFFF;
+  background-color: rgba(255, 244, 228, 0.14);
+  transform: translateY(-1px);
+}
+
+.app-shell:not(.is-playing) .site-nav.has-lg-lens .nav-link:hover:not(.is-active) {
+  background-color: transparent;
+}
+
+.app-shell:not(.is-playing) .nav-link.is-active,
+.app-shell:not(.is-playing) .site-nav .nav-link.is-active,
+.app-shell:not(.is-playing) .site-nav #nav-tournament-btn.is-active {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+  animation: clayPillBoing 0.34s var(--clay-spring) both;
+}
+
+.app-shell:not(.is-playing) .header-actions {
+  gap: 8px;
+}
+
+.app-shell:not(.is-playing) .header-actions .btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.app-shell:not(.is-playing) .header-actions .btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.34) 48%,
+    transparent 76%
+  );
+  transform: translateX(-130%);
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-shell:not(.is-playing) .header-actions .btn:hover:not(:disabled)::after {
+  transform: translateX(130%);
+  opacity: 1;
+}
+
+.app-shell:not(.is-playing) .site-header .btn.btn-wood-icon,
+.app-shell:not(.is-playing) .site-header .btn-wood-quiet,
+.app-shell:not(.is-playing) .site-header .btn-wood-outline,
+.app-shell:not(.is-playing) .site-header .mobile-nav-toggle {
+  background: linear-gradient(180deg, #5C402D 0%, #483020 100%);
+  color: #FFFDF8;
+  border: 0;
+  border-radius: 14px;
+  box-shadow:
+    0 6px 14px rgba(18, 9, 4, 0.32),
+    inset 2px 2px 5px rgba(255, 232, 200, 0.18),
+    inset -2px -3px 6px rgba(18, 9, 4, 0.42);
+}
+
+.app-shell:not(.is-playing) .site-header .btn.btn-wood-icon {
+  border-radius: 50%;
+}
+
+.app-shell:not(.is-playing) .site-header .btn.btn-wood-icon:hover:not(:disabled),
+.app-shell:not(.is-playing) .site-header .btn-wood-quiet:hover:not(:disabled),
+.app-shell:not(.is-playing) .site-header .btn-wood-outline:hover:not(:disabled),
+.app-shell:not(.is-playing) .site-header .mobile-nav-toggle:hover:not(:disabled) {
+  background: linear-gradient(180deg, #6B4C36 0%, #533826 100%);
+  transform: translateY(-2.5px) scale(1.03);
+}
+
+.app-shell:not(.is-playing) .site-header .btn.btn-wood-icon:active:not(:disabled),
+.app-shell:not(.is-playing) .site-header .btn-wood-quiet:active:not(:disabled),
+.app-shell:not(.is-playing) .site-header .btn-wood-outline:active:not(:disabled),
+.app-shell:not(.is-playing) .site-header .mobile-nav-toggle:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.94, 0.91);
+  box-shadow:
+    0 2px 6px rgba(18, 9, 4, 0.28),
+    inset 3px 3px 7px rgba(18, 9, 4, 0.48);
+}
+
+.app-shell:not(.is-playing) .site-header .btn-wood-quiet.is-active,
+.app-shell:not(.is-playing) .site-header #nav-tournament-btn.is-active {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+  animation: clayPillBoing 0.34s var(--clay-spring) both;
+}
+
+/* Standout Terracotta-Coral Clay CTA for Cari Server */
+.app-shell:not(.is-playing) .btn-clay-server,
+.mobile-nav-drawer .btn-clay-server {
+  background: linear-gradient(180deg, #DC6244 0%, var(--clay-terra) 100%);
+  color: #FFFDF8;
+  border: 0;
+  box-shadow: var(--clay-shadow-terra);
+  font-weight: 800;
+}
+
+.app-shell:not(.is-playing) .btn-clay-server:hover:not(:disabled),
+.mobile-nav-drawer .btn-clay-server:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-2.5px) scale(1.04);
+}
+
+.app-shell:not(.is-playing) .btn-clay-server:active:not(:disabled),
+.mobile-nav-drawer .btn-clay-server:active:not(:disabled) {
+  transform: translateY(1.5px) scale(0.94, 0.91);
+  box-shadow:
+    0 3px 8px rgba(168, 62, 38, 0.24),
+    inset 3px 4px 8px rgba(114, 28, 12, 0.44);
+}
+
+.app-shell:not(.is-playing) .btn-clay-server.is-active,
+.mobile-nav-drawer .btn-clay-server.is-active {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+  animation: clayPillBoing 0.34s var(--clay-spring) both;
+}
+
+.server-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #A8F5BE;
+  box-shadow: 0 0 0 0 rgba(168, 245, 190, 0.72);
+  flex-shrink: 0;
+  animation: serverDotPulse 1.9s ease-out infinite;
+}
+
+.btn-clay-server.is-active .server-live-dot {
+  background: #1D4530;
+  box-shadow: 0 0 0 0 rgba(29, 69, 48, 0.45);
+}
+
+.app-shell:not(.is-playing) .nav-dropdown-menu {
+  border: 0;
+  border-radius: 22px;
+  padding: 10px;
+  background: linear-gradient(160deg, #FFFDF8 0%, #F7EFE1 100%);
+  box-shadow: var(--clay-shadow-panel);
+}
+
+.app-shell:not(.is-playing) .nav-dropdown-title {
+  color: var(--ink-muted);
+}
+
+.app-shell:not(.is-playing) .nav-dropdown-item {
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink-primary);
+}
+
+.app-shell:not(.is-playing) .nav-dropdown-item:hover:not(:disabled),
+.app-shell:not(.is-playing) .nav-dropdown-item:focus-visible {
+  background: var(--clay-sand);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.app-shell:not(.is-playing) .ndi-icon {
+  border: 0;
+  border-radius: 12px;
+  background: var(--clay-honey-bg);
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.app-shell:not(.is-playing) .ndi-icon.is-memori,
+.app-shell:not(.is-playing) .ndi-icon.is-snakes {
+  background: var(--clay-sage-bg);
+  color: var(--clay-sage-ink);
+}
+
+.app-shell:not(.is-playing) .ndi-icon.is-ludo {
+  background: var(--clay-terra-bg);
+  color: var(--clay-terra-ink);
+}
+
+.app-shell:not(.is-playing) .ndi-text small {
+  color: var(--ink-secondary);
+}
+
+/* Navbar Sound Dropdown (Light Porcelain Clay — preserves dark in-game modal) */
+.sound-settings.is-navbar-dropdown {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  z-index: 68;
+  width: min(300px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: linear-gradient(160deg, #FFFDF8 0%, #F7EFE1 100%);
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-panel);
+  animation: clayPopBoing 0.28s var(--clay-spring) both;
+}
+
+.sound-settings.is-navbar-dropdown::backdrop {
+  display: none;
+}
+
+.sound-settings.is-navbar-dropdown .sound-settings-head {
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(196, 165, 126, 0.32);
+}
+
+.sound-settings.is-navbar-dropdown .sound-settings-head h2 {
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.sound-settings.is-navbar-dropdown .sound-settings-head .btn-wood-quiet {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F2E6D2 100%);
+  color: var(--ink-primary);
+  border: 0;
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 0.78rem;
+  border-radius: 12px;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.sound-settings.is-navbar-dropdown .sound-settings-head .btn-wood-quiet:hover:not(:disabled) {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7EDE0 100%);
+}
+
+.sound-settings.is-navbar-dropdown label {
+  min-height: 42px;
+  margin-top: 2px;
+  padding: 0 2px;
+  border-bottom: 1px solid rgba(196, 165, 126, 0.26);
+  color: var(--ink-primary);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.sound-settings.is-navbar-dropdown label:last-of-type {
+  border-bottom: 0;
+}
+
+.sound-settings.is-navbar-dropdown input[type="checkbox"] {
+  accent-color: var(--clay-sage-deep);
+}
+
+.sound-settings.is-navbar-dropdown #sound-mic-error {
+  color: var(--clay-terra-ink);
+}
+
+/* ---------------------------------------------------------
+   Mobile Navigation Drawer (Warm Porcelain Clay)
+   --------------------------------------------------------- */
+.mobile-nav-backdrop {
+  background: rgba(51, 32, 20, 0.36);
+}
+
+.mobile-nav-drawer {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F4E9D7 100%);
+  color: var(--ink-primary);
+  border-left: 0;
+  border-radius: 28px 0 0 28px;
+  box-shadow: var(--clay-shadow-panel);
+}
+
+.mobile-nav-head {
+  border-bottom: 1px solid rgba(196, 165, 126, 0.35);
+}
+
+.mobile-nav-head strong {
+  color: var(--ink-primary);
+}
+
+.mobile-nav-close-btn {
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #FFFDF8 0%, #EFE3CE 100%);
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.mobile-nav-link {
+  border-radius: 14px;
+  color: var(--ink-secondary);
+}
+
+.mobile-nav-link.is-active,
+.mobile-nav-link:hover {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+}
+
+.mobile-nav-group {
+  border-top: 1px solid rgba(196, 165, 126, 0.32);
+}
+
+.mobile-nav-label {
+  color: var(--ink-muted);
+}
+
+.mobile-nav-drawer .btn-wood-quiet,
+.mobile-nav-drawer .btn-wood-outline {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F2E6D2 100%);
+  color: var(--ink-primary);
+  border: 0;
+  box-shadow: var(--clay-shadow-control);
+}
+
+/* ---------------------------------------------------------
+   Shared Tactile Clay Buttons (Web UI & Modals)
+   --------------------------------------------------------- */
+.app-shell:not(.is-playing) .btn,
+.modal-backdrop .btn,
+.mobile-nav-drawer .btn {
+  border: 0;
+  border-radius: var(--radius-control);
+  transition:
+    transform 0.34s var(--clay-spring),
+    box-shadow 0.22s ease,
+    filter 0.16s ease,
+    opacity 0.16s ease;
+}
+
+.app-shell:not(.is-playing) .btn:active:not(:disabled),
+.modal-backdrop .btn:active:not(:disabled),
+.mobile-nav-drawer .btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.94, 0.91);
+}
+
+.app-shell:not(.is-playing) .btn-brass,
+.modal-backdrop .btn-brass,
+.mobile-nav-drawer .btn-brass {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+}
+
+.app-shell:not(.is-playing) .btn-brass:hover:not(:disabled),
+.modal-backdrop .btn-brass:hover:not(:disabled),
+.mobile-nav-drawer .btn-brass:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-3px) scale(1.035);
+}
+
+.app-shell:not(.is-playing) .btn-brass:active:not(:disabled),
+.modal-backdrop .btn-brass:active:not(:disabled),
+.mobile-nav-drawer .btn-brass:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    0 3px 8px rgba(198, 134, 24, 0.24),
+    inset 3px 4px 8px rgba(176, 112, 10, 0.38),
+    inset -2px -2px 5px rgba(255, 248, 214, 0.55);
+}
+
+.app-shell:not(.is-playing) .btn-forest,
+.app-shell:not(.is-playing) .btn-create-room,
+.app-shell:not(.is-playing) .btn-spectate-lobby,
+.modal-backdrop .btn-forest,
+.modal-backdrop .btn-create-room {
+  background: linear-gradient(180deg, #3B805C 0%, var(--clay-sage-deep) 100%);
+  color: #FFFDF8;
+  box-shadow: var(--clay-shadow-sage);
+}
+
+.app-shell:not(.is-playing) .btn-forest:hover:not(:disabled),
+.app-shell:not(.is-playing) .btn-create-room:hover:not(:disabled),
+.app-shell:not(.is-playing) .btn-spectate-lobby:hover:not(:disabled),
+.modal-backdrop .btn-forest:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-2px);
+}
+
+.app-shell:not(.is-playing) .btn-forest:active:not(:disabled),
+.app-shell:not(.is-playing) .btn-create-room:active:not(:disabled),
+.app-shell:not(.is-playing) .btn-spectate-lobby:active:not(:disabled),
+.modal-backdrop .btn-forest:active:not(:disabled) {
+  box-shadow:
+    0 3px 8px rgba(34, 84, 58, 0.22),
+    inset 3px 4px 8px rgba(16, 46, 30, 0.46),
+    inset -2px -2px 5px rgba(146, 214, 174, 0.24);
+}
+
+.app-shell:not(.is-playing) .btn-linen-outline,
+.modal-backdrop .btn-linen-outline {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F2E6D2 100%);
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.app-shell:not(.is-playing) .btn-linen-outline:hover:not(:disabled),
+.modal-backdrop .btn-linen-outline:hover:not(:disabled) {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7EDE0 100%);
+  transform: translateY(-1.5px);
+}
+
+.app-shell:not(.is-playing) .btn-linen-outline:active:not(:disabled),
+.modal-backdrop .btn-linen-outline:active:not(:disabled) {
+  box-shadow: var(--clay-shadow-pressed);
+}
+
+.app-shell:not(.is-playing) .btn-danger,
+.app-shell:not(.is-playing) .btn-leave-room,
+.modal-backdrop .btn-danger,
+.modal-backdrop .btn-leave-room {
+  background: linear-gradient(180deg, #D86245 0%, var(--clay-terra) 100%);
+  color: #FFFDF8;
+  box-shadow: var(--clay-shadow-terra);
+}
+
+.app-shell:not(.is-playing) .btn-danger:hover:not(:disabled),
+.app-shell:not(.is-playing) .btn-leave-room:hover:not(:disabled),
+.modal-backdrop .btn-danger:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1.5px);
+}
+
+.app-shell:not(.is-playing) .btn-danger-quiet,
+.modal-backdrop .btn-danger-quiet {
+  background: linear-gradient(180deg, #FAECE6 0%, var(--clay-terra-bg) 100%);
+  color: var(--clay-terra-ink);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.app-shell:not(.is-playing) .btn-danger-quiet:hover:not(:disabled),
+.modal-backdrop .btn-danger-quiet:hover:not(:disabled) {
+  background: linear-gradient(180deg, #FDEFE9 0%, #F2D3C5 100%);
+  transform: translateY(-1.5px);
+}
+
+/* ---------------------------------------------------------
+   Landing Page: Hero, Catalog, Highlights, Flow & Footer
+   --------------------------------------------------------- */
+.hero-backdrop-art::after {
+  background: linear-gradient(
+    90deg,
+    rgba(36, 22, 13, 0.72) 0%,
+    rgba(42, 26, 15, 0.44) 38%,
+    rgba(42, 26, 15, 0.12) 58%,
+    transparent 74%
+  );
+}
+
+.hero-copy .btn-wood-outline {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(244, 232, 212, 0.96) 100%);
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.hero-copy .btn-wood-outline:hover:not(:disabled) {
+  background: #FFFFFF;
+  transform: translateY(-2px);
+}
+
+.hero-chips {
+  border-top: 0;
+  padding-top: 10px;
+  gap: 10px;
+}
+
+.hero-chips li {
+  background: rgba(56, 37, 23, 0.8);
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: #FFFBF3;
+  box-shadow:
+    0 8px 16px rgba(15, 8, 4, 0.26),
+    inset 2px 2px 5px rgba(255, 244, 224, 0.2),
+    inset -2px -3px 6px rgba(18, 10, 5, 0.45);
+}
+
+.hero-sticky-note {
+  background: linear-gradient(160deg, #FFF9E6 0%, #FCECC7 100%);
+  color: var(--ink-primary);
+  border-radius: 20px;
+  padding: 12px 18px;
+  box-shadow: var(--clay-shadow-card);
+}
+
+.hero-scroll-cue {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F3E7D3 100%);
+  border: 0;
+  color: var(--ink-primary);
+  padding: 8px 16px;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.hero-scroll-cue:hover {
+  color: var(--clay-sage-ink);
+  transform: translate(-50%, 2px);
+}
+
+.hero-ledge {
+  height: 22px;
+  border-radius: 28px 28px 0 0;
+  background: var(--clay-ground);
+  box-shadow:
+    0 -8px 22px rgba(40, 22, 10, 0.24),
+    inset 0 4px 8px rgba(255, 255, 255, 0.84);
+}
+
+.catalog-band,
+.highlights-band,
+.flow-band {
+  background: var(--clay-ground);
+}
+
+.featured-spotlight-card {
+  background-color: var(--clay-sage-deep);
+  background-image:
+    linear-gradient(
+      102deg,
+      rgba(32, 78, 55, 0.94) 0%,
+      rgba(45, 103, 74, 0.86) 50%,
+      rgba(40, 92, 66, 0.44) 78%,
+      rgba(30, 72, 50, 0.58) 100%
+    ),
+    url('assets/uno-table-bg111.webp');
+  border: 0;
+  border-radius: 30px;
+  box-shadow: var(--clay-shadow-sage);
+}
+
+.spotlight-badge {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+}
+
+.btn-spotlight-ghost {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F2E6D2 100%);
+  border: 0;
+  color: var(--clay-sage-ink);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.btn-spotlight-ghost:hover {
+  background: #FFFFFF;
+  transform: translateY(-1.5px);
+}
+
+.popular-crown-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #FFF5DB 0%, var(--clay-honey-bg) 100%);
+  border: 0;
+  color: #8C550A;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.popular-head h2 {
+  color: var(--ink-primary);
+}
+
+.popular-all-link {
+  color: var(--clay-sage-ink);
+}
+
+.popular-all-link:hover {
+  color: var(--clay-terra);
+}
+
+.pop-game-card {
+  background: linear-gradient(160deg, #FFFDF9 0%, #F7EFE1 100%);
+  border: 0;
+  border-radius: 26px;
+  box-shadow: var(--clay-shadow-card);
+  transition:
+    transform 0.36s var(--clay-spring),
+    box-shadow 0.24s ease;
+}
+
+.pop-game-card:not(.is-soon):hover {
+  transform: translateY(-7px) scale(1.018);
+  box-shadow:
+    0 22px 40px rgba(102, 72, 40, 0.2),
+    0 8px 16px rgba(102, 72, 40, 0.11),
+    inset 4px 5px 10px rgba(255, 255, 255, 0.94),
+    inset -5px -6px 12px rgba(188, 158, 120, 0.38);
+}
+
+.pop-game-card .landing-card-canvas,
+.pop-game-card .pop-go-btn {
+  transition: transform 0.36s var(--clay-spring);
+}
+
+.pop-game-card:not(.is-soon):hover .landing-card-canvas {
+  transform: translateY(3px) scale(1.06) rotate(-2deg);
+}
+
+.pop-game-card:not(.is-soon):hover .pop-go-btn {
+  transform: scale(1.12) rotate(6deg);
+}
+
+.pop-thumb {
+  margin: 10px 10px 0;
+  border-radius: 18px;
+  box-shadow: inset 0 3px 8px rgba(20, 12, 6, 0.24);
+}
+
+.pop-seat-pill {
+  background: rgba(255, 251, 243, 0.92);
+  color: var(--ink-primary);
+  border: 0;
+  box-shadow: 0 4px 10px rgba(20, 12, 6, 0.2);
+}
+
+.pop-seat-pill.is-mercy {
+  background: linear-gradient(180deg, #D86245 0%, var(--clay-terra) 100%);
+  color: #FFFDF8;
+}
+
+.pop-seat-pill.is-soon {
+  background: var(--clay-sand);
+  color: var(--ink-secondary);
+}
+
+.pop-card-meta strong {
+  color: var(--ink-primary);
+}
+
+.pop-card-meta span {
+  color: var(--ink-muted);
+}
+
+.pop-sub-link {
+  color: var(--clay-sage-ink);
+}
+
+.pop-go-btn,
+.flow-go-btn {
+  width: 38px;
+  height: 38px;
+  flex-basis: 38px;
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+}
+
+.pop-go-btn:disabled {
+  background: var(--clay-sand);
+  color: var(--ink-muted);
+  box-shadow: var(--clay-shadow-inset);
+}
+
+.game-feature-flagship,
+.game-card-secondary,
+.game-card-upcoming {
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: linear-gradient(160deg, #FFFDF8 0%, #F7EFE1 100%);
+  box-shadow: var(--clay-shadow-panel);
+}
+
+.highlights-card {
+  background: linear-gradient(155deg, #CDE5D3 0%, #B8D9C1 100%);
+  border: 0;
+  border-radius: 30px;
+  color: var(--clay-sage-ink);
+  box-shadow: var(--clay-shadow-sage-soft);
+}
+
+.highlights-copy h2 {
+  color: var(--clay-sage-ink);
+}
+
+.highlights-copy h2 em {
+  color: var(--clay-terra-ink);
+}
+
+.highlights-lead {
+  color: #214B35;
+}
+
+.highlights-checks li {
+  background: linear-gradient(180deg, #FFFDF9 0%, #F7EFE1 100%);
+  border: 0;
+  border-radius: 18px;
+  padding: 11px 14px;
+  box-shadow: var(--clay-shadow-control);
+  transition: transform 0.34s var(--clay-spring), box-shadow 0.2s ease;
+}
+
+.highlights-checks li:hover {
+  transform: translateX(4px) scale(1.015);
+}
+
+.chk-badge {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+  transition: transform 0.34s var(--clay-spring);
+}
+
+.highlights-checks li:hover .chk-badge {
+  transform: scale(1.16) rotate(-8deg);
+}
+
+.highlights-checks strong {
+  color: var(--ink-primary);
+}
+
+.highlights-checks span {
+  color: var(--ink-secondary);
+}
+
+.flow-track {
+  background: linear-gradient(155deg, #FFFDF9 0%, #F7EFE1 100%);
+  border: 0;
+  border-radius: 26px;
+  padding: 18px 20px;
+  box-shadow: var(--clay-shadow-card);
+  transition: transform 0.36s var(--clay-spring), box-shadow 0.24s ease;
+}
+
+.flow-two-col .flow-track:first-child {
+  background: linear-gradient(155deg, #FEF5DD 0%, #F7E7BE 100%);
+}
+
+.flow-two-col .flow-track:last-child {
+  background: linear-gradient(155deg, #E2F1E6 0%, #CFE5D5 100%);
+}
+
+.flow-track:hover {
+  transform: translateY(-5px) scale(1.015);
+}
+
+.flow-medallion {
+  border-radius: 18px;
+  background: linear-gradient(160deg, #FFFDF9 0%, #F3E8D5 100%);
+  color: var(--clay-sage-ink);
+  box-shadow: var(--clay-shadow-control);
+  transition: transform 0.36s var(--clay-spring);
+}
+
+.flow-track:hover .flow-medallion {
+  transform: scale(1.1) rotate(-6deg);
+}
+
+.flow-track:hover .flow-go-btn {
+  transform: scale(1.12) rotate(6deg);
+}
+
+.site-footer {
+  background: linear-gradient(180deg, #3E291B 0%, #2C1C12 100%);
+  color: var(--ink-on-dark-muted);
+  border-top: 0;
+  box-shadow:
+    inset 0 6px 12px rgba(255, 224, 180, 0.1),
+    0 -8px 24px rgba(34, 20, 10, 0.16);
+}
+
+.site-footer .brand-logo-img {
+  box-shadow: 0 6px 14px rgba(14, 7, 3, 0.34);
+}
+
+.footer-brand strong,
+.footer-nav a,
+.footer-copy strong {
+  color: #FFFBF3;
+}
+
+.footer-nav a {
+  color: var(--ink-on-dark-muted);
+  transition: color 0.16s ease, transform 0.3s var(--clay-spring);
+}
+
+.footer-nav a:hover {
+  color: var(--clay-honey-light);
+  transform: translateY(-1px);
+}
+
+.footer-links a,
+.footer-btn {
+  background: linear-gradient(180deg, #5C402D 0%, #483020 100%);
+  border: 0;
+  border-radius: 14px;
+  padding: 8px 15px;
+  color: #FFFDF8;
+  box-shadow:
+    0 6px 14px rgba(14, 7, 3, 0.3),
+    inset 2px 2px 5px rgba(255, 232, 200, 0.18),
+    inset -2px -3px 6px rgba(18, 9, 4, 0.42);
+  transition: transform 0.34s var(--clay-spring), filter 0.16s ease;
+}
+
+.footer-links a:hover,
+.footer-btn:hover {
+  color: var(--clay-honey-light);
+  transform: translateY(-2.5px) scale(1.03);
+}
+
+.footer-bottom {
+  border-top: 1px solid rgba(255, 232, 198, 0.14);
+}
+
+.footer-copy,
+.footer-socials {
+  color: var(--ink-on-dark-muted);
+}
+
+.footer-social-link {
+  color: var(--clay-honey-light);
+}
+
+/* ---------------------------------------------------------
+   Arena / Hub (#view-hub) — 3D Claymorphism Room Backdrop
+   --------------------------------------------------------- */
+.hub-shell {
+  background:
+    radial-gradient(circle at 20% 22%, rgba(255, 248, 232, 0.56) 0%, transparent 48%),
+    radial-gradient(circle at 82% 28%, rgba(220, 235, 224, 0.48) 0%, transparent 46%),
+    linear-gradient(180deg, rgba(244, 230, 206, 0.52) 0%, rgba(231, 218, 195, 0.34) 52%, rgba(218, 198, 168, 0.48) 100%),
+    url('assets/Bocah%20Chibi/hub-clay-bg.webp?v=1') center bottom / cover no-repeat;
+  background-color: var(--clay-ground);
+  padding-bottom: clamp(32px, 5vh, 60px);
+}
+
+.hub-shell::after {
+  content: none;
+  display: none;
+}
+
+.hub-tavern-stage {
+  justify-content: center;
+}
+
+.hub-stage-row {
+  margin-top: 0;
+  align-items: center;
+}
+
+@media (min-width: 1121px) {
+  .hub-mascot-col {
+    margin-bottom: 0;
+  }
+}
+
+@media (min-width: 980px) {
+  #hub-servers-btn {
+    display: none;
+  }
+}
+
+.hub-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hub-topbar #hub-back-home-btn {
+  background: linear-gradient(180deg, #FFFDF9 0%, #F2E6D2 100%);
+  color: var(--ink-primary);
+  border: 0;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.hub-topbar #hub-back-home-btn:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+
+.hub-filter-bar {
+  background: rgba(232, 218, 195, 0.94);
+  border: 0;
+  padding: 6px;
+  box-shadow: var(--clay-shadow-inset);
+}
+
+.filter-pill {
+  color: var(--ink-secondary);
+  transition:
+    transform 0.34s var(--clay-spring),
+    background-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.2s ease;
+}
+
+.filter-pill:hover {
+  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.65);
+  transform: translateY(-1.5px) scale(1.03);
+}
+
+.filter-pill.is-active {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  border: 0;
+  box-shadow: var(--clay-shadow-honey);
+  animation: clayPillBoing 0.34s var(--clay-spring) both;
+}
+
+.hub-plaque {
+  background: linear-gradient(155deg, #397B58 0%, var(--clay-sage-deep) 100%);
+  border: 0;
+  border-radius: 28px;
+  box-shadow: var(--clay-shadow-sage);
+}
+
+.hub-plaque-cards {
+  animation: clayFloatSoft 3.6s ease-in-out infinite;
+}
+
+.hub-plaque h2 {
+  color: #FFFDF8;
+  text-shadow: 0 2px 6px rgba(14, 38, 25, 0.34);
+}
+
+.hub-carousel-nav {
+  border: 0;
+  background: linear-gradient(180deg, #FFFDF9 0%, #F2E6D2 100%);
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+  transition: transform 0.34s var(--clay-spring), background 0.18s ease, opacity 0.18s ease;
+}
+
+.hub-carousel-nav:hover:not(:disabled) {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  transform: scale(1.12);
+}
+
+.hub-carousel-nav:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.hub-games-grid {
+  scrollbar-color: rgba(164, 126, 78, 0.7) rgba(226, 212, 188, 0.55);
+}
+
+.hub-games-grid::-webkit-scrollbar-track {
+  background: rgba(226, 212, 188, 0.65);
+}
+
+.hub-games-grid::-webkit-scrollbar-thumb {
+  background: rgba(164, 126, 78, 0.78);
+}
+
+.hub-game-card {
+  background: linear-gradient(160deg, #FFFDF9 0%, #F7EFE1 100%);
+  border: 0;
+  border-radius: 30px;
+  padding: 10px;
+  box-shadow: var(--clay-shadow-panel);
+  transition:
+    transform 0.38s var(--clay-spring),
+    box-shadow 0.24s ease;
+}
+
+.hub-game-card:not(.is-upcoming):hover {
+  transform: translateY(-10px) scale(1.022);
+  box-shadow:
+    0 26px 46px rgba(96, 66, 36, 0.22),
+    0 10px 18px rgba(96, 66, 36, 0.12),
+    inset 5px 6px 12px rgba(255, 255, 255, 0.96),
+    inset -6px -7px 14px rgba(186, 152, 112, 0.38);
+}
+
+.hub-card-art svg,
+.hub-card-art canvas,
+.hub-art-img {
+  transition: transform 0.38s var(--clay-spring);
+}
+
+.hub-game-card:not(.is-upcoming):hover .hub-card-art svg,
+.hub-game-card:not(.is-upcoming):hover .hub-card-art canvas,
+.hub-game-card:not(.is-upcoming):hover .hub-art-img {
+  transform: translateY(-4px) scale(1.07) rotate(-2deg);
+}
+
+.hub-game-card.is-stagger-in {
+  animation: clayBoingIn 0.48s var(--clay-spring) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 7) * 52ms);
+}
+
+.hub-game-card.is-upcoming {
+  background: linear-gradient(160deg, #EFE5D3 0%, #E2D5BE 100%);
+}
+
+.hub-card-inner {
+  border: 0;
+  border-radius: 22px;
+  background: #FAF2E4;
+  box-shadow: inset 3px 3px 7px rgba(164, 134, 96, 0.18), inset -2px -2px 6px rgba(255, 255, 255, 0.8);
+}
+
+.hub-card-badge.is-live {
+  background: var(--clay-sage-bg);
+  color: var(--clay-sage-ink);
+  border: 0;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.hub-card-badge.is-soon {
+  background: var(--clay-terra-bg);
+  color: var(--clay-terra-ink);
+  border: 0;
+}
+
+.hub-card-info h3 {
+  color: var(--ink-primary);
+}
+
+.hub-card-info p {
+  color: var(--ink-secondary);
+}
+
+.hub-play-pill {
+  border: 0;
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+  transition: transform 0.34s var(--clay-spring), box-shadow 0.2s ease, filter 0.16s ease;
+}
+
+.hub-play-pill:hover:not(:disabled) {
+  transform: translateY(-3px) scale(1.045);
+  box-shadow:
+    0 14px 26px rgba(198, 134, 24, 0.34),
+    inset 3px 4px 8px rgba(255, 248, 214, 0.92),
+    inset -4px -5px 9px rgba(186, 118, 12, 0.42);
+}
+
+.hub-play-pill:active:not(:disabled) {
+  transform: translateY(2px) scale(0.94, 0.9);
+  box-shadow:
+    0 3px 8px rgba(198, 134, 24, 0.24),
+    inset 3px 4px 8px rgba(176, 112, 10, 0.38);
+}
+
+.hub-play-pill.is-disabled {
+  background: var(--clay-sand);
+  color: var(--ink-muted);
+  box-shadow: var(--clay-shadow-inset);
+}
+
+.hub-room-links,
+.hub-card-foot-note {
+  color: var(--ink-muted);
+}
+
+.hub-mini-link {
+  color: var(--clay-sage-ink);
+}
+
+/* ---------------------------------------------------------
+   Game Setup, Lobby, Join Room, Cari Server & Turnamen
+   --------------------------------------------------------- */
+.desk-shell .desk-subbar .btn-linen-outline,
+.desk-shell .ui-page-nav .ui-back-button,
+.app-shell:not(.is-playing) .desk-shell .btn-wood-outline,
+.app-shell:not(.is-playing) .desk-shell .btn-wood-quiet,
+.modal-backdrop .btn-wood-quiet {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F2E6D2 100%);
+  color: var(--ink-primary);
+  border: 0;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .desk-subbar .btn-linen-outline:hover,
+.desk-shell .ui-page-nav .ui-back-button:hover,
+.app-shell:not(.is-playing) .desk-shell .btn-wood-outline:hover:not(:disabled),
+.app-shell:not(.is-playing) .desk-shell .btn-wood-quiet:hover:not(:disabled),
+.modal-backdrop .btn-wood-quiet:hover:not(:disabled) {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7EDE0 100%);
+  color: var(--ink-primary);
+  transform: translateY(-1.5px);
+}
+
+.app-shell:not(.is-playing) .desk-shell .btn-wood-outline:active:not(:disabled),
+.app-shell:not(.is-playing) .desk-shell .btn-wood-quiet:active:not(:disabled),
+.modal-backdrop .btn-wood-quiet:active:not(:disabled) {
+  box-shadow: var(--clay-shadow-pressed);
+}
+
+.app-shell:not(.is-playing) .trn-detail-banner .btn-wood-quiet,
+.app-shell:not(.is-playing) .game-lobby-header .btn-wood-quiet {
+  background: rgba(255, 253, 248, 0.16);
+  color: #FFFDF8;
+  border: 1px solid rgba(255, 253, 248, 0.24);
+  box-shadow:
+    0 4px 12px rgba(10, 32, 20, 0.22),
+    inset 1px 1px 3px rgba(255, 255, 255, 0.24);
+}
+
+.app-shell:not(.is-playing) .trn-detail-banner .btn-wood-quiet:hover:not(:disabled),
+.app-shell:not(.is-playing) .game-lobby-header .btn-wood-quiet:hover:not(:disabled) {
+  background: rgba(255, 253, 248, 0.25);
+  color: #FFFFFF;
+}
+
+.desk-shell .desk-crumb,
+.tournament-shell .desk-crumb {
+  color: var(--ink-secondary);
+  text-shadow: none;
+}
+
+.desk-shell .desk-crumb strong,
+.tournament-shell .desk-crumb strong {
+  color: var(--clay-sage-ink);
+}
+
+/* Deep Sage Clay Header Banners */
+.desk-shell .game-lobby-header,
+.trn-hero,
+.trn-detail-banner,
+#view-servers .global-server-heading {
+  background: linear-gradient(155deg, #387757 0%, #25563D 100%);
+  color: #FFFDF8;
+  border: 0;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--clay-shadow-sage);
+}
+
+.desk-shell .game-lobby-header h2,
+.trn-hero-copy h2,
+.trn-detail-head h3,
+.global-server-heading h1 {
+  color: #FFFDF8;
+}
+
+.desk-shell .game-lobby-header p,
+.trn-hero-copy p,
+.trn-detail-sub,
+.global-server-heading p,
+.online-lobby-banner .eyebrow {
+  color: #DCEEE3;
+}
+
+.game-badge-pill,
+.trn-badge,
+.global-server-eyebrow {
+  background: rgba(252, 236, 199, 0.22);
+  color: #FFE7A6;
+  border: 0;
+}
+
+.desk-shell .mode-tabs {
+  background: rgba(16, 42, 28, 0.34);
+  border: 0;
+  border-radius: 18px;
+  padding: 6px;
+  box-shadow: inset 3px 3px 7px rgba(12, 34, 22, 0.36);
+}
+
+.desk-shell .mode-tab {
+  border: 0;
+  border-radius: 13px;
+  color: #DCEEE3;
+}
+
+.desk-shell .mode-tab:hover {
+  color: #FFFDF8;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.desk-shell .mode-tab.is-active {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+}
+
+.uno-lobby-pill {
+  background: rgba(16, 42, 28, 0.36);
+  border: 0;
+  color: #EFF8F2;
+}
+
+.uno-lobby-pill.is-gold {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+}
+
+.trn-detail-rules {
+  background: rgba(255, 253, 248, 0.14);
+  border: 0;
+  border-radius: 14px;
+  color: #FFFDF8;
+}
+
+.trn-host-token-box {
+  border-top: 1px dashed rgba(255, 253, 248, 0.28);
+}
+
+.trn-host-note {
+  color: #DCEEE3;
+}
+
+.trn-code-chip {
+  background: rgba(16, 42, 28, 0.42);
+  border: 0;
+  border-radius: 14px;
+}
+
+/* Pastel Sage Left Pane (Setup & Lobby Main Card) */
+.desk-shell .pane-wood {
+  background: linear-gradient(160deg, #D2E8D8 0%, #C0DEC9 100%);
+  color: var(--clay-sage-ink);
+  border: 0;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--clay-shadow-sage-soft);
+}
+
+.desk-shell .pane-wood .pane-card-head h3,
+.desk-shell .pane-wood .online-card-head h3,
+.desk-shell .pane-wood .uno-lobby-subhead,
+.desk-shell .pane-wood .lobby-top h2 {
+  color: var(--clay-sage-ink);
+}
+
+.desk-shell .pane-wood .pane-card-head p,
+.desk-shell .pane-wood .field label,
+.desk-shell .pane-wood .field-inline-label,
+.desk-shell .pane-wood .online-card-note,
+.desk-shell .pane-wood .switch-mode-note,
+.desk-shell .pane-wood .wait-note,
+.desk-shell .pane-wood .lobby-actions.is-stacked-cta .wait-note {
+  color: #2E5740;
+}
+
+.desk-shell .pane-wood .online-panel,
+.desk-shell .pane-wood .lobby-top,
+.desk-shell .pane-wood .lobby-actions,
+.desk-shell.is-uno-desk .lobby-actions {
+  border-color: rgba(45, 103, 74, 0.16);
+}
+
+.desk-shell .pane-wood .count-pill {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F5ECDC 100%);
+  color: var(--ink-primary);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .pane-wood .count-pill:hover:not(:disabled) {
+  background: #FFFFFF;
+  transform: translateY(-1px);
+}
+
+.desk-shell .pane-wood .count-pill.is-selected {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+}
+
+.desk-shell .pane-wood .config-subcard.is-dark-inset,
+.desk-shell .pane-wood .boardgame-toggle.is-dark,
+.property-module .pane-wood .property-switch-toggle.is-dark {
+  background: rgba(255, 252, 245, 0.8);
+  border: 0;
+  border-radius: 18px;
+  color: var(--clay-sage-ink);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .pane-wood .config-subcard.is-dark-inset .block-label {
+  color: var(--clay-sage-ink);
+}
+
+.property-module .pane-wood .property-switch-toggle.is-dark:hover {
+  background: #FFFDF8;
+}
+
+.property-module .pane-wood .property-switch-toggle.is-dark .property-switch-track {
+  background: #D8E2DA;
+  border-color: rgba(45, 103, 74, 0.28);
+  box-shadow: var(--clay-shadow-inset);
+}
+
+.property-module .pane-wood .property-switch-toggle.is-dark .property-switch-input:checked + .property-switch-track {
+  background: linear-gradient(180deg, #3B805C 0%, var(--clay-sage-deep) 100%);
+  border-color: transparent;
+}
+
+.property-module .pane-wood .property-switch-toggle.is-dark .property-switch-input:checked + .property-switch-track::after {
+  background: #FFFDF8;
+}
+
+.desk-shell .pane-wood .ui-select summary {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F5ECDC 100%);
+  color: var(--ink-primary);
+  border: 0;
+  border-radius: 15px;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .pane-wood .lobby-code-box {
+  background: linear-gradient(160deg, #FFF7E2 0%, var(--clay-honey-bg) 100%);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .pane-wood .code-label,
+.desk-shell .pane-wood .lobby-code-label {
+  color: var(--ink-muted);
+}
+
+.desk-shell .pane-wood .code-value,
+.desk-shell .pane-wood .lobby-code-value {
+  color: var(--brass-ink);
+}
+
+.desk-shell .pane-wood .lobby-seat,
+.desk-shell .pane-wood .player-slot {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F7EFE1 100%);
+  border: 0;
+  border-radius: 18px;
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .pane-wood .lobby-seat.is-filled {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F7EFE1 100%);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .pane-wood .lobby-seat.is-empty,
+.desk-shell .pane-wood .player-slot.is-empty {
+  background: rgba(255, 252, 245, 0.48);
+  border: 1.5px dashed rgba(45, 103, 74, 0.28);
+  box-shadow: none;
+  opacity: 0.85;
+}
+
+.desk-shell .pane-wood .seat-badge {
+  border: 0;
+  border-radius: 12px;
+  box-shadow:
+    0 4px 10px rgba(45, 30, 18, 0.18),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.42),
+    inset -2px -3px 5px rgba(20, 12, 6, 0.28);
+}
+
+.desk-shell .pane-wood .seat-meta strong,
+.desk-shell .pane-wood .slot-name {
+  color: var(--ink-primary);
+}
+
+.desk-shell .pane-wood .seat-meta span,
+.desk-shell .pane-wood .slot-role,
+.desk-shell .pane-wood .slot-status {
+  color: var(--ink-secondary);
+}
+
+.desk-shell .pane-wood .seat-ready-chip.is-ready {
+  background: #D3EAD9;
+  color: var(--clay-sage-ink);
+  border: 0;
+}
+
+.desk-shell .pane-wood .seat-ready-chip.is-waiting {
+  background: var(--clay-honey-bg);
+  color: #7C4F08;
+  border: 0;
+}
+
+.desk-shell .pane-wood .seat-ready-chip.is-host {
+  background: var(--clay-honey);
+  color: var(--brass-ink);
+  border: 0;
+}
+
+.desk-shell .pane-wood .seat-kick-btn {
+  border: 0;
+  border-radius: 10px;
+  background: var(--clay-terra-bg);
+  color: var(--clay-terra-ink);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .pane-wood .seat-kick-btn:hover:not(:disabled) {
+  background: var(--clay-terra);
+  color: #FFFDF8;
+}
+
+.desk-shell .pane-wood .match-ticket {
+  background: linear-gradient(155deg, #357253 0%, #24553C 100%);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--clay-shadow-sage);
+}
+
+.desk-shell .pane-wood .btn-lobby-start,
+#uno-lobby-ready-btn.is-ready-active {
+  border: 0;
+  border-radius: var(--radius-control);
+  background: linear-gradient(180deg, #3B805C 0%, var(--clay-sage-deep) 100%);
+  color: #FFFDF8;
+  box-shadow: var(--clay-shadow-sage);
+}
+
+/* Porcelain Cream Right Pane, Join Card, Server & Tournament Panels */
+.desk-shell .pane-config,
+.desk-shell .pane-linen,
+.desk-shell .join-room-card,
+.desk-shell .global-server-pane,
+.desk-shell .trn-board-pane,
+.desk-shell .trn-reg-grid .pane,
+.desk-shell .trn-stage-card .pane,
+.desk-shell .trn-admin-panel,
+.desk-shell .trn-podium-card {
+  background: linear-gradient(160deg, #FFFDF8 0%, #F7EFE1 100%);
+  color: var(--ink-primary);
+  border: 0;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--clay-shadow-panel);
+}
+
+.desk-shell .trn-podium-card {
+  background: linear-gradient(160deg, #FFFBF0 0%, #F9EBC9 100%);
+}
+
+.desk-shell .config-subcard {
+  background: #F3E8D5;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: var(--clay-shadow-inset);
+}
+
+.desk-shell .config-subcard.is-featured,
+.desk-shell .config-subcard.is-info-guide {
+  background: #F6ECDA;
+  border: 0;
+}
+
+.desk-shell .uno-lock-notice {
+  background: var(--clay-honey-bg);
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .pane-config .count-pill,
+.desk-shell .pane-linen .count-pill,
+.desk-shell .skill-switch {
+  background: linear-gradient(180deg, #FFFDF9 0%, #F4E9D7 100%);
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+  transition: transform 0.32s var(--clay-spring), box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.desk-shell .pane-config .count-pill:hover:not(:disabled),
+.desk-shell .pane-linen .count-pill:hover:not(:disabled),
+.desk-shell .skill-switch:hover:not(:disabled) {
+  background: #FFFFFF;
+  transform: translateY(-2px) scale(1.03);
+}
+
+.desk-shell .pane-config .count-pill:active:not(:disabled),
+.desk-shell .pane-linen .count-pill:active:not(:disabled),
+.desk-shell .skill-switch:active:not(:disabled),
+.desk-shell .pane-wood .count-pill:active:not(:disabled) {
+  transform: scale(0.94, 0.9);
+}
+
+.desk-shell .pane-config .count-pill.is-selected,
+.desk-shell .pane-linen .count-pill.is-selected,
+.desk-shell .skill-switch.is-on {
+  background: linear-gradient(180deg, #3B805C 0%, var(--clay-sage-deep) 100%);
+  color: #FFFDF8;
+  box-shadow: var(--clay-shadow-sage);
+  animation: clayPillBoing 0.32s var(--clay-spring) both;
+}
+
+.desk-shell .pane-config .count-pill.is-selected span,
+.desk-shell .pane-linen .count-pill.is-selected span {
+  color: rgba(255, 253, 248, 0.88);
+}
+
+.desk-shell .uno-variant-pill.is-mercy.is-selected {
+  background: linear-gradient(180deg, #D86245 0%, var(--clay-terra) 100%);
+  color: #FFFDF8;
+  box-shadow: var(--clay-shadow-terra);
+}
+
+.desk-shell .pane-config .count-pill:disabled:not(.is-selected),
+.desk-shell .pane-linen .count-pill:disabled:not(.is-selected) {
+  background: var(--clay-sand);
+  color: rgba(92, 70, 52, 0.52);
+  box-shadow: none;
+}
+
+/* Recessed Clay Inputs & Tactile Dropdowns */
+.app-shell:not(.is-playing) .field input,
+.app-shell:not(.is-playing) .field select,
+.app-shell:not(.is-playing) .field textarea,
+.app-shell:not(.is-playing) .custom-slider-row,
+.app-shell:not(.is-playing) .number-unit input[type="number"],
+.app-shell:not(.is-playing) .trn-lookup-form input,
+.app-shell:not(.is-playing) .trn-host-token-row input,
+.app-shell:not(.is-playing) .input-code.is-hero-code,
+.modal-backdrop .feedback-select,
+.modal-backdrop .feedback-textarea,
+.modal-backdrop .feedback-admin-bar input {
+  background-color: #FFFDF9;
+  border: 1.5px solid rgba(196, 165, 126, 0.34);
+  border-radius: 14px;
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-inset);
+}
+
+.app-shell:not(.is-playing) .field input:focus,
+.app-shell:not(.is-playing) .field select:focus,
+.app-shell:not(.is-playing) .field textarea:focus,
+.app-shell:not(.is-playing) .trn-lookup-form input:focus,
+.modal-backdrop .feedback-select:focus,
+.modal-backdrop .feedback-textarea:focus {
+  border-color: var(--clay-honey-dark);
+  box-shadow: 0 0 0 3px rgba(246, 195, 82, 0.38), var(--clay-shadow-inset);
+}
+
+.app-shell:not(.is-playing) .ui-select summary,
+.app-shell:not(.is-playing) .trn-select-trigger,
+.modal-backdrop .feedback-dropdown-trigger {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F4E9D7 100%);
+  border: 0;
+  border-radius: 15px;
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.app-shell:not(.is-playing) .ui-select-options,
+.app-shell:not(.is-playing) .trn-select-menu,
+.modal-backdrop .feedback-dropdown-menu {
+  border: 0;
+  border-radius: 20px;
+  background: #FFFDF8;
+  box-shadow: var(--clay-shadow-panel);
+}
+
+.app-shell:not(.is-playing) .ui-select-options button,
+.app-shell:not(.is-playing) .trn-select-option {
+  border-radius: 11px;
+}
+
+.app-shell:not(.is-playing) .ui-select-options button:hover,
+.app-shell:not(.is-playing) .trn-select-option:hover:not(:disabled) {
+  background: var(--clay-sand);
+}
+
+.app-shell:not(.is-playing) .ui-select-options button[aria-pressed="true"] {
+  background: var(--clay-sage-deep);
+  color: #FFFDF8;
+}
+
+.app-shell:not(.is-playing) .trn-select-option.is-selected {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  border-color: transparent;
+  color: var(--brass-ink);
+}
+
+.desk-shell .boardgame-toggle,
+.desk-shell .snakes-preset-card {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F4E9D7 100%);
+  border: 0;
+  border-radius: 16px;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.desk-shell .snakes-preset-card.is-selected {
+  background: linear-gradient(180deg, #FFF5DB 0%, var(--clay-honey-bg) 100%);
+  box-shadow: var(--clay-shadow-honey);
+}
+
+.desk-shell .server-room-card,
+.desk-shell .trn-card,
+.desk-shell .trn-podium-slot,
+.desk-shell .trn-saved-chip {
+  background: linear-gradient(160deg, #FFFDF9 0%, #F7EFE1 100%);
+  border: 0;
+  border-radius: 22px;
+  box-shadow: var(--clay-shadow-card);
+  transition: transform 0.34s var(--clay-spring), box-shadow 0.22s ease;
+}
+
+.desk-shell .server-room-card:hover,
+.desk-shell .trn-card:hover,
+.desk-shell .trn-saved-chip:hover {
+  transform: translateY(-4px) scale(1.015);
+}
+
+.desk-shell .trn-card.is-animated {
+  animation: clayBoingIn 0.45s var(--clay-spring) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 8) * 42ms);
+}
+
+.desk-shell .request-wait-banner,
+.desk-shell .lobby-requests-box {
+  background: linear-gradient(160deg, #FFF7E2 0%, var(--clay-honey-bg) 100%);
+  border: 0;
+  border-radius: 20px;
+  color: var(--ink-primary);
+  box-shadow: var(--clay-shadow-control);
+}
+
+/* ---------------------------------------------------------
+   Modals, Loading Overlay & Floating Toast
+   --------------------------------------------------------- */
+.modal-backdrop {
+  background-color: rgba(43, 28, 18, 0.48);
+}
+
+.modal-card {
+  background: linear-gradient(160deg, #FFFDF9 0%, #F7EFE1 100%);
+  border: 0;
+  border-radius: 30px;
+  box-shadow: var(--clay-shadow-panel);
+  animation: clayPopBoing 0.36s var(--clay-spring) both;
+}
+
+#feedback-modal {
+  overflow-y: auto;
+}
+
+#feedback-modal .feedback-modal-card {
+  overflow: visible;
+}
+
+.result-hero-banner {
+  background: linear-gradient(155deg, #397B58 0%, var(--clay-sage-deep) 100%);
+  border-bottom: 0;
+  border-radius: 24px 24px 20px 20px;
+  margin: 10px 10px 0;
+  box-shadow: var(--clay-shadow-sage);
+}
+
+.result-hero-banner.is-surrendered {
+  background: linear-gradient(155deg, #6E5644 0%, #523E30 100%);
+}
+
+.result-trophy-badge {
+  border: 0;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #FFFDF8 0%, #F4E9D7 100%);
+  box-shadow: var(--clay-shadow-control);
+}
+
+.summary-box,
+.rules-section,
+.rule-card-item,
+.modal-note {
+  background: linear-gradient(180deg, #FFFDF8 0%, #F4E9D7 100%);
+  border: 0;
+  border-radius: 18px;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.rules-section.is-mercy-box {
+  background: linear-gradient(180deg, #FDF2ED 0%, var(--clay-terra-bg) 100%);
+}
+
+.rules-section.is-mercy-box .rule-card-item {
+  background: #FFFBF8;
+}
+
+.rules-tabs,
+.feedback-tabs {
+  background: #EAE0CE;
+  border: 0;
+  border-radius: 18px;
+  padding: 5px;
+  box-shadow: var(--clay-shadow-inset);
+}
+
+.rules-tab {
+  border: 0;
+  border-radius: 13px;
+  color: var(--ink-secondary);
+}
+
+.rules-tab.is-active {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  box-shadow: var(--clay-shadow-honey);
+  animation: clayPillBoing 0.32s var(--clay-spring) both;
+}
+
+.rules-tab.is-mercy.is-active {
+  background: linear-gradient(180deg, #D86245 0%, var(--clay-terra) 100%);
+  color: #FFFDF8;
+  box-shadow: var(--clay-shadow-terra);
+}
+
+.loading-overlay {
+  background: radial-gradient(circle at 50% 42%, rgba(231, 218, 195, 0.86) 0%, rgba(212, 194, 165, 0.94) 100%);
+}
+
+.loading-box {
+  background: linear-gradient(160deg, #FFFDF9 0%, #F7EFE1 100%);
+  border: 0;
+  border-radius: 30px;
+  box-shadow: var(--clay-shadow-panel);
+}
+
+.loading-overlay.is-visible .loading-box {
+  animation: clayPopBoing 0.36s var(--clay-spring) both;
+}
+
+.load-card {
+  border: 0;
+  border-radius: 10px;
+  box-shadow: var(--clay-shadow-control);
+}
+
+.loading-track {
+  background-color: #E2D5BE;
+  box-shadow: var(--clay-shadow-inset);
+}
+
+.alert-toast {
+  border: 0;
+  border-radius: 18px;
+  background-color: var(--clay-terra-bg);
+  color: var(--clay-terra-ink);
+  box-shadow: var(--clay-shadow-card);
+}
+
+.alert-toast.is-visible {
+  animation: clayPopBoing 0.38s var(--clay-spring) both;
+}
+
+.alert-toast.is-info {
+  background-color: var(--clay-sage-bg);
+  color: var(--clay-sage-ink);
+}
+
+/* ---------------------------------------------------------
+   Playful "Boing-Boing" Spring Micro-Animations
+   --------------------------------------------------------- */
+@keyframes clayBoingIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.9, 0.94);
+  }
+  58% {
+    opacity: 1;
+    transform: translate3d(0, -5px, 0) scale(1.024, 0.982);
+  }
+  80% {
+    transform: translate3d(0, 2px, 0) scale(0.992, 1.008);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+}
+
+@keyframes clayPopBoing {
+  0% {
+    opacity: 0;
+    transform: scale(0.84, 0.88);
+  }
+  56% {
+    opacity: 1;
+    transform: scale(1.045, 0.962);
+  }
+  78% {
+    transform: scale(0.985, 1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes clayPillBoing {
+  0% {
+    transform: scale(0.9, 0.92);
+  }
+  50% {
+    transform: scale(1.06, 0.94);
+  }
+  78% {
+    transform: scale(0.985, 1.015);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes clayFloatSoft {
+  0%, 100% {
+    transform: translateX(-50%) translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-5px) rotate(-1.5deg);
+  }
+}
+
+@keyframes serverDotPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(168, 245, 190, 0.72);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(168, 245, 190, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(168, 245, 190, 0);
+  }
+}
+
+/* Bouncy Page, Panel, & Scroll Reveal Entrances */
+.app-shell:not(.is-playing) .is-view-entering {
+  animation: clayBoingIn 0.44s var(--clay-spring) both;
+}
+
+.app-shell:not(.is-playing) .is-view-entering .hub-plaque,
+.app-shell:not(.is-playing) .is-view-entering .game-lobby-header,
+.app-shell:not(.is-playing) .is-view-entering .trn-hero,
+.app-shell:not(.is-playing) .is-view-entering .global-server-heading {
+  animation: clayBoingIn 0.48s var(--clay-spring) 0.05s both;
+}
+
+.app-shell:not(.is-playing) .is-view-entering .pane-wood,
+.app-shell:not(.is-playing) .is-view-entering .join-room-card,
+.app-shell:not(.is-playing) .is-view-entering .global-server-pane,
+.app-shell:not(.is-playing) .is-view-entering .trn-board-pane {
+  animation: clayBoingIn 0.5s var(--clay-spring) 0.1s both;
+}
+
+.app-shell:not(.is-playing) .is-view-entering .pane-config,
+.app-shell:not(.is-playing) .is-view-entering .pane-linen {
+  animation: clayBoingIn 0.52s var(--clay-spring) 0.15s both;
+}
+
+.app-shell:not(.is-playing) .is-panel-entering,
+.app-shell:not(.is-playing) .desk-shell .is-panel-entering {
+  animation: clayBoingIn 0.48s var(--clay-spring) var(--panel-boing-delay, 0ms) both;
+}
+
+html.js-reveal-ready [data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0) scale(0.92, 0.95);
+  transition: none;
+}
+
+html.js-reveal-ready [data-reveal].is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1, 1);
+  animation: clayBoingIn 0.54s var(--clay-spring) var(--reveal-delay, 0ms) both;
+}
+
+.app-shell:not(.is-playing) .nav-dropdown-menu,
+.app-shell:not(.is-playing) .ui-select-options,
+.app-shell:not(.is-playing) .trn-select-menu,
+.modal-backdrop .feedback-dropdown-menu {
+  animation: clayPopBoing 0.3s var(--clay-spring) both;
+}
+
+.desk-shell .mode-tab {
+  transition:
+    transform 0.34s var(--clay-spring),
+    background-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.2s ease;
+}
+
+.desk-shell .mode-tab.is-active {
+  animation: clayPillBoing 0.34s var(--clay-spring) both;
+}
+
+.perks-mascot-art {
+  transition: transform 0.38s var(--clay-spring);
+}
+
+.highlights-card:hover .perks-mascot-art {
+  transform: translateY(-4px) scale(1.06) rotate(-2deg);
+}
+
+/* ---------------------------------------------------------
+   Liquid Glass Sliding Hover Lens (Web UI Horizontal Groups)
+   --------------------------------------------------------- */
+.app-shell:not(.is-playing) .lg-group,
+.modal-backdrop .lg-group {
+  position: relative;
+  isolation: isolate;
+}
+
+.app-shell:not(.is-playing) .lg-group > :not(.lg-lens),
+.modal-backdrop .lg-group > :not(.lg-lens) {
+  position: relative;
+  z-index: 1;
+}
+
+.lg-lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--lg-w, 0px);
+  height: var(--lg-h, 0px);
+  border-radius: var(--lg-r, 14px);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transform: translate3d(var(--lg-x, 0px), var(--lg-y, 0px), 0) scale(0.92);
+  transform-origin: center;
+  will-change: transform, width, height, opacity;
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1.32, 0.36, 1),
+    width 0.38s cubic-bezier(0.22, 1.32, 0.36, 1),
+    height 0.38s cubic-bezier(0.22, 1.32, 0.36, 1),
+    border-radius 0.26s ease,
+    opacity 0.2s ease;
+  backdrop-filter: blur(12px) saturate(170%) brightness(1.08);
+  -webkit-backdrop-filter: blur(12px) saturate(170%) brightness(1.08);
+}
+
+.lg-lens.is-visible {
+  opacity: 1;
+  transform: translate3d(var(--lg-x, 0px), var(--lg-y, 0px), 0) scaleX(var(--lg-sx, 1)) scaleY(var(--lg-sy, 1));
+}
+
+.lg-lens.is-dark {
+  background: radial-gradient(
+    circle at var(--lg-mx, 50%) var(--lg-my, 28%),
+    rgba(255, 250, 240, 0.34) 0%,
+    rgba(255, 244, 224, 0.16) 58%,
+    rgba(255, 232, 198, 0.1) 100%
+  );
+  border: 1px solid rgba(255, 248, 236, 0.38);
+  box-shadow:
+    0 8px 20px rgba(14, 7, 3, 0.26),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
+    inset 0 -1.5px 2px rgba(255, 224, 180, 0.18),
+    inset 0 0 12px rgba(255, 248, 234, 0.14);
+}
+
+.lg-lens.is-light {
+  background: radial-gradient(
+    circle at var(--lg-mx, 50%) var(--lg-my, 26%),
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 252, 246, 0.52) 60%,
+    rgba(246, 236, 218, 0.36) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 8px 18px rgba(102, 72, 40, 0.15),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 2px rgba(188, 158, 120, 0.24),
+    inset 0 0 10px rgba(255, 255, 255, 0.45);
+}
+
+.lg-lens.is-overlay {
+  z-index: 2;
+  backdrop-filter: blur(1px) saturate(135%) brightness(1.05);
+  -webkit-backdrop-filter: blur(1px) saturate(135%) brightness(1.05);
+  background: radial-gradient(
+    circle at var(--lg-mx, 50%) var(--lg-my, 24%),
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 252, 244, 0.16) 54%,
+    rgba(255, 246, 224, 0.04) 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 10px 22px rgba(102, 72, 40, 0.16),
+    inset 0 2px 2px rgba(255, 255, 255, 0.88),
+    inset 0 -2px 4px rgba(255, 236, 200, 0.28);
+}
+
+.app-shell:not(.is-playing) .lg-group.has-lg-lens .nav-link:hover:not(.is-active),
+.app-shell:not(.is-playing) .lg-group.has-lg-lens .filter-pill:hover:not(.is-active),
+.app-shell:not(.is-playing) .lg-group.has-lg-lens .mode-tab:hover:not(.is-active),
+.modal-backdrop .lg-group.has-lg-lens .rules-tab:hover:not(.is-active) {
+  background: transparent;
+}
+
+.app-shell:not(.is-playing) .lg-group.has-lg-lens .filter-pill:hover:not(.is-active),
+.modal-backdrop .lg-group.has-lg-lens .rules-tab:hover:not(.is-active) {
+  color: var(--ink-primary);
+}
+
+.app-shell:not(.is-playing) .lg-group.has-lg-lens .mode-tab:hover:not(.is-active) {
+  color: #FFFFFF;
+}
+
+/* Mobile Responsive Refinements for Clay Layer */
+@media (max-width: 979px) {
+  .app-shell:not(.is-playing) .site-header {
+    min-height: 54px;
+  }
+
+  #nav-servers-btn {
+    display: none;
+  }
+
+  .app-shell:not(.is-playing) .site-header .btn.btn-wood-icon,
+  .app-shell:not(.is-playing) .site-header .mobile-nav-toggle {
+    border-radius: 12px;
+  }
+
+  .hero-backdrop-art::after {
+    background: linear-gradient(
+      180deg,
+      rgba(36, 22, 13, 0.56) 0%,
+      rgba(36, 22, 13, 0.2) 32%,
+      rgba(36, 22, 13, 0) 48%,
+      rgba(26, 15, 8, 0.34) 100%
+    );
+  }
+}
+
+@media (max-width: 600px) {
+  .hub-topbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .hub-topbar-right .hub-servers-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .hub-game-card {
+    border-radius: 22px;
+    padding: 7px;
+  }
+
+  .hub-card-inner {
+    border-radius: 16px;
+  }
+
+  .desk-shell .pane-wood,
+  .desk-shell .pane-config,
+  .desk-shell .pane-linen,
+  .modal-card {
+    border-radius: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell:not(.is-playing) .btn,
+  .modal-backdrop .btn,
+  .mobile-nav-drawer .btn,
+  .app-shell:not(.is-playing) .brand-home-btn,
+  .app-shell:not(.is-playing) .nav-link,
+  .pop-game-card,
+  .pop-game-card .landing-card-canvas,
+  .pop-game-card .pop-go-btn,
+  .highlights-checks li,
+  .chk-badge,
+  .flow-track,
+  .flow-medallion,
+  .footer-nav a,
+  .footer-links a,
+  .footer-btn,
+  .filter-pill,
+  .hub-carousel-nav,
+  .hub-game-card,
+  .hub-card-art svg,
+  .hub-card-art canvas,
+  .hub-art-img,
+  .hub-play-pill,
+  .desk-shell .mode-tab,
+  .desk-shell .pane-config .count-pill,
+  .desk-shell .pane-linen .count-pill,
+  .desk-shell .skill-switch,
+  .desk-shell .server-room-card,
+  .desk-shell .trn-card,
+  .desk-shell .trn-saved-chip,
+  .perks-mascot-art {
+    transition: none;
+  }
+
+  .app-shell:not(.is-playing) .is-view-entering,
+  .app-shell:not(.is-playing) .is-view-entering .hub-plaque,
+  .app-shell:not(.is-playing) .is-view-entering .game-lobby-header,
+  .app-shell:not(.is-playing) .is-view-entering .trn-hero,
+  .app-shell:not(.is-playing) .is-view-entering .global-server-heading,
+  .app-shell:not(.is-playing) .is-view-entering .pane-wood,
+  .app-shell:not(.is-playing) .is-view-entering .join-room-card,
+  .app-shell:not(.is-playing) .is-view-entering .global-server-pane,
+  .app-shell:not(.is-playing) .is-view-entering .trn-board-pane,
+  .app-shell:not(.is-playing) .is-view-entering .pane-config,
+  .app-shell:not(.is-playing) .is-view-entering .pane-linen,
+  .app-shell:not(.is-playing) .is-panel-entering,
+  .app-shell:not(.is-playing) .desk-shell .is-panel-entering,
+  .sound-settings.is-navbar-dropdown,
+  .app-shell:not(.is-playing) .nav-link.is-active,
+  .app-shell:not(.is-playing) .site-header .btn-wood-quiet.is-active,
+  .app-shell:not(.is-playing) .site-header #nav-tournament-btn.is-active,
+  .app-shell:not(.is-playing) .btn-clay-server.is-active,
+  .mobile-nav-drawer .btn-clay-server.is-active,
+  .server-live-dot,
+  .hub-plaque-cards,
+  .hub-game-card.is-stagger-in,
+  .filter-pill.is-active,
+  .desk-shell .mode-tab.is-active,
+  .desk-shell .pane-config .count-pill.is-selected,
+  .desk-shell .pane-linen .count-pill.is-selected,
+  .desk-shell .skill-switch.is-on,
+  .desk-shell .trn-card.is-animated,
+  .modal-card,
+  .rules-tab.is-active,
+  .loading-overlay.is-visible .loading-box,
+  .alert-toast.is-visible,
+  html.js-reveal-ready [data-reveal].is-visible,
+  .app-shell:not(.is-playing) .nav-dropdown-menu,
+  .app-shell:not(.is-playing) .ui-select-options,
+  .app-shell:not(.is-playing) .trn-select-menu,
+  .modal-backdrop .feedback-dropdown-menu {
+    animation: none;
+  }
+
+  .app-shell:not(.is-playing) .btn:hover:not(:disabled),
+  .app-shell:not(.is-playing) .btn:active:not(:disabled),
+  .modal-backdrop .btn:hover:not(:disabled),
+  .modal-backdrop .btn:active:not(:disabled),
+  .pop-game-card:not(.is-soon):hover,
+  .pop-game-card:not(.is-soon):hover .landing-card-canvas,
+  .pop-game-card:not(.is-soon):hover .pop-go-btn,
+  .highlights-checks li:hover,
+  .highlights-checks li:hover .chk-badge,
+  .flow-track:hover,
+  .flow-track:hover .flow-medallion,
+  .flow-track:hover .flow-go-btn,
+  .hub-game-card:not(.is-upcoming):hover,
+  .hub-game-card:not(.is-upcoming):hover .hub-card-art svg,
+  .hub-game-card:not(.is-upcoming):hover .hub-card-art canvas,
+  .hub-game-card:not(.is-upcoming):hover .hub-art-img,
+  .hub-play-pill:hover:not(:disabled),
+  .hub-play-pill:active:not(:disabled),
+  .desk-shell .server-room-card:hover,
+  .desk-shell .trn-card:hover,
+  .desk-shell .trn-saved-chip:hover,
+  .highlights-card:hover .perks-mascot-art {
+    transform: none;
+  }
+
+  html.js-reveal-ready [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .lg-lens {
+    display: none;
+  }
+
+  .app-shell:not(.is-playing) .header-actions .btn::after {
+    display: none;
+    transition: none;
+  }
+}
+

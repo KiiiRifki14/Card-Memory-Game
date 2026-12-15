@@ -31,3 +31,16 @@ test('server search avoids repeated full continuation scans and abandons a stale
   assert.ok(scans<before/10);
   assert.equal(await chooseServerBotWord(state,dictionary,'master',()=>.5,{isCurrent:()=>false}),null);
 });
+test('master bot prefers familiar natural-length Indonesian words over obscure long jargon',async()=>{
+  const {chooseServerBotWord}=await import('../server/games/sambung-kata/botSearch.js');
+  const familiar=['kamera','kelapa','karpet','kantor','kucing','kertas','kalung','kemeja','kacang'].map(w=>({word:w,categories:['DAILY_LANGUAGE'],status:'VERIFIED'}));
+  const obscure=['karikaturis','kardiovaskular','katalisatoris','kartografi','kaleidoskop'].map(w=>({word:w,categories:['SCIENCE'],status:'VERIFIED'}));
+  const tails=['a','r','t','g','j','s'].flatMap(c=>[c+'ana',c+'asa',c+'ita',c+'aya'].map(w=>({word:w,categories:['DAILY_LANGUAGE'],status:'VERIFIED'})));
+  const dict=createDictionaryFromEntries([...familiar,...obscure,...tails]);
+  const state={phase:'playing',requiredPrefix:'k',usedWords:[],roundNumber:2,turnDurationMs:15000,config:{prefixMode:'1',gameMode:'bebas'}};
+  for(const seed of [1,3,9,17]) {
+    const pick=chooseBotWord(state,dict,'master',random(seed));
+    assert.ok(pick&&pick.length<=8,`expected familiar short/medium word, got ${pick}`);
+    assert.equal(await chooseServerBotWord(state,dict,'master',random(seed)),pick);
+  }
+});

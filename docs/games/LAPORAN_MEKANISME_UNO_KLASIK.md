@@ -27,9 +27,9 @@ Skip Everyone memberi pelaku giliran lagi, Discard All melepas seluruh kartu den
 
 ## Implementasi
 
-- [Engine JavaScript](public/games/uno-klasik/engine.js), [dek](public/games/uno-klasik/cards.js), [runner lokal](public/games/uno-klasik/localRunner.js), dan [kanvas meja](public/games/uno-klasik/tableCanvas.js).
-- [Klien online](public/games/uno-klasik/onlineClient.js), [engine Rust](backend-rust/src/games/uno.rs), dan [pengelola room Node.js](server/games/uno-klasik/roomManager.js).
+- [Engine JavaScript](../../public/games/uno-klasik/engine.js), [dek](../../public/games/uno-klasik/cards.js), [runner lokal](../../public/games/uno-klasik/localRunner.js), dan [kanvas meja](../../public/games/uno-klasik/tableCanvas.js).
+- [Klien online](../../public/games/uno-klasik/onlineClient.js), [engine Rust](../../backend-rust/src/games/uno.rs), dan [pengelola room Node.js](../../server/games/uno-klasik/roomManager.js).
 - Rust mengirim state lewat WebSocket. Node.js menerima aksi HTTP dan menggunakan tiket SSE sekali pakai untuk membuka stream. Aksi yang mengubah state membawa versi yang diharapkan saat diperlukan.
-- [Tes Klasik](tests/unoKlasik.test.js) dan [tes No Mercy](tests/unoNoMercy.test.js) mencakup komposisi dek, aksi, fase khusus, dan room.
+- [Tes Klasik](../../tests/unoKlasik.test.js) dan [tes No Mercy](../../tests/unoNoMercy.test.js) mencakup komposisi dek, aksi, fase khusus, dan room.
 
-Musik latar mengikuti playlist sistem. Klip announcer UNO memakai aset di [public/assets/Audio/uno](public/assets/Audio/uno/).
+Musik latar mengikuti playlist sistem. Klip announcer UNO memakai aset di [public/assets/Audio/uno](../../public/assets/Audio/uno/).

@@ -7,6 +7,50 @@ const DIFFICULTY_ALIASES = {
   master: 'master'
 };
 
+const FAMILIAR_CATEGORIES = new Set([
+  'DAILY_LANGUAGE', 'FOOD', 'ANIMAL', 'FRUIT', 'VEGETABLE', 'HOUSEHOLD',
+  'PLACE', 'COLOR', 'CLOTHING', 'VEHICLE', 'SPORTS', 'MUSIC', 'HOBBY',
+  'ENTERTAINMENT', 'TOURISM', 'PROFESSION', 'PLANT', 'CITY', 'COUNTRY',
+  'PROVINCE', 'CULTURE', 'SLANG', 'GAMING', 'DIGITAL'
+]);
+
+const NICHE_JARGON_CATEGORIES = new Set([
+  'SCIENCE', 'HEALTH', 'ASTRONOMY', 'ANATOMY', 'ECONOMY'
+]);
+
+const OBSCURE_JARGON_RE = /(isme|isasi|logi|grafi|metri|uria|genesis|skop|tika|itas|sioner|torial|meter|graf|fobia|filia)$/i;
+
+function computeFamiliarityAndLengthScore(word, entry, isRestrictedCategoryMode = false) {
+  const len = word.length;
+  let score = 2;
+  if (len >= 5 && len <= 7) score = 9;
+  else if (len === 8) score = 7;
+  else if (len === 4) score = 6;
+  else if (len === 9 || len === 3) score = 2;
+  else if (len >= 10 && len <= 11) score = -7;
+  else if (len >= 12) score = -14;
+
+  if (!isRestrictedCategoryMode) {
+    if (entry) {
+      const cats = entry.categories || [];
+      if (cats.some((c) => FAMILIAR_CATEGORIES.has(c))) {
+        score += 12;
+      } else if (entry.meaning && cats.some((c) => !NICHE_JARGON_CATEGORIES.has(c))) {
+        score += 6;
+      } else if (cats.length && cats.every((c) => NICHE_JARGON_CATEGORIES.has(c))) {
+        score -= 6;
+      }
+    }
+    if (OBSCURE_JARGON_RE.test(word)) {
+      score -= 10;
+    }
+    if (len >= 8 && /[qxz]/i.test(word)) {
+      score -= 5;
+    }
+  }
+  return score;
+}
+
 /**
  * Memilih kata sah (status VERIFIED & mematuhi filter mode lobby) untuk bot Sambung Kata.
  */
@@ -56,11 +100,18 @@ export function* createBotWordSearch(state, dictionary, difficulty = 'normal', r
     return pool[Math.floor(rng() * pool.length) % pool.length];
   }
 
-  // 'cerdas' atau 'master': analisis taktis dengan mematuhi kamus VERIFIED dan mode meja
+  // 'cerdas' atau 'master': analisis taktis dengan kata natural & mematuhi kamus VERIFIED
+  const isRestrictedCategoryMode = activeCfg?.gameMode === 'kategori';
+  const maxNaturalLen = diff === 'master' ? 9 : 8;
+  const naturalPool = isRestrictedCategoryMode
+    ? candidates
+    : candidates.filter((w) => w.length <= maxNaturalLen);
+  const searchPool = naturalPool.length >= 8 ? naturalPool : candidates;
+
   const sampleLimit = diff === 'master' ? 90 : 60;
-  const sample = candidates.length > sampleLimit
-    ? Array.from({ length: sampleLimit }, (_, idx) => candidates[Math.floor((idx * candidates.length) / sampleLimit)])
-    : candidates;
+  const sample = searchPool.length > sampleLimit
+    ? Array.from({ length: sampleLimit }, (_, idx) => searchPool[Math.floor((idx * searchPool.length) / sampleLimit)])
+    : searchPool;
 
   const cfgMin = Math.max(3, Number(activeCfg?.minWordLength) || 3);
 
@@ -93,13 +144,14 @@ export function* createBotWordSearch(state, dictionary, difficulty = 'normal', r
     }
 
     const tacticScore = contCount === 0 ? -50 : Math.max(0, 42 - contCount);
-    const lengthScore = Math.min(20, word.length * 2);
-    scored.push({ word, weight: tacticScore + lengthScore + masterLookahead });
+    const entry = typeof dictionary.getEntry === 'function' ? dictionary.getEntry(word) : null;
+    const naturalScore = computeFamiliarityAndLengthScore(word, entry, isRestrictedCategoryMode);
+    scored.push({ word, weight: tacticScore + naturalScore + masterLookahead });
     yield;
   }
   scored.sort((a,b)=>b.weight-a.weight);
 
-  const topSpread = diff === 'master' ? 2 : 5;
+  const topSpread = diff === 'master' ? 4 : 5;
   const topPool = scored.slice(0, Math.min(topSpread, scored.length));
   return topPool[Math.floor(rng() * topPool.length) % topPool.length].word;
 }

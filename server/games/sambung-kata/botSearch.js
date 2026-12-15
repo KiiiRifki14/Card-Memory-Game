@@ -29,6 +29,9 @@ function memoizedDictionary(dictionary) {
     return {record,excluded};
   }
   return {
+    getEntry(word) {
+      return dictionary.getEntry ? dictionary.getEntry(word) : null;
+    },
     getCandidates(prefix,used,minLen,config) {
       const cached=lookup(prefix,used,minLen,config);
       return !cached ? dictionary.getCandidates(prefix,used,minLen,config)

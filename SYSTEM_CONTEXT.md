@@ -19,7 +19,7 @@
 
 - [PRODUCT.md](PRODUCT.md) memuat katalog aktif dan alur produk.
 - [DESIGN.md](DESIGN.md) memuat sistem visual, aset, dan prinsip antarmuka.
-- [LAPORAN_MEKANISME_UNO_KLASIK.md](LAPORAN_MEKANISME_UNO_KLASIK.md) memuat mekanisme UNO saat ini.
+- [LAPORAN_MEKANISME_UNO_KLASIK.md](docs/games/LAPORAN_MEKANISME_UNO_KLASIK.md) memuat mekanisme UNO saat ini.
 - `registry.js` menyimpan metadata katalog. `heroPreview.js` menyimpan pratinjau kanvas lama. Beranda aktif memakai ilustrasi WebP.
 - Periksa berkas `contexts/` berstatus `IN_PROGRESS` dan catat target berkas serta waktu mulai WIB sebelum mengedit. Saat selesai, tandai `DONE`, isi waktu selesai, dan catat hasil.
 
@@ -135,7 +135,7 @@ Meja Main menggabungkan **7 permainan meja & kartu/pola** dalam satu SPA ringan 
 - `scripts/minify-css.mjs` (`101`/`116` baris) — minifier CSS custom zero-dependency (`public/styles.css` → `public/styles.min.css`).
 - `shared/feedbackContract.json` (`170` baris) — kontrak validasi feedback lintas JS & Rust + 15 golden test fixture.
 - `data/tournaments.json` (`61` baris) — penyimpanan JSON turnamen (saat ini berisi 1 contoh turnamen `"YQ7C5E"` berstatus `registration`).
-- `PRODUCT.md`, `DESIGN.md`, `LAPORAN_MEKANISME_UNO_KLASIK.md` — dokumentasi produk, desain, dan UNO yang diperbarui.
+- `PRODUCT.md`, `DESIGN.md`, `docs/games/LAPORAN_MEKANISME_UNO_KLASIK.md` — dokumentasi produk, desain, dan UNO yang diperbarui.
 
 ### 3.2 Backend Rust (`backend-rust/`)
 - `backend-rust/Cargo.toml` (`27` baris) — manifest crate `meja-main-server` v0.1.0, Rust edition `2024`.
@@ -987,7 +987,7 @@ Gunakan panduan ini sebelum memodifikasi kode agar tidak ada file terkait yang t
 Ringkasan progres yang sudah di-commit, di-push ke `origin/main`, dan menjadi baseline aktif untuk pekerjaan berikutnya (termasuk Tahap 3 Meja Properti):
 
 ### 19.1 Sambung Kata — Upgrade Kamus, Validasi Cerdas, Streak & Bot Timing
-- **Dokumentasi & Skrip**: `SAMBUNG_KATA_UPGRADE.md`, `scripts/import-sambung-kata-dict.mjs`.
+- **Dokumentasi & Skrip**: `docs/games/SAMBUNG_KATA_UPGRADE.md`, `scripts/import-sambung-kata-dict.mjs`.
 - **Database Kamus & Seeds**: `data/sambung-kata-dictionary.sqlite` + 5 dataset seed di `data/sambung-kata/seeds/` (`culture_science_food.json`, `fauna_flora.json`, `geography.json`, `regional_id.json`, `slang_daily.json`), dikelola oleh `server/games/sambung-kata/dictionaryDb.js`. `Dockerfile` sudah menyalin `COPY data ./data`.
 - **Normalisasi & Validasi Bertingkat**:
   - `public/games/sambung-kata/normalizer.js` untuk normalisasi & sanitasi input.

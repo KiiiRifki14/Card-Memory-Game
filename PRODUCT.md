@@ -25,4 +25,4 @@ Meja Main adalah platform permainan meja dan adu ingatan berbahasa Indonesia. Pe
 - Frontend SPA dan Canvas 2D ada di [public](public/). [app.js](public/js/core/app.js) menangani navigasi, sesi, dan integrasi game. Modul tiap game ada di [public/games](public/games/).
 - [Backend Rust](backend-rust/) menyediakan room WebSocket, turnamen, email, dan feedback. [Server Node.js](server.js) menjalankan HTTP dan SSE dengan modul room di [server/games](server/games/).
 - Browser memilih transport melalui `GET /api/health`. Kontrak validasi bersama ada di [shared/feedbackContract.json](shared/feedbackContract.json).
-- [SYSTEM_CONTEXT.md](SYSTEM_CONTEXT.md) memuat inventaris teknis. [DESIGN.md](DESIGN.md) mencatat sistem visual. [Laporan UNO](LAPORAN_MEKANISME_UNO_KLASIK.md) menjelaskan varian dan alur permainan.
+- [SYSTEM_CONTEXT.md](SYSTEM_CONTEXT.md) memuat inventaris teknis. [DESIGN.md](DESIGN.md) mencatat sistem visual. [Laporan UNO](docs/games/LAPORAN_MEKANISME_UNO_KLASIK.md) menjelaskan varian dan alur permainan.

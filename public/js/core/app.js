@@ -1602,27 +1602,41 @@ function triggerViewEnter(targetEl) {
   if (!targetEl) return;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (reducedMotion) return;
+  if (targetEl._viewEnterTimer) {
+    clearTimeout(targetEl._viewEnterTimer);
+    targetEl._viewEnterTimer = null;
+  }
   targetEl.classList.remove('is-view-entering');
   void targetEl.offsetWidth;
   targetEl.classList.add('is-view-entering');
+  targetEl._viewEnterTimer = setTimeout(() => {
+    targetEl.classList.remove('is-view-entering');
+    targetEl._viewEnterTimer = null;
+  }, 750);
 }
 
 function syncHeaderNavState(viewName) {
   const navLinks = Array.from(el.siteNav?.querySelectorAll('.nav-link') || []);
   const isTournament = viewName === 'tournament';
+  const isServers = viewName === 'servers';
   const isLanding = viewName === 'landing';
   const isHub = viewName === 'hub';
 
-  if (el.navTournamentBtn) {
-    el.navTournamentBtn.classList.toggle('is-active', isTournament);
-  }
   if (el.mobileNavTournamentBtn) {
     el.mobileNavTournamentBtn.classList.toggle('is-active', isTournament);
   }
+  document.querySelectorAll('[data-open-servers]').forEach((btn) => {
+    btn.classList.toggle('is-active', isServers);
+  });
 
   if (isTournament) {
+    navLinks.forEach((n) => n.classList.toggle('is-active', n === el.navTournamentBtn || n.dataset.nav === 'tournament'));
+  } else if (isServers) {
     navLinks.forEach((n) => n.classList.remove('is-active'));
   } else if (isLanding) {
+    if (el.navTournamentBtn) {
+      el.navTournamentBtn.classList.remove('is-active');
+    }
     const anyActive = navLinks.some((n) => n.classList.contains('is-active'));
     if (!anyActive) {
       const homeLink = navLinks.find((n) => n.dataset.nav === 'home');
@@ -1633,6 +1647,203 @@ function syncHeaderNavState(viewName) {
   } else {
     navLinks.forEach((n) => n.classList.remove('is-active'));
   }
+}
+
+function initLiquidGlassHoverGroups() {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+  const specs = [
+    { groupSelector: '.site-nav', itemSelector: '.nav-link', variant: 'dark' },
+    { groupSelector: '.desk-shell .mode-tabs', itemSelector: '.mode-tab', variant: 'dark' },
+    { groupSelector: '.hub-filter-bar', itemSelector: '.filter-pill', variant: 'light' },
+    { groupSelector: '.rules-tabs', itemSelector: '.rules-tab', variant: 'light' },
+    { groupSelector: '.feedback-tabs', itemSelector: '.rules-tab, [data-feedback-tab]', variant: 'light' },
+    { groupSelector: '.desk-shell .mini-pill-group', itemSelector: '.count-pill', variant: 'overlay' },
+    { groupSelector: '.desk-shell .preset-grid', itemSelector: '.count-pill', variant: 'overlay' },
+    { groupSelector: '.trn-status-filters', itemSelector: '.trn-status-filter-btn', variant: 'overlay' }
+  ];
+
+  specs.forEach(({ groupSelector, itemSelector, variant }) => {
+    document.querySelectorAll(groupSelector).forEach((group) => {
+      if (group.dataset.lgBound === '1' || group.closest('.play-stage')) return;
+      group.dataset.lgBound = '1';
+      group.classList.add('lg-group', 'has-lg-lens');
+
+      const lens = document.createElement('span');
+      lens.className = `lg-lens is-${variant}`;
+      lens.setAttribute('aria-hidden', 'true');
+      group.prepend(lens);
+
+      let lastX = 0;
+      let stretchTimer = null;
+      let activeItem = null;
+
+      const updateHighlightSpot = (item, evt) => {
+        if (!evt || typeof evt.clientX !== 'number') return;
+        const ir = item.getBoundingClientRect();
+        if (ir.width <= 0 || ir.height <= 0) return;
+        const mx = Math.max(8, Math.min(92, ((evt.clientX - ir.left) / ir.width) * 100));
+        const my = Math.max(12, Math.min(88, ((evt.clientY - ir.top) / ir.height) * 100));
+        lens.style.setProperty('--lg-mx', `${mx.toFixed(1)}%`);
+        lens.style.setProperty('--lg-my', `${my.toFixed(1)}%`);
+      };
+
+      const hideLens = () => {
+        activeItem = null;
+        if (stretchTimer) {
+          clearTimeout(stretchTimer);
+          stretchTimer = null;
+        }
+        lens.style.setProperty('--lg-sx', '1');
+        lens.style.setProperty('--lg-sy', '1');
+        lens.classList.remove('is-visible');
+      };
+
+      const moveTo = (item, evt) => {
+        if (!item || item.hidden || item.disabled || el.appShell?.classList.contains('is-playing')) {
+          return;
+        }
+        const gr = group.getBoundingClientRect();
+        const ir = item.getBoundingClientRect();
+        if (ir.width <= 0 || ir.height <= 0) return;
+
+        const x = ir.left - gr.left + group.scrollLeft;
+        const y = ir.top - gr.top + group.scrollTop;
+        const radius = getComputedStyle(item).borderRadius || '14px';
+
+        lens.style.setProperty('--lg-x', `${x.toFixed(1)}px`);
+        lens.style.setProperty('--lg-y', `${y.toFixed(1)}px`);
+        lens.style.setProperty('--lg-w', `${ir.width.toFixed(1)}px`);
+        lens.style.setProperty('--lg-h', `${ir.height.toFixed(1)}px`);
+        lens.style.setProperty('--lg-r', radius);
+
+        const wasVisible = lens.classList.contains('is-visible');
+        if (wasVisible && Math.abs(x - lastX) > 12) {
+          lens.style.setProperty('--lg-sx', '1.07');
+          lens.style.setProperty('--lg-sy', '0.92');
+          if (stretchTimer) clearTimeout(stretchTimer);
+          stretchTimer = setTimeout(() => {
+            lens.style.setProperty('--lg-sx', '1');
+            lens.style.setProperty('--lg-sy', '1');
+            stretchTimer = null;
+          }, 115);
+        } else {
+          lens.style.setProperty('--lg-sx', '1');
+          lens.style.setProperty('--lg-sy', '1');
+        }
+
+        if (evt) {
+          updateHighlightSpot(item, evt);
+        } else {
+          lens.style.setProperty('--lg-mx', '50%');
+          lens.style.setProperty('--lg-my', '26%');
+        }
+
+        lastX = x;
+        activeItem = item;
+        lens.classList.add('is-visible');
+      };
+
+      group.addEventListener('pointerover', (e) => {
+        if (e.pointerType === 'touch') return;
+        const item = e.target.closest(itemSelector);
+        if (!item || !group.contains(item)) return;
+        moveTo(item, e);
+      });
+
+      group.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' || !activeItem) return;
+        const item = e.target.closest(itemSelector);
+        if (item && group.contains(item) && item !== activeItem) {
+          moveTo(item, e);
+        } else if (activeItem) {
+          updateHighlightSpot(activeItem, e);
+        }
+      });
+
+      group.addEventListener('pointerleave', hideLens);
+
+      group.addEventListener('focusin', (e) => {
+        const item = e.target.closest(itemSelector);
+        if (!item || !group.contains(item) || !item.matches(':focus-visible')) return;
+        moveTo(item, null);
+      });
+
+      group.addEventListener('focusout', (e) => {
+        if (!e.relatedTarget || !group.contains(e.relatedTarget)) {
+          hideLens();
+        }
+      });
+    });
+  });
+}
+
+function replaySetupPanesBoing(sectionEl) {
+  if (!sectionEl) return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (sectionEl.hidden || el.appShell?.classList.contains('is-playing')) return;
+
+  if (sectionEl._viewEnterTimer) {
+    clearTimeout(sectionEl._viewEnterTimer);
+    sectionEl._viewEnterTimer = null;
+  }
+  sectionEl.classList.remove('is-view-entering');
+
+  const panels = Array.from(
+    sectionEl.querySelectorAll('.pane-wood, .pane-config, .pane-linen, .join-room-card')
+  ).filter((panel) => !panel.hidden && !panel.closest('[hidden]') && panel.offsetParent !== null);
+
+  panels.forEach((panel, idx) => {
+    if (panel._panelBoingTimer) {
+      clearTimeout(panel._panelBoingTimer);
+      panel._panelBoingTimer = null;
+    }
+    panel.classList.remove('is-panel-entering');
+    panel.style.setProperty('--panel-boing-delay', `${idx * 65}ms`);
+    void panel.offsetWidth;
+    panel.classList.add('is-panel-entering');
+    const clearPanel = () => {
+      panel.classList.remove('is-panel-entering');
+      panel.style.removeProperty('--panel-boing-delay');
+      if (panel._panelBoingTimer) {
+        clearTimeout(panel._panelBoingTimer);
+        panel._panelBoingTimer = null;
+      }
+    };
+    panel.addEventListener('animationend', clearPanel, { once: true });
+    panel._panelBoingTimer = setTimeout(clearPanel, 760 + idx * 65);
+  });
+}
+
+function initSetupModeTabBoing() {
+  let pendingTab = null;
+  const setupSectionSel =
+    '.desk-shell:not(#view-property):not(.property-module):not(.tournament-shell):not(#view-servers)';
+
+  document.addEventListener(
+    'click',
+    (e) => {
+      const tab = e.target.closest?.('.mode-tab');
+      if (!tab) return;
+      const section = tab.closest(setupSectionSel);
+      if (!section || section.classList.contains('is-playing')) return;
+      pendingTab = tab.classList.contains('is-active') ? null : tab;
+    },
+    true
+  );
+
+  document.addEventListener('click', (e) => {
+    if (!pendingTab) return;
+    const tab = e.target.closest?.('.mode-tab');
+    if (tab !== pendingTab) {
+      pendingTab = null;
+      return;
+    }
+    pendingTab = null;
+    const section = tab.closest(setupSectionSel);
+    if (!section) return;
+    requestAnimationFrame(() => replaySetupPanesBoing(section));
+  });
 }
 
 function staggerHubCards() {
@@ -2057,8 +2268,14 @@ function updateSoundLabels() {
   for (const id of ['sound-toggle-btn', 'mobile-nav-sound-btn', 'play-sound-btn', 'uno-sound-btn',
     'catur-play-sound-btn', 'ludo-play-sound-btn', 'snakes-play-sound-btn', 'sambung-play-sound-btn']) {
     const button = document.getElementById(id);
+    if (!button) continue;
     button.removeAttribute('aria-pressed');
-    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-haspopup', id === 'sound-toggle-btn' ? 'true' : 'dialog');
+    if (id === 'sound-toggle-btn') {
+      const isDropdownOpen =
+        Boolean(el.soundSettings?.open) && el.soundSettings.classList.contains('is-navbar-dropdown');
+      button.setAttribute('aria-expanded', String(isDropdownOpen));
+    }
     button.setAttribute('aria-controls', 'sound-settings');
     button.setAttribute('aria-label', 'Pengaturan suara');
     button.title = 'Pengaturan suara';
@@ -6678,14 +6895,19 @@ function setupLandingChoreography() {
     (entries) => {
       let batchIdx = 0;
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        entry.target.style.setProperty('--reveal-delay', `${Math.min(batchIdx * 65, 220)}ms`);
-        entry.target.classList.add('is-visible');
-        observer.unobserve(entry.target);
-        batchIdx += 1;
+        if (entry.isIntersecting) {
+          if (!entry.target.classList.contains('is-visible')) {
+            entry.target.style.setProperty('--reveal-delay', `${Math.min(batchIdx * 55, 180)}ms`);
+            entry.target.classList.add('is-visible');
+            batchIdx += 1;
+          }
+        } else {
+          entry.target.classList.remove('is-visible');
+          entry.target.style.removeProperty('--reveal-delay');
+        }
       }
     },
-    { threshold: 0.12, rootMargin: '0px 0px -28px 0px' }
+    { threshold: 0.02, rootMargin: '0px 0px -12px 0px' }
   );
 
   revealNodes.forEach((node) => observer.observe(node));
@@ -7481,6 +7703,8 @@ function startSequenceFromSetup() {
 
 function init() {
   initializeSharedUi();
+  initLiquidGlassHoverGroups();
+  initSetupModeTabBoing();
   for (const sheetId of ['main-stylesheet', 'gfonts-stylesheet']) {
     const link = document.getElementById(sheetId);
     if (!link || link.media === 'all') continue;
@@ -7524,12 +7748,103 @@ function init() {
     syncReducedMotion();
   });
 
+  const closeSoundDropdown = () => {
+    if (!el.soundSettings) return;
+    if (el.soundSettings.open && el.soundSettings.classList.contains('is-navbar-dropdown')) {
+      el.soundSettings.close();
+    }
+    el.soundSettings.classList.remove('is-navbar-dropdown');
+    el.soundSettings.style.top = '';
+    el.soundSettings.style.left = '';
+    el.soundSettings.style.right = '';
+    el.soundToggleBtn?.setAttribute('aria-expanded', 'false');
+  };
+
+  const positionSoundDropdown = () => {
+    if (!el.soundSettings || !el.soundToggleBtn) return;
+    const rect = el.soundToggleBtn.getBoundingClientRect();
+    const top = Math.max(8, Math.round(rect.bottom + 8));
+    const right = Math.max(12, Math.round(window.innerWidth - rect.right));
+    el.soundSettings.style.top = `${top}px`;
+    el.soundSettings.style.right = `${right}px`;
+    el.soundSettings.style.left = 'auto';
+  };
+
+  const toggleNavbarSoundDropdown = (e) => {
+    e?.stopPropagation?.();
+    const joinMenu = document.getElementById('join-room-menu');
+    if (joinMenu && !joinMenu.hidden) {
+      joinMenu.hidden = true;
+      el.headerJoinRoomBtn?.setAttribute('aria-expanded', 'false');
+    }
+    if (el.soundSettings.open && el.soundSettings.classList.contains('is-navbar-dropdown')) {
+      closeSoundDropdown();
+      return;
+    }
+    if (el.soundSettings.open) {
+      el.soundSettings.close();
+    }
+    updateSoundLabels();
+    syncRoomVoiceUI();
+    el.soundMicError.hidden = true;
+    el.soundSettings.classList.add('is-navbar-dropdown');
+    positionSoundDropdown();
+    el.soundSettings.show();
+    el.soundToggleBtn?.setAttribute('aria-expanded', 'true');
+  };
+
   const toggleSound = () => {
+    if (el.soundSettings.open && el.soundSettings.classList.contains('is-navbar-dropdown')) {
+      closeSoundDropdown();
+    } else {
+      el.soundSettings.classList.remove('is-navbar-dropdown');
+      el.soundSettings.style.top = '';
+      el.soundSettings.style.left = '';
+      el.soundSettings.style.right = '';
+    }
     updateSoundLabels();
     syncRoomVoiceUI();
     el.soundMicError.hidden = true;
     if (!el.soundSettings.open) el.soundSettings.showModal();
   };
+
+  el.soundSettings?.addEventListener('close', () => {
+    el.soundSettings.classList.remove('is-navbar-dropdown');
+    el.soundSettings.style.top = '';
+    el.soundSettings.style.left = '';
+    el.soundSettings.style.right = '';
+    el.soundToggleBtn?.setAttribute('aria-expanded', 'false');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!el.soundSettings?.open || !el.soundSettings.classList.contains('is-navbar-dropdown')) return;
+    if (!e.target.closest('#sound-settings, #sound-toggle-btn')) {
+      closeSoundDropdown();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && el.soundSettings?.open && el.soundSettings.classList.contains('is-navbar-dropdown')) {
+      closeSoundDropdown();
+      el.soundToggleBtn?.focus();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (el.soundSettings?.open && el.soundSettings.classList.contains('is-navbar-dropdown')) {
+      positionSoundDropdown();
+    }
+  });
+
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (el.soundSettings?.open && el.soundSettings.classList.contains('is-navbar-dropdown')) {
+        positionSoundDropdown();
+      }
+    },
+    { passive: true }
+  );
   document.getElementById('room-chat-sound-btn').addEventListener('click', toggleSound);
   el.roomChatVoiceBtn.addEventListener('click', () => voiceChat.toggleMic());
   el.roomChatSpeakerBtn.addEventListener('click', () => {
@@ -7937,6 +8252,7 @@ function init() {
   };
   el.headerJoinRoomBtn.addEventListener('click', (e) => {
     e.stopPropagation();
+    closeSoundDropdown();
     const menu = document.getElementById('join-room-menu');
     const willOpen = menu.hidden;
     menu.hidden = !willOpen;
@@ -8129,7 +8445,7 @@ function init() {
   el.seqBackLandingBtn.addEventListener('click', () => goBackOrTo('hub', () => returnToHub()));
 
   // Sound & Rules
-  el.soundToggleBtn.addEventListener('click', toggleSound);
+  el.soundToggleBtn.addEventListener('click', toggleNavbarSoundDropdown);
   el.playSoundBtn.addEventListener('click', toggleSound);
   el.unoSoundBtn.addEventListener('click', toggleSound);
   if (el.mobileNavSoundBtn) el.mobileNavSoundBtn.addEventListener('click', toggleSound);

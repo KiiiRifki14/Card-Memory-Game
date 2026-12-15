@@ -1,14 +1,17 @@
 # Sistem Visual Meja Main
 
-Identitas Petualangan Kartu Kayu membingkai enam permainan, Arena, dan Mini Turnamen. Kayu walnut, kain felt hijau, kertas linen, dan aksen kuningan membedakan permukaan permainan, konten baca, dan kontrol utama.
+Identitas **Warm Claymorphism** membingkai UI web Meja Main (Beranda, Arena, Lobi, Persiapan, Cari Server, Turnamen, Modal, dan Panduan) dengan permukaan krem hangat, sage pastel, kuning madu, dan aksen terakota lembut yang empuk (*inflated*) lewat kombinasi bayangan luar lembut, highlight dalam atas-kiri, serta bayangan dalam bawah-kanan. Meja permainan HTML5 Canvas (`.app-shell.is-playing` / `.play-stage`) tetap memakai permukaan kayu walnut dan kain felt hijau untuk tahap berikutnya (Tahap 2).
 
 | Peran | Contoh token | Warna |
 | --- | --- | --- |
-| Kayu gelap | `--wood-deep` | `#3A2415` |
-| Bingkai ek | `--wood-oak` | `#8A5A30` |
-| Felt | `--felt-deep` | `#1F4D36` |
-| Linen | `--linen-ground` | `#FBF1DE` |
-| Kuningan | `--brass` | `#F5B83D` |
+| Dasar Clay Krem | `--clay-ground` | `#F5EDE0` |
+| Permukaan Porselen | `--clay-surface` | `#FFFBF3` |
+| Pasir Hangat | `--clay-sand` | `#ECE0CD` |
+| Sage Pastel | `--clay-sage-bg` | `#DCEBE0` |
+| Sage Dalam | `--clay-sage-deep` | `#2D674A` |
+| Kuning Madu | `--clay-honey` | `#F6C352` |
+| Terakota Lembut | `--clay-terra` | `#C24B30` |
+| Kayu & Felt Kanvas (Tahap 2) | `--wood-deep`, `--felt-deep` | `#3A2415`, `#1F4D36` |
 
 Baloo 2 dipakai untuk judul dan angka. Nunito dipakai untuk teks dan kontrol. Font fallback memuat penyesuaian metrik. [fonts.js](public/js/core/fonts.js) mengaktifkan stylesheet secara bertahap.
 
