@@ -562,3 +562,71 @@ test('normalizeConfig menyimpan seluruh 40 kategori untuk Pilih Semua dan UI mod
   assert.ok(controllerSrc.includes('sambung-cat-reset-btn'));
   assert.ok(controllerSrc.includes('sambung-category-count'));
 });
+
+test('Gemini validator memakai gemini-3.5-flash-lite + thinkingLevel MINIMAL dan menormalisasi language/categories', async (t) => {
+  const db = createTestDb(t);
+  let capturedUrl = '';
+  let capturedBody = null;
+
+  const mockFetch = async (url, options = {}) => {
+    const u = String(url);
+    if (u.includes('generativelanguage.googleapis.com')) {
+      capturedUrl = u;
+      capturedBody = JSON.parse(options.body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      word: 'ngopiin',
+                      normalizedWord: 'ngopiin',
+                      decision: 'ACCEPT',
+                      confidence: 0.94,
+                      categories: ['slang', 'aktivitas_tidak_resmi'],
+                      language: 'Indonesia',
+                      region: null,
+                      meaning: 'Membelikan atau membuatkan kopi untuk seseorang',
+                      isSlang: true,
+                      isProperNoun: false,
+                      isOffensive: false,
+                      isTypo: false,
+                      reason: 'Kata percakapan populer',
+                      evidence: []
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ query: { pages: { '-1': { missing: '' } } } })
+    };
+  };
+
+  const validator = createWordValidator({
+    db,
+    fetchImpl: mockFetch,
+    env: { GEMINI_API_KEY: 'test-gemini-key' }
+  });
+
+  const res = await validator.validateCandidateWord('ngopiin', {
+    actorId: 'Raka',
+    config: { gameMode: 'bebas', allowSlang: true, allowRegional: false }
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.isNewWord, true);
+  assert.equal(res.entry.language, 'id');
+  assert.deepEqual(res.entry.categories, ['SLANG']);
+  assert.ok(capturedUrl.includes('models/gemini-3.5-flash-lite:generateContent'));
+  assert.deepEqual(capturedBody?.generationConfig?.thinkingConfig, { thinkingLevel: 'MINIMAL' });
+});
