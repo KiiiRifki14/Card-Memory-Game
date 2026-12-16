@@ -240,7 +240,7 @@ describe('Google AdSense & Crawlability Readiness', () => {
     assert.equal(evaluateAdSenseEligibility({ hostname: 'mejamain.web.id', pathname: '/', consentPref: 'essential_only' }).allowed, false);
   });
 
-  it('aligns all frontend sound.js?v= imports to the same cache-buster version (v=44)', async () => {
+  it('aligns all frontend sound.js?v= imports to one single cache-buster version', async () => {
     const versions = new Set();
     async function walk(dir) {
       const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -257,6 +257,6 @@ describe('Google AdSense & Crawlability Readiness', () => {
       }
     }
     await walk(PUBLIC_DIR);
-    assert.deepEqual([...versions], ['44']);
+    assert.equal(versions.size, 1, `Expected all sound.js?v= imports to share 1 version, found: ${[...versions].join(', ')}`);
   });
 });

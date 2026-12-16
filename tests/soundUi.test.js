@@ -243,3 +243,30 @@ test('_isDialogElement and _isDialogCurrentlyOpen support native <dialog> elemen
   assert.equal(sound._isDialogCurrentlyOpen(closedDialog), false);
   assert.equal(sound._isDialogCurrentlyOpen(openDialog), true);
 });
+
+test('isGameplayMotionDisabled stays false under OS prefers-reduced-motion unless explicitly toggled', () => {
+  const prevOverride = sound.reducedMotionOverride;
+  const hadWindow = 'window' in globalThis;
+  const origWindow = globalThis.window;
+  try {
+    globalThis.window = {
+      matchMedia: () => ({ matches: true })
+    };
+    sound.reducedMotionOverride = null;
+    assert.equal(sound.isReducedMotionPreferred(), true);
+    assert.equal(sound.isGameplayMotionDisabled(), false);
+
+    sound.reducedMotionOverride = true;
+    assert.equal(sound.isGameplayMotionDisabled(), true);
+
+    sound.reducedMotionOverride = false;
+    assert.equal(sound.isGameplayMotionDisabled(), false);
+  } finally {
+    sound.reducedMotionOverride = prevOverride;
+    if (!hadWindow) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = origWindow;
+    }
+  }
+});

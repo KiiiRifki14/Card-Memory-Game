@@ -405,12 +405,13 @@ export function drawChessPiece(ctx, piece, cx, cy, sq, { lifted = false, scale =
 }
 
 export class ChessCanvasBoard {
-  constructor(canvas, { onMoveIntent, onPieceSelect, isReducedMotion } = {}) {
+  constructor(canvas, { onMoveIntent, onPieceSelect, isReducedMotion, isGameplayMotionDisabled } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onMoveIntent = onMoveIntent;
     this.onPieceSelect = onPieceSelect;
     this.isReducedMotion = isReducedMotion || (() => false);
+    this.isGameplayMotionDisabled = isGameplayMotionDisabled || (() => false);
 
     this.state = null;
     this.legalMoves = [];
@@ -502,15 +503,14 @@ export class ChessCanvasBoard {
         prevLast.to.row !== latestMove.to.row ||
         prevLast.to.col !== latestMove.to.col);
 
-    if (animateLastMove && movedChanged && !this.isReducedMotion()) {
-      const now = performance.now();
+    if (animateLastMove && movedChanged && !this.isGameplayMotionDisabled()) {
       this.activeAnims = [
         {
           from: latestMove.from,
           to: latestMove.to,
           piece: { color: latestMove.color, type: latestMove.promotion || latestMove.piece },
-          startMs: now,
-          durationMs: 210
+          startMs: null,
+          durationMs: 220
         }
       ];
       if (latestMove.isCastle === 'K' || latestMove.isCastle === 'Q') {
@@ -521,8 +521,8 @@ export class ChessCanvasBoard {
           from: { row: r, col: rookFromCol },
           to: { row: r, col: rookToCol },
           piece: { color: latestMove.color, type: 'r' },
-          startMs: now,
-          durationMs: 220
+          startMs: null,
+          durationMs: 230
         });
       }
       if (latestMove.captured || latestMove.isEnPassant) {
@@ -530,6 +530,10 @@ export class ChessCanvasBoard {
       }
       if (latestMove.promotion) {
         this._spawnSquareBurst(latestMove.to, '#FFD067', 20);
+      }
+      if (!this.paused && !this.rafId) {
+        this.lastFrameTime = performance.now();
+        this.rafId = requestAnimationFrame((t) => this._loop(t));
       }
     }
 
@@ -770,6 +774,9 @@ export class ChessCanvasBoard {
   }
 
   _update(dt, now) {
+    for (const a of this.activeAnims) {
+      if (a.startMs === null) a.startMs = now;
+    }
     this.activeAnims = this.activeAnims.filter((a) => now - a.startMs < a.durationMs);
     for (let i = this.particles.length - 1; i >= 0; i -= 1) {
       const p = this.particles[i];
@@ -961,7 +968,8 @@ export class ChessCanvasBoard {
 
     // Sliding animations
     for (const anim of this.activeAnims) {
-      const t = clamp01((now - anim.startMs) / anim.durationMs);
+      const startMs = anim.startMs === null ? now : anim.startMs;
+      const t = clamp01(Math.max(0, now - startMs) / anim.durationMs);
       const eased = easeOutCubic(t);
       const fromC = this._boardToCanvas(anim.from.row, anim.from.col);
       const toC = this._boardToCanvas(anim.to.row, anim.to.col);

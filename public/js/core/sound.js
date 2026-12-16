@@ -144,6 +144,13 @@ class SoundEffects {
     return false;
   }
 
+  // Gameplay readability animations (dice tumble, pawn hops, piece slides, card flips)
+  // stay active even if the OS has desktop visual-effects off, unless the player
+  // explicitly toggles "Kurangi Animasi" inside Meja Main.
+  isGameplayMotionDisabled() {
+    return this.reducedMotionOverride === true;
+  }
+
   setReducedMotion(flag) {
     this.reducedMotionOverride = flag === null || flag === undefined ? null : Boolean(flag);
     try {

@@ -84,7 +84,12 @@ export class UnoTableCanvas {
     this.width = 960;
     this.height = 540;
     this.dpr = window.devicePixelRatio || 1;
-    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+    this.reducedMotion = false;
+
+    this.setReducedMotion = (flag) => {
+      this.reducedMotion = Boolean(flag);
+      this._dirty = true;
+    };
 
     this.handScrollOffset = 0;
     this.selectedCardIndex = 0;

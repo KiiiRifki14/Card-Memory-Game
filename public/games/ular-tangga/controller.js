@@ -1,9 +1,9 @@
 import { BOARD_PRESETS, BOARD_THEMES } from './boards.js';
 import { SNAKES_GAME_ID, applyAction, createInitialState } from './domain.js?v=44';
-import { SnakesCanvasBoard } from './canvasBoard.js?v=44';
+import { SnakesCanvasBoard } from './canvasBoard.js?v=45';
 import { SnakesOnlineClient } from './onlineClient.js?v=54';
-import { drawDiceCanvas } from '../ludo-kayu/canvasBoard.js?v=40';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=6';
+import { drawDiceCanvas } from '../ludo-kayu/canvasBoard.js?v=41';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=7';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 const PRESET_CARDS = [
@@ -165,11 +165,12 @@ export function initUlarTanggaModule(ctx) {
   }
 
   function playDiceRollAnim(finalValue, onDone, rollerPlayerId) {
-    const targetCanvas = getDieCanvas(rollerPlayerId);
+    let targetCanvas = getDieCanvas(rollerPlayerId);
     if (rollerPlayerId) {
       localState.lastDiceByPlayer[rollerPlayerId] = finalValue;
     }
-    if (sound.isReducedMotionPreferred() || !targetCanvas) {
+    const skipMotion = sound.isGameplayMotionDisabled ? sound.isGameplayMotionDisabled() : false;
+    if (skipMotion || !targetCanvas) {
       if (targetCanvas) {
         drawDiceCanvas(targetCanvas.getContext('2d'), targetCanvas.width, finalValue);
       }
@@ -177,23 +178,39 @@ export function initUlarTanggaModule(ctx) {
       onDone?.();
       return;
     }
+    if (localState.diceRaf) {
+      cancelAnimationFrame(localState.diceRaf);
+      localState.diceRaf = null;
+    }
     sound.playDiceRoll();
-    const dctx = targetCanvas.getContext('2d');
-    const size = targetCanvas.width;
-    const start = performance.now();
-    const dur = 320;
+    const diceBtn = targetCanvas.closest('.pod-dice-btn');
+    diceBtn?.classList.add('is-rolling');
+    let start = null;
+    const dur = 480;
 
     const frame = (now) => {
-      const t = Math.min(1, (now - start) / dur);
+      if (!targetCanvas || !targetCanvas.isConnected) {
+        targetCanvas = getDieCanvas(rollerPlayerId);
+      }
+      if (start === null) start = now;
+      const t = Math.max(0, Math.min(1, (now - start) / dur));
+      const dctx = targetCanvas?.getContext('2d');
+      const size = targetCanvas?.width || 52;
       if (t < 1) {
-        drawDiceCanvas(dctx, size, ((Math.floor(t * 10) + finalValue) % 6) + 1, {
-          rolling: true,
-          angle: t * Math.PI * 3.2,
-          bounce: Math.sin(t * Math.PI)
-        });
+        if (dctx) {
+          const tempFace = ((Math.floor(t * 12) + finalValue) % 6) + 1;
+          drawDiceCanvas(dctx, size, tempFace, {
+            rolling: true,
+            angle: t * Math.PI * 3.8,
+            bounce: Math.sin(t * Math.PI) * 1.15
+          });
+        }
         localState.diceRaf = requestAnimationFrame(frame);
       } else {
-        drawDiceCanvas(dctx, size, finalValue);
+        localState.diceRaf = null;
+        diceBtn?.classList.remove('is-rolling');
+        targetCanvas?.closest('.pod-dice-btn')?.classList.remove('is-rolling');
+        if (dctx) drawDiceCanvas(dctx, size, finalValue);
         sound.playDiceLand(finalValue);
         onDone?.();
       }
@@ -202,7 +219,8 @@ export function initUlarTanggaModule(ctx) {
   }
 
   const board = new SnakesCanvasBoard(els.canvas, {
-    isReducedMotion: () => sound.isReducedMotionPreferred()
+    isReducedMotion: () => sound.isReducedMotionPreferred(),
+    isGameplayMotionDisabled: () => (sound.isGameplayMotionDisabled ? sound.isGameplayMotionDisabled() : false)
   });
 
   const onlineClient = new SnakesOnlineClient({
@@ -694,10 +712,23 @@ export function initUlarTanggaModule(ctx) {
       maybeScheduleBotTurn(nextGame);
     };
 
+    // Ignore duplicate SSE/HTTP snapshots of the exact same revision while
+    // dice roll or pawn hop animation is still playing so animations are never killed mid-flight.
+    if (!isFresh && localState.isAnimating && nextGame.revision === prevRev) {
+      return;
+    }
+
     if (isFresh) {
+      clearTimeout(localState.botTimer);
+      localState.botTimer = null;
+      if (localState.diceRaf) {
+        cancelAnimationFrame(localState.diceRaf);
+        localState.diceRaf = null;
+      }
+      board.cancelAnimation?.();
       localState.lastAnimatedTurnId = res.turnId;
       localState.isAnimating = true;
-      els.skipAnimBtn.hidden = sound.isReducedMotionPreferred();
+      els.skipAnimBtn.hidden = sound.isGameplayMotionDisabled ? sound.isGameplayMotionDisabled() : false;
 
       // Build a pre-move display snapshot so neither the board nor the player pods
       // spoil the final landing tile or next turn before the dice roll & pawn move finish.

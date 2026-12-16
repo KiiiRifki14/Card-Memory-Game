@@ -36,11 +36,15 @@ function drawStar(ctx, cx, cy, outerR, innerR, points = 5) {
 export function drawDiceCanvas(ctx, size, value = 1, { rolling = false, angle = 0, bounce = 0 } = {}) {
   const s = size * 0.72;
   const cx = size / 2;
-  const cy = size / 2 - bounce * size * 0.12;
+  const cy = size / 2 - bounce * size * 0.14;
   ctx.save();
   ctx.clearRect(0, 0, size, size);
   ctx.translate(cx, cy);
-  if (rolling) ctx.rotate(angle);
+  if (rolling) {
+    const pop = 1 + Math.max(0, bounce) * 0.14;
+    ctx.scale(pop, pop);
+    ctx.rotate(angle);
+  }
 
   // Drop shadow
   ctx.fillStyle = 'rgba(20, 10, 4, 0.34)';
@@ -81,11 +85,12 @@ export function drawDiceCanvas(ctx, size, value = 1, { rolling = false, angle = 
 }
 
 export class LudoCanvasBoard {
-  constructor(canvas, { onTokenSelect, isReducedMotion } = {}) {
+  constructor(canvas, { onTokenSelect, isReducedMotion, isGameplayMotionDisabled } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onTokenSelect = onTokenSelect;
     this.isReducedMotion = isReducedMotion || (() => false);
+    this.isGameplayMotionDisabled = isGameplayMotionDisabled || (() => false);
 
     this.state = null;
     this.canSelect = false;
@@ -135,7 +140,7 @@ export class LudoCanvasBoard {
   }
 
   playStepAnimation({ player, tokenId, fromProgress, stepPath, capturedTokens }, onComplete) {
-    if (this.isReducedMotion() || !stepPath || stepPath.length === 0) {
+    if (this.isGameplayMotionDisabled() || !stepPath || stepPath.length === 0) {
       onComplete?.();
       return;
     }
@@ -157,11 +162,15 @@ export class LudoCanvasBoard {
       color: player.color,
       cells,
       startMs: null,
-      stepMs: 130,
+      stepMs: 155,
       lastStepSpoken: -1,
       capturedTokens: capturedTokens || [],
       onComplete
     };
+    if (!this.paused && !this.rafId) {
+      this.lastFrame = performance.now();
+      this.rafId = requestAnimationFrame((t) => this._loop(t));
+    }
   }
 
   skipAnimation() {

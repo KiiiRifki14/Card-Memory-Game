@@ -20,10 +20,11 @@ function cubicPoint(p0, p1, p2, p3, t) {
 }
 
 export class SnakesCanvasBoard {
-  constructor(canvas, { isReducedMotion } = {}) {
+  constructor(canvas, { isReducedMotion, isGameplayMotionDisabled } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.isReducedMotion = isReducedMotion || (() => false);
+    this.isGameplayMotionDisabled = isGameplayMotionDisabled || (() => false);
 
     this.state = null;
     this.hoverTile = null;
@@ -70,7 +71,7 @@ export class SnakesCanvasBoard {
 
   playResolutionAnimation(state, resolution, callbacks = {}) {
     this.state = state;
-    if (this.isReducedMotion() || !resolution || !resolution.stepPath || resolution.stepPath.length === 0) {
+    if (this.isGameplayMotionDisabled() || !resolution || !resolution.stepPath || resolution.stepPath.length === 0) {
       callbacks.onComplete?.();
       return;
     }
@@ -93,11 +94,15 @@ export class SnakesCanvasBoard {
       triggeredSpecialTile: resolution.triggeredSpecialTile,
       kickedPlayerIds: resolution.kickedPlayerIds || [],
       stage: 'steps', // 'steps' -> 'pause' -> 'slide'
-      stageStartMs: performance.now(),
-      stepMs: 140,
+      stageStartMs: null,
+      stepMs: 180,
       lastStepSpoken: -1,
       callbacks
     };
+    if (!this.paused && !this.rafId) {
+      this.lastFrame = performance.now();
+      this.rafId = requestAnimationFrame((t) => this._loop(t));
+    }
   }
 
   skipAnimation() {
@@ -238,14 +243,17 @@ export class SnakesCanvasBoard {
   _update(dt, now) {
     if (this.anim) {
       const a = this.anim;
-      const elapsed = now - a.stageStartMs;
+      if (a.stageStartMs === null) a.stageStartMs = now;
+      const elapsed = Math.max(0, now - a.stageStartMs);
       if (a.stage === 'steps') {
         const totalSegs = a.tiles.length - 1;
-        const segIdx = Math.floor(elapsed / a.stepMs);
+        const segIdx = Math.max(0, Math.floor(elapsed / a.stepMs));
         if (segIdx > a.lastStepSpoken && segIdx < totalSegs) {
           a.lastStepSpoken = segIdx;
           const tileVal = a.tiles[segIdx + 1];
           a.callbacks.onStep?.(segIdx, tileVal);
+          const { cx, cy } = this._tileCenter(tileVal, a.gridSize);
+          this._spawnBurst(cx, cy, a.color || '#F5B83D', 5);
           if (segIdx > 0 && tileVal === a.boardSize && segIdx + 1 < totalSegs) {
             a.callbacks.onBounce?.();
           }
@@ -259,13 +267,13 @@ export class SnakesCanvasBoard {
           }
         }
       } else if (a.stage === 'pause') {
-        if (elapsed >= 210) {
+        if (elapsed >= 230) {
           a.stage = 'slide';
           a.stageStartMs = now;
           a.callbacks.onJumpStart?.(a.jump);
         }
       } else if (a.stage === 'slide') {
-        if (elapsed >= 580) {
+        if (elapsed >= 600) {
           const { cx, cy } = this._tileCenter(a.jump.to, a.gridSize);
           this._spawnBurst(cx, cy, a.jump.type === 'LADDER' ? '#F5B83D' : '#C6422C', 16);
           this._finishAnim(a);
@@ -445,17 +453,25 @@ export class SnakesCanvasBoard {
       ctx.setLineDash([]);
     }
 
-    // Drop shadow
-    ctx.fillStyle = 'rgba(18, 10, 4, 0.36)';
+    // Drop shadow (shrinks & softens as pawn hops into the air)
+    const airFactor = Math.min(1, hopLift / Math.max(1, r * 2));
+    const shadowScale = 1 - airFactor * 0.34;
+    ctx.fillStyle = `rgba(18, 10, 4, ${(0.38 - airFactor * 0.16).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(cx, cy + r * 0.35, r * 0.85, r * 0.38, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + r * 0.36, r * 0.88 * shadowScale, r * 0.38 * shadowScale, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Subtle squash-and-stretch during hop arc
+    const scaleX = 1 - airFactor * 0.08;
+    const scaleY = 1 + airFactor * 0.1;
+    ctx.translate(cx, y);
+    ctx.scale(scaleX, scaleY);
 
     ctx.fillStyle = player.color || '#C6422C';
     ctx.strokeStyle = '#FFFDF7';
     ctx.lineWidth = Math.max(1.5, r * 0.18);
     ctx.beginPath();
-    ctx.arc(cx, y, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -464,7 +480,7 @@ export class SnakesCanvasBoard {
     ctx.font = `800 ${Math.max(8, Math.round(r * 1.05))}px "Baloo 2", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText((player.name || 'P')[0].toUpperCase(), cx, y + 0.5);
+    ctx.fillText((player.name || 'P')[0].toUpperCase(), 0, 0.5);
     ctx.restore();
   }
 
@@ -614,31 +630,32 @@ export class SnakesCanvasBoard {
     // Animating Pawn
     if (this.anim) {
       const a = this.anim;
-      const elapsed = now - a.stageStartMs;
+      const startMs = a.stageStartMs === null ? now : a.stageStartMs;
+      const elapsed = Math.max(0, now - startMs);
       const mover = this.state?.players.find((p) => p.id === a.playerId) || { name: 'P', color: a.color };
       if (a.stage === 'steps') {
         const segFloat = elapsed / a.stepMs;
-        const segIdx = Math.min(a.tiles.length - 2, Math.floor(segFloat));
+        const segIdx = Math.max(0, Math.min(a.tiles.length - 2, Math.floor(segFloat)));
         const t = clamp01(segFloat - segIdx);
         const p0 = this._tileCenter(a.tiles[segIdx], n);
         const p1 = this._tileCenter(a.tiles[segIdx + 1], n);
         const x = p0.cx + (p1.cx - p0.cx) * t;
         const y = p0.cy + (p1.cy - p0.cy) * t;
-        const lift = Math.sin(t * Math.PI) * c * 0.42;
-        this._drawPawn(ctx, x, y, c * 0.33, mover, lift);
+        const lift = Math.sin(t * Math.PI) * c * 0.54;
+        this._drawPawn(ctx, x, y, c * 0.34, mover, lift);
       } else if (a.stage === 'pause') {
         const { cx, cy } = this._tileCenter(a.jump.from, n);
-        this._drawPawn(ctx, cx, cy, c * 0.34, mover, 0);
+        this._drawPawn(ctx, cx, cy, c * 0.35, mover, 0);
       } else if (a.stage === 'slide') {
-        const t = easeInOutCubic(clamp01(elapsed / 580));
+        const t = easeInOutCubic(clamp01(elapsed / 600));
         if (a.jump.type === 'LADDER') {
           const p0 = this._tileCenter(a.jump.from, n);
           const p1 = this._tileCenter(a.jump.to, n);
-          this._drawPawn(ctx, p0.cx + (p1.cx - p0.cx) * t, p0.cy + (p1.cy - p0.cy) * t, c * 0.33, mover, c * 0.15);
+          this._drawPawn(ctx, p0.cx + (p1.cx - p0.cx) * t, p0.cy + (p1.cy - p0.cy) * t, c * 0.34, mover, c * 0.18);
         } else {
           const bez = this._snakeBezier(a.jump.from, a.jump.to, n);
           const pt = cubicPoint(bez.p0, bez.p1, bez.p2, bez.p3, t);
-          this._drawPawn(ctx, pt.x, pt.y, c * 0.33, mover, 0);
+          this._drawPawn(ctx, pt.x, pt.y, c * 0.34, mover, 0);
         }
       }
     }

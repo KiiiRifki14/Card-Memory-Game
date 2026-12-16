@@ -4,9 +4,9 @@ import {
   resolveTurn
 } from './domain.js?v=37';
 import { chooseLudoBotToken } from './bot.js?v=40';
-import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=40';
+import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=41';
 import { LudoOnlineClient } from './onlineClient.js?v=54';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=6';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=7';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 export function initLudoModule(ctx) {
@@ -157,11 +157,12 @@ export function initLudoModule(ctx) {
   }
 
   function playDiceRollAnim(finalValue, onDone, rollerPlayerId) {
-    const targetCanvas = getDieCanvas(rollerPlayerId);
+    let targetCanvas = getDieCanvas(rollerPlayerId);
     if (rollerPlayerId) {
       localState.lastDiceByPlayer[rollerPlayerId] = finalValue;
     }
-    if (sound.isReducedMotionPreferred() || !targetCanvas) {
+    const skipMotion = sound.isGameplayMotionDisabled ? sound.isGameplayMotionDisabled() : false;
+    if (skipMotion || !targetCanvas) {
       if (targetCanvas) {
         drawDiceCanvas(targetCanvas.getContext('2d'), targetCanvas.width, finalValue);
       }
@@ -175,26 +176,35 @@ export function initLudoModule(ctx) {
     }
     localState.diceRolling = true;
     sound.playDiceRoll();
-    const dctx = targetCanvas.getContext('2d');
-    const size = targetCanvas.width;
+    const diceBtn = targetCanvas.closest('.pod-dice-btn');
+    diceBtn?.classList.add('is-rolling');
     let start = null;
-    const dur = 460;
+    const dur = 480;
 
     const frame = (now) => {
+      if (!targetCanvas || !targetCanvas.isConnected) {
+        targetCanvas = getDieCanvas(rollerPlayerId);
+      }
       if (start === null) start = now;
       const t = Math.max(0, Math.min(1, (now - start) / dur));
+      const dctx = targetCanvas?.getContext('2d');
+      const size = targetCanvas?.width || 52;
       if (t < 1) {
-        const tempFace = ((Math.floor(t * 10) + finalValue) % 6) + 1;
-        drawDiceCanvas(dctx, size, tempFace, {
-          rolling: true,
-          angle: t * Math.PI * 3.2,
-          bounce: Math.sin(t * Math.PI)
-        });
+        if (dctx) {
+          const tempFace = ((Math.floor(t * 12) + finalValue) % 6) + 1;
+          drawDiceCanvas(dctx, size, tempFace, {
+            rolling: true,
+            angle: t * Math.PI * 3.8,
+            bounce: Math.sin(t * Math.PI) * 1.15
+          });
+        }
         localState.diceRaf = requestAnimationFrame(frame);
       } else {
         localState.diceRaf = null;
         localState.diceRolling = false;
-        drawDiceCanvas(dctx, size, finalValue);
+        diceBtn?.classList.remove('is-rolling');
+        targetCanvas?.closest('.pod-dice-btn')?.classList.remove('is-rolling');
+        if (dctx) drawDiceCanvas(dctx, size, finalValue);
         sound.playDiceLand(finalValue);
         onDone?.();
       }
@@ -204,6 +214,7 @@ export function initLudoModule(ctx) {
 
   const board = new LudoCanvasBoard(els.canvas, {
     isReducedMotion: () => sound.isReducedMotionPreferred(),
+    isGameplayMotionDisabled: () => (sound.isGameplayMotionDisabled ? sound.isGameplayMotionDisabled() : false),
     onTokenSelect: (tokenId) => handleTokenClick(tokenId)
   });
 
@@ -617,6 +628,12 @@ export function initLudoModule(ctx) {
     const isFreshEvent = nextGame.revision !== prevRev && res;
     localState.lastResolutionRevision = nextGame.revision;
 
+    // Ignore duplicate SSE/HTTP snapshots of the exact same revision while
+    // dice roll or token hop animation is playing so animations are never wiped mid-flight.
+    if (!isFreshEvent && localState.isAnimating && nextGame.revision === prevRev) {
+      return;
+    }
+
     if (isFreshEvent) {
       clearTimeout(localState.botTimer);
       localState.botTimer = null;
@@ -702,7 +719,8 @@ export function initLudoModule(ctx) {
           }
         );
         // Step sound ticks
-        if (!sound.isReducedMotionPreferred() && board.animatingMove) {
+        const skipMotion = sound.isGameplayMotionDisabled ? sound.isGameplayMotionDisabled() : false;
+        if (!skipMotion && board.animatingMove) {
           board.animatingMove.onStepTick = (idx) => sound.playTokenHop(idx);
         }
         return;
