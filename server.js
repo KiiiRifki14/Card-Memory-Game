@@ -259,14 +259,20 @@ function buildDynamicIndexHtml(html, url, req, tournamentStore) {
   let title = 'Meja Main | Koleksi Permainan Meja & Adu Otak';
   let description =
     'Main UNO Klasik, UNO No Mercy, Catur Kayu, Ludo Kayu, Ular Tangga, Meja Memori & Turnamen langsung di browser tanpa instalasi.';
-  let image = `${baseUrl}/assets/Bocah%20Chibi/Meja%20Main_%20Petualangan%20Kartu%20Kayu.png`;
-  const pageUrl = `${baseUrl}${url.pathname}${url.search}`;
+  let image = `${baseUrl}/assets/Bocah%20Chibi/perks-mascot.png`;
+  let pageUrl = `${baseUrl}/`;
 
   const trnCode = url.searchParams.get('tournament')?.trim().toUpperCase();
   const roomCode = url.searchParams.get('room')?.trim().toUpperCase();
   const gameParam = url.searchParams.get('game')?.trim().toLowerCase();
+  const nonCanonicalKeys = ['admin', 'room', 'claim', 'magic', 'survey', 'main', 'game', 'view', 'tournament'];
+  const isNonCanonicalQuery = nonCanonicalKeys.some((key) => url.searchParams.has(key));
 
   if (trnCode && tournamentStore) {
+    const cleanTrn = trnCode.replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    if (cleanTrn) {
+      pageUrl = `${baseUrl}/?tournament=${encodeURIComponent(cleanTrn)}`;
+    }
     const res = tournamentStore.getTournament(trnCode);
     if (res?.ok && res.tournament) {
       const t = res.tournament;
@@ -292,7 +298,7 @@ function buildDynamicIndexHtml(html, url, req, tournamentStore) {
   const eImg = escapeHtmlAttr(image);
   const eUrl = escapeHtmlAttr(pageUrl);
 
-  return html
+  let out = html
     .replace(/<title>[^<]*<\/title>/, `<title>${eTitle}</title>`)
     .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${eDesc}$2`)
     .replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/, `$1${eTitle}$2`)
@@ -302,6 +308,54 @@ function buildDynamicIndexHtml(html, url, req, tournamentStore) {
     .replace(/(<meta\s+name="twitter:title"\s+content=")[^"]*(")/, `$1${eTitle}$2`)
     .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${eDesc}$2`)
     .replace(/(<meta\s+name="twitter:image"\s+content=")[^"]*(")/, `$1${eImg}$2`);
+
+  if (isNonCanonicalQuery && !/<meta\s+name="robots"/i.test(out)) {
+    out = out.replace('</head>', '  <meta name="robots" content="noindex, nofollow" />\n</head>');
+  }
+  return out;
+}
+
+const CANONICAL_REDIRECTS = new Map([
+  ['/aturan', '/aturan.html'],
+  ['/aturan/', '/aturan.html'],
+  ['/panduan', '/panduan/index.html'],
+  ['/panduan/', '/panduan/index.html'],
+  ['/privasi', '/privasi.html'],
+  ['/privasi/', '/privasi.html'],
+  ['/kebijakan-privasi', '/privasi.html'],
+  ['/kebijakan-privasi/', '/privasi.html'],
+  ['/tentang', '/tentang.html'],
+  ['/tentang/', '/tentang.html'],
+  ['/syarat-ketentuan', '/syarat-ketentuan.html'],
+  ['/syarat-ketentuan/', '/syarat-ketentuan.html'],
+  ['/bantuan', '/bantuan.html'],
+  ['/bantuan/', '/bantuan.html'],
+  ['/kontak', '/bantuan.html'],
+  ['/kontak/', '/bantuan.html'],
+  ['/kredit', '/kredit.html'],
+  ['/kredit/', '/kredit.html']
+]);
+
+async function sendHtmlNotFound(req, res, fallbackMessage = 'Halaman tidak ditemukan.') {
+  const acceptsHtml = String(req?.headers?.accept || '').toLowerCase().includes('text/html');
+  if ((req?.method === 'GET' || req?.method === 'HEAD') && acceptsHtml) {
+    try {
+      const notFoundPath = path.join(PUBLIC_DIR, '404.html');
+      const body = await fs.readFile(notFoundPath);
+      res.writeHead(404, {
+        ...getSecurityHeaders(req),
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Length': body.length,
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow'
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+      return;
+    } catch {
+      // Fallback to JSON 404 if 404.html is unavailable.
+    }
+  }
+  sendJson(res, 404, { error: fallbackMessage }, req);
 }
 
 async function serveStatic(req, res, pathname, { transformHtml = null } = {}) {
@@ -333,7 +387,7 @@ async function serveStatic(req, res, pathname, { transformHtml = null } = {}) {
   try {
     const stat = await fs.stat(resolved);
     if (!stat.isFile()) {
-      sendJson(res, 404, { error: 'Berkas tidak ditemukan.' }, req);
+      await sendHtmlNotFound(req, res, 'Berkas tidak ditemukan.');
       return;
     }
     const ext = path.extname(resolved).toLowerCase();
@@ -407,7 +461,7 @@ async function serveStatic(req, res, pathname, { transformHtml = null } = {}) {
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch (err) {
     if (err.code === 'ENOENT') {
-      sendJson(res, 404, { error: 'Halaman tidak ditemukan.' }, req);
+      await sendHtmlNotFound(req, res, 'Halaman tidak ditemukan.');
       return;
     }
     sendJson(res, 500, { error: 'Gagal memuat berkas statis.' }, req);
@@ -635,7 +689,7 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
           const list = Array.isArray(entry?.urls) ? entry.urls : [entry?.urls];
           return list.some((u) => typeof u === 'string' && /^turns?:/i.test(u));
         });
-        sendJson(res, 200, { iceServers: [...defaultStun, ...turnServers], expiresIn, hasTurn }, req);
+        sendJson(res, 200, { iceServers: [...turnServers, ...defaultStun], expiresIn, hasTurn }, req);
         return;
       }
 
@@ -1598,6 +1652,16 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
       }
 
       if (method === 'GET' || method === 'HEAD') {
+        const redirectTarget = CANONICAL_REDIRECTS.get(pathname);
+        if (redirectTarget) {
+          res.writeHead(301, {
+            ...getSecurityHeaders(req),
+            Location: redirectTarget,
+            'Cache-Control': 'public, max-age=3600'
+          });
+          res.end();
+          return;
+        }
         await serveStatic(req, res, pathname, {
           transformHtml: (html) => buildDynamicIndexHtml(html, url, req, tournamentStore)
         });

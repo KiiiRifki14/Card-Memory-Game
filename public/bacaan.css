@@ -16,6 +16,7 @@
   --ink-muted: #6C5542;
   --brass-ink: #2D1A0E;
   --clay-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --amicro-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --clay-shadow-card:
     0 14px 28px rgba(102, 72, 40, 0.14),
     0 4px 10px rgba(102, 72, 40, 0.08),
@@ -155,7 +156,7 @@ main {
   padding: clamp(20px, 3.2vw, 32px);
   margin-bottom: 22px;
   box-shadow: var(--clay-shadow-sage);
-  animation: bacaanBoingIn 0.48s var(--clay-spring) both;
+  animation: bacaanBoingIn 0.44s var(--amicro-ease) both;
 }
 
 .bacaan-eyebrow {
@@ -291,7 +292,7 @@ main > div > section {
   padding: clamp(18px, 2.8vw, 26px);
   margin-bottom: 16px;
   box-shadow: var(--clay-shadow-card);
-  animation: bacaanBoingIn 0.5s var(--clay-spring) both;
+  animation: bacaanBoingIn 0.44s var(--amicro-ease) both;
 }
 
 main > section p:last-child,
@@ -351,7 +352,7 @@ li {
   background: linear-gradient(160deg, #FFFDF9 0%, #F7EFE1 100%);
   box-shadow: var(--clay-shadow-card);
   transition: transform 0.34s var(--clay-spring), box-shadow 0.24s ease;
-  animation: bacaanBoingIn 0.5s var(--clay-spring) both;
+  animation: bacaanBoingIn 0.44s var(--amicro-ease) both;
 }
 
 .guide-list article:hover {
@@ -457,20 +458,21 @@ a:focus-visible {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .bacaan-header-inner {
     justify-content: center;
   }
 
   .bacaan-nav {
     width: 100%;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: center;
   }
 
   .bacaan-nav a {
-    flex: 1 1 0;
+    flex: 0 1 auto;
     justify-content: center;
-    padding: 0 8px;
+    padding: 0 11px;
     font-size: 0.82rem;
   }
 
@@ -515,13 +517,13 @@ a:focus-visible {
 
 .rules-page main { width: min(94vw, 1440px); max-width: 1440px; }
 .rules-page .rules-game-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 16px; }
-.rules-page .rules-game-card { min-height: 140px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px; border-radius: 22px; color: var(--ink-primary); text-decoration: none; background: linear-gradient(160deg, #fffdf9, #f7efe1); box-shadow: var(--clay-shadow-card); transition: transform .32s var(--clay-spring), box-shadow .2s ease; animation: bacaanBoingIn .5s var(--clay-spring) both; }
+.rules-page .rules-game-card { min-height: 140px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px; border-radius: 22px; color: var(--ink-primary); text-decoration: none; background: linear-gradient(160deg, #fffdf9, #f7efe1); box-shadow: var(--clay-shadow-card); transition: transform .32s var(--clay-spring), box-shadow .2s ease; animation: bacaanBoingIn .44s var(--amicro-ease) both; }
 .rules-page .rules-game-card:hover { transform: translateY(-5px) scale(1.02); box-shadow: 0 18px 30px rgba(102,72,40,.21); }
 .rules-page .rules-game-card strong { font: 800 1.3rem/1.15 'Baloo 2', sans-serif; }
 .rules-page .rules-game-card > span:last-child { margin-top: auto; color: var(--clay-sage-ink); font-size: .88rem; }
 .rules-page .rules-game-mark { color: #c38311; font-size: 1.4rem; line-height: 1; }
 .rules-page .rules-crumb { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; font-size: .9rem; }
-.rules-page .rules-chapter { padding: clamp(18px, 3vw, 32px); border-radius: 24px; background: linear-gradient(160deg, #fffdf9, #f7efe1); box-shadow: var(--clay-shadow-card); animation: bacaanBoingIn .5s var(--clay-spring) both; }
+.rules-page .rules-chapter { padding: clamp(18px, 3vw, 32px); border-radius: 24px; background: linear-gradient(160deg, #fffdf9, #f7efe1); box-shadow: var(--clay-shadow-card); animation: bacaanBoingIn .44s var(--amicro-ease) both; }
 .rules-page .rules-page-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 0; }
 .rules-page .rules-page-nav a { min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 14px; background: #fffdf9; box-shadow: var(--clay-shadow-card); text-decoration: none; }
 .rules-page .rules-page-nav a:hover { transform: translateY(-2px); }
@@ -541,3 +543,237 @@ body.rules-page { font-family: var(--font-body); font-size: 1rem; line-height: 1
 .rules-page .main-stage { display: flex; flex: 1 0 auto; flex-direction: column; }
 .rules-page main { flex: 1 0 auto; }
 .rules-page .main-stage > footer { flex-shrink: 0; margin-top: auto; }
+
+.bacaan-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.bacaan-crumb a {
+  text-decoration: none;
+}
+
+.bacaan-crumb a:hover {
+  text-decoration: underline;
+}
+
+.bacaan-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.bacaan-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.16);
+  color: #FFFDF8;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.bacaan-callout {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #EFE4CF;
+  border-left: 4px solid var(--clay-sage-deep);
+  color: var(--ink-primary);
+}
+
+.bacaan-callout.is-warn {
+  background: #F9E9DC;
+  border-left-color: #B8472A;
+}
+
+.bacaan-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 12px 0 4px;
+  border-radius: 16px;
+  border: 1px solid #DECAA8;
+  background: #FFFDF8;
+}
+
+.bacaan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+}
+
+.bacaan-table th,
+.bacaan-table td {
+  padding: 10px 14px;
+  text-align: left;
+  border-bottom: 1px solid #EADCC3;
+  vertical-align: top;
+}
+
+.bacaan-table th {
+  background: #F4E9D4;
+  color: var(--ink-primary);
+  font-weight: 800;
+}
+
+.bacaan-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.bacaan-faq {
+  display: grid;
+  gap: 10px;
+}
+
+.bacaan-faq details {
+  border-radius: 16px;
+  background: #F7EFE1;
+  border: 1px solid #DFCEB1;
+  padding: 12px 16px;
+}
+
+.bacaan-faq summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: var(--ink-primary);
+  list-style-position: outside;
+}
+
+.bacaan-faq details[open] summary {
+  margin-bottom: 8px;
+}
+
+.bacaan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.bacaan-actions .play {
+  margin-top: 0;
+}
+
+.bacaan-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #FFFDF8 0%, #EFE2CB 100%);
+  color: var(--ink-primary);
+  font-weight: 800;
+  font-size: 0.96rem;
+  text-decoration: none;
+  border: 1px solid #D3BC96;
+  box-shadow: 0 6px 14px rgba(102, 72, 40, 0.12);
+  transition: transform 0.28s var(--clay-spring), background-color 0.16s ease;
+}
+
+.bacaan-secondary-btn:hover {
+  transform: translateY(-2px);
+}
+
+.bacaan-related-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.bacaan-related-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #F7EFE1;
+  border: 1px solid #DFCEB1;
+  text-decoration: none;
+  color: var(--ink-primary);
+  transition: transform 0.28s var(--clay-spring);
+}
+
+.bacaan-related-card:hover {
+  transform: translateY(-3px);
+}
+
+.bacaan-related-card small {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.bacaan-pref-box {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 18px;
+  background: #F4E9D4;
+  border: 1px solid #D9C39E;
+}
+
+.bacaan-pref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.bacaan-pref-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 1px solid #C8B088;
+  background: #FFFDF8;
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.bacaan-pref-btn.is-primary {
+  background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
+  color: var(--brass-ink);
+  border-color: #D08F18;
+}
+
+.bacaan-pref-status {
+  margin-top: 10px;
+  font-weight: 700;
+  color: var(--clay-sage-ink);
+}
+
+.bacaan-404 {
+  max-width: 40rem;
+  margin: 18px auto;
+  text-align: center;
+  padding: clamp(24px, 4vw, 40px);
+  border-radius: 28px;
+  background: linear-gradient(160deg, #FFFDF9 0%, #F7EFE1 100%);
+  box-shadow: var(--clay-shadow-card);
+}
+
+.bacaan-404 h1 {
+  margin-top: 0;
+}
+
+.bacaan-404 .bacaan-actions {
+  justify-content: center;
+}
+
+@media (max-width: 640px) {
+  .bacaan-related-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

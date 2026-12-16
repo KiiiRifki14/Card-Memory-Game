@@ -3,11 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cara bermain Sambung Kata | Meja Main</title>
-  <meta name="description" content="Siapkan jawaban sesuai huruf sambung dan hindari kata yang sudah dipakai.">
+  <meta name="google-adsense-account" content="ca-pub-8407690253451748">
+  <title>Panduan &amp; Strategi Sambung Kata | Meja Main</title>
+  <meta name="description" content="Strategi bermain Sambung Kata Bahasa Indonesia di Meja Main: cara menyambung 1 atau 2 huruf terakhir, mengejar bonus Kilat < 4 detik, daftar akhiran tricky, serta kebijakan kamus dan pelaporan kata.">
   <link rel="canonical" href="https://mejamain.web.id/panduan/sambung-kata.html">
   <link rel="icon" href="/assets/logo-meja-main.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/bacaan.css?v=3">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Meja Main">
+  <meta property="og:title" content="Panduan &amp; Strategi Sambung Kata | Meja Main">
+  <meta property="og:description" content="Tips cepat menjawab di Sambung Kata: raih bonus Kilat, pahami validasi server, dan taklukkan akhiran 2 huruf.">
+  <meta property="og:url" content="https://mejamain.web.id/panduan/sambung-kata.html">
+  <meta property="og:image" content="https://mejamain.web.id/assets/Bocah%20Chibi/perks-mascot.png">
+  <link rel="stylesheet" href="/bacaan.css?v=8">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Beranda", "item": "https://mejamain.web.id/" },
+      { "@type": "ListItem", "position": 2, "name": "Panduan", "item": "https://mejamain.web.id/panduan/index.html" },
+      { "@type": "ListItem", "position": 3, "name": "Sambung Kata", "item": "https://mejamain.web.id/panduan/sambung-kata.html" }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
@@ -16,41 +34,136 @@
       <nav class="bacaan-nav" aria-label="Navigasi bacaan">
         <a href="/">Beranda</a>
         <a href="/panduan/index.html" class="is-active">Panduan</a>
-        <a href="/tentang.html">Tentang &amp; Kontak</a>
+        <a href="/aturan.html">Aturan</a>
+        <a href="/bantuan.html">Bantuan</a>
+        <a href="/tentang.html">Tentang</a>
         <a href="/privasi.html">Privasi</a>
       </nav>
     </div>
   </header>
   <main>
+    <nav class="bacaan-crumb" aria-label="Jejak halaman">
+      <a href="/">Beranda</a>
+      <span aria-hidden="true">&rsaquo;</span>
+      <a href="/panduan/index.html">Panduan</a>
+      <span aria-hidden="true">&rsaquo;</span>
+      <span aria-current="page">Sambung Kata</span>
+    </nav>
     <div class="bacaan-hero">
-      <span class="bacaan-eyebrow">Panduan Permainan</span>
-      <h1>Cara bermain Sambung Kata</h1>
-      <p class="lead">Siapkan jawaban sesuai huruf sambung dan hindari kata yang sudah dipakai.</p>
+      <span class="bacaan-eyebrow">Panduan Strategi</span>
+      <h1>Panduan Bermain Sambung Kata</h1>
+      <p class="lead">Uji kekayaan kosakata dan ketangkasan jarimu dalam duel berantai: jawab cepat sebelum timer habis, amankan nyawa, dan buat lawan kehabisan kata.</p>
+      <div class="bacaan-meta-bar">
+        <span class="bacaan-meta-pill">1–6 Pemain</span>
+        <span class="bacaan-meta-pill">Solo Bot · Lokal · Online</span>
+        <span class="bacaan-meta-pill">Aturan 1 / 2 Huruf · Bonus Kilat</span>
+      </div>
     </div>
-    <nav class="bacaan-toc" aria-label="Daftar isi"><a href="#aturan">Aturan permainan</a><a href="#contoh">Contoh dan tips</a></nav>
-    <div id="aturan">
 
-            <section>
+    <section>
+      <h2>Aturan Meja, Kamus &amp; Sistem Nyawa</h2>
+      <div class="bacaan-table-wrap">
+        <table class="bacaan-table">
+          <thead>
+            <tr>
+              <th>Parameter</th>
+              <th>Perilaku Nyata di Meja Main</th>
+              <th>Tips Bermain</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Pola Sambung</strong></td>
+              <td>1 huruf terakhir atau 2 huruf terakhir dari kata aktif</td>
+              <td>Di layar ponsel, posisi keyboard dock menyesuaikan otomatis agar kata aktif dan awalan wajib tetap terbaca jelas.</td>
+            </tr>
+            <tr>
+              <td><strong>Salah Ketik vs Timer Habis</strong></td>
+              <td>Kata tidak valid/sudah dipakai <strong>tidak langsung memotong nyawa</strong></td>
+              <td>Tetap tenang mencoba kata alternatif selama detik giliran masih bersisa; nyawa hanya berkurang ketika timer habis.</td>
+            </tr>
+            <tr>
+              <td><strong>Bonus Kilat &amp; Streak</strong></td>
+              <td>Menjawab valid di bawah 4 detik memberi bonus <strong>Kilat (+5)</strong> dan menjaga streak</td>
+              <td>Siapkan kata cadangan sembari menunggu pemain sebelumnya mengetik!</td>
+            </tr>
+            <tr>
+              <td><strong>Validasi &amp; Keamanan</strong></td>
+              <td>Normalisasi karakter dan pengecekan kamus dijalankan otoritatif di server</td>
+              <td>Kata ganda dalam satu ronde langsung ditolak sistem; tidak perlu menghafal manual seluruh riwayat panjang.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
 
-              <h2>Aturan Sambung Kata</h2>
+    <section>
+      <h2>Contoh Rantai Jawaban &amp; Taktik Akhiran Sulit</h2>
+      <p>Pada aturan <strong>1 huruf</strong>, bila kata aktif adalah <code>kapal</code>, jawaban yang sah wajib diawali huruf <code>L</code> (minimal sesuai batas huruf room, misalnya 3 huruf) seperti <code>lampu</code>, lalu pemain berikutnya menyambung dengan huruf <code>U</code> seperti <code>udara</code>. Pada aturan <strong>2 huruf</strong>, kata <code>kapal</code> menuntut jawaban berawalan <code>AL</code> seperti <code>alam</code> atau <code>alamat</code>.</p>
+      <p>Kunci keunggulan taktis ada pada <strong>pemilihan akhiran kata yang menyempitkan pilihan lawan</strong>:</p>
+      <ul>
+        <li>Pada mode 1 huruf, mengakhiri jawaban dengan <code>X</code>, <code>Q</code>, atau <code>Y</code> (seperti <em>toksik</em> &rarr; <code>K</code> masih mudah, tetapi <em>zodiak</em> atau <em>syarat</em> vs <em>aktif</em>) atau akhiran <code>Z</code> sangat ampuh menguras waktu lawan.</li>
+        <li>Pada mode 2 huruf, akhiran seperti <code>-NG</code>, <code>-NY</code>, <code>-KH</code>, atau <code>-KS</code> jauh lebih menantang dibanding akhiran vokal umum <code>-AN</code> atau <code>-RA</code>. Contoh bagus: jawab <em>bintang</em> atau <em>senang</em> saat kamu tahu pasangan awalan <code>NG-</code> masih tersimpan banyak di kepalamu sebagai cadangan putaran berikutnya.</li>
+      </ul>
+    </section>
 
-              <ol>
+    <section>
+      <h2>Kebijakan Kamus &amp; Pelaporan Kosakata</h2>
+      <p>Kamus Sambung Kata di Meja Main dikurasi secara mandiri dari kosakata Bahasa Indonesia standar dan kata percakapan umum terpilih. Pengelola terus memantau kualitas entri kata agar tidak menyertakan spam maupun kata yang tidak relevan. Bila saat bermain kamu menemukan kata yang terasa tidak wajar atau justru kosakata sah yang belum tercatat, sampaikan melalui formulir masukan atau <a href="/bantuan.html">halaman Bantuan &amp; Kontak</a> agar bisa ditinjau pada pembaruan indeks kamus berikutnya.</p>
+      <div class="bacaan-callout">
+        <strong>Info Penting:</strong> Meja Main tidak mengklaim seluruh isi kamus gim berasal dari publikasi resmi pihak ketiga; beberapa kosakata populer komunitas ikut ditimbang khusus demi kelancaran ritme permainan.
+      </div>
+    </section>
 
-                <li>Pemain bergiliran mengetik kata Bahasa Indonesia yang diawali <strong>1 atau 2 huruf terakhir</strong> dari kata aktif di meja (minimal 3–4 huruf).</li>
+    <section>
+      <h2>Pertanyaan Umum Sambung Kata</h2>
+      <div class="bacaan-faq">
+        <details>
+          <summary>Apakah huruf kapital atau spasi berlebih membuat jawaban ditolak?</summary>
+          <p>Tidak masalah memakai huruf kapital maupun huruf kecil; server melakukan normalisasi (pembersihan spasi dan penyeragaman huruf kecil) sebelum mengecek awalan serta kamus.</p>
+        </details>
+        <details>
+          <summary>Bagaimana jika aku salah ketik 1 huruf saat waktu tinggal 3 detik?</summary>
+          <p>Karena jawaban invalid tidak langsung mengurangi nyawa, kotak input tetap aktif dan bersih—segera ketik kata pendek sah yang dimulai dari awalan wajib sebelum hitungan mundur mencapai nol.</p>
+        </details>
+        <details>
+          <summary>Bisakah mengatur kategori khusus atau permainan melawan bot?</summary>
+          <p>Ya, lobi Sambung Kata mendukung pilihan kategori bila diaktifkan serta bot AI untuk latihan cepat sebelum duel di room online.</p>
+        </details>
+      </div>
+      <div class="bacaan-actions">
+        <a class="play" href="/?main=sambung-kata">Main Sambung Kata Sekarang</a>
+        <a class="bacaan-secondary-btn" href="/aturan/sambung-kata.html">Lihat Ringkasan Aturan</a>
+      </div>
+    </section>
 
-                <li>Kata yang sudah pernah dipakai pada ronde berjalan tidak boleh diulang kembali.</li>
-
-                <li>Jika kata salah ketik atau belum terdaftar di kamus, nyawa <strong>tidak langsung berkurang</strong> — Anda masih bisa mencoba ulang selama waktu giliran tersisa!</li>
-
-                <li>Jika timer habis, nyawa berkurang 1. Pemain yang bertahan paling akhir menjadi pemenang meja.</li>
-
-                <li>Jawab dalam waktu kurang dari 4 detik untuk bonus skor <strong>Kilat (+5)</strong>!</li>
-
-              </ol>
-
-            </section>
-
-          </div><section id="contoh"><h2>Contoh dan tips</h2><p>Jika kata aktif “kapal”, aturan satu huruf meminta jawaban berawalan L, seperti “lampu”. Aturan dua huruf meminta awalan AL, seperti “alam”. Periksa panjang minimum dan riwayat kata sebelum mengirim jawaban.</p></section><section><h2>Mulai bermain bersama teman</h2><p>Pilih mode yang tersedia di pengaturan permainan. Untuk room online, tuan rumah membuat meja lalu membagikan kode room. Pastikan semua peserta melihat pengaturan yang sama sebelum mulai. Saat koneksi terputus, coba kembali ke meja dari perangkat dan browser yang sama.</p></section><a class="play" href="/?main=sambung-kata">Main Sambung Kata</a></main>
-  <footer><div class="bacaan-footer-inner"><p class="bacaan-footer-copy">&copy; 2026 Meja Main &middot; Dibuat oleh M Rifki H.</p><nav aria-label="Informasi situs"><a href="/panduan/index.html">Panduan</a><a href="/tentang.html">Tentang dan kontak</a><a href="/privasi.html">Privasi</a></nav></div></footer>
+    <section>
+      <h2>Panduan Terkait Lainnya</h2>
+      <div class="bacaan-related-grid">
+        <a class="bacaan-related-card" href="/panduan/urut-kilat.html">
+          <strong>Urut Kilat</strong>
+          <small>Asah kecepatan refleks dan ingatan jangka pendek.</small>
+        </a>
+        <a class="bacaan-related-card" href="/panduan/meja-memori.html">
+          <strong>Meja Memori</strong>
+          <small>Latihan memori visual kartu dengan bonus combo beruntun.</small>
+        </a>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="bacaan-footer-inner">
+      <p class="bacaan-footer-copy">&copy; 2026 Meja Main &middot; Dibuat oleh M Rifki H.</p>
+      <nav aria-label="Informasi situs">
+        <a href="/panduan/index.html">Panduan</a>
+        <a href="/aturan.html">Aturan</a>
+        <a href="/bantuan.html">Bantuan &amp; Kontak</a>
+        <a href="/tentang.html">Tentang</a>
+        <a href="/privasi.html">Privasi</a>
+        <a href="/syarat-ketentuan.html">Syarat &amp; Ketentuan</a>
+        <a href="/kredit.html">Kredit &amp; Lisensi</a>
+      </nav>
+    </div>
+  </footer>
 </body>
 </html>

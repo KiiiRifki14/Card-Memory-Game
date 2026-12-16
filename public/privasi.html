@@ -3,11 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kebijakan privasi | Meja Main</title>
-  <meta name="description" content="Halaman ini menjelaskan penggunaan data saat kamu bermain di Meja Main, berkomunikasi di room, mengikuti turnamen, atau mengirim masukan.">
+  <meta name="google-adsense-account" content="ca-pub-8407690253451748">
+  <title>Kebijakan Privasi &amp; Cookie | Meja Main</title>
+  <meta name="description" content="Penjelasan lengkap data yang diproses Meja Main saat kamu bermain lokal maupun online, obrolan room, masukan, turnamen, cookie iklan Google, dan cara mengelola preferensi privasi.">
   <link rel="canonical" href="https://mejamain.web.id/privasi.html">
   <link rel="icon" href="/assets/logo-meja-main.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/bacaan.css?v=3">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Meja Main">
+  <meta property="og:title" content="Kebijakan Privasi &amp; Cookie | Meja Main">
+  <meta property="og:description" content="Transparansi penggunaan data, penyimpanan lokal browser, layanan pihak ketiga, dan hak pengguna di Meja Main.">
+  <meta property="og:url" content="https://mejamain.web.id/privasi.html">
+  <meta property="og:image" content="https://mejamain.web.id/assets/Bocah%20Chibi/perks-mascot.png">
+  <link rel="stylesheet" href="/bacaan.css?v=8">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1, "name": "Beranda", "item": "https://mejamain.web.id/" },
+      { "@type": "ListItem", "position": 2, "name": "Kebijakan Privasi", "item": "https://mejamain.web.id/privasi.html" }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
@@ -16,35 +33,90 @@
       <nav class="bacaan-nav" aria-label="Navigasi bacaan">
         <a href="/">Beranda</a>
         <a href="/panduan/index.html">Panduan</a>
-        <a href="/tentang.html">Tentang &amp; Kontak</a>
-        <a href="/privasi.html" class="is-active">Privasi</a>
+        <a href="/aturan.html">Aturan</a>
+        <a href="/bantuan.html">Bantuan</a>
+        <a href="/tentang.html">Tentang</a>
+        <a href="/privasi.html" class="is-active" aria-current="page">Privasi</a>
       </nav>
     </div>
   </header>
   <main>
+    <nav class="bacaan-crumb" aria-label="Jejak halaman">
+      <a href="/">Beranda</a>
+      <span aria-hidden="true">&rsaquo;</span>
+      <span aria-current="page">Kebijakan Privasi</span>
+    </nav>
     <div class="bacaan-hero">
-      <span class="bacaan-eyebrow">Privasi & Keamanan</span>
-      <h1>Kebijakan privasi</h1>
-      <p class="lead">Halaman ini menjelaskan penggunaan data saat kamu bermain di Meja Main, berkomunikasi di room, mengikuti turnamen, atau mengirim masukan.</p>
+      <span class="bacaan-eyebrow">Privasi &amp; Keamanan Data</span>
+      <h1>Kebijakan Privasi &amp; Pengelolaan Cookie</h1>
+      <p class="lead">Dokumen ini menjelaskan secara transparan data apa yang diproses oleh Meja Main, alasan penggunaannya, pihak ketiga yang terlibat, masa simpan, serta cara mengatur pilihan privasi di perangkatmu.</p>
+      <div class="bacaan-meta-bar">
+        <span class="bacaan-meta-pill">Diperbarui: 16 Desember 2026</span>
+        <span class="bacaan-meta-pill">Berlaku untuk seluruh halaman mejamain.web.id</span>
+      </div>
     </div>
+
     <section>
-      <h2>Permainan dan perangkat</h2>
-      <p>Saat bermain online, server memproses nama tampilan, kode room dan aksi permainan untuk menyelaraskan meja para pemain. Pesan chat dapat dibaca peserta room. Jika kamu mengaktifkan obrolan suara, mikrofon digunakan untuk membagikan suara kepada peserta. Browser juga menyimpan preferensi seperti volume dan pengaturan animasi. Kamu bisa menghapus preferensi melalui pengaturan data situs di browser.</p>
+      <h2>1. Data yang Diproses Saat Bermain</h2>
+      <p>Untuk mode <strong>Solo</strong> dan <strong>Lokal 1 Layar</strong>, logika permainan berjalan di perangkatmu dan hanya menggunakan penyimpanan lokal browser (<code>localStorage</code> dan <code>sessionStorage</code>) agar pengaturan volume, preferensi animasi, dan progres sesi sementara tidak hilang saat tab dimuat ulang secara tidak sengaja.</p>
+      <p>Saat kamu membuka atau bergabung ke <strong>Room Online</strong>, server memproses data minimal berupa nama tampilan (display name), kode room, aksi giliran, serta log teknis koneksi (seperti alamat IP untuk pembatasan laju permintaan/anti-spam). Pesan chat teks di dalam room dapat dibaca oleh seluruh peserta pada room yang sama dan tidak diarsipkan secara permanen setelah room ditutup.</p>
+      <p>Fitur <strong>Obrolan Suara (On-Mic)</strong> bersifat sukarela dan tidak aktif tanpa izin eksplisit mikrofon pada browser. Sinyal WebRTC menghubungkan peserta dalam satu room (secara peer-to-peer atau melalui relay TURN bila jaringan dibatasi NAT), sedangkan Meja Main tidak merekam audio percakapan pemain.</p>
     </section>
+
     <section>
-      <h2>Pendaftaran dan hadiah turnamen</h2>
-      <p>Kami memakai nama lengkap dan email untuk pendaftaran, verifikasi, dan komunikasi tentang hadiah. Nama tampilan muncul pada bagan peserta. Nomor WhatsApp bersifat opsional. Saat pemenang mengajukan klaim, panitia menggunakan nama pemilik dan nomor rekening atau akun dompet digital untuk memproses pembayaran.</p>
+      <h2>2. Masukan, Laporan Kendala, dan Turnamen Komunitas</h2>
+      <p>Jika kamu mengirim formulir masukan, saran, atau laporan bug, server menyimpan kategori, nama tampilan opsional, isi pesan, dan konteks halaman agar pengelola dapat meninjau perbaikan. Jangan sertakan kata sandi, kode OTP, atau informasi rahasia lainnya dalam kolom masukan.</p>
+      <p>Apabila fitur pendaftaran turnamen dibuka dan kamu mendaftar sebagai peserta, data tambahan seperti nama lengkap, alamat email aktif (untuk pengiriman kode verifikasi OTP dan tautan akses), serta data penyaluran apresiasi bagi pemenang sah diproses terbatas untuk keperluan verifikasi peserta dan koordinasi turnamen. Data tersebut tidak dikirim ke jaringan iklan dan tidak ditampilkan secara utuh di halaman publik.</p>
     </section>
+
     <section>
-      <h2>Masukan dan permintaan tentang data</h2>
-      <p>Masukan yang kamu kirim dibaca pengelola untuk meninjau pengalaman bermain. Untuk menanyakan penggunaan data atau meminta penghapusan, hubungi pengelola melalui <a href="https://instagram.com/kiiirifki_14">Instagram pengelola Meja Main</a>. Sebutkan fitur yang kamu gunakan agar permintaan bisa ditelusuri.</p>
+      <h2>3. Layanan Infrastruktur &amp; Pihak Ketiga</h2>
+      <p>Dalam operasionalnya, Meja Main memanfaatkan penyedia infrastruktur berikut sesuai kebutuhan fitur yang aktif:</p>
+      <ul>
+        <li><strong>Hosting Aplikasi (Render)</strong>: menyajikan berkas web, API room real-time, serta log ketersediaan server untuk menjaga keandalan koneksi.</li>
+        <li><strong>Basis Data (PostgreSQL / Supabase)</strong>: menyimpan entri masukan, metadata kamus Sambung Kata, serta data turnamen apabila diaktifkan pada server produksi.</li>
+        <li><strong>Penyedia Font &amp; Jaringan Iklan</strong>: halaman publik memuat tipografi dari Google Fonts dan, ketika penayangan iklan Google AdSense aktif, dapat berinteraksi dengan layanan periklanan Google.</li>
+      </ul>
     </section>
+
     <section>
-      <h2>Cookie iklan Google</h2>
-      <p>Saat layanan iklan digunakan, Google dan vendor pihak ketiga dapat memakai cookie, alamat IP, dan pengenal lain untuk menayangkan dan mengukur iklan. Cookie iklan memungkinkan Google dan partnernya menyesuaikan iklan berdasarkan kunjungan ke situs ini dan situs lain. Kamu dapat mengatur atau menonaktifkan personalisasi melalui <a href="https://myadcenter.google.com/">Pusat Iklan Saya</a>. Baca juga <a href="https://policies.google.com/technologies/partner-sites?hl=id">cara Google menggunakan data dari situs partner</a>.</p>
+      <h2>4. Cookie, Pengenal Iklan Google &amp; Pilihan Pengguna</h2>
+      <p>Saat layanan periklanan Google AdSense diaktifkan pada halaman publik yang memenuhi syarat, Google dan mitra vendor pihak ketiga dapat menggunakan cookie, pengenal perangkat, serta alamat IP untuk menayangkan iklan, membatasi frekuensi tampilan, memerangi trafik tidak valid, dan mengukur performa iklan.</p>
+      <p>Meja Main tidak pernah menyertakan alamat email, kode OTP, token akses privat, atau kode room ke dalam URL permintaan iklan. Selain itu, skrip iklan tidak dimuat pada arena permainan aktif maupun halaman administratif/privat.</p>
+      <p>Kamu dapat mempelajari praktik data Google melalui <a href="https://policies.google.com/technologies/partner-sites?hl=id" target="_blank" rel="noopener noreferrer">Cara Google Menggunakan Data dari Situs Partner</a> serta meninjau atau menonaktifkan personalisasi iklan lewat <a href="https://myadcenter.google.com/" target="_blank" rel="noopener noreferrer">Google My Ad Center</a>.</p>
+
+      <div id="preferensi-cookie" class="bacaan-pref-box">
+        <h3>Kelola Preferensi Privasi di Perangkat Ini</h3>
+        <p>Kamu bisa mengubah preferensi penyimpanan lokal dan pemuatan skrip iklan di browser kapan saja tanpa memengaruhi kemampuan bermain solo, lokal, maupun online.</p>
+        <div class="bacaan-pref-actions">
+          <button type="button" id="pref-ads-default" class="bacaan-pref-btn is-primary">Gunakan Pengaturan Standar</button>
+          <button type="button" id="pref-ads-essential" class="bacaan-pref-btn">Hanya Penyimpanan Esensial (Nonaktifkan Skrip Iklan)</button>
+          <button type="button" id="pref-clear-local" class="bacaan-pref-btn">Bersihkan Preferensi Lokal Browser</button>
+        </div>
+        <p id="pref-status" class="bacaan-pref-status" role="status"></p>
+      </div>
     </section>
-    
+
+    <section>
+      <h2>5. Retensi, Perlindungan Anak, dan Hak Pengguna</h2>
+      <p>State room online yang sudah selesai atau tidak aktif akan dibersihkan otomatis dari memori server secara berkala. Log kesalahan server disanitasi dari kueri privat maupun kredensial. Jika pengguna di bawah batas usia dewasa yang berlaku bermain atau mengikuti kegiatan komunitas, keterlibatan tersebut memerlukan pendampingan serta izin orang tua atau wali.</p>
+      <p>Kamu berhak menanyakan data yang terkait dengan masukan atau pendaftaranmu, meminta koreksi, maupun mengajukan penghapusan dengan menghubungi pengelola melalui <a href="https://instagram.com/kiiirifki_14" target="_blank" rel="noopener noreferrer">Instagram @kiiirifki_14</a> atau meninjau panduan dukungan di <a href="/bantuan.html">halaman Bantuan &amp; Kontak</a>. Demi keamanan, pengelola tidak pernah meminta kata sandi atau kode OTP pribadimu.</p>
+    </section>
   </main>
-  <footer><div class="bacaan-footer-inner"><p class="bacaan-footer-copy">&copy; 2026 Meja Main &middot; Dibuat oleh M Rifki H.</p><nav aria-label="Informasi situs"><a href="/panduan/index.html">Panduan</a><a href="/tentang.html">Tentang dan kontak</a></nav></div></footer>
+  <footer>
+    <div class="bacaan-footer-inner">
+      <p class="bacaan-footer-copy">&copy; 2026 Meja Main &middot; Dibuat oleh M Rifki H.</p>
+      <nav aria-label="Informasi situs">
+        <a href="/panduan/index.html">Panduan</a>
+        <a href="/aturan.html">Aturan</a>
+        <a href="/bantuan.html">Bantuan &amp; Kontak</a>
+        <a href="/tentang.html">Tentang</a>
+        <a href="/privasi.html">Privasi</a>
+        <a href="/syarat-ketentuan.html">Syarat &amp; Ketentuan</a>
+        <a href="/kredit.html">Kredit &amp; Lisensi</a>
+      </nav>
+    </div>
+  </footer>
+  <script type="module" src="/js/core/privacyPrefs.js?v=1"></script>
 </body>
 </html>
