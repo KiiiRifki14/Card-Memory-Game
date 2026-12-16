@@ -716,9 +716,23 @@ export function initTournamentModule(bridge) {
     if (!node || node.hidden) return;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) return;
+    if (node._trnPanelTimer) {
+      clearTimeout(node._trnPanelTimer);
+      node._trnPanelTimer = null;
+    }
     node.classList.remove('is-panel-entering');
     void node.offsetWidth;
     node.classList.add('is-panel-entering');
+    const clearPanel = (e) => {
+      if (e && e.target !== node) return;
+      node.classList.remove('is-panel-entering');
+      if (node._trnPanelTimer) {
+        clearTimeout(node._trnPanelTimer);
+        node._trnPanelTimer = null;
+      }
+    };
+    node.addEventListener('animationend', clearPanel, { once: true });
+    node._trnPanelTimer = setTimeout(clearPanel, 420);
   }
 
   function setButtonLoading(btn, isLoading, loadingLabel = '') {
@@ -1121,7 +1135,11 @@ export function initTournamentModule(bridge) {
     for (const [idx, item] of items.entries()) {
       const card = makeEl('article', animate ? 'trn-card is-animated' : 'trn-card');
       if (animate) {
-        card.style.setProperty('--stagger-i', String(idx));
+        const slot = Math.min(idx, 5);
+        card.style.setProperty('--stagger-i', String(slot));
+        const clearAnim = () => card.classList.remove('is-animated');
+        card.addEventListener('animationend', clearAnim, { once: true });
+        setTimeout(clearAnim, 520 + slot * 32);
       }
       const top = makeEl('div', 'trn-card-top');
       const statusClass =
@@ -4068,11 +4086,9 @@ export function initTournamentModule(bridge) {
   }
 
   function openHome({ fromPopState = false, replaceHistory = false } = {}) {
-    bridge.navigateWithTransition('Membuka Arena Turnamen...', () => {
-      bridge.setView('tournament', { fromPopState, replaceHistory, subView: 'home', code: '' });
-      if (els.adminPanel) els.adminPanel.hidden = true;
-      showHomeMode({ fromPopState: true });
-    });
+    bridge.setView('tournament', { fromPopState, replaceHistory, subView: 'home', code: '' });
+    if (els.adminPanel) els.adminPanel.hidden = true;
+    showHomeMode({ fromPopState: true });
   }
 
   async function openAdmin({ replaceHistory = true } = {}) {

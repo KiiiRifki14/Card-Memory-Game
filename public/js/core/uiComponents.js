@@ -7,6 +7,7 @@ export function enhanceSelect(select) {
   const picker = document.createElement('details');
   picker.className = 'ui-select';
   const trigger = document.createElement('summary');
+  trigger.className = 'ui-select-trigger';
   const menu = document.createElement('div');
   menu.className = 'ui-select-options';
   menu.setAttribute('role', 'group');
@@ -20,7 +21,6 @@ export function enhanceSelect(select) {
     trigger.setAttribute('aria-disabled', String(select.disabled));
     trigger.tabIndex = select.disabled ? -1 : 0;
     if (select.disabled) picker.open = false;
-    if (picker.open) render();
   }
   function render() {
     menu.replaceChildren(...Array.from(select.options, option => {
@@ -39,7 +39,14 @@ export function enhanceSelect(select) {
     }));
   }
   trigger.addEventListener('click', event => { if (select.disabled) event.preventDefault(); });
-  picker.addEventListener('toggle', () => { if (picker.open) sync(); });
+  picker.addEventListener('toggle', () => {
+    if (picker.open) {
+      sync();
+      if (!menu.children.length) render();
+    } else {
+      menu.replaceChildren();
+    }
+  });
   picker.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.preventDefault(); picker.open = false; trigger.focus(); }
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -49,7 +56,7 @@ export function enhanceSelect(select) {
       picker.open = true;
       if (!menu.children.length) render();
       const buttons = [...menu.querySelectorAll('button:not(:disabled):not([hidden])')];
-      buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+      buttons[event.key === 'Home' ? 0 : event.key === 'End' || (index === -1 && event.key === 'ArrowUp') ? buttons.length - 1 :
         (index + (event.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length]?.focus();
     }
   });
@@ -63,7 +70,10 @@ export function enhanceSelect(select) {
     trigger.setAttribute('aria-invalid', 'true');
   });
   select.addEventListener('change', () => trigger.removeAttribute('aria-invalid'));
-  const observer = new MutationObserver(sync);
+  const observer = new MutationObserver(() => {
+    sync();
+    if (picker.open) render();
+  });
   observer.observe(select, { childList: true, subtree: true, attributes: true });
   selects.set(select, sync); sync();
 }
@@ -75,9 +85,14 @@ export function applySharedUi(root = document) {
   });
   root.querySelectorAll('.game-lobby-header').forEach(header => header.classList.add('ui-page-header'));
   root.querySelectorAll('.config-block').forEach(block => block.classList.add('ui-setting'));
-  root.querySelectorAll('.desk-shell .field select, select[data-ui-select]').forEach(select => {
-    if (!select.hidden || selects.has(select)) enhanceSelect(select);
+  root.querySelectorAll('select').forEach(select => {
+    if (select.hidden || select.closest('.tournament-shell, .trn-select, .feedback-dropdown, #trn-problem-modal')) return;
+    enhanceSelect(select);
   });
+}
+
+export function refreshSharedSelects(root = document) {
+  root.querySelectorAll('select').forEach(select => selects.get(select)?.());
 }
 
 export function initializeSharedUi(root = document.body) {

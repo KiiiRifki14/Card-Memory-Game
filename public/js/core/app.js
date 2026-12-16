@@ -1,13 +1,13 @@
 import { mountServerBrowser } from './serverBrowser.js?v=3';
-import { initializeSharedUi } from './uiComponents.js?v=1';
+import { initializeSharedUi, refreshSharedSelects } from './uiComponents.js?v=2';
 import { renderOnlineLobbyBanner } from '../../games/shared/onlineLobbyBanner.js?v=1';
 import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=39';
 import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
 import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=42';
-import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=44';
+import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=45';
 import { SequenceOnlineClient, URUT_KILAT_GAME_ID } from '../../games/urut-kilat/onlineClient.js?v=5';
 import { GAME_CATALOG } from '../../games/registry.js?v=2';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../../games/shared/boardLobbyUi.js?v=4';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../../games/shared/boardLobbyUi.js?v=5';
 import { UNO_COLOR_LABELS, UNO_GAME_ID, isPlayerPlaying } from '../../games/uno-klasik/engine.js?v=40';
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=39';
 import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=40';
@@ -24,9 +24,10 @@ import {
   normalizeTurnSeconds
 } from '../shared/rules.js?v=39';
 import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
-import { sound } from './sound.js?v=42';
+import { sound } from './sound.js?v=44';
+import { initMicroMotion, refreshMicroMotion, triggerCopyMorph } from './microMotion.js?v=2';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=44';
-import { VoiceChatManager } from './voiceChat.js?v=4';
+import { VoiceChatManager } from './voiceChat.js?v=5';
 import { detectBackendTransport } from './wsClient.js';
 import { isPropertyAvailable } from './propertyAvailability.js?v=1';
 
@@ -153,7 +154,7 @@ async function initializePropertyCatalog() {
 async function ensureTournamentModule() {
   if (tournamentModule) return tournamentModule;
   if (!tournamentLoadPromise) {
-    tournamentLoadPromise = import('./tournament.js?v=12')
+    tournamentLoadPromise = import('./tournament.js?v=14')
       .then((mod) => {
         if (!tournamentModule && tournamentBridgeRef) {
           tournamentModule = mod.initTournamentModule(tournamentBridgeRef);
@@ -170,7 +171,7 @@ async function ensureTournamentModule() {
 async function ensureCaturModule() {
   if (caturModule) return caturModule;
   if (!caturLoadPromise) {
-    caturLoadPromise = import('../../games/catur/controller.js?v=63')
+    caturLoadPromise = import('../../games/catur/controller.js?v=64')
       .then((mod) => {
         if (!caturModule && boardCtxRef) {
           caturModule = mod.initCaturModule(boardCtxRef);
@@ -187,7 +188,7 @@ async function ensureCaturModule() {
 async function ensureLudoModule() {
   if (ludoModule) return ludoModule;
   if (!ludoLoadPromise) {
-    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=61')
+    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=62')
       .then((mod) => {
         if (!ludoModule && boardCtxRef) {
           ludoModule = mod.initLudoModule(boardCtxRef);
@@ -204,7 +205,7 @@ async function ensureLudoModule() {
 async function ensureSnakesModule() {
   if (snakesModule) return snakesModule;
   if (!snakesLoadPromise) {
-    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=58')
+    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=59')
       .then((mod) => {
         if (!snakesModule && boardCtxRef) {
           snakesModule = mod.initUlarTanggaModule(boardCtxRef);
@@ -221,7 +222,7 @@ async function ensureSnakesModule() {
 async function ensureSambungKataModule() {
   if (sambungKataModule) return sambungKataModule;
   if (!sambungKataLoadPromise) {
-    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=22')
+    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=23')
       .then((mod) => {
         if (!sambungKataModule && boardCtxRef) {
           sambungKataModule = mod.initSambungKataModule(boardCtxRef);
@@ -355,14 +356,13 @@ const el = {
   mobileNavLinks: Array.from(document.querySelectorAll('.mobile-nav-link')),
   mobileNavHubBtn: document.getElementById('mobile-nav-hub-btn'),
   mobileNavTournamentBtn: document.getElementById('mobile-nav-tournament-btn'),
-  mobileNavRulesBtn: document.getElementById('mobile-nav-rules-btn'),
   mobileNavSoundBtn: document.getElementById('mobile-nav-sound-btn'),
   globalSfxVolume: document.getElementById('global-sfx-volume'),
   globalReducedMotion: document.getElementById('global-reduced-motion'),
 
   soundToggleBtn: document.getElementById('sound-toggle-btn'),
   playSoundBtn: document.getElementById('play-sound-btn'),
-  rulesToggleBtn: document.getElementById('rules-toggle-btn'),
+  footerRulesBtn: document.getElementById('footer-rules-btn'),
   playRulesBtn: document.getElementById('play-rules-btn'),
   rulesModal: document.getElementById('rules-modal'),
   rulesCloseBtn: document.getElementById('rules-close-btn'),
@@ -870,9 +870,7 @@ const el = {
   roomChatVoiceBtn: document.getElementById('room-chat-voice-btn'),
   roomChatSpeakerBtn: document.getElementById('room-chat-speaker-btn'),
 
-  navFeedbackBtn: document.getElementById('nav-feedback-btn'),
   navTournamentBtn: document.getElementById('nav-tournament-btn'),
-  mobileNavFeedbackBtn: document.getElementById('mobile-nav-feedback-btn'),
   footerFeedbackBtn: document.getElementById('footer-feedback-btn'),
   feedbackModal: document.getElementById('feedback-modal'),
   feedbackCloseBtn: document.getElementById('feedback-close-btn'),
@@ -1348,6 +1346,8 @@ function showAlert(message, type = 'error', autoHideMs = 0) {
   }
   el.globalAlertText.textContent = message;
   el.globalAlert.classList.toggle('is-info', type === 'info');
+  el.globalAlert.classList.toggle('has-toast-timer', autoHideMs > 0);
+  el.globalAlert.style.setProperty('--toast-duration', autoHideMs > 0 ? `${autoHideMs}ms` : '0ms');
   el.globalAlert.classList.remove('is-visible');
   el.globalAlert.hidden = false;
   requestAnimationFrame(() => {
@@ -1471,6 +1471,9 @@ function buildHistoryUrl(viewName, { subView = '', code = '', preserveSearch = f
     if (window.location.search.includes('admin=turnamen')) {
       return `${pathname}?admin=turnamen`;
     }
+  }
+  if (['hub', 'servers', 'tournament'].includes(viewName)) {
+    return `${pathname}?view=${viewName}`;
   }
   if (preserveSearch && window.location.search) {
     return `${pathname}${window.location.search}`;
@@ -1604,8 +1607,7 @@ function goBackOrTo(targetView, fallbackFn) {
 
 function triggerViewEnter(targetEl) {
   if (!targetEl) return;
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (reducedMotion) return;
+  if (sound.isReducedMotionPreferred()) return;
   if (targetEl._viewEnterTimer) {
     clearTimeout(targetEl._viewEnterTimer);
     targetEl._viewEnterTimer = null;
@@ -1613,10 +1615,21 @@ function triggerViewEnter(targetEl) {
   targetEl.classList.remove('is-view-entering');
   void targetEl.offsetWidth;
   targetEl.classList.add('is-view-entering');
-  targetEl._viewEnterTimer = setTimeout(() => {
+  const clearEnter = () => {
     targetEl.classList.remove('is-view-entering');
-    targetEl._viewEnterTimer = null;
-  }, 750);
+    if (targetEl._viewEnterTimer) {
+      clearTimeout(targetEl._viewEnterTimer);
+      targetEl._viewEnterTimer = null;
+    }
+  };
+  targetEl.addEventListener(
+    'animationend',
+    (e) => {
+      if (e.target === targetEl) clearEnter();
+    },
+    { once: true }
+  );
+  targetEl._viewEnterTimer = setTimeout(clearEnter, 480);
 }
 
 function syncHeaderNavState(viewName) {
@@ -1654,7 +1667,7 @@ function syncHeaderNavState(viewName) {
 }
 
 function initLiquidGlassHoverGroups() {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (sound.isReducedMotionPreferred()) return;
 
   const specs = [
     { groupSelector: '.site-nav', itemSelector: '.nav-link', variant: 'dark' },
@@ -1743,6 +1756,9 @@ function initLiquidGlassHoverGroups() {
           lens.style.setProperty('--lg-my', '26%');
         }
 
+        if (item !== activeItem) {
+          sound.playHoverTick();
+        }
         lastX = x;
         activeItem = item;
         lens.classList.add('is-visible');
@@ -1852,15 +1868,35 @@ function initSetupModeTabBoing() {
 
 function staggerHubCards() {
   if (!el.hubGamesGrid) return;
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let visibleIdx = 0;
-  el.hubGamesGrid.querySelectorAll('.hub-game-card').forEach((card) => {
+  const reducedMotion = sound.isReducedMotionPreferred();
+  const cards = Array.from(el.hubGamesGrid.querySelectorAll('.hub-game-card'));
+  const visibleCards = [];
+  for (const card of cards) {
+    if (card._staggerTimer) {
+      clearTimeout(card._staggerTimer);
+      card._staggerTimer = null;
+    }
     card.classList.remove('is-stagger-in');
-    if (card.hidden || reducedMotion) return;
-    card.style.setProperty('--stagger-i', String(visibleIdx));
-    visibleIdx += 1;
-    void card.offsetWidth;
+    if (!card.hidden && !reducedMotion) {
+      visibleCards.push(card);
+    }
+  }
+  if (!visibleCards.length) return;
+  // Single batched layout read instead of per-card forced reflows
+  void el.hubGamesGrid.offsetWidth;
+  visibleCards.forEach((card, idx) => {
+    const slot = Math.min(idx, 5);
+    card.style.setProperty('--stagger-i', String(slot));
     card.classList.add('is-stagger-in');
+    const clearStagger = () => {
+      card.classList.remove('is-stagger-in');
+      if (card._staggerTimer) {
+        clearTimeout(card._staggerTimer);
+        card._staggerTimer = null;
+      }
+    };
+    card.addEventListener('animationend', clearStagger, { once: true });
+    card._staggerTimer = setTimeout(clearStagger, 360 + slot * 28);
   });
 }
 
@@ -1986,6 +2022,7 @@ function setView(viewName, options = {}) {
   syncHeaderNavState(viewName);
 
   if (changed) {
+    refreshSharedSelects();
     const enterViewMap = {
       landing: el.viewLanding,
       hub: el.viewHub,
@@ -2005,13 +2042,16 @@ function setView(viewName, options = {}) {
       sambung_setup: el.viewSambungSetup,
       sambung_lobby: el.viewSambungLobby
     };
-    triggerViewEnter(enterViewMap[viewName]);
+    if (viewName !== 'hub') triggerViewEnter(enterViewMap[viewName]);
   }
 
   if (viewName === 'hub') {
     syncHubBackButtonLabel();
     if (el.hubGamesGrid) el.hubGamesGrid.scrollLeft = 0;
-    renderLandingCardVisuals(el.viewHub);
+    if (el.viewHub && !el.viewHub.dataset.visualsRendered) {
+      renderLandingCardVisuals(el.viewHub);
+      el.viewHub.dataset.visualsRendered = '1';
+    }
     staggerHubCards();
     requestAnimationFrame(() => syncHubCarouselControls());
   }
@@ -2094,6 +2134,7 @@ function setView(viewName, options = {}) {
     } else if (viewName === 'sambung_play') {
       setTimeout(() => sambungKataModule?.setPaused(false), 110);
     }
+    refreshMicroMotion();
   }
 }
 
@@ -6619,10 +6660,7 @@ async function copyText(text, btn, originalLabel) {
   try {
     await navigator.clipboard.writeText(text);
     sound.playCopy();
-    btn.textContent = 'Tersalin';
-    setTimeout(() => {
-      btn.textContent = originalLabel;
-    }, 1800);
+    triggerCopyMorph(btn, originalLabel, 1800);
   } catch {
     showAlert(`Salin manual: ${text}`, 'info');
   }
@@ -6887,7 +6925,7 @@ function setupLandingChoreography() {
   requestAnimationFrame(onScroll);
 
   const revealNodes = Array.from(document.querySelectorAll('[data-reveal]'));
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = sound.isReducedMotionPreferred();
   if (reducedMotion || typeof IntersectionObserver !== 'function') {
     revealNodes.forEach((node) => node.classList.add('is-visible'));
     return;
@@ -6895,26 +6933,66 @@ function setupLandingChoreography() {
 
   document.documentElement.classList.add('js-reveal-ready');
 
-  const observer = new IntersectionObserver(
+  const markSettled = (node, delayMs) => {
+    if (node._revealSettleTimer) {
+      clearTimeout(node._revealSettleTimer);
+      node._revealSettleTimer = null;
+    }
+    const settle = (e) => {
+      if (e && e.target !== node) return;
+      if (node.classList.contains('is-visible')) {
+        node.classList.add('is-revealed');
+      }
+      if (node._revealSettleTimer) {
+        clearTimeout(node._revealSettleTimer);
+        node._revealSettleTimer = null;
+      }
+    };
+    node.addEventListener('animationend', settle, { once: true });
+    node._revealSettleTimer = setTimeout(settle, 460 + delayMs);
+  };
+
+  // Enter observer triggers boing-boing as element enters viewport
+  const enterObserver = new IntersectionObserver(
     (entries) => {
       let batchIdx = 0;
       for (const entry of entries) {
-        if (entry.isIntersecting) {
-          if (!entry.target.classList.contains('is-visible')) {
-            entry.target.style.setProperty('--reveal-delay', `${Math.min(batchIdx * 55, 180)}ms`);
-            entry.target.classList.add('is-visible');
-            batchIdx += 1;
-          }
-        } else {
-          entry.target.classList.remove('is-visible');
-          entry.target.style.removeProperty('--reveal-delay');
+        if (!entry.isIntersecting) continue;
+        const node = entry.target;
+        if (!node.classList.contains('is-visible')) {
+          const delayMs = Math.min(batchIdx * 35, 90);
+          node.classList.remove('is-revealed');
+          node.style.setProperty('--reveal-delay', `${delayMs}ms`);
+          node.classList.add('is-visible');
+          markSettled(node, delayMs);
+          batchIdx += 1;
         }
       }
     },
-    { threshold: 0.02, rootMargin: '0px 0px -12px 0px' }
+    { threshold: 0.05, rootMargin: '0px 0px -18px 0px' }
   );
 
-  revealNodes.forEach((node) => observer.observe(node));
+  // Reset observer only resets once element is >= 60px completely off-screen (hysteresis prevents edge blinking)
+  const resetObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) continue;
+        const node = entry.target;
+        if (node._revealSettleTimer) {
+          clearTimeout(node._revealSettleTimer);
+          node._revealSettleTimer = null;
+        }
+        node.classList.remove('is-visible', 'is-revealed');
+        node.style.removeProperty('--reveal-delay');
+      }
+    },
+    { threshold: 0, rootMargin: '60px 0px 60px 0px' }
+  );
+
+  revealNodes.forEach((node) => {
+    enterObserver.observe(node);
+    resetObserver.observe(node);
+  });
 }
 
 function setRulesTab(tab) {
@@ -6960,7 +7038,7 @@ function openRulesModal(requestedTab) {
   setRulesTab(tab);
   el.rulesModal.hidden = false;
   renderAllRuleVisuals(el.rulesModal);
-  el.rulesToggleBtn.setAttribute('aria-expanded', 'true');
+  el.footerRulesBtn?.setAttribute('aria-expanded', 'true');
 }
 
 function setFeedbackTab(tab = 'send') {
@@ -7480,7 +7558,7 @@ async function downloadOwnerFeedbackCsv() {
 
 function closeRulesModal() {
   el.rulesModal.hidden = true;
-  el.rulesToggleBtn.setAttribute('aria-expanded', 'false');
+  el.footerRulesBtn?.setAttribute('aria-expanded', 'false');
 }
 
 function restartUnoSoloMatch() {
@@ -7866,9 +7944,11 @@ function startSequenceFromSetup() {
 }
 
 function init() {
+  const initialHistoryView = window.history.state?.mejaView;
   initializeSharedUi();
   initLiquidGlassHoverGroups();
   initSetupModeTabBoing();
+  initMicroMotion({ sound, appShell: el.appShell, topbar: el.mainTopbar });
   for (const sheetId of ['main-stylesheet', 'gfonts-stylesheet']) {
     const link = document.getElementById(sheetId);
     if (!link || link.media === 'all') continue;
@@ -8113,10 +8193,8 @@ function init() {
 
   const openGameHub = async () => {
     await cleanupActiveSessions();
-    navigateWithTransition('Membuka Arena Pilih Game...', () => {
-      applyHubFilter('all');
-      setView('hub');
-    });
+    applyHubFilter('all');
+    setView('hub');
   };
   el.navQuickMemoryBtn.addEventListener('click', openGameHub);
   el.heroOpenMemoryBtn.addEventListener('click', openGameHub);
@@ -8336,7 +8414,14 @@ function init() {
     el.hubCarouselNextBtn.addEventListener('click', () => scrollHubCarouselBy(1));
   }
   if (el.hubGamesGrid) {
-    el.hubGamesGrid.addEventListener('scroll', syncHubCarouselControls, { passive: true });
+    let hubScrollRaf = 0;
+    el.hubGamesGrid.addEventListener('scroll', () => {
+      if (hubScrollRaf) return;
+      hubScrollRaf = requestAnimationFrame(() => {
+        hubScrollRaf = 0;
+        syncHubCarouselControls();
+      });
+    }, { passive: true });
     el.hubGamesGrid.addEventListener(
       'wheel',
       (e) => {
@@ -8868,6 +8953,7 @@ function init() {
   el.mobileNavLinks.forEach((link) => {
     link.addEventListener('click', async (e) => {
       const targetHref = link.getAttribute('href') || '';
+      if (!targetHref.startsWith('#')) return;
       e.preventDefault();
       closeMobileNavDrawer({ restoreFocus: false });
       if (appState.view !== 'landing') {
@@ -8887,10 +8973,6 @@ function init() {
   el.mobileNavTournamentBtn?.addEventListener('click', () => {
     closeMobileNavDrawer({ restoreFocus: false });
     openTournamentArena();
-  });
-  el.mobileNavRulesBtn?.addEventListener('click', () => {
-    closeMobileNavDrawer({ restoreFocus: false });
-    openRulesModal();
   });
 
   const playMenuPairs = [
@@ -8938,7 +9020,7 @@ function init() {
     }
   });
 
-  el.rulesToggleBtn.addEventListener('click', openRulesModal);
+  el.footerRulesBtn?.addEventListener('click', openRulesModal);
   el.playRulesBtn.addEventListener('click', openRulesModal);
   el.unoRulesBtn.addEventListener('click', openRulesModal);
   el.rulesCloseBtn.addEventListener('click', closeRulesModal);
@@ -8950,11 +9032,6 @@ function init() {
   });
 
   // Feedback & Owner Inbox Modal
-  el.navFeedbackBtn?.addEventListener('click', () => openFeedbackModal('send'));
-  el.mobileNavFeedbackBtn?.addEventListener('click', () => {
-    closeMobileNavDrawer({ restoreFocus: false });
-    openFeedbackModal('send');
-  });
   el.footerFeedbackBtn?.addEventListener('click', () => openFeedbackModal('send'));
   el.feedbackCloseBtn?.addEventListener('click', closeFeedbackModal);
   el.feedbackModal?.addEventListener('click', (e) => {
@@ -11325,6 +11402,16 @@ function init() {
 
     navHistoryIndex = incomingIdx;
 
+    if (targetView === 'servers' || (cur === 'servers' && targetView === 'hub')) {
+      await cleanupActiveSessions();
+      setView(targetView, { fromPopState: true });
+      return;
+    }
+    if (cur === 'servers' && targetView === 'landing') {
+      await returnToLanding('', { fromPopState: true });
+      return;
+    }
+
     if (cur === 'tournament') {
       const mod = await ensureTournamentModule();
       if (mod?.isInDetail?.()) {
@@ -11517,10 +11604,10 @@ function init() {
         }
       }
       if (lastErr) throw lastErr;
-    } catch {
-      clearFn();
+    } catch (error) {
+      if ([401, 403, 404, 410].includes(error?.statusCode)) clearFn();
       onFail();
-      setView('landing');
+      showAlert('Sesi permainan belum bisa disambung. Coba muat ulang atau masuk lagi dengan kode room.');
     } finally {
       if (el.loadingOverlay) el.loadingOverlay.hidden = true;
     }
@@ -11553,6 +11640,7 @@ function init() {
         () => unoOnlineClient.clearSession(),
         () => {
           appState.unoActiveMode = 'solo';
+          setView('uno_setup', { replaceHistory: true });
         }
       );
       return true;
@@ -11578,7 +11666,7 @@ function init() {
                 playerToken: savedBoard.playerToken
               }),
             () => client.clearSession(),
-            () => {}
+            () => mod.openSetup('online_join')
           );
         });
         return true;
@@ -11605,6 +11693,7 @@ function init() {
         () => onlineClient.clearSession(),
         () => {
           appState.activeMode = 'solo';
+          setView('setup', { replaceHistory: true });
         }
       );
       return true;
@@ -11673,6 +11762,18 @@ function init() {
       case 'uno-no-mercy':
         appState.unoVariant = 'no_mercy';
         return openUnoLobby('solo');
+    }
+    const publicView = params.get('view') || initialHistoryView;
+    if (publicView === 'hub' || publicView === 'servers') {
+      setView(publicView, { replaceHistory: true });
+      return;
+    }
+    if (publicView === 'tournament') {
+      setView('tournament', { replaceHistory: true });
+      ensureTournamentModule()
+        .then(mod => mod?.openHome({ replaceHistory: true }))
+        .catch(() => showAlert('Halaman turnamen belum bisa dimuat. Coba muat ulang.'));
+      return;
     }
   }
 
@@ -11892,6 +11993,22 @@ function init() {
     }
 
     if (!tryReconnectOnlineSession(null)) {
+      const setupLoaders = {
+        catur_setup: ensureCaturModule,
+        ludo_setup: ensureLudoModule,
+        snakes_setup: ensureSnakesModule,
+        sambung_setup: ensureSambungKataModule
+      };
+      if (Object.hasOwn(setupLoaders, initialHistoryView)) {
+        setView(initialHistoryView, { replaceHistory: true });
+        setupLoaders[initialHistoryView]()
+          .catch(() => showAlert('Pengaturan permainan belum bisa dimuat. Coba muat ulang.'));
+        return;
+      }
+      if (['setup', 'uno_setup', 'seq_setup'].includes(initialHistoryView)) {
+        setView(initialHistoryView, { replaceHistory: true });
+        return;
+      }
       setView('landing', { replaceHistory: true });
       const params = new URLSearchParams(window.location.search || '');
       if (params.get('admin') === 'masukan') {

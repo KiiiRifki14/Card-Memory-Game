@@ -7,12 +7,7 @@ const BGM_PLAYLIST = [
   '/assets/Audio/Coffee_and_Hardcover.mp3?v=2',
   '/assets/Audio/Lazy_Porch_Swing.mp3?v=2',
   '/assets/Audio/Midnight_Desk_Lamp.mp3?v=2',
-  '/assets/Audio/Where_the_Water_Rests.mp3?v=2',
-  '/assets/Audio/YTSave.to_YouTube_Media_B452TVVco2Q_SIENNA-SPIRO-Great-Expectation-Official-Music-Video_011_vbr.mp3?v=2',
-  '/assets/Audio/YTSave.to_YouTube_Media_Bs4MffKz9rk_adrianne-lenker-anything-official-audio_007_vbr.mp3?v=2',
-  '/assets/Audio/YTSave.to_YouTube_Media_F2PsSZKweTc_What-If-I-Call_009_vbr.mp3?v=2',
-  '/assets/Audio/YTSave.to_YouTube_Media_gc5vX-zw2gA_Mud-Pies_009_vbr.mp3?v=2',
-  '/assets/Audio/YTSave.to_YouTube_Media_mA9HZEJfmGw_Olivia-Rodrigo-cigarette-smoke-Lyric-Video_009_vbr.mp3?v=2'
+  '/assets/Audio/Where_the_Water_Rests.mp3?v=2'
 ];
 
 // Warm lo-fi / cozy tabletop chord progression (fallback if MP3 fails)
@@ -92,6 +87,7 @@ class SoundEffects {
     this._lastGameEndSfxAt = 0;
     this._lastSliderTickAt = 0;
     this._lastHoverAt = 0;
+    this._lastUiHoverAt = 0;
     this._uiSoundsBound = false;
     this._uiModalObserver = null;
     this._dialogOpenStates = new WeakMap();
@@ -108,7 +104,7 @@ class SoundEffects {
     }
 
     try {
-      const rawVol = Number(localStorage.getItem(SFX_VOLUME_KEY));
+      const rawVol = Number(localStorage.getItem(SFX_VOLUME_KEY) ?? 1);
       this.sfxVolume = Number.isFinite(rawVol) ? Math.max(0, Math.min(1, rawVol)) : 1.0;
     } catch {
       this.sfxVolume = 1.0;
@@ -265,6 +261,26 @@ class SoundEffects {
       this.bgmMaster.connect(this.ctx.destination);
     }
     return this.ctx;
+  }
+
+  _withReadyContext(callback) {
+    const ctx = this._ensureContext();
+    if (!ctx || this.sfxVolume <= 0.001) return;
+    if (!ctx.state || ctx.state === 'running') {
+      callback(ctx);
+      return;
+    }
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      const scheduledAt = this._nowMs();
+      ctx
+        .resume()
+        .then(() => {
+          if (!this.muted && ctx.state === 'running' && this._nowMs() - scheduledAt < 300) {
+            callback(ctx);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   initAutoBgm() {
@@ -632,88 +648,87 @@ class SoundEffects {
 
   _tone(freq, duration, { type = 'sine', gain = 0.08, delay = 0, markHandled = true } = {}) {
     if (markHandled) this.markUiSfxHandled();
-    const ctx = this._ensureContext();
-    if (!ctx || this.sfxVolume <= 0.001) return;
+    this._withReadyContext((ctx) => {
+      const scaledGain = Math.max(0.0005, gain * this.sfxVolume);
+      const start = ctx.currentTime + delay;
+      const attackEnd = start + Math.min(0.004, duration * 0.22);
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, start);
 
-    const scaledGain = Math.max(0.0002, gain * this.sfxVolume);
-    const start = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const amp = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, start);
+      amp.gain.setValueAtTime(0.0001, start);
+      amp.gain.linearRampToValueAtTime(scaledGain, attackEnd);
+      amp.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(duration, 0.014));
 
-    amp.gain.setValueAtTime(0.0001, start);
-    amp.gain.exponentialRampToValueAtTime(scaledGain, start + 0.015);
-    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-
-    osc.connect(amp);
-    amp.connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + duration + 0.02);
+      osc.connect(amp);
+      amp.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.025);
+    });
   }
 
   _glide(startFreq, endFreq, duration, { type = 'triangle', gain = 0.09, delay = 0, filterFreq = 0, markHandled = true } = {}) {
     if (markHandled) this.markUiSfxHandled();
-    const ctx = this._ensureContext();
-    if (!ctx || this.sfxVolume <= 0.001) return;
+    this._withReadyContext((ctx) => {
+      const scaledGain = Math.max(0.0005, gain * this.sfxVolume);
+      const start = ctx.currentTime + delay;
+      const attackEnd = start + Math.min(0.004, duration * 0.22);
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(20, startFreq), start);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + Math.max(duration, 0.014));
 
-    const scaledGain = Math.max(0.0002, gain * this.sfxVolume);
-    const start = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const amp = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(20, startFreq), start);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + duration);
+      amp.gain.setValueAtTime(0.0001, start);
+      amp.gain.linearRampToValueAtTime(scaledGain, attackEnd);
+      amp.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(duration, 0.014));
 
-    amp.gain.setValueAtTime(0.0001, start);
-    amp.gain.exponentialRampToValueAtTime(scaledGain, start + Math.min(0.018, duration * 0.25));
-    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-
-    if (filterFreq > 0) {
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(filterFreq, start);
-      osc.connect(filter);
-      filter.connect(amp);
-    } else {
-      osc.connect(amp);
-    }
-    amp.connect(ctx.destination);
-    osc.start(start);
-    osc.stop(start + duration + 0.03);
+      if (filterFreq > 0) {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(filterFreq, start);
+        osc.connect(filter);
+        filter.connect(amp);
+      } else {
+        osc.connect(amp);
+      }
+      amp.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + duration + 0.03);
+    });
   }
 
   _noiseBurst(duration, { gain = 0.045, delay = 0, freq = 1400, q = 1.2, markHandled = true } = {}) {
     if (markHandled) this.markUiSfxHandled();
-    const ctx = this._ensureContext();
-    if (!ctx || this.sfxVolume <= 0.001) return;
+    this._withReadyContext((ctx) => {
+      const scaledGain = Math.max(0.0005, gain * this.sfxVolume);
+      const start = ctx.currentTime + delay;
+      const sampleCount = Math.max(128, Math.floor(ctx.sampleRate * duration));
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i += 1) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.45));
+      }
 
-    const scaledGain = Math.max(0.0002, gain * this.sfxVolume);
-    const start = ctx.currentTime + delay;
-    const sampleCount = Math.max(128, Math.floor(ctx.sampleRate * duration));
-    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < sampleCount; i += 1) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sampleCount * 0.45));
-    }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
 
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(freq, start);
+      filter.Q.setValueAtTime(q, start);
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(freq, start);
-    filter.Q.setValueAtTime(q, start);
+      const amp = ctx.createGain();
+      amp.gain.setValueAtTime(scaledGain, start);
+      amp.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(duration, 0.014));
 
-    const amp = ctx.createGain();
-    amp.gain.setValueAtTime(scaledGain, start);
-    amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-
-    src.connect(filter);
-    filter.connect(amp);
-    amp.connect(ctx.destination);
-    src.start(start);
-    src.stop(start + duration + 0.02);
+      src.connect(filter);
+      filter.connect(amp);
+      amp.connect(ctx.destination);
+      src.start(start);
+      src.stop(start + duration + 0.02);
+    });
   }
 
   playFlip() {
@@ -1121,49 +1136,53 @@ class SoundEffects {
 
   // --- Global UI, Navigation, Modal, Notification & Lobby SFX ---
   playButtonClick() {
-    this._noiseBurst(0.022, { gain: 0.028, freq: 1650, q: 1.7 });
-    this._tone(520, 0.038, { type: 'triangle', gain: 0.032 });
+    this._noiseBurst(0.022, { gain: 0.14, freq: 1700, q: 1.6 });
+    this._glide(540, 420, 0.042, { type: 'triangle', gain: 0.18 });
   }
 
   playPrimaryAction() {
-    this._noiseBurst(0.025, { gain: 0.034, freq: 1750, q: 1.6 });
-    this._glide(410, 640, 0.068, { type: 'triangle', gain: 0.048, delay: 0 });
-    this._tone(659.25, 0.095, { type: 'sine', gain: 0.038, delay: 0.028 });
+    this._noiseBurst(0.025, { gain: 0.15, freq: 1850, q: 1.5 });
+    this._glide(420, 660, 0.072, { type: 'triangle', gain: 0.2, delay: 0 });
+    this._tone(783.99, 0.1, { type: 'sine', gain: 0.16, delay: 0.026 });
   }
 
   playCancelClick() {
-    this._noiseBurst(0.022, { gain: 0.026, freq: 1100, q: 1.5 });
-    this._glide(340, 210, 0.062, { type: 'triangle', gain: 0.04 });
+    this._noiseBurst(0.022, { gain: 0.12, freq: 1050, q: 1.5 });
+    this._glide(360, 210, 0.068, { type: 'triangle', gain: 0.17 });
   }
 
   playTabSwitch() {
-    this._noiseBurst(0.028, { gain: 0.028, freq: 2100, q: 1.5 });
-    this._tone(620, 0.052, { type: 'sine', gain: 0.036 });
+    this._noiseBurst(0.026, { gain: 0.12, freq: 2200, q: 1.5 });
+    this._tone(660, 0.055, { type: 'sine', gain: 0.17 });
   }
 
   playGameSwitch() {
-    this._noiseBurst(0.032, { gain: 0.032, freq: 1650, q: 1.4 });
-    this._tone(440, 0.08, { type: 'triangle', gain: 0.045, delay: 0 });
-    this._tone(587.33, 0.12, { type: 'sine', gain: 0.045, delay: 0.042 });
+    this._noiseBurst(0.03, { gain: 0.14, freq: 1650, q: 1.4 });
+    this._tone(466.16, 0.085, { type: 'triangle', gain: 0.19, delay: 0 });
+    this._tone(622.25, 0.125, { type: 'sine', gain: 0.19, delay: 0.042 });
   }
 
   playToggle(isOn = true) {
-    this._noiseBurst(0.02, { gain: 0.028, freq: 1900, q: 1.7 });
+    this._noiseBurst(0.02, { gain: 0.13, freq: 1950, q: 1.7 });
     if (isOn) {
-      this._glide(360, 620, 0.06, { type: 'triangle', gain: 0.045 });
+      this._glide(380, 660, 0.065, { type: 'triangle', gain: 0.19 });
     } else {
-      this._glide(580, 320, 0.06, { type: 'triangle', gain: 0.045 });
+      this._glide(600, 330, 0.065, { type: 'triangle', gain: 0.18 });
     }
   }
 
   playDropdownOpen() {
-    this._glide(320, 520, 0.045, { type: 'sine', gain: 0.03 });
+    this._glide(330, 560, 0.055, { type: 'sine', gain: 0.15 });
+  }
+
+  playDropdownClose() {
+    this._glide(520, 300, 0.05, { type: 'sine', gain: 0.13 });
   }
 
   playSelectChange() {
-    this._noiseBurst(0.022, { gain: 0.026, freq: 1800, q: 1.6 });
-    this._tone(540, 0.045, { type: 'sine', gain: 0.034, delay: 0 });
-    this._tone(720, 0.068, { type: 'sine', gain: 0.034, delay: 0.03 });
+    this._noiseBurst(0.022, { gain: 0.13, freq: 1850, q: 1.6 });
+    this._tone(540, 0.048, { type: 'sine', gain: 0.16, delay: 0 });
+    this._tone(740, 0.07, { type: 'sine', gain: 0.16, delay: 0.03 });
   }
 
   playSliderTick(ratio = 0.5) {
@@ -1172,127 +1191,136 @@ class SoundEffects {
     this._lastSliderTickAt = now;
     const clamped = Math.max(0, Math.min(1, Number(ratio) || 0.5));
     const freq = 380 + clamped * 360;
-    this._tone(freq, 0.026, { type: 'sine', gain: 0.022, markHandled: false });
+    this._tone(freq, 0.028, { type: 'sine', gain: 0.11, markHandled: false });
   }
 
   playInputFocus() {
-    this._tone(480, 0.026, { type: 'sine', gain: 0.015, markHandled: false });
+    this._tone(520, 0.032, { type: 'sine', gain: 0.085, markHandled: false });
   }
 
   playCopy() {
-    this._tone(783.99, 0.055, { type: 'sine', gain: 0.04, delay: 0 });
-    this._tone(1046.5, 0.095, { type: 'sine', gain: 0.042, delay: 0.045 });
+    this._tone(783.99, 0.058, { type: 'sine', gain: 0.19, delay: 0 });
+    this._tone(1174.66, 0.105, { type: 'sine', gain: 0.19, delay: 0.045 });
   }
 
   playModalOpen() {
     this._lastModalSfxAt = this._nowMs();
-    this._noiseBurst(0.068, { gain: 0.028, freq: 1350, q: 1.2 });
-    this._glide(280, 460, 0.105, { type: 'sine', gain: 0.035, delay: 0 });
-    this._tone(587.33, 0.125, { type: 'sine', gain: 0.035, delay: 0.035 });
+    this._noiseBurst(0.065, { gain: 0.13, freq: 1350, q: 1.2 });
+    this._glide(280, 480, 0.105, { type: 'sine', gain: 0.16, delay: 0 });
+    this._tone(587.33, 0.125, { type: 'sine', gain: 0.15, delay: 0.035 });
   }
 
   playModalClose() {
     this._lastModalSfxAt = this._nowMs();
-    this._noiseBurst(0.058, { gain: 0.024, freq: 1050, q: 1.2 });
-    this._glide(440, 240, 0.095, { type: 'sine', gain: 0.032, delay: 0 });
+    this._noiseBurst(0.055, { gain: 0.11, freq: 1050, q: 1.2 });
+    this._glide(440, 240, 0.095, { type: 'sine', gain: 0.15, delay: 0 });
   }
 
   playDrawerOpen() {
     this._lastModalSfxAt = this._nowMs();
-    this._noiseBurst(0.06, { gain: 0.026, freq: 1500, q: 1.2 });
-    this._glide(240, 420, 0.09, { type: 'triangle', gain: 0.028, delay: 0 });
+    this._noiseBurst(0.06, { gain: 0.12, freq: 1500, q: 1.2 });
+    this._glide(250, 440, 0.09, { type: 'triangle', gain: 0.14, delay: 0 });
   }
 
   playDrawerClose() {
     this._lastModalSfxAt = this._nowMs();
-    this._noiseBurst(0.052, { gain: 0.022, freq: 1100, q: 1.2 });
-    this._glide(400, 220, 0.085, { type: 'triangle', gain: 0.026, delay: 0 });
+    this._noiseBurst(0.052, { gain: 0.1, freq: 1100, q: 1.2 });
+    this._glide(410, 220, 0.085, { type: 'triangle', gain: 0.13, delay: 0 });
   }
 
   playToastInfo() {
-    this._tone(587.33, 0.08, { type: 'sine', gain: 0.038, delay: 0 });
-    this._tone(783.99, 0.12, { type: 'sine', gain: 0.038, delay: 0.055 });
+    this._tone(587.33, 0.085, { type: 'sine', gain: 0.16, delay: 0 });
+    this._tone(783.99, 0.125, { type: 'sine', gain: 0.16, delay: 0.055 });
   }
 
   playSuccess() {
-    this._tone(523.25, 0.085, { type: 'sine', gain: 0.042, delay: 0 });
-    this._tone(659.25, 0.085, { type: 'sine', gain: 0.042, delay: 0.05 });
-    this._tone(783.99, 0.145, { type: 'sine', gain: 0.045, delay: 0.105 });
+    this._tone(523.25, 0.085, { type: 'sine', gain: 0.17, delay: 0 });
+    this._tone(659.25, 0.085, { type: 'sine', gain: 0.17, delay: 0.05 });
+    this._tone(783.99, 0.145, { type: 'sine', gain: 0.19, delay: 0.105 });
   }
 
   playError() {
-    this._glide(220, 140, 0.105, { type: 'triangle', gain: 0.05, delay: 0 });
-    this._glide(185, 115, 0.13, { type: 'triangle', gain: 0.046, delay: 0.085 });
+    this._glide(220, 140, 0.105, { type: 'triangle', gain: 0.18, delay: 0 });
+    this._glide(185, 115, 0.13, { type: 'triangle', gain: 0.17, delay: 0.085 });
   }
 
   playPlayerJoin() {
-    this._tone(523.25, 0.09, { type: 'sine', gain: 0.045, delay: 0 });
-    this._tone(659.25, 0.14, { type: 'sine', gain: 0.048, delay: 0.065 });
+    this._tone(523.25, 0.09, { type: 'sine', gain: 0.17, delay: 0 });
+    this._tone(659.25, 0.14, { type: 'sine', gain: 0.18, delay: 0.065 });
   }
 
   playPlayerLeave() {
-    this._tone(440, 0.09, { type: 'sine', gain: 0.04, delay: 0 });
-    this._tone(329.63, 0.135, { type: 'sine', gain: 0.04, delay: 0.065 });
+    this._tone(440, 0.09, { type: 'sine', gain: 0.16, delay: 0 });
+    this._tone(329.63, 0.135, { type: 'sine', gain: 0.16, delay: 0.065 });
   }
 
   playReadyToggle(ready = true) {
     if (ready) {
-      this._tone(523.25, 0.07, { type: 'sine', gain: 0.042, delay: 0 });
-      this._tone(783.99, 0.12, { type: 'sine', gain: 0.046, delay: 0.05 });
+      this._tone(523.25, 0.075, { type: 'sine', gain: 0.17, delay: 0 });
+      this._tone(783.99, 0.125, { type: 'sine', gain: 0.18, delay: 0.05 });
     } else {
-      this._tone(440, 0.07, { type: 'triangle', gain: 0.038, delay: 0 });
-      this._tone(329.63, 0.11, { type: 'triangle', gain: 0.036, delay: 0.05 });
+      this._tone(440, 0.075, { type: 'triangle', gain: 0.16, delay: 0 });
+      this._tone(329.63, 0.11, { type: 'triangle', gain: 0.15, delay: 0.05 });
     }
   }
 
   playMatchStart() {
     this._markGameEndSfx();
-    this._noiseBurst(0.045, { gain: 0.034, freq: 1700, q: 1.3 });
+    this._noiseBurst(0.045, { gain: 0.14, freq: 1700, q: 1.3 });
     [392, 523.25, 659.25, 783.99].forEach((freq, idx) => {
-      this._tone(freq, idx === 3 ? 0.22 : 0.11, { type: 'triangle', gain: 0.055, delay: idx * 0.06 });
+      this._tone(freq, idx === 3 ? 0.22 : 0.11, { type: 'triangle', gain: 0.2, delay: idx * 0.06 });
     });
   }
 
   playTurnNotify() {
-    this._tone(659.25, 0.085, { type: 'sine', gain: 0.042, delay: 0 });
-    this._tone(880, 0.145, { type: 'sine', gain: 0.045, delay: 0.058 });
+    this._tone(659.25, 0.085, { type: 'sine', gain: 0.17, delay: 0 });
+    this._tone(880, 0.145, { type: 'sine', gain: 0.18, delay: 0.058 });
   }
 
   playCountdownTick(isFinal = false) {
     if (isFinal) {
-      this._tone(1174.66, 0.14, { type: 'triangle', gain: 0.05 });
+      this._tone(1174.66, 0.14, { type: 'triangle', gain: 0.2 });
     } else {
-      this._tone(880, 0.045, { type: 'triangle', gain: 0.04 });
+      this._tone(880, 0.048, { type: 'triangle', gain: 0.16 });
     }
   }
 
   playVoiceToggle(active = true) {
     if (active) {
-      this._glide(480, 820, 0.085, { type: 'sine', gain: 0.045 });
+      this._glide(480, 820, 0.085, { type: 'sine', gain: 0.17 });
     } else {
-      this._glide(680, 340, 0.085, { type: 'sine', gain: 0.042 });
+      this._glide(680, 340, 0.085, { type: 'sine', gain: 0.16 });
     }
   }
 
   playConnect() {
-    this._tone(440, 0.065, { type: 'sine', gain: 0.026, delay: 0 });
-    this._tone(587.33, 0.1, { type: 'sine', gain: 0.028, delay: 0.05 });
+    this._tone(440, 0.068, { type: 'sine', gain: 0.14, delay: 0 });
+    this._tone(587.33, 0.105, { type: 'sine', gain: 0.15, delay: 0.05 });
   }
 
   playDisconnect() {
-    this._tone(392, 0.07, { type: 'sine', gain: 0.026, delay: 0 });
-    this._tone(293.66, 0.11, { type: 'sine', gain: 0.026, delay: 0.06 });
+    this._tone(392, 0.07, { type: 'sine', gain: 0.14, delay: 0 });
+    this._tone(293.66, 0.11, { type: 'sine', gain: 0.14, delay: 0.06 });
   }
 
   playCardHover() {
     const now = this._nowMs();
     if (now - this._lastHoverAt < 55) return;
     this._lastHoverAt = now;
-    this._noiseBurst(0.018, { gain: 0.016, freq: 2300, q: 1.5, markHandled: false });
+    this._noiseBurst(0.018, { gain: 0.075, freq: 2300, q: 1.5, markHandled: false });
+  }
+
+  playHoverTick() {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const now = this._nowMs();
+    if (now - this._lastUiHoverAt < 70) return;
+    this._lastUiHoverAt = now;
+    this._noiseBurst(0.016, { gain: 0.045, freq: 2400, q: 1.5, markHandled: false });
+    this._tone(760, 0.022, { type: 'sine', gain: 0.045, markHandled: false });
   }
 
   playInvalidClick() {
-    this._glide(175, 120, 0.065, { type: 'triangle', gain: 0.036 });
+    this._glide(175, 120, 0.07, { type: 'triangle', gain: 0.17 });
   }
 
   syncLobbyPresence(roomKey, players = [], joinRequests = [], viewerId = null) {
@@ -1394,18 +1422,22 @@ class SoundEffects {
 
   _isDialogElement(el) {
     if (!el || el.nodeType !== 1) return false;
-    return el.matches('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer, #uno-lobby-config-pane');
+    if (el.tagName === 'DIALOG') return true;
+    return typeof el.matches === 'function' && el.matches('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer, #uno-lobby-config-pane');
   }
 
   _isDialogCurrentlyOpen(el) {
     if (!el) return false;
+    if (el.tagName === 'DIALOG') {
+      return Boolean(el.open);
+    }
     if (el.id === 'uno-lobby-config-pane') {
-      return el.classList.contains('is-mobile-popup-open');
+      return Boolean(el.classList?.contains('is-mobile-popup-open'));
     }
-    if (el.classList.contains('mobile-nav-drawer') || el.classList.contains('room-chat-drawer')) {
-      return el.classList.contains('is-open') || el.getAttribute('aria-hidden') === 'false';
+    if (el.classList?.contains('mobile-nav-drawer') || el.classList?.contains('room-chat-drawer')) {
+      return Boolean(el.classList.contains('is-open') || el.getAttribute?.('aria-hidden') === 'false');
     }
-    return !el.hidden && el.getAttribute('aria-hidden') !== 'true';
+    return !el.hidden && el.getAttribute?.('aria-hidden') !== 'true';
   }
 
   initUiSounds() {
@@ -1420,7 +1452,10 @@ class SoundEffects {
       '[role="option"]',
       'a[href]',
       'summary',
+      'label[for]',
       '.btn',
+      '.nav-link',
+      '.nav-dropdown-item',
       '.mode-tab',
       '.rules-tab',
       '.filter-pill',
@@ -1430,12 +1465,25 @@ class SoundEffects {
       '.trn-status-filter-btn',
       '.trn-code-chip',
       '.trn-select-trigger',
+      '.trn-select-option',
+      '.ui-select-trigger',
+      '.ui-select-options button',
+      '.feedback-dropdown-trigger',
+      '.feedback-dropdown-item',
       '.nav-dropdown-toggle',
       '.play-hamburger-btn',
       '.brand-home-btn',
       '.footer-btn',
       '.btn-link',
       '.btn-skip-peek',
+      '.hub-play-pill',
+      '.hub-carousel-nav',
+      '.pop-go-btn',
+      '.flow-track',
+      '.flow-go-btn',
+      '.server-room-card',
+      '.trn-card',
+      '.trn-saved-chip',
       '.game-card',
       '.hub-game-card',
       '.pop-game-card',
@@ -1445,6 +1493,12 @@ class SoundEffects {
       '.uno-emote-toggle-btn',
       '.uno-emote-item',
       '.uno-emote-btn',
+      '.catur-replay-move',
+      '[data-open-servers]',
+      '[data-game-id]',
+      '[data-nav]',
+      '[data-action]',
+      '[data-filter]',
       '[data-tab]',
       '[data-view]',
       '[data-mode]',
@@ -1459,6 +1513,22 @@ class SoundEffects {
         ? queueMicrotask
         : (fn) => Promise.resolve().then(fn);
 
+    // Pre-unlock AudioContext on pointerdown/keydown so synchronous click handlers always fire into a running ctx.
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (this.muted) return;
+        this._ensureContext();
+        const target = e.target;
+        if (e.isTrusted !== false && target && typeof target.matches === 'function' && !target.closest('[data-no-sfx]')) {
+          if (target.matches('select')) {
+            this._glide(330, 560, 0.055, { type: 'sine', gain: 0.14, markHandled: false });
+          }
+        }
+      },
+      true
+    );
+
     // Capture phase ensures buttons that call e.stopPropagation() still trigger UI audio,
     // while microtask deferral lets explicit click handlers fire first and mark handled.
     document.addEventListener(
@@ -1472,18 +1542,17 @@ class SoundEffects {
         if (!el) return;
         if (el.disabled || el.getAttribute('aria-disabled') === 'true') return;
         if (el.matches('input[type="checkbox"], input[type="radio"], select, input[type="range"]')) return;
-        if (el.matches('#sound-toggle-btn, #play-sound-btn, #uno-sound-btn, #mobile-nav-sound-btn, [data-board-sound]')) return;
 
         this._ensureContext();
 
         scheduleMicrotask(() => {
           if (this.muted || this._wasRecentlyHandled(80)) return;
 
-          if (el.matches('[role="tab"], .mode-tab, .tab-btn, .rules-tab, .filter-pill, .trn-status-filter-btn, [data-tab], [data-trn-tab], [data-feedback-tab], [data-rules-tab], .uno-mode-guide-tab')) {
+          if (el.matches('[role="tab"], .mode-tab, .tab-btn, .rules-tab, .filter-pill, .trn-status-filter-btn, [data-tab], [data-trn-tab], [data-feedback-tab], [data-rules-tab], [data-filter], .uno-mode-guide-tab')) {
             this.playTabSwitch();
             return;
           }
-          if (el.matches('[data-game], .game-card, .hub-game-card, .pop-game-card, .featured-spotlight-card, .dock-game-btn')) {
+          if (el.matches('[data-game], [data-game-id], .game-card, .hub-game-card, .pop-game-card, .featured-spotlight-card, .dock-item, .dock-game-btn, .nav-dropdown-item')) {
             this.playGameSwitch();
             return;
           }
@@ -1495,11 +1564,11 @@ class SoundEffects {
             this.playCancelClick();
             return;
           }
-          if (el.matches('.nav-dropdown-toggle, .play-hamburger-btn, .uno-emote-toggle-btn, .trn-select-trigger, #header-join-room-btn, #uno-lobby-mobile-settings-btn, [aria-haspopup]')) {
+          if (el.matches('.nav-dropdown-toggle, .play-hamburger-btn, .uno-emote-toggle-btn, .trn-select-trigger, .ui-select-trigger, .feedback-dropdown-trigger, #sound-toggle-btn, #header-join-room-btn, #uno-lobby-mobile-settings-btn, [aria-haspopup]')) {
             this.playDropdownOpen();
             return;
           }
-          if (el.matches('.count-pill, [role="option"]')) {
+          if (el.matches('.count-pill, [role="option"], .trn-select-option, .ui-select-options button, .feedback-dropdown-item')) {
             this.playSelectChange();
             return;
           }
@@ -1509,7 +1578,7 @@ class SoundEffects {
             this.playToggle(isOn);
             return;
           }
-          if (el.matches('button[type="submit"], .btn-primary, .btn-forest, .primary-btn, .cta-btn, [id*="start"], [id*="create"], [id*="join"], [id*="rematch"]')) {
+          if (el.matches('button[type="submit"], .btn-primary, .btn-forest, .btn-brass, .btn-clay-server, .hub-play-pill, .primary-btn, .cta-btn, [id*="start"], [id*="create"], [id*="join"], [id*="rematch"]')) {
             this.playPrimaryAction();
             return;
           }
@@ -1518,6 +1587,43 @@ class SoundEffects {
       },
       true
     );
+
+    const hoverSelector = [
+      '.nav-link',
+      '.filter-pill',
+      '.mode-tab',
+      '.rules-tab',
+      '.count-pill',
+      '.hub-game-card:not(.is-upcoming)',
+      '.pop-game-card:not(.is-soon)',
+      '.flow-track',
+      '.server-room-card',
+      '.trn-card',
+      '.btn-brass',
+      '.btn-clay-server',
+      '.btn-forest',
+      '.hub-play-pill'
+    ].join(', ');
+    let lastHoveredEl = null;
+
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch' || this.muted) return;
+      const target = e.target;
+      if (!target || typeof target.closest !== 'function') return;
+      if (target.closest('.app-shell.is-playing, [data-no-sfx]')) return;
+      const item = target.closest(hoverSelector);
+      if (!item || item === lastHoveredEl || item.disabled || item.getAttribute('aria-disabled') === 'true') return;
+      lastHoveredEl = item;
+      this.playHoverTick();
+    });
+
+    document.addEventListener('pointerout', (e) => {
+      if (!lastHoveredEl) return;
+      const related = e.relatedTarget;
+      if (!related || !lastHoveredEl.contains(related)) {
+        lastHoveredEl = null;
+      }
+    });
 
     document.addEventListener('change', (e) => {
       if (e.isTrusted === false || this.muted) return;
@@ -1530,16 +1636,6 @@ class SoundEffects {
         this.playToggle(Boolean(target.checked));
       } else if (target.matches('select')) {
         this.playSelectChange();
-      }
-    });
-
-    document.addEventListener('pointerdown', (e) => {
-      if (e.isTrusted === false || this.muted) return;
-      const target = e.target;
-      if (!target || typeof target.matches !== 'function') return;
-      if (target.closest('[data-no-sfx]')) return;
-      if (target.matches('select') && !this._wasRecentlyHandled(80)) {
-        this.playDropdownOpen();
       }
     });
 
@@ -1583,7 +1679,7 @@ class SoundEffects {
     );
 
     if (typeof MutationObserver !== 'undefined' && document.body) {
-      document.querySelectorAll('[role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer, #uno-lobby-config-pane').forEach((node) => {
+      document.querySelectorAll('dialog, [role="dialog"], .modal-backdrop, .mobile-nav-drawer, .room-chat-drawer, #uno-lobby-config-pane').forEach((node) => {
         this._dialogOpenStates.set(node, this._isDialogCurrentlyOpen(node));
       });
 
@@ -1603,13 +1699,16 @@ class SoundEffects {
 
           const isDrawer =
             el.id === 'uno-lobby-config-pane' ||
-            el.classList.contains('mobile-nav-drawer') ||
-            el.classList.contains('room-chat-drawer');
+            el.classList?.contains('mobile-nav-drawer') ||
+            el.classList?.contains('room-chat-drawer');
+          const isDropdownDialog = el.classList?.contains('is-navbar-dropdown');
           if (nextOpen) {
-            if (isDrawer) this.playDrawerOpen();
+            if (isDropdownDialog) this.playDropdownOpen();
+            else if (isDrawer) this.playDrawerOpen();
             else this.playModalOpen();
           } else {
-            if (isDrawer) this.playDrawerClose();
+            if (isDropdownDialog) this.playDropdownClose();
+            else if (isDrawer) this.playDrawerClose();
             else this.playModalClose();
           }
         }
@@ -1617,7 +1716,7 @@ class SoundEffects {
 
       this._uiModalObserver.observe(document.body, {
         attributes: true,
-        attributeFilter: ['hidden', 'aria-hidden', 'class'],
+        attributeFilter: ['hidden', 'aria-hidden', 'class', 'open'],
         subtree: true
       });
     }

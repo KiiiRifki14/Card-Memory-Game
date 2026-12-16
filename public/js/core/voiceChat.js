@@ -1,8 +1,11 @@
 const ICE_SERVERS = [
+  { urls: 'stun:stun.cloudflare.com:3478' },
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun2.l.google.com:19302' }
 ];
+
+const MAX_ICE_RESTARTS = 2;
 
 export class VoiceChatManager {
   constructor({ onStateChange, onError } = {}) {
@@ -21,6 +24,7 @@ export class VoiceChatManager {
     this.localSpeaking = false;
     this.localStream = null;
     this.turnServers = [];
+    this.hasTurn = false;
     this.iceExpiresAt = 0;
     this.iceRequest = null;
 
@@ -29,6 +33,21 @@ export class VoiceChatManager {
     this.localAnalyser = null;
     this.localSource = null;
     this.meterTimer = null;
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._onNetworkOnline = () => {
+        if (!this.roomKey) return;
+        this.iceExpiresAt = 0;
+        this._scheduleDiscovery();
+        for (const [peerId, entry] of this.peers.entries()) {
+          const state = entry.pc?.iceConnectionState || entry.pc?.connectionState;
+          if (state === 'disconnected' || state === 'failed') {
+            this._attemptIceRestart(peerId, entry);
+          }
+        }
+      };
+      window.addEventListener('online', this._onNetworkOnline);
+    }
   }
 
   isSupported() {
@@ -53,6 +72,9 @@ export class VoiceChatManager {
     this.roomKey = roomKey || null;
     this.sendSignalFn = sendSignalFn || null;
     this.selfTag = selfTag;
+    if (this.roomKey) {
+      this._loadTurnServers().catch(() => {});
+    }
     if (selfTag) this._scheduleDiscovery();
     this._emitState();
   }
@@ -224,14 +246,24 @@ export class VoiceChatManager {
     this.resumePlayback();
     this._emitState();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        },
-        video: false
-      });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true
+          },
+          video: false
+        });
+      } catch (constraintErr) {
+        const cname = constraintErr?.name || '';
+        if (cname === 'OverconstrainedError' || cname === 'NotReadableError' || cname === 'AbortError') {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        } else {
+          throw constraintErr;
+        }
+      }
       if (epoch !== this.roomEpoch) {
         stream.getTracks().forEach((track) => track.stop());
         return false;
@@ -263,8 +295,17 @@ export class VoiceChatManager {
       }
       this._startMeteringLoop();
 
-      for (const entry of this.peers.values()) {
-        if (entry.audioTransceiver) entry.audioTransceiver.sender.replaceTrack(audioTrack).catch(() => {});
+      for (const [peerId, entry] of this.peers.entries()) {
+        if (entry.audioTransceiver) {
+          try {
+            entry.audioTransceiver.direction = 'sendrecv';
+          } catch {}
+          entry.audioTransceiver.sender.replaceTrack(audioTrack).catch(() => {});
+        }
+        const st = entry.pc?.connectionState || entry.pc?.iceConnectionState;
+        if (st === 'failed' || st === 'disconnected') {
+          this._attemptIceRestart(peerId, entry);
+        }
       }
 
       const announced = await this._send('join');
@@ -331,22 +372,82 @@ export class VoiceChatManager {
     this._emitState();
   }
 
-  async _loadTurnServers() {
-    if (Date.now() < this.iceExpiresAt) return;
+  async _loadTurnServers(force = false) {
+    if (!force && Date.now() < this.iceExpiresAt) return;
+    if (typeof fetch !== 'function') return;
     if (!this.iceRequest) {
-      this.iceRequest = fetch('/api/voice/ice', { cache: 'no-store', signal: AbortSignal.timeout(2500) })
-        .then((response) => response.ok ? response.json() : null)
+      const opts = { cache: 'no-store' };
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        opts.signal = AbortSignal.timeout(4000);
+      }
+      this.iceRequest = fetch('/api/voice/ice', opts)
+        .then((response) => (response.ok ? response.json() : null))
         .then((config) => {
           this.turnServers = Array.isArray(config?.iceServers) ? config.iceServers : [];
-          this.iceExpiresAt = Date.now() + (config ? Math.max(30, config.expiresIn - 60) : 30) * 1000;
+          this.hasTurn = Boolean(
+            config?.hasTurn ||
+              this.turnServers.some((s) => {
+                const list = Array.isArray(s?.urls) ? s.urls : [s?.urls];
+                return list.some((u) => typeof u === 'string' && /^turns?:/i.test(u));
+              })
+          );
+          this.iceExpiresAt = Date.now() + (config ? Math.max(30, (config.expiresIn || 3600) - 60) : 30) * 1000;
         })
         .catch(() => {
           this.turnServers = [];
-          this.iceExpiresAt = Date.now() + 30_000;
+          this.hasTurn = false;
+          this.iceExpiresAt = Date.now() + 20_000;
         })
-        .finally(() => { this.iceRequest = null; });
+        .finally(() => {
+          this.iceRequest = null;
+        });
     }
     await this.iceRequest;
+  }
+
+  _buildIceServers() {
+    const seen = new Set();
+    const merged = [];
+    for (const entry of [...this.turnServers, ...ICE_SERVERS]) {
+      if (!entry || !entry.urls) continue;
+      const key = `${Array.isArray(entry.urls) ? entry.urls.join(',') : entry.urls}|${entry.username || ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(entry);
+    }
+    return merged;
+  }
+
+  async _attemptIceRestart(peerId, entry) {
+    if (!entry || this.peers.get(peerId) !== entry) return false;
+    if (entry.iceRestarts >= MAX_ICE_RESTARTS) return false;
+    const { pc } = entry;
+    if (!pc || pc.connectionState === 'closed') return false;
+    entry.iceRestarts += 1;
+    clearTimeout(entry.disconnectTimer);
+    entry.disconnectTimer = null;
+
+    try {
+      await this._loadTurnServers(true);
+      if (this.peers.get(peerId) !== entry || pc.connectionState === 'closed') return false;
+      if (typeof pc.setConfiguration === 'function') {
+        try {
+          pc.setConfiguration({ iceServers: this._buildIceServers(), iceCandidatePoolSize: 4, bundlePolicy: 'max-bundle' });
+        } catch {}
+      }
+      if (pc.signalingState === 'stable') {
+        if (typeof pc.restartIce === 'function') {
+          pc.restartIce();
+        }
+        const offer = await pc.createOffer({ iceRestart: true });
+        await pc.setLocalDescription(offer);
+        await this._send('offer', { toPeer: peerId, data: { sdp: pc.localDescription } });
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
   }
 
   _getOrCreatePeer(peerId, { name = 'Pemain', seat = -1 } = {}) {
@@ -360,7 +461,11 @@ export class VoiceChatManager {
       this._cleanupPeer(peerId);
     }
 
-    const pc = new RTCPeerConnection({ iceServers: [...ICE_SERVERS, ...this.turnServers] });
+    const pc = new RTCPeerConnection({
+      iceServers: this._buildIceServers(),
+      iceCandidatePoolSize: 4,
+      bundlePolicy: 'max-bundle'
+    });
     entry = {
       pc,
       name,
@@ -373,6 +478,8 @@ export class VoiceChatManager {
       playbackBlocked: false,
       audioTransceiver: null,
       ignoreOffer: false,
+      iceRestarts: 0,
+      disconnectTimer: null,
       signals: Promise.resolve(),
       analyser: null,
       source: null
@@ -420,10 +527,44 @@ export class VoiceChatManager {
       this._emitState();
     };
 
-    pc.onconnectionstatechange = () => {
+    pc.oniceconnectionstatechange = () => {
       if (this.peers.get(peerId) !== entry) return;
+      const iceState = pc.iceConnectionState;
+      if (iceState === 'connected' || iceState === 'completed') {
+        entry.iceRestarts = 0;
+        clearTimeout(entry.disconnectTimer);
+        entry.disconnectTimer = null;
+        return;
+      }
+      if (iceState === 'disconnected') {
+        clearTimeout(entry.disconnectTimer);
+        entry.disconnectTimer = setTimeout(() => {
+          if (this.peers.get(peerId) !== entry) return;
+          if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+            this._attemptIceRestart(peerId, entry);
+          }
+        }, 2200);
+      } else if (iceState === 'failed') {
+        this._attemptIceRestart(peerId, entry);
+      }
+    };
+
+    pc.onconnectionstatechange = async () => {
+      if (this.peers.get(peerId) !== entry) return;
+      if (pc.connectionState === 'connected') {
+        entry.iceRestarts = 0;
+        clearTimeout(entry.disconnectTimer);
+        entry.disconnectTimer = null;
+        return;
+      }
       if (pc.connectionState === 'failed') {
-        this.onError?.('Suara antarpemain tidak tersambung. Coba nyalakan ulang mic atau gunakan jaringan lain.');
+        const restarted = await this._attemptIceRestart(peerId, entry);
+        if (restarted) return;
+        this.onError?.(
+          this.hasTurn
+            ? 'Suara antarpemain terputus karena jaringan tidak stabil. Coba nyalakan ulang mic.'
+            : 'Suara antarpemain terblokir beda jaringan (NAT/4G). Aktifkan TURN server di environment server agar bisa on-mic lintas sinyal.'
+        );
       }
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
         this._cleanupPeer(peerId);
@@ -437,6 +578,8 @@ export class VoiceChatManager {
   _cleanupPeer(peerId) {
     const entry = this.peers.get(peerId);
     if (!entry) return;
+    clearTimeout(entry.disconnectTimer);
+    entry.disconnectTimer = null;
     this.peers.delete(peerId);
     try {
       entry.source?.disconnect?.();
@@ -480,11 +623,14 @@ export class VoiceChatManager {
         this._emitState();
         if (!pc.remoteDescription) {
           await this._send('hello', { toPeer: fromPeer, data: { micEnabled: this.micEnabled } });
+        } else if (pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+          await this._attemptIceRestart(fromPeer, peer);
         }
       } else if (kind === 'hello') {
         if (!track || pc.signalingState !== 'stable' || pc.remoteDescription) return;
         if (data?.micEnabled && this.selfTag && this.selfTag > fromPeer) return;
         peer.audioTransceiver ||= pc.addTransceiver('audio', { direction: 'sendrecv' });
+        peer.audioTransceiver.direction = 'sendrecv';
         await peer.audioTransceiver.sender.replaceTrack(track);
         await pc.setLocalDescription(await pc.createOffer());
         await this._send('offer', { toPeer: fromPeer, data: { sdp: pc.localDescription } });
@@ -493,14 +639,22 @@ export class VoiceChatManager {
         const collision = incomingOffer && pc.signalingState !== 'stable';
         peer.ignoreOffer = collision && this.selfTag && this.selfTag < fromPeer;
         if (peer.ignoreOffer || (!incomingOffer && pc.signalingState !== 'have-local-offer')) return;
-        if (collision) peer.pendingIce = [];
+        if (collision) {
+          peer.pendingIce = [];
+          try {
+            await pc.setLocalDescription({ type: 'rollback' });
+          } catch {}
+        }
         await pc.setRemoteDescription(data.sdp);
         for (const candidate of peer.pendingIce.splice(0)) {
           await pc.addIceCandidate(candidate).catch(() => {});
         }
         if (incomingOffer) {
           peer.activeMic = true;
-          peer.audioTransceiver = pc.getTransceivers().find(({ receiver }) => receiver.track.kind === 'audio');
+          peer.audioTransceiver =
+            pc.getTransceivers().find(({ receiver }) => receiver?.track?.kind === 'audio') ||
+            pc.getTransceivers()[0] ||
+            null;
           if (peer.audioTransceiver) {
             peer.audioTransceiver.direction = 'sendrecv';
             await peer.audioTransceiver.sender.replaceTrack(track);
@@ -512,7 +666,7 @@ export class VoiceChatManager {
       } else if (kind === 'ice' && data?.candidate && !peer.ignoreOffer) {
         if (pc.remoteDescription) {
           await pc.addIceCandidate(data.candidate).catch(() => {});
-        } else if (peer.pendingIce.length < 40) {
+        } else if (peer.pendingIce.length < 80) {
           peer.pendingIce.push(data.candidate);
         }
       } else if (kind === 'leave') {

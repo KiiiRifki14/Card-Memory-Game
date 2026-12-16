@@ -543,19 +543,99 @@ export function createAppServer(roomManager = new RoomManager(), options = {}) {
       }
 
       if (method === 'GET' && pathname === '/api/voice/ice') {
-        if (!disableRateLimit && !rateLimiter.allow(`voice_ice:${ip}`, 10, 60_000)) {
+        if (!disableRateLimit && !rateLimiter.allow(`voice_ice:${ip}`, 15, 60_000)) {
           sendJson(res, 429, { error: 'Terlalu banyak permintaan koneksi suara.' }, req);
           return;
         }
+        const defaultStun = [
+          { urls: 'stun:stun.cloudflare.com:3478' },
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' }
+        ];
         const urls = (process.env.TURN_URLS || '').split(',').map((url) => url.trim())
-          .filter((url) => /^turns?:\S+$/.test(url));
-        const secret = process.env.TURN_SHARED_SECRET;
+          .filter((url) => /^(stuns?|turns?):\S+$/.test(url));
+        const secret = (process.env.TURN_SHARED_SECRET || '').trim();
+        const staticUser = (process.env.TURN_USERNAME || '').trim();
+        const staticCred = (process.env.TURN_CREDENTIAL || '').trim();
+        const turnApiUrl = (process.env.TURN_API_URL || '').trim();
+        const cfTokenId = (process.env.CLOUDFLARE_TURN_TOKEN_ID || '').trim();
+        const cfApiToken = (process.env.CLOUDFLARE_TURN_API_TOKEN || '').trim();
         const expiresIn = 3600;
-        const username = `${Math.floor(Date.now() / 1000) + expiresIn}:${randomUUID()}`;
-        const iceServers = secret && urls.length ? [{
-          urls, username, credential: createHmac('sha1', secret).update(username).digest('base64')
-        }] : [];
-        sendJson(res, 200, { iceServers, expiresIn }, req);
+        let turnServers = [];
+
+        if (secret && urls.length) {
+          const username = `${Math.floor(Date.now() / 1000) + expiresIn}:${randomUUID()}`;
+          turnServers = [{
+            urls,
+            username,
+            credential: createHmac('sha1', secret).update(username).digest('base64')
+          }];
+        } else if (staticUser && staticCred && urls.length) {
+          turnServers = [{
+            urls,
+            username: staticUser,
+            credential: staticCred
+          }];
+        } else if (cfTokenId && cfApiToken) {
+          try {
+            const now = Date.now();
+            if (globalThis.__mejaTurnCache && globalThis.__mejaTurnCache.expiresAt > now) {
+              turnServers = globalThis.__mejaTurnCache.servers;
+            } else {
+              const cfRes = await fetch(
+                `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfTokenId)}/credentials/generate-ice-servers`,
+                {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${cfApiToken}`,
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({ ttl: expiresIn }),
+                  signal: AbortSignal.timeout(4000)
+                }
+              );
+              if (cfRes.ok) {
+                const payload = await cfRes.json();
+                const list = Array.isArray(payload?.iceServers)
+                  ? payload.iceServers
+                  : payload?.iceServers ? [payload.iceServers] : [];
+                if (list.length) {
+                  turnServers = list;
+                  globalThis.__mejaTurnCache = { servers: list, expiresAt: now + 600_000 };
+                }
+              }
+            }
+          } catch {
+            // Fall through to STUN-only if Cloudflare TURN API is temporarily unreachable.
+          }
+        } else if (turnApiUrl && /^https?:\/\//i.test(turnApiUrl)) {
+          try {
+            const now = Date.now();
+            if (globalThis.__mejaTurnCache && globalThis.__mejaTurnCache.expiresAt > now) {
+              turnServers = globalThis.__mejaTurnCache.servers;
+            } else {
+              const apiRes = await fetch(turnApiUrl, { signal: AbortSignal.timeout(4000) });
+              if (apiRes.ok) {
+                const payload = await apiRes.json();
+                const list = Array.isArray(payload)
+                  ? payload
+                  : Array.isArray(payload?.iceServers) ? payload.iceServers : [];
+                if (list.length) {
+                  turnServers = list;
+                  globalThis.__mejaTurnCache = { servers: list, expiresAt: now + 600_000 };
+                }
+              }
+            }
+          } catch {
+            // Fall through to STUN-only if TURN API is temporarily unreachable.
+          }
+        }
+
+        const hasTurn = turnServers.some((entry) => {
+          const list = Array.isArray(entry?.urls) ? entry.urls : [entry?.urls];
+          return list.some((u) => typeof u === 'string' && /^turns?:/i.test(u));
+        });
+        sendJson(res, 200, { iceServers: [...defaultStun, ...turnServers], expiresIn, hasTurn }, req);
         return;
       }
 

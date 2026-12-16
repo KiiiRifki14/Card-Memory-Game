@@ -33,7 +33,7 @@
     media="(min-width: 980px)"
     fetchpriority="high"
   />
-  <link rel="preload" as="style" href="/styles.min.css?v=126" />
+  <link rel="preload" as="style" href="/styles.min.css?v=130" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <style id="critical-css">
@@ -118,7 +118,7 @@
       .hero-chips{display:none}
     }
   </style>
-    <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=126" media="print" />
+    <link id="main-stylesheet" rel="stylesheet" href="/styles.min.css?v=130" media="print" />
   <link
     id="gfonts-stylesheet"
     href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
@@ -126,7 +126,7 @@
     media="print"
   />
   <noscript>
-    <link rel="stylesheet" href="/styles.min.css?v=126" />
+    <link rel="stylesheet" href="/styles.min.css?v=130" />
     <link
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap"
       rel="stylesheet"
@@ -155,8 +155,7 @@
             Beranda
           </a>
           <button type="button" id="nav-tournament-btn" class="nav-link" data-nav="tournament">Turnamen</button>
-          <button type="button" id="rules-toggle-btn" class="nav-link" aria-expanded="false" aria-controls="rules-modal">Aturan</button>
-          <button type="button" id="nav-feedback-btn" class="nav-link" aria-controls="feedback-modal">Masukan</button>
+          <a href="/aturan.html" class="nav-link">Aturan</a>
         </nav>
 
         <div class="header-actions">
@@ -317,6 +316,7 @@
 
         <a href="#sorotan-meja" class="mobile-nav-link" data-nav="highlights">Keunggulan</a>
         <a href="#alur-main" class="mobile-nav-link" data-nav="how">Cara Main</a>
+        <a href="/aturan.html" class="mobile-nav-link">Aturan</a>
       </nav>
       <div class="mobile-nav-group">
         <span class="mobile-nav-label">Aksi Cepat</span>
@@ -327,16 +327,8 @@
         <button type="button" id="mobile-nav-tournament-btn" class="btn btn-brass btn-compact mobile-nav-btn">
           Mini Turnamen
         </button>
-        <div class="mobile-nav-duo">
-          <button type="button" id="mobile-nav-rules-btn" class="btn btn-wood-quiet btn-compact">
-            Aturan
-          </button>
-          <button type="button" id="mobile-nav-sound-btn" class="btn btn-wood-quiet btn-compact" aria-haspopup="dialog">
-            Suara
-          </button>
-        </div>
-        <button type="button" id="mobile-nav-feedback-btn" class="btn btn-wood-quiet btn-compact mobile-nav-btn">
-          Kirim Masukan &amp; Saran
+        <button type="button" id="mobile-nav-sound-btn" class="btn btn-wood-quiet btn-compact" aria-haspopup="dialog">
+          Suara
         </button>
       </div>
     </div>
@@ -834,6 +826,7 @@
               <a href="/privasi.html">Privasi</a>
             </nav>
             <div class="footer-links">
+              <button type="button" class="footer-btn" id="footer-rules-btn" aria-haspopup="dialog" aria-controls="rules-modal" aria-expanded="false">Aturan Cepat</button>
               <button type="button" class="footer-btn is-feedback" id="footer-feedback-btn">Kirim Masukan</button>
             </div>
           </div>
@@ -6713,6 +6706,6 @@
       </div>
     </div>
 
-    <script type="module" src="/js/core/app.js?v=127"></script>
+    <script type="module" src="/js/core/app.js?v=132"></script>
 </body>
 </html>

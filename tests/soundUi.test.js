@@ -2,6 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sound } from '../public/js/core/sound.js';
 
+test('UI sound starts enabled with no saved volume and preserves an explicit zero', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let savedVolume = null;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: key => key === 'meja-main-sfx-vol' ? savedVolume : null }
+  });
+  try {
+    const fresh = await import('../public/js/core/sound.js?test-volume-fresh');
+    assert.equal(fresh.sound.sfxVolume, 1);
+    savedVolume = '0';
+    const muted = await import('../public/js/core/sound.js?test-volume-zero');
+    assert.equal(muted.sound.sfxVolume, 0);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  }
+});
+
 test('SoundEffects exposes all UI, modal, notification, hover, and lobby SFX methods safely in Node', () => {
   const methods = [
     'playButtonClick',
@@ -11,6 +30,7 @@ test('SoundEffects exposes all UI, modal, notification, hover, and lobby SFX met
     'playGameSwitch',
     'playToggle',
     'playDropdownOpen',
+    'playDropdownClose',
     'playSelectChange',
     'playSliderTick',
     'playInputFocus',
@@ -32,6 +52,7 @@ test('SoundEffects exposes all UI, modal, notification, hover, and lobby SFX met
     'playConnect',
     'playDisconnect',
     'playCardHover',
+    'playHoverTick',
     'playInvalidClick',
     'syncLobbyPresence',
     'clearLobbyPresence',
@@ -155,4 +176,70 @@ test('syncConnectionState fires playDisconnect and playConnect on transitions', 
     sound.playConnect = origConn;
     sound.playDisconnect = origDisc;
   }
+});
+
+test('_withReadyContext resumes suspended AudioContext and runs synchronously when running', async () => {
+  const origCtx = sound.ctx;
+  const origMuted = sound.muted;
+  const origVol = sound.sfxVolume;
+  const origBgmMaster = sound.bgmMaster;
+  const origBgmFilter = sound.bgmFilter;
+  const hadWindow = 'window' in globalThis;
+  const origWindow = globalThis.window;
+  if (!hadWindow) {
+    globalThis.window = {};
+  }
+  sound.muted = false;
+  sound.sfxVolume = 1;
+  const makeMockCtx = (state, resumeFn) => ({
+    state,
+    destination: {},
+    createBiquadFilter: () => ({ type: '', frequency: { value: 0 }, Q: { value: 0 }, connect() {} }),
+    createGain: () => ({ gain: { value: 0 }, connect() {} }),
+    resume: resumeFn
+  });
+
+  try {
+    let syncRan = false;
+    sound.ctx = makeMockCtx('running', async () => {});
+    sound._withReadyContext(() => {
+      syncRan = true;
+    });
+    assert.equal(syncRan, true);
+
+    let asyncRan = false;
+    let resumeCalls = 0;
+    const suspendedCtx = makeMockCtx('suspended', async () => {
+      resumeCalls += 1;
+      await Promise.resolve();
+      suspendedCtx.state = 'running';
+    });
+    sound.ctx = suspendedCtx;
+    sound._withReadyContext(() => {
+      asyncRan = true;
+    });
+    assert.ok(resumeCalls >= 1);
+    assert.equal(asyncRan, false);
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(asyncRan, true);
+  } finally {
+    sound.ctx = origCtx;
+    sound.muted = origMuted;
+    sound.sfxVolume = origVol;
+    sound.bgmMaster = origBgmMaster;
+    sound.bgmFilter = origBgmFilter;
+    if (!hadWindow) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = origWindow;
+    }
+  }
+});
+
+test('_isDialogElement and _isDialogCurrentlyOpen support native <dialog> elements', () => {
+  const closedDialog = { nodeType: 1, tagName: 'DIALOG', open: false };
+  const openDialog = { nodeType: 1, tagName: 'DIALOG', open: true };
+  assert.equal(sound._isDialogElement(closedDialog), true);
+  assert.equal(sound._isDialogCurrentlyOpen(closedDialog), false);
+  assert.equal(sound._isDialogCurrentlyOpen(openDialog), true);
 });

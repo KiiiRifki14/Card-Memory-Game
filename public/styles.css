@@ -96,6 +96,9 @@ html.is-css-swapping *::after {
   --clay-cocoa-bot: #311F14;
   --clay-cocoa-pill: #573C2B;
   --clay-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --clay-spring-snappy: cubic-bezier(0.22, 1.32, 0.36, 1);
+  --amicro-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --amicro-exit: cubic-bezier(0.25, 0.46, 0.45, 0.94);
 
   --clay-shadow-cocoa:
     0 12px 28px rgba(34, 20, 10, 0.24),
@@ -5608,6 +5611,8 @@ html.js-reveal-ready [data-reveal].is-visible {
   width: min(480px, calc(100% - 32px));
 }
 
+/* Native dialogs stay closed even when compact mobile modal styles use flex. */
+.app-shell.is-playing dialog.uno-turn-dialog:not([open]),
 .uno-turn-dialog:not([open]) {
   display: none;
 }
@@ -10018,6 +10023,31 @@ html.js-reveal-ready [data-reveal].is-visible {
   width: 100%;
   height: 100%;
   padding: 8px;
+}
+
+.app-shell.is-playing .uno-turn-dialog[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(480px, calc(100dvw - 24px));
+  height: fit-content;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+
+.app-shell.is-playing.is-force-landscape .uno-turn-dialog[open] {
+  inset: 50% auto auto 50%;
+  margin: 0;
+  width: min(480px, calc(100dvh - 24px));
+  max-width: calc(100dvh - 24px);
+  max-height: calc(100dvw - 24px);
+  transform: translate(-50%, -50%) rotate(90deg);
+  animation: none;
+}
+
+#uno-seven-swap-targets button {
+  min-height: 44px;
+  overflow-wrap: anywhere;
 }
 
 .app-shell.is-playing.is-force-landscape .uno-color-backdrop {
@@ -18285,7 +18315,7 @@ body {
   background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
   color: var(--brass-ink);
   box-shadow: var(--clay-shadow-honey);
-  animation: clayPillBoing 0.34s var(--clay-spring) both;
+  animation: clayPillBoing 0.26s var(--amicro-ease) both;
 }
 
 .app-shell:not(.is-playing) .header-actions {
@@ -18361,7 +18391,7 @@ body {
   background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
   color: var(--brass-ink);
   box-shadow: var(--clay-shadow-honey);
-  animation: clayPillBoing 0.34s var(--clay-spring) both;
+  animation: clayPillBoing 0.26s var(--amicro-ease) both;
 }
 
 /* Standout Terracotta-Coral Clay CTA for Cari Server */
@@ -18393,7 +18423,7 @@ body {
   background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
   color: var(--brass-ink);
   box-shadow: var(--clay-shadow-honey);
-  animation: clayPillBoing 0.34s var(--clay-spring) both;
+  animation: clayPillBoing 0.26s var(--amicro-ease) both;
 }
 
 .server-live-dot {
@@ -18471,7 +18501,7 @@ body {
   background: linear-gradient(160deg, #FFFDF8 0%, #F7EFE1 100%);
   color: var(--ink-primary);
   box-shadow: var(--clay-shadow-panel);
-  animation: clayPopBoing 0.28s var(--clay-spring) both;
+  animation: clayPopBoing 0.24s var(--amicro-ease) both;
 }
 
 .sound-settings.is-navbar-dropdown::backdrop {
@@ -19167,7 +19197,7 @@ body {
   color: var(--brass-ink);
   border: 0;
   box-shadow: var(--clay-shadow-honey);
-  animation: clayPillBoing 0.34s var(--clay-spring) both;
+  animation: clayPillBoing 0.26s var(--amicro-ease) both;
 }
 
 .hub-plaque {
@@ -19221,36 +19251,31 @@ body {
   border: 0;
   border-radius: 30px;
   padding: 10px;
-  box-shadow: var(--clay-shadow-panel);
-  transition:
-    transform 0.38s var(--clay-spring),
-    box-shadow 0.24s ease;
+  box-shadow: var(--clay-shadow-card);
+  contain: layout style;
+  backface-visibility: hidden;
+  transition: transform 0.3s var(--clay-spring-snappy);
 }
 
 .hub-game-card:not(.is-upcoming):hover {
-  transform: translateY(-10px) scale(1.022);
-  box-shadow:
-    0 26px 46px rgba(96, 66, 36, 0.22),
-    0 10px 18px rgba(96, 66, 36, 0.12),
-    inset 5px 6px 12px rgba(255, 255, 255, 0.96),
-    inset -6px -7px 14px rgba(186, 152, 112, 0.38);
+  transform: translate3d(0, -8px, 0) scale(1.02);
 }
 
 .hub-card-art svg,
 .hub-card-art canvas,
 .hub-art-img {
-  transition: transform 0.38s var(--clay-spring);
+  transition: transform 0.3s var(--clay-spring-snappy);
 }
 
 .hub-game-card:not(.is-upcoming):hover .hub-card-art svg,
 .hub-game-card:not(.is-upcoming):hover .hub-card-art canvas,
 .hub-game-card:not(.is-upcoming):hover .hub-art-img {
-  transform: translateY(-4px) scale(1.07) rotate(-2deg);
+  transform: translate3d(0, -4px, 0) scale(1.06) rotate(-2deg);
 }
 
 .hub-game-card.is-stagger-in {
-  animation: clayBoingIn 0.48s var(--clay-spring) both;
-  animation-delay: calc(min(var(--stagger-i, 0), 7) * 52ms);
+  animation: clayBoingNudge 0.3s var(--amicro-ease) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 5) * 24ms);
 }
 
 .hub-game-card.is-upcoming {
@@ -19261,6 +19286,7 @@ body {
   border: 0;
   border-radius: 22px;
   background: #FAF2E4;
+  contain: layout paint style;
   box-shadow: inset 3px 3px 7px rgba(164, 134, 96, 0.18), inset -2px -2px 6px rgba(255, 255, 255, 0.8);
 }
 
@@ -19745,7 +19771,7 @@ body {
   background: linear-gradient(180deg, #3B805C 0%, var(--clay-sage-deep) 100%);
   color: #FFFDF8;
   box-shadow: var(--clay-shadow-sage);
-  animation: clayPillBoing 0.32s var(--clay-spring) both;
+  animation: clayPillBoing 0.25s var(--amicro-ease) both;
 }
 
 .desk-shell .pane-config .count-pill.is-selected span,
@@ -19866,8 +19892,8 @@ body {
 }
 
 .desk-shell .trn-card.is-animated {
-  animation: clayBoingIn 0.45s var(--clay-spring) both;
-  animation-delay: calc(min(var(--stagger-i, 0), 8) * 42ms);
+  animation: clayBoingIn 0.34s var(--amicro-ease) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 5) * 28ms);
 }
 
 .desk-shell .request-wait-banner,
@@ -19891,7 +19917,7 @@ body {
   border: 0;
   border-radius: 30px;
   box-shadow: var(--clay-shadow-panel);
-  animation: clayPopBoing 0.36s var(--clay-spring) both;
+  animation: clayPopBoing 0.26s var(--amicro-ease) both;
 }
 
 #feedback-modal {
@@ -20268,7 +20294,7 @@ body {
   background: linear-gradient(180deg, var(--clay-honey-light) 0%, var(--clay-honey) 100%);
   color: var(--brass-ink);
   box-shadow: var(--clay-shadow-honey);
-  animation: clayPillBoing 0.32s var(--clay-spring) both;
+  animation: clayPillBoing 0.25s var(--amicro-ease) both;
 }
 
 .rules-tab.is-mercy.is-active {
@@ -20289,7 +20315,7 @@ body {
 }
 
 .loading-overlay.is-visible .loading-box {
-  animation: clayPopBoing 0.36s var(--clay-spring) both;
+  animation: clayPopBoing 0.26s var(--amicro-ease) both;
 }
 
 .load-card {
@@ -20312,7 +20338,7 @@ body {
 }
 
 .alert-toast.is-visible {
-  animation: clayPopBoing 0.38s var(--clay-spring) both;
+  animation: clayPopBoing 0.28s var(--amicro-ease) both;
 }
 
 .alert-toast.is-info {
@@ -20321,65 +20347,81 @@ body {
 }
 
 /* ---------------------------------------------------------
-   Playful "Boing-Boing" Spring Micro-Animations
+   Playful "Boing-Boing" Spring Micro-Animations (Blink-Free GPU Pipeline)
    --------------------------------------------------------- */
 @keyframes clayBoingIn {
   0% {
     opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.9, 0.94);
+    transform: translate3d(0, 14px, 0) scale3d(0.94, 0.96, 1);
   }
   58% {
     opacity: 1;
-    transform: translate3d(0, -5px, 0) scale(1.024, 0.982);
+    transform: translate3d(0, -4px, 0) scale3d(1.022, 0.982, 1);
   }
-  80% {
-    transform: translate3d(0, 2px, 0) scale(0.992, 1.008);
+  82% {
+    transform: translate3d(0, 1.5px, 0) scale3d(0.995, 1.005, 1);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1, 1);
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+/* Opacity-safe boing for already-mounted panels and staggered child elements */
+@keyframes clayBoingNudge {
+  0% {
+    transform: translate3d(0, 8px, 0) scale3d(0.978, 0.985, 1);
+  }
+  52% {
+    transform: translate3d(0, -3px, 0) scale3d(1.015, 0.99, 1);
+  }
+  78% {
+    transform: translate3d(0, 1px, 0) scale3d(0.997, 1.003, 1);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
   }
 }
 
 @keyframes clayPopBoing {
   0% {
     opacity: 0;
-    transform: scale(0.84, 0.88);
+    transform: translate3d(0, 6px, 0) scale3d(0.9, 0.93, 1);
   }
   56% {
     opacity: 1;
-    transform: scale(1.045, 0.962);
+    transform: translate3d(0, -2px, 0) scale3d(1.032, 0.974, 1);
   }
-  78% {
-    transform: scale(0.985, 1.015);
+  80% {
+    transform: translate3d(0, 1px, 0) scale3d(0.994, 1.006, 1);
   }
   100% {
     opacity: 1;
-    transform: scale(1, 1);
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
   }
 }
 
 @keyframes clayPillBoing {
   0% {
-    transform: scale(0.9, 0.92);
+    transform: scale3d(0.92, 0.94, 1);
   }
-  50% {
-    transform: scale(1.06, 0.94);
+  52% {
+    transform: scale3d(1.048, 0.958, 1);
   }
-  78% {
-    transform: scale(0.985, 1.015);
+  80% {
+    transform: scale3d(0.99, 1.01, 1);
   }
   100% {
-    transform: scale(1, 1);
+    transform: scale3d(1, 1, 1);
   }
 }
 
 @keyframes clayFloatSoft {
   0%, 100% {
-    transform: translateX(-50%) translateY(0) rotate(0deg);
+    transform: translate3d(-50%, 0, 0) rotate(0deg);
   }
   50% {
-    transform: translateX(-50%) translateY(-5px) rotate(-1.5deg);
+    transform: translate3d(-50%, -5px, 0) rotate(-1.5deg);
   }
 }
 
@@ -20395,64 +20437,76 @@ body {
   }
 }
 
-/* Bouncy Page, Panel, & Scroll Reveal Entrances */
+/* Bouncy Page, Panel, & Scroll Reveal Entrances (no nested opacity flash) */
 .app-shell:not(.is-playing) .is-view-entering {
-  animation: clayBoingIn 0.44s var(--clay-spring) both;
+  backface-visibility: hidden;
+  animation: clayBoingIn 0.34s var(--amicro-ease) both;
 }
 
 .app-shell:not(.is-playing) .is-view-entering .hub-plaque,
 .app-shell:not(.is-playing) .is-view-entering .game-lobby-header,
 .app-shell:not(.is-playing) .is-view-entering .trn-hero,
 .app-shell:not(.is-playing) .is-view-entering .global-server-heading {
-  animation: clayBoingIn 0.48s var(--clay-spring) 0.05s both;
+  backface-visibility: hidden;
+  animation: clayBoingNudge 0.34s var(--amicro-ease) 0.03s both;
 }
 
 .app-shell:not(.is-playing) .is-view-entering .pane-wood,
 .app-shell:not(.is-playing) .is-view-entering .join-room-card,
 .app-shell:not(.is-playing) .is-view-entering .global-server-pane,
 .app-shell:not(.is-playing) .is-view-entering .trn-board-pane {
-  animation: clayBoingIn 0.5s var(--clay-spring) 0.1s both;
+  backface-visibility: hidden;
+  animation: clayBoingNudge 0.36s var(--amicro-ease) 0.055s both;
 }
 
 .app-shell:not(.is-playing) .is-view-entering .pane-config,
 .app-shell:not(.is-playing) .is-view-entering .pane-linen {
-  animation: clayBoingIn 0.52s var(--clay-spring) 0.15s both;
+  backface-visibility: hidden;
+  animation: clayBoingNudge 0.38s var(--amicro-ease) 0.08s both;
 }
 
 .app-shell:not(.is-playing) .is-panel-entering,
 .app-shell:not(.is-playing) .desk-shell .is-panel-entering {
-  animation: clayBoingIn 0.48s var(--clay-spring) var(--panel-boing-delay, 0ms) both;
+  backface-visibility: hidden;
+  animation: clayBoingNudge 0.32s var(--amicro-ease) var(--panel-boing-delay, 0ms) both;
 }
 
 html.js-reveal-ready [data-reveal] {
   opacity: 0;
-  transform: translate3d(0, 22px, 0) scale(0.92, 0.95);
+  backface-visibility: hidden;
+  transform: translate3d(0, 16px, 0) scale3d(0.94, 0.96, 1);
   transition: none;
 }
 
 html.js-reveal-ready [data-reveal].is-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1, 1);
-  animation: clayBoingIn 0.54s var(--clay-spring) var(--reveal-delay, 0ms) both;
+  transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  animation: clayBoingIn 0.42s var(--amicro-ease) var(--reveal-delay, 0ms) both;
+}
+
+html.js-reveal-ready [data-reveal].is-visible.is-revealed {
+  animation: none;
+  opacity: 1;
+  transform: none;
 }
 
 .app-shell:not(.is-playing) .nav-dropdown-menu,
 .app-shell:not(.is-playing) .ui-select-options,
 .app-shell:not(.is-playing) .trn-select-menu,
 .modal-backdrop .feedback-dropdown-menu {
-  animation: clayPopBoing 0.3s var(--clay-spring) both;
+  animation: clayPopBoing 0.22s var(--amicro-ease) both;
 }
 
 .desk-shell .mode-tab {
   transition:
-    transform 0.34s var(--clay-spring),
-    background-color 0.18s ease,
-    color 0.18s ease,
-    box-shadow 0.2s ease;
+    transform 0.28s var(--clay-spring-snappy),
+    background-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.18s ease;
 }
 
 .desk-shell .mode-tab.is-active {
-  animation: clayPillBoing 0.34s var(--clay-spring) both;
+  animation: clayPillBoing 0.26s var(--amicro-ease) both;
 }
 
 .perks-mascot-art {
@@ -20734,6 +20788,454 @@ html.js-reveal-ready [data-reveal].is-visible {
   .app-shell:not(.is-playing) .header-actions .btn::after {
     display: none;
     transition: none;
+  }
+}
+
+/* ---------------------------------------------------------
+   Amicro-Inspired Micro-Interactions Layer (Web UI & Modals)
+   --------------------------------------------------------- */
+@keyframes amExpandRing {
+  0% {
+    opacity: 0.55;
+    transform: translate3d(-50%, -50%, 0) scale(0.25);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(2.4);
+  }
+}
+
+@keyframes amCheckDraw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes amShake {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  20% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  42% {
+    transform: translate3d(5px, 0, 0);
+  }
+  65% {
+    transform: translate3d(-3px, 0, 0);
+  }
+  84% {
+    transform: translate3d(2px, 0, 0);
+  }
+}
+
+@keyframes amToastTimerShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes amDropItemIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale3d(0.97, 0.97, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes amLoadArc {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(var(--lc-rot, -8deg));
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotate(calc(var(--lc-rot, -8deg) * -0.4));
+  }
+}
+
+/* Topbar scroll progress bar */
+.app-shell:not(.is-playing) .site-header {
+  overflow: visible;
+}
+
+.am-scroll-progress {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--clay-honey-light) 0%, var(--clay-honey) 65%, #FFF2C2 100%);
+  box-shadow: 0 0 8px rgba(246, 195, 82, 0.45);
+  transform-origin: left center;
+  transform: scaleX(var(--am-scroll-p, 0));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s var(--amicro-ease);
+  z-index: 4;
+}
+
+.am-scroll-progress.is-active {
+  opacity: 0.92;
+}
+
+.app-shell.is-playing .am-scroll-progress {
+  display: none;
+}
+
+/* Magnetic Pull on Primary Clay Buttons (Pure GPU Transform) */
+.app-shell:not(.is-playing) .btn.is-am-magnetic:not(:active),
+.app-shell:not(.is-playing) .hub-play-pill.is-am-magnetic:not(:active),
+.app-shell:not(.is-playing) .pop-go-btn.is-am-magnetic:not(:active),
+.app-shell:not(.is-playing) .flow-go-btn.is-am-magnetic:not(:active),
+.app-shell:not(.is-playing) .hub-carousel-nav.is-am-magnetic:not(:active),
+.modal-backdrop .btn.is-am-magnetic:not(:active) {
+  transform: translate3d(var(--am-mx, 0px), calc(-2.5px + var(--am-my, 0px)), 0) scale(1.03);
+}
+
+.app-shell:not(.is-playing) .btn,
+.app-shell:not(.is-playing) .hub-play-pill,
+.app-shell:not(.is-playing) .pop-go-btn,
+.app-shell:not(.is-playing) .flow-go-btn,
+.app-shell:not(.is-playing) .hub-carousel-nav,
+.app-shell:not(.is-playing) .count-pill,
+.app-shell:not(.is-playing) .skill-switch,
+.app-shell:not(.is-playing) .filter-pill,
+.app-shell:not(.is-playing) .mode-tab,
+.app-shell:not(.is-playing) .nav-link,
+.modal-backdrop .btn {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Expand-Ring Click Pulse */
+.am-click-ring::after {
+  content: "";
+  position: absolute;
+  left: var(--am-ring-x, 50%);
+  top: var(--am-ring-y, 50%);
+  width: 68%;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0%, rgba(255, 232, 168, 0.18) 60%, transparent 74%);
+  pointer-events: none;
+  z-index: 0;
+  animation: amExpandRing 0.26s var(--amicro-ease) both;
+}
+
+.app-shell:not(.is-playing) .header-actions .btn.am-click-ring::after {
+  inset: auto;
+  opacity: 1;
+}
+
+/* 3D Perspective Tilt Cards (Pure GPU Transform — Zero Repaint) */
+.app-shell:not(.is-playing) .hub-game-card:not(.is-stagger-in).is-am-tilting,
+.app-shell:not(.is-playing) .pop-game-card.is-am-tilting,
+.app-shell:not(.is-playing) .featured-spotlight-card.is-am-tilting,
+.app-shell:not(.is-playing) .flow-track.is-am-tilting,
+.app-shell:not(.is-playing) .server-room-card.is-am-tilting,
+.app-shell:not(.is-playing) .trn-card:not(.is-animated).is-am-tilting {
+  transform: perspective(900px) rotateX(var(--am-rx, 0deg)) rotateY(var(--am-ry, 0deg)) translate3d(0, -6px, 0) scale(1.018);
+  transition: transform 0.12s var(--amicro-ease);
+  will-change: transform;
+}
+
+.app-shell:not(.is-playing) .hub-game-card,
+.app-shell:not(.is-playing) .pop-game-card,
+.app-shell:not(.is-playing) .featured-spotlight-card,
+.app-shell:not(.is-playing) .flow-track,
+.app-shell:not(.is-playing) .server-room-card,
+.app-shell:not(.is-playing) .trn-card {
+  position: relative;
+}
+
+/* Copy Button Morphing Checkmark */
+.btn.is-copied,
+.copy-btn.is-copied,
+.trn-code-chip.is-copied {
+  background: linear-gradient(180deg, #3B805C 0%, var(--clay-sage-deep) 100%) !important;
+  color: #FFFDF8 !important;
+  box-shadow: var(--clay-shadow-sage) !important;
+  animation: clayPillBoing 0.25s var(--amicro-ease) both;
+}
+
+.am-copy-morph-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.am-copy-check-svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: amCheckDraw 0.24s var(--amicro-ease) both;
+}
+
+/* Input Validation Spring Shake */
+.am-shake {
+  animation: amShake 0.28s var(--amicro-ease) both;
+  border-color: var(--clay-terra) !important;
+}
+
+/* Hub Plaque Cards Arc Fan Micro-Interaction */
+.hub-plaque-cards svg rect {
+  transition: transform 0.28s var(--clay-spring-snappy);
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.hub-plaque:hover .hub-plaque-cards {
+  animation-play-state: paused;
+}
+
+.hub-plaque:hover .hub-plaque-cards svg rect:nth-of-type(1) {
+  transform: translate3d(-4px, -2px, 0) rotate(-7deg);
+}
+
+.hub-plaque:hover .hub-plaque-cards svg rect:nth-of-type(2) {
+  transform: translate3d(0, -5px, 0) scale(1.04);
+}
+
+.hub-plaque:hover .hub-plaque-cards svg rect:nth-of-type(3) {
+  transform: translate3d(4px, -2px, 0) rotate(7deg);
+}
+
+/* Footer Focus Blur Links (Desktop Hover) */
+@media (hover: hover) {
+  .footer-nav:hover a:not(:hover) {
+    opacity: 0.56;
+    filter: blur(0.6px);
+  }
+}
+
+/* Dropdown Chevron Smooth Rotation + Staggered Items */
+.ui-select summary::after {
+  display: inline-block;
+  transition: transform 0.24s var(--clay-spring-snappy);
+}
+
+.ui-select[open] summary::after {
+  transform: rotate(180deg) translateY(2px);
+}
+
+.nav-dropdown-toggle svg,
+.trn-select-trigger svg,
+.feedback-dropdown-trigger svg {
+  transition: transform 0.24s var(--clay-spring-snappy);
+}
+
+[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+.nav-dropdown-menu:not([hidden]) .nav-dropdown-item,
+.ui-select[open] .ui-select-options button,
+.trn-select-menu:not([hidden]) .trn-select-option,
+.feedback-dropdown-menu:not([hidden]) .feedback-dropdown-item {
+  animation: amDropItemIn 0.22s var(--amicro-ease) both;
+}
+
+.nav-dropdown-menu:not([hidden]) .nav-dropdown-item:nth-child(2),
+.ui-select[open] .ui-select-options button:nth-child(2),
+.trn-select-menu:not([hidden]) .trn-select-option:nth-child(2) { animation-delay: 20ms; }
+.nav-dropdown-menu:not([hidden]) .nav-dropdown-item:nth-child(3),
+.ui-select[open] .ui-select-options button:nth-child(3),
+.trn-select-menu:not([hidden]) .trn-select-option:nth-child(3) { animation-delay: 40ms; }
+.nav-dropdown-menu:not([hidden]) .nav-dropdown-item:nth-child(4),
+.ui-select[open] .ui-select-options button:nth-child(4),
+.trn-select-menu:not([hidden]) .trn-select-option:nth-child(4) { animation-delay: 60ms; }
+.nav-dropdown-menu:not([hidden]) .nav-dropdown-item:nth-child(5),
+.ui-select[open] .ui-select-options button:nth-child(5),
+.trn-select-menu:not([hidden]) .trn-select-option:nth-child(5) { animation-delay: 80ms; }
+
+/* Shared form controls */
+input[type="checkbox"] {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  border: 1px solid #a68b65;
+  border-radius: .42rem;
+  background: #fffaf0;
+  box-shadow: inset 0 2px 4px #4c331621;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate {
+  border-color: #23543a;
+  background: linear-gradient(#3c805a, #24553c);
+}
+
+input[type="checkbox"]:checked::after,
+input[type="checkbox"]:indeterminate::after {
+  content: "";
+  inline-size: .8rem;
+  block-size: .8rem;
+  background: #fff9e9;
+  clip-path: polygon(0 53%, 17% 36%, 41% 60%, 84% 12%, 100% 27%, 42% 91%);
+}
+
+input[type="checkbox"]:indeterminate::after {
+  clip-path: inset(40% 3% round 1px);
+}
+
+input[type="checkbox"]:focus-visible,
+.ui-select-trigger:focus-visible,
+.ui-select-options button:focus-visible {
+  outline: 2px solid #875a10;
+  outline-offset: 2px;
+}
+
+input[type="checkbox"]:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.ui-select summary {
+  list-style: none;
+}
+
+.ui-select-options button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  input[type="checkbox"] { appearance: auto; }
+  input[type="checkbox"]::after { display: none; }
+}
+
+/* Modal, toast and loading motion */
+.app-shell:not(.is-playing) input[type="checkbox"],
+.modal-backdrop input[type="checkbox"] {
+  transition: transform 0.22s var(--clay-spring-snappy);
+}
+
+.app-shell:not(.is-playing) input[type="checkbox"]:checked,
+.modal-backdrop input[type="checkbox"]:checked {
+  transform: scale(1.06);
+}
+
+.modal-backdrop:not([hidden]) {
+  animation: backdropFadeIn 0.2s var(--amicro-ease) both;
+}
+
+.alert-toast {
+  overflow: hidden;
+}
+
+.alert-toast.is-visible.has-toast-timer::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.34;
+  transform-origin: left center;
+  animation: amToastTimerShrink var(--toast-duration, 2400ms) linear both;
+}
+
+.loading-cards .load-card {
+  animation: amLoadArc 0.85s var(--amicro-ease) infinite;
+}
+
+.loading-cards .load-card.lc-1 {
+  --lc-rot: -10deg;
+}
+
+.loading-cards .load-card.lc-2 {
+  --lc-rot: 0deg;
+  animation-delay: 0.1s;
+}
+
+.loading-cards .load-card.lc-3 {
+  --lc-rot: 10deg;
+  animation-delay: 0.2s;
+}
+
+/* Neutralize Amicro Micro-Interactions when Reduced Motion is Active */
+.is-reduced-motion .am-scroll-progress,
+.is-reduced-motion .am-click-ring::after,
+.is-reduced-motion .alert-toast.is-visible.has-toast-timer::after {
+  display: none !important;
+  animation: none !important;
+}
+
+.is-reduced-motion .hub-game-card,
+.is-reduced-motion .pop-game-card,
+.is-reduced-motion .featured-spotlight-card,
+.is-reduced-motion .flow-track,
+.is-reduced-motion .server-room-card,
+.is-reduced-motion .trn-card,
+.is-reduced-motion .btn,
+.is-reduced-motion .hub-play-pill {
+  transform: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .am-scroll-progress,
+  .am-click-ring::after,
+  .alert-toast.is-visible.has-toast-timer::after,
+  .hub-game-card.is-am-tilting::after,
+  .pop-game-card.is-am-tilting::after,
+  .flow-track.is-am-tilting::after,
+  .server-room-card.is-am-tilting::after,
+  .trn-card.is-am-tilting::after {
+    display: none;
+    animation: none;
+  }
+
+  .app-shell:not(.is-playing) .btn.is-am-magnetic:not(:active),
+  .app-shell:not(.is-playing) .hub-play-pill.is-am-magnetic:not(:active),
+  .app-shell:not(.is-playing) .pop-go-btn.is-am-magnetic:not(:active),
+  .app-shell:not(.is-playing) .flow-go-btn.is-am-magnetic:not(:active),
+  .app-shell:not(.is-playing) .hub-carousel-nav.is-am-magnetic:not(:active),
+  .modal-backdrop .btn.is-am-magnetic:not(:active),
+  .app-shell:not(.is-playing) .hub-game-card:not(.is-stagger-in).is-am-tilting,
+  .app-shell:not(.is-playing) .pop-game-card.is-am-tilting,
+  .app-shell:not(.is-playing) .featured-spotlight-card.is-am-tilting,
+  .app-shell:not(.is-playing) .flow-track.is-am-tilting,
+  .app-shell:not(.is-playing) .server-room-card.is-am-tilting,
+  .app-shell:not(.is-playing) .trn-card:not(.is-animated).is-am-tilting {
+    transform: none;
+    transition: none;
+  }
+
+  .modal-backdrop:not([hidden]),
+  .nav-dropdown-menu:not([hidden]) .nav-dropdown-item,
+  .ui-select[open] .ui-select-options button,
+  .trn-select-menu:not([hidden]) .trn-select-option,
+  .feedback-dropdown-menu:not([hidden]) .feedback-dropdown-item,
+  .loading-cards .load-card,
+  .am-shake,
+  .am-copy-check-svg path {
+    animation: none;
+  }
+
+  .ui-select summary::after,
+  .nav-dropdown-toggle svg,
+  .trn-select-trigger svg,
+  .feedback-dropdown-trigger svg,
+  .hub-plaque-cards svg rect,
+  .footer-nav a {
+    transition: none;
+    filter: none;
   }
 }
 

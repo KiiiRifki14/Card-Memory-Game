@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { VoiceChatManager } from '../public/js/core/voiceChat.js';
+import { createAppServer } from '../server.js';
 
 function simulateMicrophone(t, getUserMedia) {
   const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -86,4 +87,93 @@ test('mic can be toggled directly while incoming audio stays muted', async (t) =
   assert.equal(voice.getState().micEnabled, false);
   assert.equal(stream.track.readyState, 'ended');
   assert.equal(voice.getState().peerAudioEnabled, false);
+});
+
+test('enableMic falls back to plain audio:true when constrained audio fails with OverconstrainedError', async (t) => {
+  const stream = createStream();
+  let attempts = 0;
+  simulateMicrophone(t, async (constraints) => {
+    attempts += 1;
+    if (typeof constraints?.audio === 'object') {
+      const err = new Error('Overconstrained');
+      err.name = 'OverconstrainedError';
+      throw err;
+    }
+    return stream;
+  });
+  const voice = new VoiceChatManager();
+  t.after(() => voice.reset());
+  voice.setRoomContext('catur:FALLBACK', async () => ({ ok: true }));
+
+  assert.equal(await voice.enableMic(), true);
+  assert.equal(attempts, 2);
+  assert.equal(voice.getState().micEnabled, true);
+});
+
+test('GET /api/voice/ice returns static TURN credentials and hasTurn=true when configured', async (t) => {
+  const origUrls = process.env.TURN_URLS;
+  const origUser = process.env.TURN_USERNAME;
+  const origCred = process.env.TURN_CREDENTIAL;
+  const origSecret = process.env.TURN_SHARED_SECRET;
+  delete process.env.TURN_SHARED_SECRET;
+  process.env.TURN_URLS = 'turn:relay.example.com:443?transport=tcp,turns:relay.example.com:443?transport=tcp';
+  process.env.TURN_USERNAME = 'demo-user';
+  process.env.TURN_CREDENTIAL = 'demo-pass';
+
+  const server = createAppServer({ disableRateLimit: true });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    if (origUrls === undefined) delete process.env.TURN_URLS; else process.env.TURN_URLS = origUrls;
+    if (origUser === undefined) delete process.env.TURN_USERNAME; else process.env.TURN_USERNAME = origUser;
+    if (origCred === undefined) delete process.env.TURN_CREDENTIAL; else process.env.TURN_CREDENTIAL = origCred;
+    if (origSecret === undefined) delete process.env.TURN_SHARED_SECRET; else process.env.TURN_SHARED_SECRET = origSecret;
+  });
+
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/api/voice/ice`);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.hasTurn, true);
+  const turnEntry = body.iceServers.find((s) => s.username === 'demo-user');
+  assert.ok(turnEntry);
+  assert.equal(turnEntry.credential, 'demo-pass');
+  assert.equal(turnEntry.urls.length, 2);
+});
+
+test('_attemptIceRestart sends an iceRestart offer to recover dropped cross-network peer', async (t) => {
+  const sent = [];
+  const voice = new VoiceChatManager();
+  t.after(() => voice.reset());
+  voice.setRoomContext('uno-klasik:ICE', async (sig) => {
+    sent.push(sig);
+    return { ok: true };
+  });
+  voice.iceExpiresAt = Date.now() + 60_000;
+
+  let restartCalled = false;
+  const fakePc = {
+    connectionState: 'disconnected',
+    signalingState: 'stable',
+    localDescription: null,
+    restartIce() {
+      restartCalled = true;
+    },
+    async createOffer(opts) {
+      assert.equal(opts?.iceRestart, true);
+      return { type: 'offer', sdp: 'v=0-restart' };
+    },
+    async setLocalDescription(desc) {
+      this.localDescription = desc;
+    }
+  };
+  const entry = { pc: fakePc, iceRestarts: 0, disconnectTimer: null };
+  voice.peers.set('peer-2', entry);
+
+  const ok = await voice._attemptIceRestart('peer-2', entry);
+  assert.equal(ok, true);
+  assert.equal(restartCalled, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].kind, 'offer');
+  assert.equal(sent[0].toPeer, 'peer-2');
+  assert.equal(sent[0].data.sdp.sdp, 'v=0-restart');
 });
