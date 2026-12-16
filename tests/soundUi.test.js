@@ -270,3 +270,110 @@ test('isGameplayMotionDisabled stays false under OS prefers-reduced-motion unles
     }
   }
 });
+
+test('BGM unlock stays armed when play() rejects and disarms only after playback succeeds', async () => {
+  const listeners = new Map();
+  const prevDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const prevAudio = Object.getOwnPropertyDescriptor(globalThis, 'Audio');
+  const prevLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+
+  let shouldReject = true;
+  let playCalls = 0;
+  class FakeAudio {
+    constructor(src) {
+      this.src = src;
+      this.paused = true;
+      this.volume = 1;
+      this.error = null;
+      this.handlers = {};
+    }
+    addEventListener(type, fn) {
+      this.handlers[type] = fn;
+    }
+    play() {
+      playCalls += 1;
+      if (shouldReject) {
+        this.paused = true;
+        return Promise.reject(new Error('NotAllowedError'));
+      }
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  }
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: () => null, setItem: () => {} }
+  });
+  Object.defineProperty(globalThis, 'Audio', { configurable: true, value: FakeAudio });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        listeners.get(type)?.delete(fn);
+      }
+    }
+  });
+
+  try {
+    const mod = await import('../public/js/core/sound.js?test-bgm-unlock-retry');
+    const s = mod.sound;
+    s.initAutoBgm();
+    assert.equal(s.bgmUnlockListenersBound, true);
+
+    // First gesture: play() rejects -> unlock listeners MUST remain armed
+    for (const fn of [...(listeners.get('pointerdown') || [])]) fn({ isTrusted: true });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(playCalls, 1);
+    assert.equal(s.bgmUnlockListenersBound, true);
+
+    // Second gesture: play() resolves -> unlock listeners disarm
+    shouldReject = false;
+    for (const fn of [...(listeners.get('click') || [])]) fn({ isTrusted: true });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(playCalls, 2);
+    assert.equal(s.bgmUnlockListenersBound, false);
+  } finally {
+    if (prevDocument) Object.defineProperty(globalThis, 'document', prevDocument);
+    else delete globalThis.document;
+    if (prevAudio) Object.defineProperty(globalThis, 'Audio', prevAudio);
+    else delete globalThis.Audio;
+    if (prevLocalStorage) Object.defineProperty(globalThis, 'localStorage', prevLocalStorage);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('server serves MP3 audio with Accept-Ranges and HTTP 206 Partial Content', async () => {
+  const { createAppServer } = await import('../server.js');
+  const { RoomManager } = await import('../server/games/meja-memori/roomManager.js');
+  const manager = new RoomManager();
+  const server = createAppServer(manager, { disableRateLimit: true });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    const res = await fetch(`${base}/assets/Audio/Afternoon_at_the_Oak_Desk.mp3?v=2`, {
+      headers: { Range: 'bytes=0-1023' }
+    });
+    assert.equal(res.status, 206);
+    assert.equal(res.headers.get('accept-ranges'), 'bytes');
+    assert.match(res.headers.get('content-range') || '', /^bytes 0-1023\/\d+$/);
+    const buf = await res.arrayBuffer();
+    assert.equal(buf.byteLength, 1024);
+
+    const invalid = await fetch(`${base}/assets/Audio/Afternoon_at_the_Oak_Desk.mp3?v=2`, {
+      headers: { Range: 'bytes=999999999-' }
+    });
+    assert.equal(invalid.status, 416);
+  } finally {
+    manager.dispose();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

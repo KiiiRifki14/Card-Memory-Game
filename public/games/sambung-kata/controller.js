@@ -15,7 +15,7 @@ import {
 import { chooseBotWord, getBotThinkDelayMs } from './bot.js?v=6';
 import { SambungKataOnlineClient } from './onlineClient.js?v=5';
 import { SambungKataRenderer } from './renderer.js?v=5';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=7';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=8';
 import { syncTournamentRoomHud } from '../shared/boardOnlineBase.js?v=55';
 import { bindAdminCsv } from './adminCsvUi.js?v=5';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';

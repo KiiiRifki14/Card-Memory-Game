@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
@@ -392,15 +392,9 @@ async function serveStatic(req, res, pathname, { transformHtml = null } = {}) {
     }
     const ext = path.extname(resolved).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const isAudioMedia = ['.mp3', '.ogg', '.wav', '.m4a'].includes(ext);
     const isDynamicHtml = cleanPath === '/index.html' && typeof transformHtml === 'function';
-    let content = await fs.readFile(resolved);
-    if (isDynamicHtml) {
-      content = Buffer.from(transformHtml(content.toString('utf8')), 'utf8');
-    }
-    const etag = isDynamicHtml
-      ? `W/"${createHash('sha256').update(content).digest('hex').slice(0, 20)}"`
-      : `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
-    const isImmutableMedia = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2', '.mp3', '.ogg', '.wav'].includes(ext);
+    const isImmutableMedia = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.woff', '.woff2', '.mp3', '.ogg', '.wav', '.m4a'].includes(ext);
     const hasVersionQuery = typeof req.url === 'string' && req.url.includes('?v=');
     let cacheControl = 'no-cache, must-revalidate';
     if (ext === '.html') {
@@ -408,6 +402,98 @@ async function serveStatic(req, res, pathname, { transformHtml = null } = {}) {
     } else if (isImmutableMedia || ((ext === '.js' || ext === '.css') && hasVersionQuery)) {
       cacheControl = 'public, max-age=31536000, immutable';
     }
+
+    if (isAudioMedia) {
+      const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+      const ifNoneMatch = String(req?.headers?.['if-none-match'] || '').trim();
+      if (ifNoneMatch && ifNoneMatch === etag) {
+        res.writeHead(304, {
+          ...getSecurityHeaders(req),
+          ETag: etag,
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': cacheControl
+        });
+        res.end();
+        return;
+      }
+      const totalSize = stat.size;
+      const rangeHeader = String(req?.headers?.range || '').trim();
+      if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
+        const [, rawRange] = rangeHeader.split('=');
+        const [rawStart, rawEnd] = rawRange.split('-');
+        let start = rawStart === '' ? 0 : Number.parseInt(rawStart, 10);
+        let end = rawEnd === '' ? totalSize - 1 : Number.parseInt(rawEnd, 10);
+        if (rawStart === '' && rawEnd !== '') {
+          const suffixLen = Number.parseInt(rawEnd, 10);
+          start = Math.max(0, totalSize - suffixLen);
+          end = totalSize - 1;
+        }
+        if (
+          !Number.isFinite(start) ||
+          !Number.isFinite(end) ||
+          start < 0 ||
+          end < start ||
+          start >= totalSize
+        ) {
+          res.writeHead(416, {
+            ...getSecurityHeaders(req),
+            'Content-Range': `bytes */${totalSize}`,
+            'Accept-Ranges': 'bytes'
+          });
+          res.end();
+          return;
+        }
+        end = Math.min(end, totalSize - 1);
+        const chunkSize = end - start + 1;
+        res.writeHead(206, {
+          ...getSecurityHeaders(req),
+          'Content-Type': contentType,
+          'Content-Length': chunkSize,
+          'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+          'Accept-Ranges': 'bytes',
+          ETag: etag,
+          'Cache-Control': cacheControl
+        });
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
+        const stream = createReadStream(resolved, { start, end });
+        stream.on('error', () => {
+          if (!res.headersSent) res.writeHead(500);
+          res.end();
+        });
+        stream.pipe(res);
+        return;
+      }
+      res.writeHead(200, {
+        ...getSecurityHeaders(req),
+        'Content-Type': contentType,
+        'Content-Length': totalSize,
+        'Accept-Ranges': 'bytes',
+        ETag: etag,
+        'Cache-Control': cacheControl
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      const stream = createReadStream(resolved);
+      stream.on('error', () => {
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
+      stream.pipe(res);
+      return;
+    }
+
+    let content = await fs.readFile(resolved);
+    if (isDynamicHtml) {
+      content = Buffer.from(transformHtml(content.toString('utf8')), 'utf8');
+    }
+    const etag = isDynamicHtml
+      ? `W/"${createHash('sha256').update(content).digest('hex').slice(0, 20)}"`
+      : `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
     const ifNoneMatch = String(req?.headers?.['if-none-match'] || '').trim();
     if (ifNoneMatch && ifNoneMatch === etag) {
       const notModifiedHeaders = {

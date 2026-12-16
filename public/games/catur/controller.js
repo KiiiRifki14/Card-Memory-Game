@@ -16,7 +16,7 @@ import { analyzeChessMatch } from './analyzer.js?v=4';
 import { ChessCanvasBoard } from './canvasBoard.js?v=43';
 import { createPremove, generatePremoveCandidates, resolvePremove } from './premove.js?v=1';
 import { CaturOnlineClient } from './onlineClient.js?v=55';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=7';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=8';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 const RESULT_LABELS = {

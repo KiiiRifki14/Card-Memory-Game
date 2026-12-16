@@ -1,4 +1,4 @@
-import { sound } from '../../js/core/sound.js?v=45';
+import { sound } from '../../js/core/sound.js?v=46';
 
 function escapeHtml(text) {
   return String(text ?? '')

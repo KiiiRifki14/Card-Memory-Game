@@ -3,7 +3,7 @@ import { SNAKES_GAME_ID, applyAction, createInitialState } from './domain.js?v=4
 import { SnakesCanvasBoard } from './canvasBoard.js?v=45';
 import { SnakesOnlineClient } from './onlineClient.js?v=54';
 import { drawDiceCanvas } from '../ludo-kayu/canvasBoard.js?v=41';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=7';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=8';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 const PRESET_CARDS = [
@@ -143,7 +143,8 @@ export function initUlarTanggaModule(ctx) {
     pendingJoinReq: null,
     lastRevision: -1,
     lastAnimatedTurnId: 0,
-    lastDiceByPlayer: {}
+    lastDiceByPlayer: {},
+    pendingGameQueue: []
   };
 
   let calloutTimer = null;
@@ -277,6 +278,7 @@ export function initUlarTanggaModule(ctx) {
     localState.reqPollTimer = null;
     board.cancelAnimation?.();
     localState.isAnimating = false;
+    localState.pendingGameQueue = [];
   }
 
   function renderPresetCardsInto(container, selectedId, dataAttr, disabled = false) {
@@ -659,6 +661,24 @@ export function initUlarTanggaModule(ctx) {
   }
 
   function applyNewGameState(nextGame) {
+    if (localState.isAnimating && nextGame) {
+      if (nextGame.revision === localState.lastRevision) {
+        return;
+      }
+      const sameMatch = !localState.game?.matchId || !nextGame.matchId || nextGame.matchId === localState.game.matchId;
+      if (sameMatch && nextGame.revision > localState.lastRevision && nextGame.revision > 0) {
+        const lastQueued = localState.pendingGameQueue[localState.pendingGameQueue.length - 1];
+        if (!lastQueued || lastQueued.revision !== nextGame.revision) {
+          localState.pendingGameQueue.push(nextGame);
+          if (localState.pendingGameQueue.length > 8) {
+            localState.pendingGameQueue.shift();
+          }
+        }
+        return;
+      }
+      localState.pendingGameQueue = [];
+    }
+
     const prevGame = localState.game;
     const prevRev = localState.lastRevision;
     localState.game = nextGame;
@@ -682,6 +702,12 @@ export function initUlarTanggaModule(ctx) {
       localState.isAnimating = false;
       els.skipAnimBtn.hidden = true;
       renderPlayHud(nextGame);
+
+      if (localState.pendingGameQueue.length > 0) {
+        const queued = localState.pendingGameQueue.shift();
+        applyNewGameState(queued);
+        return;
+      }
 
       if (nextGame.phase === 'GAME_OVER') {
         const myId =

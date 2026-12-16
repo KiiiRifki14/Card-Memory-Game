@@ -69,7 +69,7 @@ const shell = ({ title, description, canonical, content, crumbs }) => `<!doctype
   <link rel="stylesheet" href="/bacaan.css?v=8">
   <script type="application/ld+json">${breadcrumbJson(crumbs)}</script>
 </head><body class="rules-page"><div class="app-shell">${header}<div class="main-stage"><main>${content}</main>${footer}</div></div>
-  <script type="module" src="/js/core/rulesPage.js?v=5"></script>
+  <script type="module" src="/js/core/rulesPage.js?v=6"></script>
 </body></html>`;
 
 const index = shell({

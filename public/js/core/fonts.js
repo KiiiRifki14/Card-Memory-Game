@@ -127,12 +127,11 @@ for (const id of ['main-stylesheet', 'gfonts-stylesheet']) {
     loaded = true;
     cleanup();
     if (!readRuntimeEligibility().allowed) return;
-    if (document.querySelector('script[data-adsense-deferred="1"]')) return;
+    if (document.querySelector('script[src*="adsbygoogle.js"]')) return;
     const script = document.createElement('script');
     script.async = true;
     script.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8407690253451748';
     script.crossOrigin = 'anonymous';
-    script.dataset.adsenseDeferred = '1';
     document.head.appendChild(script);
   }
 

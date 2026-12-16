@@ -4,10 +4,10 @@ import { renderOnlineLobbyBanner } from '../../games/shared/onlineLobbyBanner.js
 import { CanvasBoard } from '../../games/meja-memori/canvasBoard.js?v=40';
 import { LocalGameEngine } from '../../games/meja-memori/gameEngine.js?v=38';
 import { MEJA_MEMORI_GAME_ID, OnlineClient } from '../../games/meja-memori/onlineClient.js?v=42';
-import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=47';
+import { SequenceCanvasGame } from '../../games/urut-kilat/sequenceGame.js?v=48';
 import { SequenceOnlineClient, URUT_KILAT_GAME_ID } from '../../games/urut-kilat/onlineClient.js?v=5';
 import { GAME_CATALOG } from '../../games/registry.js?v=2';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../../games/shared/boardLobbyUi.js?v=7';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../../games/shared/boardLobbyUi.js?v=8';
 import { UNO_COLOR_LABELS, UNO_GAME_ID, isPlayerPlaying } from '../../games/uno-klasik/engine.js?v=40';
 import { UnoTableCanvas } from '../../games/uno-klasik/tableCanvas.js?v=40';
 import { UnoLocalRunner } from '../../games/uno-klasik/localRunner.js?v=40';
@@ -24,7 +24,7 @@ import {
   normalizeTurnSeconds
 } from '../shared/rules.js?v=39';
 import { getSkillDef } from '../../games/meja-memori/skills.js?v=37';
-import { sound } from './sound.js?v=45';
+import { sound } from './sound.js?v=46';
 import { initMicroMotion, refreshMicroMotion, triggerCopyMorph } from './microMotion.js?v=2';
 import { renderAllRuleVisuals, renderLandingCardVisuals } from './ruleCardsRenderer.js?v=44';
 import { VoiceChatManager } from './voiceChat.js?v=5';
@@ -171,7 +171,7 @@ async function ensureTournamentModule() {
 async function ensureCaturModule() {
   if (caturModule) return caturModule;
   if (!caturLoadPromise) {
-    caturLoadPromise = import('../../games/catur/controller.js?v=66')
+    caturLoadPromise = import('../../games/catur/controller.js?v=67')
       .then((mod) => {
         if (!caturModule && boardCtxRef) {
           caturModule = mod.initCaturModule(boardCtxRef);
@@ -188,7 +188,7 @@ async function ensureCaturModule() {
 async function ensureLudoModule() {
   if (ludoModule) return ludoModule;
   if (!ludoLoadPromise) {
-    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=64')
+    ludoLoadPromise = import('../../games/ludo-kayu/controller.js?v=65')
       .then((mod) => {
         if (!ludoModule && boardCtxRef) {
           ludoModule = mod.initLudoModule(boardCtxRef);
@@ -205,7 +205,7 @@ async function ensureLudoModule() {
 async function ensureSnakesModule() {
   if (snakesModule) return snakesModule;
   if (!snakesLoadPromise) {
-    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=61')
+    snakesLoadPromise = import('../../games/ular-tangga/controller.js?v=62')
       .then((mod) => {
         if (!snakesModule && boardCtxRef) {
           snakesModule = mod.initUlarTanggaModule(boardCtxRef);
@@ -222,7 +222,7 @@ async function ensureSnakesModule() {
 async function ensureSambungKataModule() {
   if (sambungKataModule) return sambungKataModule;
   if (!sambungKataLoadPromise) {
-    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=25')
+    sambungKataLoadPromise = import('../../games/sambung-kata/controller.js?v=26')
       .then((mod) => {
         if (!sambungKataModule && boardCtxRef) {
           sambungKataModule = mod.initSambungKataModule(boardCtxRef);

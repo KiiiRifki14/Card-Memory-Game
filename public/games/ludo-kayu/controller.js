@@ -6,7 +6,7 @@ import {
 import { chooseLudoBotToken } from './bot.js?v=40';
 import { LUDO_THEME_COLORS, LudoCanvasBoard, drawDiceCanvas } from './canvasBoard.js?v=41';
 import { LudoOnlineClient } from './onlineClient.js?v=54';
-import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=7';
+import { renderBoardJoinRequests, renderBoardLobbySeats } from '../shared/boardLobbyUi.js?v=8';
 import { renderOnlineLobbyBanner } from '../shared/onlineLobbyBanner.js?v=1';
 
 export function initLudoModule(ctx) {
@@ -135,7 +135,8 @@ export function initLudoModule(ctx) {
     reqPollTimer: null,
     pendingJoinReq: null,
     lastResolutionRevision: -1,
-    lastDiceByPlayer: {}
+    lastDiceByPlayer: {},
+    pendingGameQueue: []
   };
 
   let calloutTimer = null;
@@ -271,6 +272,7 @@ export function initLudoModule(ctx) {
     localState.reqPollTimer = null;
     localState.isAnimating = false;
     localState.diceRolling = false;
+    localState.pendingGameQueue = [];
   }
 
   function updateGroupSelection(container, attr, value) {
@@ -618,6 +620,24 @@ export function initLudoModule(ctx) {
   }
 
   function applyNewGameState(nextGame) {
+    if (localState.isAnimating && nextGame) {
+      if (nextGame.revision === localState.lastResolutionRevision) {
+        return;
+      }
+      const sameMatch = !localState.game?.matchId || !nextGame.matchId || nextGame.matchId === localState.game.matchId;
+      if (sameMatch && nextGame.revision > localState.lastResolutionRevision && nextGame.revision > 0) {
+        const lastQueued = localState.pendingGameQueue[localState.pendingGameQueue.length - 1];
+        if (!lastQueued || lastQueued.revision !== nextGame.revision) {
+          localState.pendingGameQueue.push(nextGame);
+          if (localState.pendingGameQueue.length > 8) {
+            localState.pendingGameQueue.shift();
+          }
+        }
+        return;
+      }
+      localState.pendingGameQueue = [];
+    }
+
     const prevRev = localState.lastResolutionRevision;
     localState.game = nextGame;
     if (localState.activeMode !== 'online') {
@@ -648,6 +668,12 @@ export function initLudoModule(ctx) {
     const afterVisuals = () => {
       localState.isAnimating = false;
       renderPlayHud(nextGame);
+
+      if (localState.pendingGameQueue.length > 0) {
+        const queued = localState.pendingGameQueue.shift();
+        applyNewGameState(queued);
+        return;
+      }
 
       if (nextGame.phase === 'GAME_OVER') {
         sound.playTokenFinish();

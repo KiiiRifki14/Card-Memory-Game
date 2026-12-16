@@ -77,6 +77,8 @@ class SoundEffects {
     this.bgmTimer = null;
     this.bgmStep = 0;
     this.autoStartBound = false;
+    this.bgmUnlockListenersBound = false;
+    this._bgmUnlockHandler = null;
     this.voiceBuffers = new Map();
     this.voiceLoading = new Map();
     this.activeVoiceSource = null;
@@ -104,7 +106,8 @@ class SoundEffects {
     }
 
     try {
-      const rawVol = Number(localStorage.getItem(SFX_VOLUME_KEY) ?? 1);
+      const savedVol = localStorage.getItem(SFX_VOLUME_KEY);
+      const rawVol = savedVol === null || savedVol === '' ? 1 : Number(savedVol);
       this.sfxVolume = Number.isFinite(rawVol) ? Math.max(0, Math.min(1, rawVol)) : 1.0;
     } catch {
       this.sfxVolume = 1.0;
@@ -200,14 +203,62 @@ class SoundEffects {
     }, Math.max(450, durationMs));
   }
 
+  _armBgmUnlockListeners() {
+    if (this.bgmUnlockListenersBound || typeof document === 'undefined') return;
+    this.bgmUnlockListenersBound = true;
+    const events = ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown'];
+    const handler = () => {
+      if (!this.muted) {
+        this._ensureContext();
+      }
+      if (this.musicMuted) {
+        this._disarmBgmUnlockListeners();
+        return;
+      }
+      if (this.pausedByVisibility) return;
+      this.startBgm();
+    };
+    this._bgmUnlockHandler = handler;
+    for (const evt of events) {
+      document.addEventListener(evt, handler, true);
+    }
+  }
+
+  _disarmBgmUnlockListeners() {
+    if (!this.bgmUnlockListenersBound || !this._bgmUnlockHandler || typeof document === 'undefined') return;
+    const events = ['pointerdown', 'pointerup', 'click', 'touchend', 'keydown'];
+    for (const evt of events) {
+      document.removeEventListener(evt, this._bgmUnlockHandler, true);
+    }
+    this.bgmUnlockListenersBound = false;
+    this._bgmUnlockHandler = null;
+  }
+
   _playCurrentBgmTrack() {
     if (!this.bgmAudio || this.bgmAudioFailed || !this.bgmRunning || this.musicMuted || this.pausedByVisibility) return;
+    if (this.bgmAudio.error) {
+      this.bgmAudio.src = BGM_PLAYLIST[this.bgmTrackIndex];
+      try {
+        this.bgmAudio.load();
+      } catch {
+        // Ignore load errors
+      }
+    }
     this.bgmAudio.volume = this._currentBgmVolume();
     const playPromise = this.bgmAudio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        // Playback may be blocked until the next user interaction.
-      });
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          if (this.bgmAudio && !this.bgmAudio.paused) {
+            this._disarmBgmUnlockListeners();
+          }
+        })
+        .catch(() => {
+          // Autoplay or transient media load rejected — keep gesture unlock armed for next tap/click.
+          this._armBgmUnlockListeners();
+        });
+    } else if (!this.bgmAudio.paused) {
+      this._disarmBgmUnlockListeners();
     }
   }
 
@@ -224,7 +275,7 @@ class SoundEffects {
     if (!this.bgmAudio) {
       const audio = new Audio(BGM_PLAYLIST[this.bgmTrackIndex]);
       audio.loop = false;
-      audio.preload = 'auto';
+      audio.preload = 'metadata';
       audio.volume = this.bgmDucked ? BGM_DUCKED_VOLUME : BGM_BASE_VOLUME;
 
       audio.addEventListener('ended', () => {
@@ -235,6 +286,9 @@ class SoundEffects {
         this.bgmFailedTracks.add(this.bgmTrackIndex);
         if (this.bgmFailedTracks.size >= BGM_PLAYLIST.length) {
           this.bgmAudioFailed = true;
+          if (this.bgmRunning && !this.musicMuted && !this.pausedByVisibility) {
+            this._startSynthBgm();
+          }
           return;
         }
         this._advanceBgmTrack();
@@ -282,7 +336,7 @@ class SoundEffects {
       ctx
         .resume()
         .then(() => {
-          if (!this.muted && ctx.state === 'running' && this._nowMs() - scheduledAt < 300) {
+          if (!this.muted && ctx.state === 'running' && this._nowMs() - scheduledAt < 700) {
             callback(ctx);
           }
         })
@@ -294,18 +348,7 @@ class SoundEffects {
     this.initUiSounds();
     if (this.autoStartBound || typeof document === 'undefined') return;
     this.autoStartBound = true;
-
-    const unlock = (e) => {
-      if (!this.muted) {
-        this._ensureContext();
-      }
-      this.startBgm();
-      document.removeEventListener('pointerdown', unlock, true);
-      document.removeEventListener('keydown', unlock, true);
-    };
-
-    document.addEventListener('pointerdown', unlock, true);
-    document.addEventListener('keydown', unlock, true);
+    this._armBgmUnlockListeners();
   }
 
   setBgmDucked(ducked) {
@@ -426,11 +469,11 @@ class SoundEffects {
       this._playCurrentBgmTrack();
       return;
     }
-
+    this._startSynthBgm();
   }
 
   _startSynthBgm() {
-    if (this.muted || !this.bgmRunning) return;
+    if (this.musicMuted || this.muted || !this.bgmRunning) return;
     const ctx = this._ensureContext();
     if (!ctx || !this.bgmMaster) return;
 
@@ -510,6 +553,8 @@ class SoundEffects {
 
     if (this.bgmAudio && !this.bgmAudioFailed) {
       this._playCurrentBgmTrack();
+    } else if (this.bgmAudioFailed) {
+      this._startSynthBgm();
     }
   }
 
@@ -1541,7 +1586,11 @@ class SoundEffects {
     document.addEventListener(
       'click',
       (e) => {
-        if (e.isTrusted === false || this.muted) return;
+        if (e.isTrusted === false) return;
+        if (this.bgmRunning && !this.musicMuted && !this.pausedByVisibility && !this.bgmUnlockListenersBound && this.bgmAudio && this.bgmAudio.paused && !this.bgmAudioFailed) {
+          this._playCurrentBgmTrack();
+        }
+        if (this.muted) return;
         const target = e.target;
         if (!target || typeof target.closest !== 'function') return;
         if (target.closest('[data-no-sfx], canvas')) return;

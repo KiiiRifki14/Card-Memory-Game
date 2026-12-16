@@ -1,5 +1,5 @@
 import { renderAllRuleVisuals } from './ruleCardsRenderer.js';
-import { sound } from './sound.js?v=45';
+import { sound } from './sound.js?v=46';
 
 renderAllRuleVisuals(document);
 sound.initUiSounds();
